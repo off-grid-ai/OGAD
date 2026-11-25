@@ -1,10 +1,14 @@
 import { AGENT_ROLE_INSTRUCTIONS, splitAtImage } from '@offgrid/use'
 import type { WebUseAgentEndpoint } from '../../shared/web-use-settings'
 
-/** Output budgets from docs/MODEL_CONTRACT.md (size targets), with room to spare. */
-const MAX_TOKENS = { planner: 600, actor: 48, evaluator: 96, answerer: 300 } as const
+/**
+ * Output budgets from docs/MODEL_CONTRACT.md (size targets), with room to spare. The actor's budget
+ * holds a whole type() of an email body: 48 tokens cut it mid-text (25 Nov: the mail body typed
+ * again and again, each time cut short).
+ */
+const MAX_TOKENS = { planner: 600, actor: 400, evaluator: 96, answerer: 300 } as const
 /** A general model writes a little more around the same reply. */
-const GENERAL_MAX_TOKENS = { planner: 800, actor: 96, evaluator: 200, answerer: 400 } as const
+const GENERAL_MAX_TOKENS = { planner: 800, actor: 500, evaluator: 200, answerer: 400 } as const
 const REQUEST_TIMEOUT_MS = 60_000
 
 export type BrowserAgentRole = keyof typeof MAX_TOKENS
@@ -29,7 +33,8 @@ export async function callBrowserAgentModel(
   endpoint: WebUseAgentEndpoint,
   request: string,
   image: Buffer | null,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  temperature = 0
 ): Promise<string> {
   let content: string | ContentPart[] = request
   if (image) {
@@ -66,7 +71,7 @@ export async function callBrowserAgentModel(
     body: JSON.stringify({
       model: endpoint.model,
       messages,
-      temperature: 0,
+      temperature,
       max_tokens: (endpoint.instructions ? GENERAL_MAX_TOKENS : MAX_TOKENS)[role],
       stream: false,
       // The models were trained on the non-thinking prompt (an empty think block); ask the server

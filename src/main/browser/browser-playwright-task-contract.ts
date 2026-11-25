@@ -36,5 +36,7 @@ export interface BrowserPlaywrightTaskInput {
   onObservation?: (observation: BrowserSemanticObservation) => Promise<void>
   /** A sandbox test profile: send, pay and delete go ahead without asking (browser-commit-gate.ts). */
   sandboxProfile?: boolean
+  /** Web Use permission mode 'bypass': no approvals asked (sends, purchases, a page's instructions). */
+  bypassPermissions?: boolean
   signal?: AbortSignal
 }

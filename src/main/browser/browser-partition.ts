@@ -80,7 +80,9 @@ export function prepareBrowserPartition(
   prepared.add(partition)
   const userAgent = app.userAgentFallback
   if (userAgent) session.setUserAgent(chromeUserAgent(userAgent))
-  const local = localCaHosts.filter((host) => host.endsWith('.test'))
+  // Bench copies only: the sandbox maps google.com to its own search page (Mac, 25 Nov), served by
+  // the same local CA. Outside the bench only reserved .test hosts are ever trusted this way.
+  const local = localCaHosts.filter((host) => host.endsWith('.test') || Boolean(process.env.OFFGRID_WEBUSE_BENCH))
   if (local.length) {
     session.setCertificateVerifyProc((request, callback) => {
       const host = request.hostname.toLowerCase()

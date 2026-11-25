@@ -46,6 +46,32 @@ function pageOrigin(url: string): string | null {
   }
 }
 
+/** The sites the Vault has a login for: name and https address, no usernames, no secrets. Empty
+ *  when the Vault is locked or absent. */
+export async function vaultSiteLinks(): Promise<{ title: string; url: string }[]> {
+  if (!hasHook(HOOKS.extensionVaultRequest)) return []
+  const reply = await callHookAsync<{ type: string; entries?: { title: string; url: string }[] }>(
+    HOOKS.extensionVaultRequest,
+    { id: randomUUID(), type: 'sites' },
+    KINDS
+  ).catch((error: unknown) => ({ type: 'failed', entries: undefined, error: String(error) }))
+  if (process.env.OFFGRID_WEBUSE_BENCH) console.log('[web-use][trace] vault sites', JSON.stringify(reply).slice(0, 300))
+  if (reply?.type !== 'sites') return []
+  const out: { title: string; url: string }[] = []
+  for (const { title, url } of reply.entries ?? []) {
+    const origin = pageOrigin(url)
+    if (origin?.startsWith('https:') && !out.some((s) => s.url === `${origin}/`)) {
+      out.push({ title, url: `${origin}/` })
+    }
+  }
+  return out
+}
+
+/** The same sites as `name (host)`, for the goal's known facts. */
+export async function vaultSites(): Promise<string[]> {
+  return (await vaultSiteLinks()).map(({ title, url }) => `${title} (${new URL(url).host})`)
+}
+
 /** Which Vault logins belong to the page's site. Names and usernames only. */
 export async function vaultStateFor(url: string): Promise<BrowserVaultState> {
   const origin = pageOrigin(url)
@@ -136,6 +162,31 @@ export async function fillVaultLogin(
   return result === 'none'
     ? { ok: false, reason: 'no_form' }
     : { ok: true, username: reply.username }
+}
+
+/**
+ * Submit the sign-in form the Vault just filled: its form's own submit, else its submit button.
+ * The agent's models never touch the login (25 Nov: the actor typed the word "username" over the
+ * filled username, again and again).
+ */
+export async function submitVaultLogin(contents: WebContents): Promise<boolean> {
+  const done = await contents
+    .executeJavaScriptInIsolatedWorld(FILL_WORLD, [
+      {
+        code: `(() => {
+          const field = Array.from(document.querySelectorAll('input[type=password]'))
+            .find((el) => el.value && el.getBoundingClientRect().width > 0)
+          const form = field && field.form
+          if (!form) return false
+          const button = form.querySelector('button[type=submit], input[type=submit], button:not([type])')
+          if (button) button.click()
+          else form.requestSubmit()
+          return true
+        })()`
+      }
+    ])
+    .catch(() => false)
+  return done === true
 }
 
 /** Does the page show a sign-in form? Read in the isolated world; reads no values. */

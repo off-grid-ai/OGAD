@@ -53,7 +53,7 @@ import { BrowserDownloads } from './browser-downloads'
 import { PERSONAL_BROWSER_PARTITION, prepareBrowserPartition } from './browser-partition'
 import { attachPageMenu } from './browser-page-input'
 import { browserShortcut, type BrowserShortcut } from './browser-shortcuts'
-import { fillVaultLogin, hasLoginForm, vaultStateFor } from './browser-vault-fill'
+import { fillVaultLogin, hasLoginForm, submitVaultLogin, vaultStateFor } from './browser-vault-fill'
 import { emailedCodeNote, fillEmailedCode, readCodeField } from './browser-emailed-code'
 import { READ_PASSWORD_VALUES_SCRIPT, scrubSecretValues } from './browser-secret-scrub'
 import {
@@ -1121,7 +1121,17 @@ class BrowserHost implements BrowserRailHost {
     const outcome = await fillVaultLogin(contents, login.uuid, (secret) =>
       this.rememberSecret(journeyId, secret)
     )
-    return outcome.ok ? `the Vault filled the login for ${host} as ${outcome.username}` : null
+    if (!outcome.ok) return null
+    // Wait for the signed-in page (or 3 s for a page that signs in without loading one).
+    const loaded = new Promise<void>((resolve) => {
+      contents.once('did-finish-load', () => resolve())
+      setTimeout(resolve, 3000)
+    })
+    if (await submitVaultLogin(contents)) {
+      await loaded
+      return `the Vault signed in to ${host} as ${outcome.username}`
+    }
+    return `the Vault filled the login for ${host} as ${outcome.username}`
   }
 
   /**
@@ -1646,6 +1656,7 @@ class BrowserHost implements BrowserRailHost {
           return agentStrategy
             ? runBrowserAgentTask({
                 ...semanticInput,
+                bypassPermissions: webUse.permissionMode === 'bypass',
                 models: webUse.agentModels,
                 screenshot: () => captureBrowserAgentFrame(activePage().view, activePage().driver),
                 browser: {

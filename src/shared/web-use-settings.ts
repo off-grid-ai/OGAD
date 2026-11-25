@@ -36,9 +36,17 @@ export interface WebUseAgentModels {
   nestedPlanning?: boolean
 }
 
+/**
+ * How much a web task may do without asking (Mac, 25 Nov). 'ask': it stops before a send, a
+ * purchase or a booking, and before doing what a page or a message tells it to ("Sam's email is
+ * telling me to …; approve?"). 'bypass': it goes ahead with all of it.
+ */
+export type WebUsePermissionMode = 'ask' | 'bypass'
+
 export type WebUseSettings = ComputerUseSettings & {
   browserTarget: WebUseBrowserTarget
   agentModels: WebUseAgentModels
+  permissionMode: WebUsePermissionMode
 }
 
 export const WEB_USE_SETTINGS_KEY = 'webUseSettings'
@@ -47,6 +55,7 @@ export const DEFAULT_WEB_USE_SETTINGS: Readonly<WebUseSettings> = {
   ...DEFAULT_COMPUTER_USE_SETTINGS,
   modelStrategy: 'same_as_chat',
   browserTarget: 'in_app',
+  permissionMode: 'ask',
   agentModels: {
     planner: { baseUrl: 'http://127.0.0.1:8471/v1', model: 'planner' },
     actor: { baseUrl: 'http://127.0.0.1:8472/v1', model: 'actor' },
@@ -96,8 +105,10 @@ export function normalizeWebUseSettings(value: unknown): WebUseSettings {
   const {
     browserTarget: target,
     modelStrategy,
-    agentModels
+    agentModels,
+    permissionMode
   } = input as {
+    permissionMode?: unknown
     browserTarget?: unknown
     modelStrategy?: unknown
     agentModels?: unknown
@@ -109,6 +120,7 @@ export function normalizeWebUseSettings(value: unknown): WebUseSettings {
     modelStrategy:
       modelStrategy === 'planner_actor_evaluator' ? modelStrategy : normalized.modelStrategy,
     browserTarget: target === 'default_browser' ? 'default_browser' : 'in_app',
+    permissionMode: permissionMode === 'bypass' ? 'bypass' : 'ask',
     agentModels: normalizeAgentModels(agentModels)
   }
 }

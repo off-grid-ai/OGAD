@@ -26,8 +26,30 @@ function rankerRoot(): string | null {
   return null
 }
 
+/**
+ * The ranker served by llama.cpp (llama-server --reranking --pooling rank, the same model as GGUF):
+ * one engine for every model. ONNX inside the app hung on long pages (25 Nov: a 303-line page never
+ * returned, whatever the thread setting), so the server is used whenever it is set.
+ */
+function rankerServer(): string | null {
+  return process.env.OFFGRID_WEB_RANKER_URL?.replace(/\/+$/, '') || null
+}
+
 export function webRankerInstalled(): boolean {
-  return rankerRoot() !== null
+  return rankerServer() !== null || rankerRoot() !== null
+}
+
+async function scoreOnServer(base: string, query: string, units: readonly string[]): Promise<number[]> {
+  const response = await fetch(`${base}/v1/rerank`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ query, documents: units, top_n: units.length })
+  })
+  if (!response.ok) throw new Error(`The web page ranker at ${base} answered ${response.status}`)
+  const body = (await response.json()) as { results?: { index: number; relevance_score: number }[] }
+  const scores = new Array<number>(units.length).fill(-1e9)
+  for (const r of body.results ?? []) scores[r.index] = r.relevance_score
+  return scores
 }
 
 async function loadRanker(): Promise<{ tokenizer: PreTrainedTokenizer; model: PreTrainedModel }> {
@@ -47,6 +69,8 @@ async function loadRanker(): Promise<{ tokenizer: PreTrainedTokenizer; model: Pr
         ...options,
         device: 'cpu',
         dtype: 'fp32'
+        // ONNX's own thread settings: capping the threads (1 or 2) hung the ranker inside the app on
+        // any page past one batch (25 Nov: a 303-line page never returned).
       })
     ])
     return { tokenizer, model }
@@ -68,6 +92,8 @@ function load(): Promise<{ tokenizer: PreTrainedTokenizer; model: PreTrainedMode
 /** The ranker's score for each line (higher is more relevant to the query), same order. */
 export async function scoreWebLines(query: string, units: readonly string[]): Promise<number[]> {
   if (!units.length) return []
+  const server = rankerServer()
+  if (server) return scoreOnServer(server, query, units)
   const { tokenizer, model } = await load()
   const scores: number[] = []
   for (let i = 0; i < units.length; i += BATCH) {

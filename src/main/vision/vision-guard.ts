@@ -234,6 +234,10 @@ export class VisionGuard {
     if (!result.accepted) return false
     const ownershipChanged = result.snapshot.inputLease.epoch !== this.task.inputLease.epoch
     this.task = result.snapshot
+    // Bench runs only: every state change with its caller, to find what parks an unattended run.
+    if (process.env.OFFGRID_WEBUSE_BENCH) {
+      console.log('[web-use][guard]', command.type, '->', this.task.status, new Error().stack?.split('\n').slice(2, 6).join(' | '))
+    }
     if (ownershipChanged) {
       this.actionLease.abort(`input lease changed to ${this.task.inputLease.owner}`)
       this.actionLease = new AbortController()

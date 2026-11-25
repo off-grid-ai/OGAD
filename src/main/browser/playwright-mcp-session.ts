@@ -21,6 +21,8 @@ const ALLOWED_TOOLS = new Set([
   'browser_navigate_back',
   // upload() in the planner_actor_evaluator strategy, from the task's uploads folder only.
   'browser_file_upload',
+  // Only to answer a page dialog (confirm on Send, leave-page) that blocks every other tool.
+  'browser_handle_dialog',
   // Only for the click fallback (browser-playwright-actions.ts); the model never names it.
   'browser_evaluate'
 ])
@@ -102,7 +104,7 @@ export class PlaywrightMcpSession implements SemanticPageSession {
             snapshot: { mode: 'none', boxes: false },
             // Short: a click that cannot prove the element stable falls back to an in-page click
             // (browser-playwright-actions.ts) instead of waiting 45s per try.
-            timeouts: { action: ACTION_WAIT_MS, navigation: 45_000, settle: 350 }
+            timeouts: { action: ACTION_WAIT_MS, navigation: 45_000, settle: 100 }
           })
       })
       console.log('[web-use][playwright-mcp] connection created', {
@@ -142,7 +144,8 @@ export class PlaywrightMcpSession implements SemanticPageSession {
   async call(
     name: string,
     args: Record<string, unknown>,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    retriedAfterChooser = false
   ): Promise<PlaywrightToolResult> {
     if (!this.connected) throw new Error('Playwright MCP is not connected.')
     if (!ALLOWED_TOOLS.has(name)) throw new Error(`Playwright MCP tool ${name} is not allowed.`)
@@ -197,6 +200,34 @@ export class PlaywrightMcpSession implements SemanticPageSession {
         errorText: normalized.isError ? normalized.text : undefined,
         ...toolResultDiagnostics(normalized.text)
       })
+      // A click on a file input opens a file chooser; until it is closed, MCP refuses every other
+      // tool ("does not handle the modal state"). The agent attaches files only through upload(),
+      // so close a chooser it did not ask for (upload with no files) and run the tool once more.
+      if (
+        normalized.isError &&
+        name !== 'browser_file_upload' &&
+        !retriedAfterChooser &&
+        /does not handle the modal state[\s\S]*File chooser/.test(normalized.text)
+      ) {
+        console.log('[web-use][playwright-mcp] closing an unrequested file chooser', {
+          callId,
+          name
+        })
+        await this.call('browser_file_upload', {}, signal, true)
+        return this.call(name, args, signal, true)
+      }
+      // A page dialog (confirm on Send, leave-page, alert) blocks every other tool the same way.
+      // Accept it, as the action that opened it intended, and run the tool once more.
+      if (
+        normalized.isError &&
+        name !== 'browser_handle_dialog' &&
+        !retriedAfterChooser &&
+        /does not handle the modal state[\s\S]*dialog/.test(normalized.text)
+      ) {
+        console.log('[web-use][playwright-mcp] accepting a page dialog', { callId, name })
+        await this.call('browser_handle_dialog', { accept: true }, signal, true)
+        return this.call(name, args, signal, true)
+      }
       return normalized
     } catch (error) {
       console.warn('[web-use][playwright-mcp] tool failed', {
