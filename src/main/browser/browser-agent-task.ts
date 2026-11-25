@@ -734,10 +734,7 @@ async function waitIdle(
 
 /** Installs the recorder on the page. False when the page could not take it (it is navigating). */
 async function armReaction(input: BrowserAgentTaskInput): Promise<boolean> {
-  const result = await input.session
-    .call('browser_evaluate', { function: ARM_REACTION }, input.signal)
-    .catch(() => null)
-  return Boolean(result && !result.isError)
+  return (await readPage(input, ARM_REACTION).catch(() => null)) === 'armed'
 }
 
 const ARM_REACTION = `() => {
@@ -792,11 +789,7 @@ interface Reaction {
 async function readReaction(input: BrowserAgentTaskInput): Promise<Reaction | null> {
   const deadline = Date.now() + 3_000
   for (;;) {
-    const result = await input.session
-      .call('browser_evaluate', { function: READ_REACTION }, input.signal)
-      .catch(() => null)
-    if (!result || result.isError) return null
-    const seen = evaluateResult(result.text) as {
+    const seen = (await readPage(input, READ_REACTION).catch(() => null)) as {
       navigated?: boolean
       scroll?: number
       grew?: number
@@ -836,11 +829,19 @@ async function readReaction(input: BrowserAgentTaskInput): Promise<Reaction | nu
 function evaluateResult(text: string): unknown {
   const section = /### Result\s*\n([\s\S]*?)(?:\n###|$)/.exec(text)?.[1]?.trim() ?? text.trim()
   try {
-    let value: unknown = JSON.parse(section)
-    if (typeof value === 'string') value = JSON.parse(value)
-    return value
+    return decodeJsonText(JSON.parse(section))
   } catch {
     return null
+  }
+}
+
+/** A page function's value: JSON text is decoded, other text kept as it is. */
+function decodeJsonText(value: unknown): unknown {
+  if (typeof value !== 'string') return value ?? null
+  try {
+    return JSON.parse(value)
+  } catch {
+    return value
   }
 }
 
@@ -850,11 +851,22 @@ function pageUrl(snapshot: string): string {
 }
 
 async function scrollPosition(input: BrowserAgentTaskInput): Promise<number> {
-  const result = await input.session
-    .call('browser_evaluate', { function: '() => String(window.scrollY)' }, input.signal)
-    .catch(() => null)
-  const value = Number(result && !result.isError ? evaluateResult(result.text) : 0)
+  const value = Number(await readPage(input, '() => String(window.scrollY)').catch(() => 0))
   return Number.isFinite(value) ? value : 0
+}
+
+/**
+ * Runs a read-only page function and returns its value, JSON text decoded. It goes straight to
+ * the page over the driver's CDP session; only without a driver does it take Playwright MCP's
+ * browser_evaluate, which waits its settle time (~400 ms) after every call. Throws when it failed.
+ */
+async function readPage(input: BrowserAgentTaskInput, fn: string): Promise<unknown> {
+  input.signal?.throwIfAborted()
+  const driver = input.activeDriver()
+  if (driver) return decodeJsonText(await driver.evaluate(fn))
+  const result = await input.session.call('browser_evaluate', { function: fn }, input.signal)
+  if (result.isError) throw new Error(result.text.slice(0, 200))
+  return evaluateResult(result.text)
 }
 
 // ---------- cookie and consent banners: reject non-essential when offered, else accept ----------
