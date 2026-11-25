@@ -182,13 +182,13 @@ async function runAgentTask(input: BrowserAgentTaskInput): Promise<BrowserPlaywr
   const userSaid = (): string => input.takeGuidance().join('; ')
 
   // The task's stages are the planner's plan: shown when made or re-made, and the current stage
-  // moves with the evaluator. The task screen shows at most 7 stages; a longer plan shows its first 7.
+  // moves with the evaluator. The task screen shows up to 16 stages, the plan format's limit (25 Nov: the cut at 7 hid the email step).
   let shownPlan = ''
   let shownPhase = 0
   let planSize = 0
   const showPlan = (plan: readonly { title: string }[], current: number): void => {
     const phases = plan
-      .slice(0, 7)
+      .slice(0, 16)
       .map((step, index) => ({ id: `phase-${index + 1}`, title: step.title }))
     planSize = phases.length
     const encoded = encodeTaskExecutionPlan({ version: 1, phases })
