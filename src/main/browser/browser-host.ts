@@ -666,6 +666,14 @@ class BrowserHost implements BrowserRailHost {
         return { action: 'deny' }
       }
       if (!/^(https?:\/\/|about:blank$|$)/i.test(url)) return { action: 'deny' }
+      // A running task works in one page: a link that opens a new tab loads here instead. The agent
+      // reads and acts on one page, and a second tab split them (26 Nov, runs 21 and 25: a link in
+      // the airline's email opened a tab, then "Sign in" timed out as not visible). A blank page a
+      // script fills in (an OAuth popup) still opens as a tab.
+      if (record.kind === 'task' && /^https?:\/\//i.test(url)) {
+        void this.loadNatively(record.resource, url)
+        return { action: 'deny' }
+      }
       return {
         action: 'allow',
         outlivesOpener: true,
