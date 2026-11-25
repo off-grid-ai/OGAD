@@ -132,11 +132,21 @@ async function runTaskPhases(
         : verdict
     }
   }
-  const found = await runAgentLoop<Buffer>({ goal: await goalWithSites(source.findGoal) }, readPorts)
-  const text = found.outcome === 'success' ? sourceText(lastRead(), input.goal) : ''
+  let found = await runAgentLoop<Buffer>({ goal: await goalWithSites(source.findGoal) }, readPorts)
+  let text = found.outcome === 'success' ? sourceText(lastRead(), input.goal) : ''
+  // One more try: a slip (a click on a ref no longer on the page, three times) ended the read, and a
+  // plan made blind sent the travel desk an invented mail (25 Nov, runs 4 and 13).
+  if (!text) {
+    console.log('[web-use][agent] source read again', { outcome: found.outcome })
+    found = await runAgentLoop<Buffer>({ goal: await goalWithSites(source.findGoal) }, readPorts)
+    text = found.outcome === 'success' ? sourceText(lastRead(), input.goal) : ''
+  }
   console.log('[web-use][agent] source read', { outcome: found.outcome, chars: text.length })
   if (process.env.OFFGRID_WEBUSE_BENCH) console.log('[web-use][trace] source text', JSON.stringify(text))
-  if (!text) return runAgentLoop<Buffer>({ goal: await goalWithSites(input.goal), ...nested }, ports)
+  // Still nothing: stop and say so. Doing "what Sam asked" without his words is guessing.
+  if (!text) {
+    return { outcome: 'fail', summary: `I could not read ${source.name}'s message, so I did not act on it.`, actions: found.actions, handoffs: found.handoffs }
+  }
   const task = taskWithSource(input.goal, source, text)
   // Someone else's words would steer the task: in 'ask' mode the user approves them first
   // (prompt injection); 'bypass' and sandbox profiles go ahead.
@@ -437,7 +447,7 @@ async function runAgentTask(input: BrowserAgentTaskInput): Promise<BrowserPlaywr
   let planSize = 0
   const showPlan = (plan: readonly { title: string }[], current: number): void => {
     const phases = plan
-      .slice(0, 7)
+      .slice(0, 16)
       .map((step, index) => ({ id: `phase-${index + 1}`, title: step.title }))
     planSize = phases.length
     const encoded = encodeTaskExecutionPlan({ version: 1, phases })

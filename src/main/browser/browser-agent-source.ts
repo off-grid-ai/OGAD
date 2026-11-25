@@ -69,7 +69,9 @@ export function sourceText(snapshot: string, goal: string): string {
     const text = TEXT_LINE.exec(line)?.[2] ?? LINK_LINE.exec(line)?.[2]
     if (text) parts.push(text.trim())
   }
-  return parts.join(' ').replace(/\s+/g, ' ').trim().slice(0, 800)
+  // The whole message: its last line is often the ask ("send the reference to travel@"); an 800-char
+  // cut would drop it on a longer email (25 Nov audit).
+  return parts.join(' ').replace(/\s+/g, ' ').trim().slice(0, 4000)
 }
 
 /**
