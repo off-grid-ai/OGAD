@@ -6,7 +6,7 @@ import type { WebUseAgentEndpoint } from '../../shared/web-use-settings'
  * holds a whole type() of an email body: 48 tokens cut it mid-text (25 Nov: the mail body typed
  * again and again, each time cut short).
  */
-const MAX_TOKENS = { planner: 600, actor: 400, evaluator: 96, answerer: 300 } as const
+const MAX_TOKENS = { planner: 600, actor: 400, evaluator: 200, answerer: 300 } as const
 /** A general model writes a little more around the same reply. */
 const GENERAL_MAX_TOKENS = { planner: 800, actor: 500, evaluator: 200, answerer: 400 } as const
 const REQUEST_TIMEOUT_MS = 60_000
