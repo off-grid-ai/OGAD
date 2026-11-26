@@ -161,6 +161,10 @@ async function runTaskPhases(
   // a step belongs to is then a link on the page, as in training. Planned from the source's own
   // app, every step stayed there (25 Nov: "search flights" in the mail app's search box).
   await input.session.call('browser_navigate', { url: 'about:blank' }, input.signal).catch(() => null)
+  // The new tab is blank to the eye while the task is planned (Mac 26 Nov: "the screen where it's
+  // working is blank", it looks stuck): a status card is painted on it, hidden from the page's
+  // accessibility tree, so the snapshot the planner reads is still the bare sites page.
+  await input.session.call('browser_evaluate', { function: PLANNING_CARD(text) }, input.signal).catch(() => null)
   onGoal(task)
   // Flat: the plan from the source is already concrete; a sub-planner per step re-planned each one
   // from the mail app ("Open Sandbox mail, enter offgrid-mail.test as the email address", 25 Nov).
@@ -253,6 +257,35 @@ export function isoDate(text: string, context = ''): string | null {
 
 /** Set a date field (input type=date) to yyyy-mm-dd the way a picker does; typed text does not
  *  land in one. Null when the target is not a date field. */
+/**
+ * A card on the blank planning tab: what the task is, that it is being planned. aria-hidden, so the
+ * accessibility snapshot of the page stays empty (the planner is trained on the bare sites page).
+ */
+export const PLANNING_CARD = (task: string): string => `() => {
+  const old = document.getElementById('offgrid-planning'); if (old) old.remove();
+  const card = document.createElement('div');
+  card.id = 'offgrid-planning';
+  card.setAttribute('aria-hidden', 'true');
+  card.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0b0f0d;color:#e6efe9;font:15px/1.5 system-ui,sans-serif;';
+  const box = document.createElement('div');
+  box.style.cssText = 'max-width:560px;padding:28px 32px;border:1px solid #1f3a2c;border-radius:14px;background:#101814;';
+  const head = document.createElement('div');
+  head.textContent = 'Planning the task';
+  head.style.cssText = 'font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#4ade80;margin-bottom:10px;';
+  const dot = document.createElement('span');
+  dot.style.cssText = 'display:inline-block;width:8px;height:8px;border-radius:50%;background:#4ade80;margin-right:8px;animation:offgridPulse 1.2s ease-in-out infinite;';
+  head.prepend(dot);
+  const body = document.createElement('div');
+  body.textContent = ${JSON.stringify(task.slice(0, 600))};
+  body.style.cssText = 'color:#c8d6ce;';
+  const style = document.createElement('style');
+  style.textContent = '@keyframes offgridPulse{0%,100%{opacity:.3}50%{opacity:1}}';
+  box.append(head, body);
+  card.append(style, box);
+  document.documentElement.append(card);
+  return true;
+}`
+
 const SET_DATE = (iso: string): string => `(el) => {
   if (!el || !/^(date|datetime-local|month)$/.test(el.type)) return 'not a date field'
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
@@ -445,10 +478,16 @@ async function runAgentTask(input: BrowserAgentTaskInput): Promise<BrowserPlaywr
   let shownPlan = ''
   let shownPhase = 0
   let planSize = 0
+  // Milestones an earlier phase of the task finished (reading Sam's email): they stay on the list,
+  // done, above the doing plan. The doing plan replaced them and the finished milestone vanished
+  // (Mac 26 Nov: "it ate up the first milestone it completed").
+  let carried: string[] = []
+  let ownTitles: string[] = []
   const showPlan = (plan: readonly { title: string }[], current: number): void => {
-    const phases = plan
+    ownTitles = plan.map((step) => step.title)
+    const phases = [...carried, ...ownTitles]
       .slice(0, 16)
-      .map((step, index) => ({ id: `phase-${index + 1}`, title: step.title }))
+      .map((title, index) => ({ id: `phase-${index + 1}`, title }))
     planSize = phases.length
     const encoded = encodeTaskExecutionPlan({ version: 1, phases })
     if (encoded !== shownPlan) {
@@ -456,7 +495,7 @@ async function runAgentTask(input: BrowserAgentTaskInput): Promise<BrowserPlaywr
       shownPhase = 0
       input.onStep(encoded)
     }
-    const phase = Math.min(Math.max(current, 1), phases.length)
+    const phase = Math.min(Math.max(carried.length + current, 1), phases.length)
     if (phase > shownPhase) {
       shownPhase = phase
       input.onStep(encodeTaskPhase(`phase-${phase}`))
@@ -644,7 +683,8 @@ async function runAgentTask(input: BrowserAgentTaskInput): Promise<BrowserPlaywr
                 }
               : { depth: event.depth, subgoal: event.goal }
           )
-          if (!event.result) input.onStep(event.goal)
+          // The card shows the part itself, not the models' "(done when: …). Part of: <whole task>" form.
+          if (!event.result) input.onStep(`Working on: ${(event.goal.split(/ \(done when:|\. Part of: | Part of: /)[0] ?? event.goal).trim()}`)
         } else if (event.type === 'verdict') {
           console.log('[web-use][agent] verdict', { kind: event.verdict.kind })
           benchTrace.current?.steps.push({ verdict: event.verdict })
@@ -666,6 +706,9 @@ async function runAgentTask(input: BrowserAgentTaskInput): Promise<BrowserPlaywr
   const nested = input.models.nestedPlanning ? { nested: {} } : {}
   const result = await runTaskPhases(input, ports, () => lastRead, nested, (goal) => {
     goalNow = goal
+    // The source was read: its milestones are done and stay listed above the doing plan.
+    carried = [...carried, ...ownTitles]
+    ownTitles = []
   })
   // A finished task: every stage is done.
   if (result.outcome === 'success' && planSize > shownPhase)
