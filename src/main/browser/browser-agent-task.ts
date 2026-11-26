@@ -650,6 +650,11 @@ async function runAgentTask(input: BrowserAgentTaskInput): Promise<BrowserPlaywr
           benchTrace.current?.steps.push({ verdict: event.verdict })
         } else if (event.type === 'user') {
           input.onStep(event.entry)
+        } else if (event.type === 'progress') {
+          // Mac 26 Nov: the first plan takes a while; say what the run is doing so it never looks stuck.
+          console.log('[web-use][agent] progress', { depth: event.depth ?? 0 })
+          benchTrace.current?.steps.push({ progress: event.text, ...(event.depth ? { depth: event.depth } : {}) })
+          input.onStep(event.text)
         } else if (event.type === 'guard') {
           noteDebug(`harness: ${event.text}`)
           console.log('[web-use][agent] guard', { chars: event.text.length })
