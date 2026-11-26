@@ -43,7 +43,10 @@ async function scoreOnServer(base: string, query: string, units: readonly string
   const response = await fetch(`${base}/v1/rerank`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ query, documents: units, top_n: units.length })
+    // Cut like the in-app path (max_length 128 tokens): the served model's context is 512 tokens,
+    // and one long line over it failed the whole call (26 Nov, flight_cancelled run 9: 516 tokens,
+    // 400, the run stopped after the rebook and claim were done).
+    body: JSON.stringify({ query: query.slice(0, 400), documents: units.map((u) => u.slice(0, 600)), top_n: units.length })
   })
   if (!response.ok) throw new Error(`The web page ranker at ${base} answered ${response.status}`)
   const body = (await response.json()) as { results?: { index: number; relevance_score: number }[] }
