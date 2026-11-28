@@ -172,7 +172,9 @@ export function Onboarding({ onComplete }: OnboardingProps): JSX.Element {
             <div className="absolute right-6 top-6 z-10 w-48">
               <LanguageSelect id="onboarding-language" />
             </div>
-            <LampContainer className="min-h-screen bg-neutral-950">
+            {/* The lamp's geometry is fixed in rem, so on a short window the content rides up into the light.
+                Keep it at least 62rem tall and centred: a short window crops top and bottom equally instead. */}
+            <LampContainer className="absolute inset-x-0 top-1/2 min-h-[max(100vh,62rem)] -translate-y-1/2 bg-neutral-950">
               <motion.div
                 initial={{ opacity: 0.5, y: 100 }}
                 whileInView={{ opacity: 1, y: 0 }}
