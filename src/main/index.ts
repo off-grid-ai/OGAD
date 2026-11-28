@@ -150,7 +150,7 @@ async function createWindow(): Promise<void> {
     height: workAreaSize.height,
     // The old default is now the floor: below this the dense layouts stop working.
     minWidth: 450,
-    minHeight: 670,
+    minHeight: 480,
     show: false,
     title: PRODUCT_NAME,
     autoHideMenuBar: true,
