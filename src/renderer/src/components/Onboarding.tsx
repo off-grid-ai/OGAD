@@ -172,14 +172,19 @@ export function Onboarding({ onComplete }: OnboardingProps): JSX.Element {
             <div className="absolute right-6 top-6 z-10 w-48">
               <LanguageSelect id="onboarding-language" />
             </div>
-            {/* The lamp's geometry is fixed in rem, so on a short window the content rides up into the light.
-                Keep it at least 62rem tall and centred: a short window crops top and bottom equally instead. */}
-            <LampContainer className="absolute inset-x-0 top-1/2 min-h-[max(100vh,62rem)] -translate-y-1/2 bg-neutral-950">
+            {/* Lamp and title are one block, centred in the window. The lamp gets a fixed height, so its
+                light sits at a fixed spot (6.25rem from its top); the title is pulled up to a fixed 6.25rem
+                under the light. Their spacing no longer depends on the window height. The background is
+                translucent, so the lamp's box stays transparent: a second fill would show as a band. */}
+            <div className="flex h-full w-full flex-col items-center justify-center overflow-hidden">
+              <LampContainer className="h-[30rem] min-h-0 shrink-0 bg-transparent">
+                {null}
+              </LampContainer>
               <motion.div
                 initial={{ opacity: 0.5, y: 100 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.3, duration: 0.8, ease: 'easeInOut' }}
-                className="text-center"
+                className="relative z-50 -mt-[17.5rem] px-5 text-center"
               >
                 <div className="mx-auto mb-2 flex size-16 items-center justify-center rounded-2xl border border-green-500/30 bg-neutral-900 shadow-[0_0_48px_-8px_rgb(var(--og-rgb-primary)/0.6)] md:size-20">
                   <img src={logo} alt="" className="size-9 md:size-11" />
@@ -192,7 +197,7 @@ export function Onboarding({ onComplete }: OnboardingProps): JSX.Element {
                   {t('Local models and your data need no Off Grid AI cloud or account.')}
                 </p>
               </motion.div>
-            </LampContainer>
+            </div>
           </motion.div>
         )}
 
