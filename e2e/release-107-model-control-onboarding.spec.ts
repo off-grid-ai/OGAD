@@ -30,7 +30,7 @@ test.afterAll(async () => {
 
 test('explains model location and named Desktop control before setup', async () => {
   const body = page.locator('body')
-  await expect(body).toContainText('Local models and your data need no Off Grid AI cloud')
+  await expect(body).toContainText('No account, and your chats and files stay on it.')
 
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(body).toContainText('Choose what runs on your')

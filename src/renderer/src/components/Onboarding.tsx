@@ -193,8 +193,8 @@ export function Onboarding({ onComplete }: OnboardingProps): JSX.Element {
                   Off Grid AI
                 </h1>
                 <p className="mx-auto mt-4 max-w-xl text-lg text-neutral-400">
-                  <DeviceSentence text={t('Your AI workspace starts on your {0}.')} />{' '}
-                  {t('Local models and your data need no Off Grid AI cloud or account.')}
+                  <DeviceSentence text={t('Your AI, on your {0}.')} />{' '}
+                  {t('No account, and your chats and files stay on it.')}
                 </p>
               </motion.div>
             </div>
