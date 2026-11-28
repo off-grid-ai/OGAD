@@ -15,7 +15,11 @@ import type { PerformancePackStatus } from '../../../../shared/performance-pack'
 import { currentPlatform } from '@renderer/lib/device'
 import { openExternal } from '../../constants/links'
 import { formatStorageBytes } from './storage-format'
-import { Progress, ProgressIndicator, ProgressTrack } from '@offgrid/operator-ui/operator/coss/progress'
+import {
+  Progress,
+  ProgressIndicator,
+  ProgressTrack
+} from '@offgrid/operator-ui/operator/coss/progress'
 import { TextMorph } from '@offgrid/operator-ui/operator/motion/text-morph'
 import { AnimatedNumber } from '@offgrid/operator-ui/operator/motion/animated-number'
 import { TextShimmer } from '@offgrid/operator-ui/operator/text-shimmer'
@@ -109,6 +113,9 @@ export function PerformancePackPanel({
   const installed = status.phase === 'installed'
   const downloading = status.phase === 'downloading'
   const working = WORKING_LABELS[status.phase]
+  // Once the download has started, leaving this screen doesn't stop it, so the way out says
+  // "Continue in background", never "Skip".
+  const underway = downloading || working !== undefined
   const shortOfSpace =
     status.needBytes !== undefined &&
     status.freeBytes !== undefined &&
@@ -136,7 +143,10 @@ export function PerformancePackPanel({
           <h3 className="text-sm font-medium text-white">Use your NVIDIA GPU</h3>
           <p className="mt-1 text-xs leading-5 text-neutral-400">
             One download of {formatStorageBytes(status.bytes)} adds GPU support for the model types
-            below. You can use the app during the download or skip this step.
+            below.{' '}
+            {underway
+              ? 'It keeps downloading in the background while you use the app.'
+              : 'You can use the app during the download or skip this step.'}
           </p>
           {!installed && status.needBytes !== undefined ? (
             <p className={`mt-1 text-[11px] ${shortOfSpace ? 'text-red-400' : 'text-neutral-500'}`}>
@@ -219,7 +229,7 @@ export function PerformancePackPanel({
         ) : null}
         {onSkip ? (
           <Button size="sm" variant="outline" onClick={onSkip}>
-            Skip for now
+            {underway ? 'Continue in background' : 'Skip for now'}
           </Button>
         ) : null}
       </div>
