@@ -26,7 +26,23 @@ function initializeUserData(): void {
   }
 
   const appData = app.getPath('appData')
-  const canonical = join(appData, 'Off Grid AI Desktop')
+  const production = join(appData, 'Off Grid AI Desktop')
+
+  // Dev builds keep their own database, secrets and settings, so testing never touches the
+  // real profile (passwords, meetings, notes). Models are shared: no second multi-GB download.
+  if (!app.isPackaged) {
+    const dev = join(appData, 'Off Grid AI Desktop Dev')
+    fs.mkdirSync(dev, { recursive: true })
+    app.setPath('userData', dev)
+    configureRuntime({
+      modelsDir:
+        readModelStorageChoice(dev) ?? readModelStorageChoice(production) ?? join(production, 'models'),
+    })
+    console.log('[userData] dev path:', dev)
+    return
+  }
+
+  const canonical = production
   fs.mkdirSync(canonical, { recursive: true })
   const move = (fromDir: string, name: string): void => {
     try {
