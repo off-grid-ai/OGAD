@@ -2779,6 +2779,7 @@ function downloadsFile(): string {
 let registryLoaded = false
 /** Downloads a quit or crash cut off, in the order they ran: active ones first, then the queue. */
 const cutOffDownloads: string[] = []
+let startedCutOffs = 0
 function ensureRegistryLoaded(): void {
   if (registryLoaded) return
   registryLoaded = true
@@ -2789,10 +2790,14 @@ function ensureRegistryLoaded(): void {
       // Surface it as explicitly retryable instead of leaving a queue row that can
       // never drain in this fresh process.
       if (p.status === 'downloading' || p.status === 'queued') {
-        if (p.status === 'downloading') cutOffDownloads.unshift(p.modelId)
-        else cutOffDownloads.push(p.modelId)
         p.status = 'failed'
         p.error = DOWNLOAD_INTERRUPTED_ERROR
+      }
+      // A clean quit already saved its downloads as interrupted, so that mark (not the status)
+      // says a quit or crash cut it off. Started ones go first, then the queue in its order.
+      if (p.error === DOWNLOAD_INTERRUPTED_ERROR) {
+        if ((p.percent ?? 0) > 0) cutOffDownloads.splice(startedCutOffs++, 0, p.modelId)
+        else cutOffDownloads.push(p.modelId)
       }
       // Rows saved by earlier builds carry no name.
       p.modelName = displayModelName(p.modelId) ?? p.modelId
