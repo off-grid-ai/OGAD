@@ -977,15 +977,42 @@ code {
 /* Indian languages. Geist has no Indian letters, so each script's system font follows it: Windows has
    Nirmala UI, macOS the Sangam MN, Kohinoor and MN families, Linux Noto. Latin words stay in Geist.
    Joined letters break under negative tracking, so tracking is normal in these languages. */
-:root:is(:lang(hi), :lang(mr), :lang(gu), :lang(te), :lang(ta), :lang(kn), :lang(ml), :lang(bn), :lang(pa), :lang(or), :lang(as)) {
+:root:is(
+  :lang(hi),
+  :lang(mr),
+  :lang(gu),
+  :lang(te),
+  :lang(ta),
+  :lang(kn),
+  :lang(ml),
+  :lang(bn),
+  :lang(pa),
+  :lang(or),
+  :lang(as)
+) {
   --og-indic-fonts:
     'Nirmala UI', 'Kohinoor Devanagari', 'Kohinoor Gujarati', 'Kohinoor Telugu', 'Kohinoor Bangla',
     'Tamil Sangam MN', 'Kannada Sangam MN', 'Malayalam Sangam MN', 'Oriya Sangam MN', 'Gurmukhi MN',
-    'Noto Sans Devanagari', 'Noto Sans Gujarati', 'Noto Sans Telugu', 'Noto Sans Tamil', 'Noto Sans Kannada',
-    'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gurmukhi', 'Noto Sans Oriya';
+    'Noto Sans Devanagari', 'Noto Sans Gujarati', 'Noto Sans Telugu', 'Noto Sans Tamil',
+    'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gurmukhi',
+    'Noto Sans Oriya';
   --og-font-sans: 'Geist', var(--og-indic-fonts), ui-sans-serif, system-ui, sans-serif;
   --og-font-mono: 'Geist Mono', var(--og-indic-fonts), ui-monospace, monospace;
 }
-:root:is(:lang(hi), :lang(mr), :lang(gu), :lang(te), :lang(ta), :lang(kn), :lang(ml), :lang(bn), :lang(pa), :lang(or), :lang(as)) body * {
+:root:is(
+    :lang(hi),
+    :lang(mr),
+    :lang(gu),
+    :lang(te),
+    :lang(ta),
+    :lang(kn),
+    :lang(ml),
+    :lang(bn),
+    :lang(pa),
+    :lang(or),
+    :lang(as)
+  )
+  body
+  * {
   letter-spacing: normal !important;
 }
