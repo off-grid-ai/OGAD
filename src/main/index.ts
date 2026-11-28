@@ -915,6 +915,20 @@ app.whenReady().then(async () => {
     }, 15_000)
   }
 
+  // Downloads a quit or crash cut off carry on by themselves from their partial files.
+  setTimeout(() => {
+    void import('./models-manager')
+      .then((models) => {
+        const resumed = models.resumeInterruptedDownloads((progress) =>
+          BrowserWindow.getAllWindows().forEach((window) =>
+            window.webContents.send('model:download-progress', progress)
+          )
+        )
+        if (resumed.length) console.warn('[models.download] resumed', resumed.length)
+      })
+      .catch((error) => console.error('[models.download] resume failed', error))
+  }, 5_000).unref()
+
   // Saved model servers: read their model lists again, so what each model can do stays current.
   setTimeout(() => {
     void import('./vision/remote-vision-server')

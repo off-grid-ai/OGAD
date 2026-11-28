@@ -140,7 +140,8 @@ export const BONSAI_2_5: ModelEntry = {
   name: 'Bonsai 2.5 27B',
   kind: 'vision',
   org: 'Prism ML',
-  description: 'Compact 27B agent model with tool calling and optional vision; uses the bundled Prism engine.',
+  description:
+    'Compact 27B agent model with tool calling and optional vision; uses the bundled Prism engine.',
   params: 27,
   quality: 25,
   minRamGb: 16,
@@ -600,7 +601,14 @@ export function kevNeedsOnlyRuntime(modelId: string): boolean {
   return Boolean(parts?.modelReady && kevRuntimeToDownload(modelId))
 }
 
-const DESKTOP_CATALOG = [BONSAI_2_5, BONSAI_2, BONSAI_2_9B, DECIDER_2B, DECIDER_2B_VISION, ...KEV_MODELS]
+const DESKTOP_CATALOG = [
+  BONSAI_2_5,
+  BONSAI_2,
+  BONSAI_2_9B,
+  DECIDER_2B,
+  DECIDER_2B_VISION,
+  ...KEV_MODELS
+]
 const DESKTOP_CATALOG_IDS = new Set(DESKTOP_CATALOG.map((model) => model.id))
 
 /** A model only this app's code lists, not the shared catalog or catalog/models.json. It stays
@@ -1417,8 +1425,7 @@ async function downloadModelInner(
           // server reports): running out halfway wastes the time and bandwidth already spent.
           // A restart (200) rewrites the partial file, so its bytes come back too.
           // A server may omit the length; the catalog's size, less what is already on disk, stands in.
-          const needed =
-            remaining || Math.max(0, (file.sizeBytes ?? 0) - (append ? resumeFrom : 0))
+          const needed = remaining || Math.max(0, (file.sizeBytes ?? 0) - (append ? resumeFrom : 0))
           const free = freeBytes(dir)
           const reclaimable = append ? 0 : resumeFrom
           if (free !== null && needed > free + reclaimable) {
@@ -2151,9 +2158,7 @@ async function mediaModelFileName(
     // (another quantization) stands in only when it is not.
     const catalogPackHere =
       e &&
-      (e.files as { name: string }[]).every(
-        (file) => fileSizeOf(llm.getModelsDir(), file.name) > 0
-      )
+      (e.files as { name: string }[]).every((file) => fileSizeOf(llm.getModelsDir(), file.name) > 0)
     const downloaded = catalogPackHere
       ? undefined
       : downloadedVariant(
@@ -2772,6 +2777,8 @@ function downloadsFile(): string {
   return path.join(llm.getModelsDir(), 'downloads.json')
 }
 let registryLoaded = false
+/** Downloads a quit or crash cut off, in the order they ran: active ones first, then the queue. */
+const cutOffDownloads: string[] = []
 function ensureRegistryLoaded(): void {
   if (registryLoaded) return
   registryLoaded = true
@@ -2782,6 +2789,8 @@ function ensureRegistryLoaded(): void {
       // Surface it as explicitly retryable instead of leaving a queue row that can
       // never drain in this fresh process.
       if (p.status === 'downloading' || p.status === 'queued') {
+        if (p.status === 'downloading') cutOffDownloads.unshift(p.modelId)
+        else cutOffDownloads.push(p.modelId)
         p.status = 'failed'
         p.error = DOWNLOAD_INTERRUPTED_ERROR
       }
@@ -2801,6 +2810,23 @@ function persistRegistry(): void {
   } catch {
     /* best effort */
   }
+}
+
+/**
+ * Carry on with the downloads a quit or crash cut off, from their partial files, so nobody has to
+ * press Retry on each one. Downloads the person cancelled or that failed for a reason stay put.
+ * The download queue keeps its own concurrency limit; the rest wait their turn as before.
+ */
+export function resumeInterruptedDownloads(onProgress?: ProgressCb): string[] {
+  ensureRegistryLoaded()
+  const ids = cutOffDownloads.splice(0)
+  for (const id of ids) {
+    if (lastProgress.get(id)?.error !== DOWNLOAD_INTERRUPTED_ERROR) continue
+    void downloadModel(id, onProgress).catch((error) =>
+      console.warn('[models.download] resume failed', id, (error as Error).message)
+    )
+  }
+  return ids
 }
 
 /** All known downloads (active, failed, interrupted) for a download-manager view. */
