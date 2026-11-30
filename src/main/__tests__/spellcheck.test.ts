@@ -43,7 +43,7 @@ describe('spell checking', () => {
 
   it("follows the person's pick over the default", () => {
     expect(plan({ stored: false }).enabled).toBe(false)
-    // Turned on by hand while the app shows English on a Hungarian computer: check Hungarian.
+    // Turned on by hand with no dictionary for the app language: check the computer's language.
     expect(plan({ stored: true, appLanguage: 'ja', systemLanguages: ['hu-HU'] })).toEqual({
       enabled: true,
       languages: ['hu']
