@@ -321,7 +321,7 @@ describe('model-manager GGUF integrity', () => {
     )
   })
 
-  it('reports an offline download clearly and keeps retry plus installed state usable', async () => {
+  it('waits out a dropped network and finishes the download once it returns', async () => {
     const validGguf = Buffer.concat([Buffer.from('GGUF', 'ascii'), Buffer.alloc(2_000, 9)])
     fs.writeFileSync(primary.filePath, validGguf)
     expect(await manager.listInstalled()).toContain(primary.entry.id)
@@ -342,31 +342,19 @@ describe('model-manager GGUF integrity', () => {
       })
     )
 
-    const firstAttempt = await manager.downloadModel(offline.entry.id)
+    const download = manager.downloadModel(offline.entry.id)
+    await vi.waitFor(() => expect(attempts).toBe(1))
+    // While the network is down the download holds its place instead of failing.
+    expect(manager.downloadStatus(offline.entry.id)).toMatchObject({ status: 'downloading' })
 
-    expect(firstAttempt).toEqual({
-      success: false,
-      error: NETWORK_UNAVAILABLE_MESSAGE
-    })
-    expect(fs.existsSync(offline.filePath)).toBe(false)
-    expect(fs.existsSync(`${offline.filePath}.part`)).toBe(false)
-    expect(await manager.listInstalled()).not.toContain(offline.entry.id)
-    expect(await manager.listInstalled()).toContain(primary.entry.id)
-    expect(manager.downloadStatus(offline.entry.id)).toMatchObject({
-      modelId: offline.entry.id,
-      status: 'failed',
-      error: firstAttempt.error
-    })
-
-    const retry = await manager.retryDownload(offline.entry.id)
-
-    expect(retry).toEqual({ success: true })
+    expect(await download).toEqual({ success: true })
+    expect(attempts).toBe(2)
     expect(fs.readFileSync(offline.filePath)).toEqual(validGguf)
     expect(fs.existsSync(`${offline.filePath}.part`)).toBe(false)
     expect(await manager.listInstalled()).toEqual(
       expect.arrayContaining([primary.entry.id, offline.entry.id])
     )
-  })
+  }, 15_000)
 })
 
 describe('active model deletion', () => {

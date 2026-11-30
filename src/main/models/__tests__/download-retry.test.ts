@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest'
+import {
+  downloadRetryDelayMs,
+  isTransientDownloadError,
+  waitUnlessAborted
+} from '../download-error'
+
+const withCode = (message: string, code: string): Error =>
+  Object.assign(new TypeError(message), { cause: { code } })
+
+describe('isTransientDownloadError', () => {
+  it('waits out a dropped or reset connection', () => {
+    expect(isTransientDownloadError(new TypeError('fetch failed'))).toBe(true)
+    expect(isTransientDownloadError(new TypeError('terminated'))).toBe(true)
+    expect(isTransientDownloadError(withCode('fetch failed', 'ECONNRESET'))).toBe(true)
+    expect(isTransientDownloadError(withCode('x', 'EAI_AGAIN'))).toBe(true)
+  })
+
+  it('waits out a busy server', () => {
+    expect(isTransientDownloadError(new Error('HTTP 503 for model.gguf'))).toBe(true)
+    expect(isTransientDownloadError(new Error('HTTP 429 for model.gguf'))).toBe(true)
+  })
+
+  it('fails at once on disk, missing files and bad bytes', () => {
+    expect(isTransientDownloadError(new Error('HTTP 404 for model.gguf'))).toBe(false)
+    expect(isTransientDownloadError(withCode('write', 'ENOSPC'))).toBe(false)
+    expect(isTransientDownloadError(new Error('Not enough disk space.'))).toBe(false)
+    expect(isTransientDownloadError('fetch failed')).toBe(false)
+  })
+})
+
+describe('downloadRetryDelayMs', () => {
+  it('backs off to once a minute', () => {
+    expect([0, 1, 2, 3, 9].map(downloadRetryDelayMs)).toEqual([
+      5_000, 15_000, 30_000, 60_000, 60_000
+    ])
+  })
+})
+
+describe('waitUnlessAborted', () => {
+  it('stops waiting when the download is cancelled', async () => {
+    const controller = new AbortController()
+    const wait = waitUnlessAborted(60_000, controller.signal)
+    controller.abort()
+    await expect(wait).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it('resolves after the wait', async () => {
+    await expect(waitUnlessAborted(1, new AbortController().signal)).resolves.toBeUndefined()
+  })
+})

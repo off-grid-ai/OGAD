@@ -51,3 +51,53 @@ export function downloadFailureMessage(error: unknown): string {
   if (typeof outer?.message === 'string') return outer.message
   return thrownValueMessage(error)
 }
+
+// A dropped connection, a reset socket or a busy server passes. Disk, integrity and other HTTP
+// failures do not, so those still fail at once.
+const TRANSIENT_CODES = new Set([
+  ...NETWORK_UNAVAILABLE_CODES,
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'ETIMEDOUT',
+  'EPIPE',
+  'UND_ERR_SOCKET',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_BODY_TIMEOUT'
+])
+const TRANSIENT_MESSAGES = new Set(['fetch failed', 'terminated', 'socket hang up'])
+const TRANSIENT_HTTP = /^HTTP (408|425|429|5\d\d) /
+
+/** Whether a download failure is the network or server having a moment, worth waiting out. */
+export function isTransientDownloadError(error: unknown): boolean {
+  const code = errorCode(error)
+  if (typeof code === 'string' && TRANSIENT_CODES.has(code)) return true
+  const message = error instanceof Error ? error.message : undefined
+  return message !== undefined && (TRANSIENT_MESSAGES.has(message) || TRANSIENT_HTTP.test(message))
+}
+
+const RETRY_DELAYS_MS = [5_000, 15_000, 30_000]
+const RETRY_MAX_DELAY_MS = 60_000
+/** How long one file keeps retrying without a single new byte before the download fails. */
+export const DOWNLOAD_RETRY_BUDGET_MS = 10 * 60_000
+
+/** The wait before retry number `attempt` (0-based): 5 s, 15 s, 30 s, then every minute. */
+export function downloadRetryDelayMs(attempt: number): number {
+  return RETRY_DELAYS_MS[attempt] ?? RETRY_MAX_DELAY_MS
+}
+
+/** Waits `ms`, or rejects with an AbortError as soon as `signal` aborts. */
+export function waitUnlessAborted(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const abort = (): void => {
+      clearTimeout(timer)
+      reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort)
+      resolve()
+    }, ms)
+    if (signal.aborted) abort()
+    else signal.addEventListener('abort', abort, { once: true })
+  })
+}
