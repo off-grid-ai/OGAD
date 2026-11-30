@@ -4,7 +4,12 @@ import { Switch } from '@offgrid/operator-ui/operator/animate/switch'
 import { persistToggle } from '../lib/persist-toggle'
 import { SettingsRow } from './SettingsRow'
 import { SettingsSelect, type SettingsSelectOption } from './SettingsSelect'
-import { pickedLanguage, setPickedLanguage, systemLanguages } from '../lib/app-language'
+import {
+  onLanguageChanged,
+  pickedLanguage,
+  setPickedLanguage,
+  systemLanguages
+} from '../lib/app-language'
 
 const COMPUTER = 'system'
 
@@ -71,6 +76,41 @@ function ReplyLanguageToggle(): React.JSX.Element {
   )
 }
 
+/**
+ * "Check spelling": main decides the default (on when the app language is the computer's language and has a
+ * dictionary) and applies the switch to the window at once, matching the dictionary to the app language.
+ */
+function SpellcheckToggle(): React.JSX.Element {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    const read = (): void =>
+      void Promise.resolve(window.api.spellcheckEnabled())
+        .then(setOn)
+        .catch(() => {})
+    read()
+    // A new app language can change the default: read again once main has it (sent before this fires).
+    return onLanguageChanged(read)
+  }, [])
+  return (
+    <SettingsRow
+      label="Check spelling"
+      hint="Underlines misspelt words as you type, in the app language."
+      controlId="spell-check"
+      inline
+    >
+      <Switch
+        id="spell-check"
+        checked={on}
+        onCheckedChange={(next) =>
+          void persistToggle(next, on, setOn, (value) =>
+            window.api.saveSetting('spellCheck', value)
+          )
+        }
+      />
+    </SettingsRow>
+  )
+}
+
 /** Settings → Language. */
 export function LanguageSettingsSection(): React.JSX.Element {
   return (
@@ -79,6 +119,7 @@ export function LanguageSettingsSection(): React.JSX.Element {
         <LanguageSelect id="app-language" />
       </SettingsRow>
       <ReplyLanguageToggle />
+      <SpellcheckToggle />
     </>
   )
 }
