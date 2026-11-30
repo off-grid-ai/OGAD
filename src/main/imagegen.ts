@@ -18,7 +18,12 @@ import { modalityQueue, IMAGE_JOB, CHAT_JOB } from './modality-queue/queue'
 import { getResidencyMode } from './runtime-residency'
 import { llm } from './llm'
 import { getSetting } from './database'
-import { QWEN_IMAGE_21_COMPANIONS, sdImagePackFor, type SDImagePack } from '@offgrid/models'
+import {
+  imageEngineSettings,
+  QWEN_IMAGE_21_COMPANIONS,
+  sdImagePackFor,
+  type SDImagePack
+} from '@offgrid/models'
 import { resolveImageDimensions, type ImageDimensionStore } from '../shared/image-dimensions'
 import {
   generatedImageSidecarPath,
@@ -974,6 +979,7 @@ async function runImageGen(
     (isQwenImage21 || (!params.initImage && ggufIsFullCheckpoint(model)))
   if (eligibleForServer) {
     const defaults = standardModelDefaults(base)
+    const engineSettings = imageEngineSettings(base)
     const context: SdServerContext = {
       modelPath: model,
       diffusionFa: true,
@@ -1003,8 +1009,9 @@ async function runImageGen(
           height: params.height ?? defaults.defaultSize,
           steps: params.steps ?? defaults.defaultSteps,
           cfgScale: params.cfgScale ?? defaults.defaultCfg,
-          sampleMethod: isQwenImage21 ? 'euler' : defaults.sampler,
-          scheduler: isQwenImage21 ? 'default' : defaults.scheduler,
+          // Same sampler and scheduler as the one-shot engine: Qwen keeps the engine's own schedule.
+          sampleMethod: engineSettings.sampler,
+          scheduler: engineSettings.scheduler,
           seed,
           refImages: params.initImage
             ? [(await fs.promises.readFile(params.initImage)).toString('base64')]
