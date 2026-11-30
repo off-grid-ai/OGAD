@@ -79,9 +79,26 @@ describe('Qwen image server contract', () => {
 
 // sd-server (master-1127) answers HTTP 400 to any scheduler outside this list
 // (examples/common/options.h); master-1104 silently ignored unknown names.
-const SD_SERVER_SCHEDULERS = ['discrete', 'karras', 'exponential', 'ays', 'gits', 'sgm_uniform',
-  'simple', 'smoothstep', 'kl_optimal', 'lcm', 'bong_tangent', 'ltx2', 'logit_normal', 'flux2',
-  'flux', 'beta', 'llada_image', 'auto']
+const SD_SERVER_SCHEDULERS = [
+  'discrete',
+  'karras',
+  'exponential',
+  'ays',
+  'gits',
+  'sgm_uniform',
+  'simple',
+  'smoothstep',
+  'kl_optimal',
+  'lcm',
+  'bong_tangent',
+  'ltx2',
+  'logit_normal',
+  'flux2',
+  'flux',
+  'beta',
+  'llada_image',
+  'auto'
+]
 
 describe('scheduler names sd-server accepts', () => {
   it.each([
@@ -92,8 +109,11 @@ describe('scheduler names sd-server accepts', () => {
     'juggernautXL_v9.safetensors'
   ])('%s gets a scheduler the server knows, or none', (file) => {
     const settings = imageEngineSettings(file)
-    const sp = buildImgGenRequest({ prompt: 'x', sampleMethod: settings.sampler, scheduler: settings.scheduler })
-      .sample_params as Record<string, unknown>
+    const sp = buildImgGenRequest({
+      prompt: 'x',
+      sampleMethod: settings.sampler,
+      scheduler: settings.scheduler
+    }).sample_params as Record<string, unknown>
     if ('scheduler' in sp) expect(SD_SERVER_SCHEDULERS).toContain(sp.scheduler)
   })
 })
