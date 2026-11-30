@@ -3,22 +3,14 @@ import {
   REASONING_BUDGET_AUTO,
   reasoningBudgetLabel,
   thinkingEffortOf,
+  THINKING_EFFORT_HINTS,
   thinkingEffortsFor,
-  type ThinkingEffort,
   type ThinkingSupport
 } from '@offgrid/models'
 import { Segmented } from '@offgrid/operator-ui/operator/segmented'
 import { SettingsRow as Row } from './SettingsRow'
 import { LLM_SETTINGS_INVALIDATED_EVENT } from '@renderer/lib/settings-invalidation'
 
-const EFFORT_HINTS: Record<ThinkingEffort, string> = {
-  off: 'answers straight away, with no thinking first.',
-  on: 'thinks before answering, for as long as it chooses.',
-  light: 'thinks briefly, then answers.',
-  standard: 'thinks through most questions before answering.',
-  deep: 'thinks at length on hard questions.',
-  unlimited: 'thinks for as long as it wants. It can use the whole reply thinking.'
-}
 
 /** How the active text model takes thinking, re-read whenever the model or its settings change.
  *  Null until known. */
@@ -90,7 +82,7 @@ export function ThinkingEffortRow({
       label="Thinking effort"
       hint={`${name} ${
         effort
-          ? EFFORT_HINTS[effort]
+          ? THINKING_EFFORT_HINTS[effort]
           : `thinks up to ${reasoningBudgetLabel(current)}, set in Thinking budget.`
       }`}
     >
