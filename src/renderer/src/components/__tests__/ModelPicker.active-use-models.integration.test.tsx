@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { ModelPicker } from '../ModelPicker'
 import { withTaskRoles } from './harness/task-roles'
 
@@ -55,7 +55,8 @@ describe('<ModelPicker/> use model details', () => {
     expect(computerUse.textContent).toContain('Reasoning + Specialist')
     // The reasoner is the Text model, listed with Text: only task models here.
     expect(computerUse.textContent).not.toContain('Qwen 3.5 9B')
-    expect(computerUse.textContent).toContain('UI Grounder')
+    // The specialist is chosen in its slot's dropdown: the field shows its name.
+    expect(await within(computerUse).findByDisplayValue('UI Grounder')).toBeTruthy()
 
     const webUse = screen.getByRole('region', { name: 'Web Use' })
     expect(webUse.textContent).toContain('Same as Chat')
