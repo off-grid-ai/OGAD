@@ -157,7 +157,7 @@ export function Onboarding({ onComplete }: OnboardingProps): JSX.Element {
     stepId === 'features'
       ? t('Show me how it works')
       : stepId === 'guide'
-        ? t('Set up my models')
+        ? t('Start chatting')
         : t('Continue')
   const nothingPicked =
     (stepId === 'groups' && picks.groups.length === 0) ||

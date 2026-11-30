@@ -536,7 +536,7 @@ async function activateChat(
   return null
 }
 
-/** The first chat model a new person gets on "Set up my models": LFM3 1.7B. A 1.1 GB download, so
+/** The first chat model a new person gets on "Start chatting": LFM3 1.7B. A 1.1 GB download, so
  *  chat works in minutes, and still smart (reasoning and tool use). The model sized to this computer
  *  stays one click away in Set up your local AI. Mobile starts on the same model. */
 export const STARTER_CHAT_MODEL_ID = 'LiquidAI/LFM3-1.7B-GGUF'

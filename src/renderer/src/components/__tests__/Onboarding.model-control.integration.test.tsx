@@ -163,9 +163,9 @@ describe('desktop onboarding: what you want → which ones → how it works', ()
     await user.click(
       screen.getByRole('checkbox', { name: 'Share anonymous stats and crash reports' })
     )
-    await user.click(button('Set up my models'))
+    await user.click(button('Start chatting'))
     expect(onComplete).toHaveBeenCalledOnce()
-    // Set up my models starts the starter chat model at once, so the first reply is minutes away.
+    // Start chatting starts the starter chat model at once, so the first reply is minutes away.
     expect(quickStart).toHaveBeenCalledOnce()
     expect(sessionStorage.getItem('first_run_session')).toBe('true')
     expect(optIn).toHaveBeenCalledWith('setup')
