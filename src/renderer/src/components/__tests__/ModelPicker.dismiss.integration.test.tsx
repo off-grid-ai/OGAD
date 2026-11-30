@@ -101,7 +101,8 @@ describe('<ModelPicker/> dismissal', () => {
     // The reasoner is the Text model, listed with Text: only task models here.
     expect(computerUse.textContent).not.toContain('Qwen Reasoner')
     expect(computerUse.textContent).toContain('Grounding specialist')
-    expect(computerUse.textContent).toContain('UI-TARS 1.5 7B')
+    // The chosen model is the slot's dropdown field: its value, not its text.
+    expect(within(computerUse).getByDisplayValue('UI-TARS 1.5 7B')).toBeTruthy()
     expect(computerUse.textContent).toContain('On device')
   })
 
