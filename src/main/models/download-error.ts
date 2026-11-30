@@ -68,12 +68,21 @@ const TRANSIENT_CODES = new Set([
 const TRANSIENT_MESSAGES = new Set(['fetch failed', 'terminated', 'socket hang up'])
 const TRANSIENT_HTTP = /^HTTP (408|425|429|5\d\d) /
 
+/** Whether a saved failure message names the network or a busy server, so the download can resume. */
+export function isTransientDownloadFailure(message: string | undefined): boolean {
+  return (
+    message !== undefined &&
+    (message === NETWORK_UNAVAILABLE_MESSAGE ||
+      TRANSIENT_MESSAGES.has(message) ||
+      TRANSIENT_HTTP.test(message))
+  )
+}
+
 /** Whether a download failure is the network or server having a moment, worth waiting out. */
 export function isTransientDownloadError(error: unknown): boolean {
   const code = errorCode(error)
   if (typeof code === 'string' && TRANSIENT_CODES.has(code)) return true
-  const message = error instanceof Error ? error.message : undefined
-  return message !== undefined && (TRANSIENT_MESSAGES.has(message) || TRANSIENT_HTTP.test(message))
+  return isTransientDownloadFailure(error instanceof Error ? error.message : undefined)
 }
 
 const RETRY_DELAYS_MS = [5_000, 15_000, 30_000]

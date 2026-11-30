@@ -19,6 +19,7 @@ import {
   downloadRetryDelayMs,
   isStorageCapacityError,
   isTransientDownloadError,
+  isTransientDownloadFailure,
   waitUnlessAborted
 } from './models/download-error'
 import {
@@ -2834,6 +2835,10 @@ function ensureRegistryLoaded(): void {
       // never drain in this fresh process.
       if (p.status === 'downloading' || p.status === 'queued') {
         p.status = 'failed'
+        p.error = DOWNLOAD_INTERRUPTED_ERROR
+      }
+      // A download the network gave up on in an earlier run resumes like one a quit cut off.
+      if (p.status === 'failed' && isTransientDownloadFailure(p.error)) {
         p.error = DOWNLOAD_INTERRUPTED_ERROR
       }
       // A clean quit already saved its downloads as interrupted, so that mark (not the status)

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   downloadRetryDelayMs,
+  isTransientDownloadFailure,
+  NETWORK_UNAVAILABLE_MESSAGE,
+  STORAGE_FULL_MESSAGE,
   isTransientDownloadError,
   waitUnlessAborted
 } from '../download-error'
@@ -47,5 +50,20 @@ describe('waitUnlessAborted', () => {
 
   it('resolves after the wait', async () => {
     await expect(waitUnlessAborted(1, new AbortController().signal)).resolves.toBeUndefined()
+  })
+})
+
+describe('isTransientDownloadFailure', () => {
+  it('resumes downloads the network gave up on in an earlier run', () => {
+    expect(isTransientDownloadFailure('fetch failed')).toBe(true)
+    expect(isTransientDownloadFailure('terminated')).toBe(true)
+    expect(isTransientDownloadFailure(NETWORK_UNAVAILABLE_MESSAGE)).toBe(true)
+    expect(isTransientDownloadFailure('HTTP 502 for model.gguf')).toBe(true)
+  })
+
+  it('leaves disk and missing-file failures for the person to handle', () => {
+    expect(isTransientDownloadFailure(STORAGE_FULL_MESSAGE)).toBe(false)
+    expect(isTransientDownloadFailure('HTTP 404 for model.gguf')).toBe(false)
+    expect(isTransientDownloadFailure(undefined)).toBe(false)
   })
 })
