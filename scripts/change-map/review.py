@@ -172,7 +172,8 @@ def main(spec_path, out):
         for s in json.load(open(d / 'screens.json')):
             s = dict(s)
             s['id'] = f"{r['surface']}-{s['id']}"
-            s['platform'], s['surface'] = r['platform'], r['surface']
+            # A shot may name its own platform (one review folder holding Chrome and Firefox).
+            s['platform'], s['surface'] = s.get('platform') or r['platform'], r['surface']
 
             def pub(p):
                 if not p:
