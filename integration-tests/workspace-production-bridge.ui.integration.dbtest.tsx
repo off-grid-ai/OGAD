@@ -460,11 +460,12 @@ describe('production workspace bridge', () => {
     'uses the same chat Thinking control for remote provider requests',
     async () => {
       const endpoint = `http://127.0.0.1:${fake.port}/v1`
-      await window.api.setLlmSettings({ reasoningBudget: 1024 })
       try {
         for (const provider of ['openrouter', 'ollama', 'lmstudio', 'ogad'] as const) {
           fake.reset()
           await window.api.setRemoteVisionServer({ provider, endpoint, model: 'integration-model' })
+          // The thinking budget is each model's own: set it once this provider's model is active.
+          await window.api.setLlmSettings({ reasoningBudget: 1024 })
           fake.enqueue(
             { content: `${provider} answered with Thinking on.` },
             { content: 'Try with Thinking off' },
