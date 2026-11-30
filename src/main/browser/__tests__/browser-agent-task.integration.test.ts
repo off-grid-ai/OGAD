@@ -219,7 +219,8 @@ function run(
   const waited: string[] = []
   const guard = new VisionGuard({ taskId, kind: 'web_use' })
   const done = runBrowserAgentTask({
-    goal: 'Save the account form for Asha and report the reference',
+    // One part: a task that names two parts is split into them before the planner plans.
+    goal: 'Save the account form for Asha',
     plan: { version: 1, phases: [] },
     session: page,
     guard,
@@ -478,7 +479,7 @@ describe('Web Use with trained planner, actor and evaluator models', () => {
     expect(outcome.summary).toMatch(/^Web Use stopped: The planner model at .* answered 503/)
   })
 
-  it('reports refused targets, page reactions and a take over, and shows at most seven stages', async () => {
+  it('reports refused targets, page reactions and a take over, and shows every stage of a long plan', async () => {
     const page = new AccountPage()
     page.acceptOnly = true
     page.restless = true
@@ -538,9 +539,9 @@ describe('Web Use with trained planner, actor and evaluator models', () => {
     ).toBe(true)
     expect(started.steps).toContain('wait_idle(): wait_idle the page kept changing')
     expect(started.steps).toContain('move(e1): done')
-    // An eight-step plan shows its first seven as the task's stages.
+    // An eight-step plan shows all eight as the task's stages (the screen holds up to 16).
     const shown = started.steps.map(decodeTaskExecutionPlan).find(Boolean)
-    expect(shown?.phases).toHaveLength(7)
+    expect(shown?.phases).toHaveLength(8)
   }, 20_000)
 
   it('tries a dropped model connection again, then stops with the error', async () => {
