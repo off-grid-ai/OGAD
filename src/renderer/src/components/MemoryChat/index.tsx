@@ -1,4 +1,5 @@
 import { track } from '@renderer/lib/analytics'
+import { FirstModelStatus } from '../setup/FirstModelStatus'
 import { openModelsTab } from '@/lib/readiness-actions'
 import { CHAT_IMAGE_MODE_EVENT, takeImageModeRequest } from '@/lib/chat-image-mode'
 import { openFailureStep } from '@/lib/failure-step'
@@ -5899,6 +5900,8 @@ export function MemoryChat({
                           />
                         ) : (
                           <PromptInputBody>
+                          {/* The first chat model's download, started by onboarding's Start chatting. */}
+                          <FirstModelStatus className="px-3 pt-2" />
                           {/* Dictation: the words appear here as they are spoken, then move into the draft. */}
                           <LiveTranscript
                             subscribe={voiceTurns.subscribeLiveTranscript}
