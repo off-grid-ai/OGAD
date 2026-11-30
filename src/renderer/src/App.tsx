@@ -1150,7 +1150,12 @@ function AppContent(): React.JSX.Element {
     }
   ]
   // What you picked in onboarding leads, in pick order; each row moves there, so nothing is lost.
-  const pickedItems = picked.flatMap((view) =>
+  // Models ends the list: every pick runs on a model, and inside the collapsed System group a new
+  // person never found it.
+  const pickedItems = [
+    ...picked,
+    ...(picked.length && !picked.includes('models') ? ['models'] : [])
+  ].flatMap((view) =>
     featureGroups.flatMap((group) => group.items).filter((item) => item.view === view)
   )
   const navigationGroups = [
