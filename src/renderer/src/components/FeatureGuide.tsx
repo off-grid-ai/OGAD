@@ -461,7 +461,11 @@ function AskPane({
                 {firstLook.map((t) => (
                   <figure key={t.id} className="grid content-start gap-1.5">
                     <MediaFrame topic={t} height="h-40" onClick={() => onShow(t.id)} />
-                    <figcaption className="truncate text-sm text-neutral-300">{t.label}</figcaption>
+                    {/* Each feature links straight to where it is used, not only to its preview. */}
+                    <figcaption className="flex min-w-0 items-center justify-between gap-2">
+                      <span className="truncate text-sm text-neutral-300">{t.label}</span>
+                      <TopicAction topic={t} isPro={isPro} onOpen={onOpen} size="sm" quiet />
+                    </figcaption>
                   </figure>
                 ))}
               </div>
