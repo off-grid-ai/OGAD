@@ -1,0 +1,14 @@
+{
+  "title": "Consumer test round",
+  "features": [],
+  "concepts": ["text", "vault", "writing", "models", "language"],
+  "reviews": [
+    {"dir": "browser-extension/docs/review/consumer-test-round", "surface": "extension", "platform": "Chrome", "features": ["vault", "writing"]}
+  ],
+  "require": {
+    "text": ["Mac", "iPhone", "Android"],
+    "models": ["Mac", "iPhone", "Android"],
+    "vault": ["Chrome", "Firefox"],
+    "writing": ["Chrome", "Firefox"]
+  }
+}
