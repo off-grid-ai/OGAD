@@ -601,7 +601,26 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                   />
                 </Row>
               </div>
-            ) : null}
+            ) : (
+              // A server you run yourself (another Off Grid AI, Ollama, LM Studio) gets screen images
+              // without asking. The switch stays, on and locked, so it does not vanish while the
+              // address is typed.
+              <div className="lg:col-span-2">
+                <Row
+                  inline
+                  label="Allow screen images"
+                  controlId="remote-server-screen-frames"
+                  hint="Always allowed: this is a server you run yourself, so screen images stay on your own computers."
+                >
+                  <Switch
+                    id="remote-server-screen-frames"
+                    aria-label="Allow screen images"
+                    checked
+                    disabled
+                  />
+                </Row>
+              </div>
+            )}
             <Row
               label="Text + Vision"
               controlId="remote-server-model-search"
