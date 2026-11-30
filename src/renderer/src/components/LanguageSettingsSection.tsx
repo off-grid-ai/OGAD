@@ -54,7 +54,7 @@ function ReplyLanguageToggle(): React.JSX.Element {
   return (
     <SettingsRow
       label="Reply in my language"
-      hint="The AI answers in the app language unless you write in another language."
+      hint="The AI always answers in the app language, even when you write in another language."
       controlId="reply-language"
       inline
     >
