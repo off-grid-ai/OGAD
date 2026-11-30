@@ -394,6 +394,58 @@ export function removeRemoteVisionServer(serverId: string): RemoteVisionServerSe
   return getRemoteVisionServerSettings()
 }
 
+// 1x1 PNG: the smallest image a chat endpoint will accept.
+const PROBE_IMAGE =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+
+/**
+ * Whether a model reads images, asked the OpenAI-compatible way: one chat request with a tiny image.
+ * For servers whose /v1/models says nothing about inputs. true = it answered, false = it refused the
+ * image (4xx), null = no answer either way (down, unknown model), so nothing is claimed.
+ */
+export async function probeRemoteImageInput(
+  update: RemoteVisionServerUpdate,
+  modelId: string
+): Promise<boolean | null> {
+  const endpoint = remoteVisionApiBase(remoteVisionEndpoint(update.provider, update.endpoint))
+  if (!endpoint || !modelId) return null
+  const key = update.apiKey?.trim() || (update.serverId ? serverApiKey(update.serverId) : '')
+  try {
+    const response = await fetch(`${endpoint}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(key ? { Authorization: `Bearer ${key}` } : {})
+      },
+      body: JSON.stringify({
+        model: modelId,
+        max_tokens: 1,
+        stream: false,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: 'Reply with one word.' },
+              { type: 'image_url', image_url: { url: PROBE_IMAGE } }
+            ]
+          }
+        ]
+      })
+    })
+    if (response.ok) {
+      await response.body?.cancel().catch(() => {})
+      return true
+    }
+    // Servers refuse an image with 400/415/422, or (llama.cpp and others) a 500 naming it.
+    const body = await response.text().catch(() => '')
+    if ([400, 415, 422].includes(response.status)) return false
+    if (/image|vision|multimodal|mmproj/i.test(body)) return false
+    return null
+  } catch {
+    return null
+  }
+}
+
 export async function testRemoteVisionServer(
   update: RemoteVisionServerUpdate
 ): Promise<RemoteVisionConnectionResult> {
@@ -554,6 +606,14 @@ export async function testRemoteVisionServer(
           outputModalities: outputs.filter((value): value is string => typeof value === 'string'),
           supportedParameters,
           ...(entry.active === true ? { active: true } : {}),
+          // Plain OpenAI /v1/models says nothing about inputs. Unknown, not "text only".
+          ...(modality === 'text' &&
+          !role &&
+          !Array.isArray(entry.architecture?.input_modalities) &&
+          typeof kind !== 'string' &&
+          capabilities.length === 0
+            ? { inputModalitiesUnknown: true }
+            : {}),
           reasoning:
             Boolean(entry.reasoning) ||
             capabilities.includes('reasoning') ||

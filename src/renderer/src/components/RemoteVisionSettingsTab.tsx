@@ -239,6 +239,31 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
     }
   }
 
+  // A server that does not say what a model takes in (plain OpenAI /v1/models) gets asked once,
+  // with one tiny image, when that model is chosen. The answer is saved with the catalog.
+  const checkImageInput = async (
+    update: RemoteVisionServerUpdate,
+    model: RemoteVisionCatalogModel,
+    name: string
+  ): Promise<void> => {
+    if (!model.inputModalitiesUnknown) return
+    setStatus(`Checking whether ${name} reads images...`)
+    const reads = await window.api.probeRemoteImageInput(update, model.id)
+    if (reads === null) {
+      setStatus(`Could not check whether ${name} reads images. Not saved.`)
+      return
+    }
+    const known = (list: RemoteVisionCatalogModel[]): RemoteVisionCatalogModel[] =>
+      list.map((entry) => {
+        if (entry.id !== model.id) return entry
+        const { inputModalitiesUnknown: _unknown, ...rest } = entry
+        return { ...rest, inputModalities: reads ? ['text', 'image'] : ['text'] }
+      })
+    setModels(known)
+    setForm((current) => ({ ...current, modelCatalog: known(current.modelCatalog) }))
+    setStatus(`${name} ${reads ? 'reads images' : 'reads text only'}. Not saved.`)
+  }
+
   const discoverModels = async (
     update: RemoteVisionServerUpdate,
     selectedModel: string
@@ -292,6 +317,9 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
           ? `Connected in ${result.latencyMs} ms. ${discovered.length} model${discovered.length === 1 ? '' : 's'} found.`
           : `Connected in ${result.latencyMs} ms, but no models were found.`
       )
+      const picked = discovered.find((model) => model.id === nextModel)
+      if (picked)
+        await checkImageInput(update, picked, catalogModelName(discovered, picked.id))
     } catch {
       setStatus('Connection failed.')
     } finally {
@@ -678,6 +706,11 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                             setModelQuery(catalogModelName(models, model.id))
                             setShowModels(false)
                             setStatus('Not saved.')
+                            void checkImageInput(
+                              payload(),
+                              model,
+                              catalogModelName(models, model.id)
+                            )
                           }}
                           className="block w-full px-2 py-1.5 text-left text-xs text-neutral-300 hover:bg-neutral-900 hover:text-white"
                         >

@@ -1665,6 +1665,17 @@ export function setupIPC(): void {
       return testRemoteVisionServer(update)
     }
   )
+  ipcMain.handle(
+    'vision:remote-server:probe-images',
+    async (
+      _e,
+      update: import('../shared/remote-vision-server').RemoteVisionServerUpdate,
+      modelId: string
+    ) => {
+      const { probeRemoteImageInput } = await import('./vision/remote-vision-server')
+      return probeRemoteImageInput(update, modelId)
+    }
+  )
   ipcMain.handle('vision:remote-server:remove', async (_e, serverId: string) => {
     const { removeRemoteVisionServer } = await import('./vision/remote-vision-server')
     return removeRemoteVisionServer(serverId)
