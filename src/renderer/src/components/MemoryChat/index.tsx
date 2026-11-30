@@ -108,7 +108,8 @@ import { ImageDimensionFields } from '../ImageDimensionFields'
 import { IMAGE_SETTINGS_CHANGED_EVENT } from '@renderer/lib/image-settings-events'
 import {
   DISPLAY_SETTINGS_INVALIDATED_EVENT,
-  LLM_SETTINGS_INVALIDATED_EVENT
+  LLM_SETTINGS_INVALIDATED_EVENT,
+  invalidateLlmSettings
 } from '@renderer/lib/settings-invalidation'
 import {
   DEFAULT_VOICE_PREFERENCES,
@@ -491,7 +492,7 @@ export function MemoryChat({
   const [incomingFiles, setIncomingFiles] = useState<IncomingSharedFile[]>([])
   // Off unless asked for (Settings -> Model -> Generation details), matching mobile.
   const [showGenerationDetails, setShowGenerationDetails] = useState(false)
-  // Settings -> Chat settings -> Suggest a next message. On unless turned off; read at send time.
+  // Chat settings (gear) -> Chat -> Suggest a next message. On unless turned off; read at send time.
   const [chatSuggestions, setChatSuggestions] = useState(true)
   const chatSuggestionsRef = useRef(chatSuggestions)
   chatSuggestionsRef.current = chatSuggestions
@@ -503,12 +504,6 @@ export function MemoryChat({
         .then((settings) => {
           setShowGenerationDetails(settings.showGenerationDetails === true)
           setChatSuggestions(settings.chatSuggestions !== false)
-          // Settings -> Chat settings -> Thinking effort writes the composer's Thinking switch.
-          // Record it as already saved first, so the persist effect does not write it back.
-          if (typeof settings.composerThinking === 'boolean') {
-            persistedPreferenceValues.current.composerThinking = settings.composerThinking
-            setThinkingEnabled(settings.composerThinking)
-          }
         })
         .catch(() => {})
     }
@@ -902,10 +897,44 @@ export function MemoryChat({
     console.log('MemoryChat effect: persist connectors preference')
     persistChangedPreference('composerConnectorsOn', connectorsOn)
   }, [connectorsOn, persistChangedPreference])
+  // Thinking on/off is the active model's own setting (main keeps one per model). Settings and a
+  // model switch both invalidate the LLM settings, so the switch follows whichever model is active.
+  // The stored value is recorded before it is shown, so showing it never writes it back.
+  const storedThinking = useRef<boolean | undefined>(undefined)
+  const thinkingTouched = useRef(false)
+  useEffect(() => {
+    console.log('MemoryChat effect: active model thinking subscription')
+    const refresh = (): void => {
+      const api = window.api as Partial<typeof window.api>
+      if (!api.getLlmSettings) return
+      void Promise.resolve(api.getLlmSettings())
+        .then(async (settings: { thinking?: boolean } | undefined) => {
+          // A model nobody has chosen for yet follows the composer's old app-wide value.
+          const thinking =
+            typeof settings?.thinking === 'boolean'
+              ? settings.thinking
+              : (await api.getSettings?.())?.composerThinking === true
+          storedThinking.current = thinking
+          setThinkingEnabled(thinking)
+        })
+        .catch(() => {})
+    }
+    refresh()
+    window.addEventListener(LLM_SETTINGS_INVALIDATED_EVENT, refresh)
+    return () => window.removeEventListener(LLM_SETTINGS_INVALIDATED_EVENT, refresh)
+  }, [])
   useEffect(() => {
     console.log('MemoryChat effect: persist thinking preference')
-    persistChangedPreference('composerThinking', thinkingEnabled)
-  }, [persistChangedPreference, thinkingEnabled])
+    if (storedThinking.current === thinkingEnabled) return
+    // Only a click on the switch is a choice to save; loading a value never writes it back.
+    if (!thinkingTouched.current) return
+    storedThinking.current = thinkingEnabled
+    void Promise.resolve(
+      (window.api as Partial<typeof window.api>).setLlmSettings?.({ thinking: thinkingEnabled })
+    )
+      .then(() => invalidateLlmSettings())
+      .catch((error: unknown) => console.error('[chat] could not save thinking:', error))
+  }, [thinkingEnabled])
   useEffect(() => {
     console.log('MemoryChat effect: persist voice-mode preference')
     persistChangedPreference('composerVoiceMode', chatVoiceMode)
@@ -6314,7 +6343,10 @@ export function MemoryChat({
                                   type="button"
                                   variant="outline"
                                   size="sm"
-                                  onClick={() => setThinkingEnabled((t) => !t)}
+                                  onClick={() => {
+                                    thinkingTouched.current = true
+                                    setThinkingEnabled((t) => !t)
+                                  }}
                                   className={`h-8 gap-1.5 rounded-full ${thinkingEnabled ? 'border-green-500 text-primary' : 'text-neutral-400'}`}
                                 >
                                   <Brain className="h-3.5 w-3.5" /> Thinking
