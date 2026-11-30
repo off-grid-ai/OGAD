@@ -33,7 +33,7 @@ function options(
     (slot.role === 'decision' ? isDecisionModel(m) : isGroundingSpecialist(m))
   const list = models.filter(fits).map((m) => ({ value: m.id, label: m.name }))
   if (list.some((o) => o.value === slot.modelId)) return list
-  // A role can still point at a model that is no longer on this device. The card above the dropdown
+  // A role can still point at a model that is no longer on this device. The slot's heading line
   // carries that status (and the button to fetch it), so the option itself is just the name.
   return [...list, { value: slot.modelId, label: slot.modelName }]
 }
