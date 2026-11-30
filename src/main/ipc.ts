@@ -2,6 +2,7 @@ import { ANALYTICS_SETTING_KEYS, isAnalyticsSettingKey } from '../shared/analyti
 import { analytics, countInteraction, reportModelSelected, track } from './analytics'
 import { backendChoicesForUi } from './backend-facts'
 import { settingsChanged } from './settings-version'
+import { applySpellcheck, SPELLCHECK_SETTING_KEY } from './spellcheck'
 import { storageDownloadsActive } from './model-storage-guard'
 import { moveModelStorage } from './model-storage-move'
 import { ipcMain, BrowserWindow, app, clipboard } from 'electron'
@@ -661,6 +662,9 @@ export function setupIPC(): void {
       : app.getVersion()
   )
 
+  // Settings → Language → "Check spelling": the switch shows what the window session does now.
+  ipcMain.handle('spellcheck:enabled', async () => (await applySpellcheck()).enabled)
+
   ipcMain.handle('settings:save', (_, key: string, value: unknown) => {
     if (key === COMPUTER_USE_SETTINGS_KEY) setComputerUseSettings(value)
     else if (key === WEB_USE_SETTINGS_KEY) setWebUseSettings(value)
@@ -674,6 +678,11 @@ export function setupIPC(): void {
       else return false
     } else {
       saveSetting(key, value)
+      if (key === SPELLCHECK_SETTING_KEY || key === 'appLanguage') {
+        void applySpellcheck().catch((error: unknown) =>
+          console.warn('[spellcheck] apply failed', error)
+        )
+      }
       // The key, and the value only when it is a switch: a typed value never leaves.
       if (/^[a-zA-Z][a-zA-Z0-9_]{1,47}$/.test(key)) {
         // snake_case, as OGAM names settings.

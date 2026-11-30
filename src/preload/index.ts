@@ -530,6 +530,7 @@ const offGridApi = {
     ipcRenderer.invoke('ai-logs:related', id),
   aiLogsOpenWindow: (): Promise<void> => ipcRenderer.invoke('ai-logs:open-window'),
   saveSetting: (key: string, value: unknown) => ipcRenderer.invoke('settings:save', key, value),
+  spellcheckEnabled: (): Promise<boolean> => ipcRenderer.invoke('spellcheck:enabled'),
   consoleEnroll: (url: string, token: string) => ipcRenderer.invoke('console:enroll', url, token),
   consoleStatus: () => ipcRenderer.invoke('console:status'),
   consoleSyncNow: () => ipcRenderer.invoke('console:sync-now'),
