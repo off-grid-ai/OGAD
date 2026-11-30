@@ -109,8 +109,14 @@ describe('downloaded chat inventory', () => {
       { id: 'remote', name: 'Remote', kind: 'text', remoteServerId: 'server' }
     ]
     expect(installedTextModelEntries(catalog, ['text', 'vision', 'kev', 'remote'], 1)).toEqual([
-      { id: 'text', name: 'Text', kind: 'chat', object: 'model', owned_by: 'off-grid', created: 1 },
-      { id: 'vision', name: 'Vision', kind: 'vision', object: 'model', owned_by: 'off-grid', created: 1 }
+      {
+        id: 'text', name: 'Text', kind: 'chat', object: 'model', owned_by: 'off-grid', created: 1,
+        architecture: { input_modalities: ['text'], output_modalities: ['text'] }
+      },
+      {
+        id: 'vision', name: 'Vision', kind: 'vision', object: 'model', owned_by: 'off-grid', created: 1,
+        architecture: { input_modalities: ['text', 'image'], output_modalities: ['text'] }
+      }
     ])
   })
 

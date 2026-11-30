@@ -466,6 +466,7 @@ export async function testRemoteVisionServer(
       supported_parameters?: unknown
       reasoning?: unknown
       capabilities?: unknown
+      active?: unknown
       architecture?: { input_modalities?: unknown; output_modalities?: unknown }
     }> = [
       ...new Map(
@@ -508,6 +509,9 @@ export async function testRemoteVisionServer(
       const supportedParameters = Array.isArray(entry.supported_parameters)
         ? entry.supported_parameters.filter((value): value is string => typeof value === 'string')
         : []
+      // An Off Grid gateway older than OpenRouter's fields says tools in its capabilities.
+      if (capabilities.includes('tools') && !supportedParameters.includes('tools'))
+        supportedParameters.push('tools')
       const role: RemoteVisionTaskRole | undefined =
         kind === 'grounding_specialist'
           ? 'grounding'
@@ -549,8 +553,10 @@ export async function testRemoteVisionServer(
           inputModalities: inputs.filter((value): value is string => typeof value === 'string'),
           outputModalities: outputs.filter((value): value is string => typeof value === 'string'),
           supportedParameters,
+          ...(entry.active === true ? { active: true } : {}),
           reasoning:
             Boolean(entry.reasoning) ||
+            capabilities.includes('reasoning') ||
             supportedParameters.includes('reasoning') ||
             supportedParameters.includes('include_reasoning')
         }

@@ -59,7 +59,12 @@ export function installedTextModelEntries(
   return catalog.filter((model) => !model.remoteServerId &&
     (model.kind === 'text' || model.kind === 'vision') && installed.includes(model.id)
   ).map((model) => modelEntry(model.id, model.kind === 'vision' ? 'vision' : 'chat', now, {
-    name: model.name
+    name: model.name,
+    // OpenRouter's fields, which OpenAI-compatible clients read for what a model takes in.
+    architecture: {
+      input_modalities: model.kind === 'vision' ? ['text', 'image'] : ['text'],
+      output_modalities: ['text']
+    }
   }))
 }
 
@@ -78,6 +83,22 @@ export function liveChatCapabilities(props: Record<string, unknown>): string[] |
   ]
 }
 
+/** The loaded model's live capabilities, as our own list and as OpenRouter's fields
+ *  (supported_parameters, architecture.input_modalities) for any OpenAI-compatible client. */
+function liveCapabilityFields(capabilities: string[]): Record<string, unknown> {
+  return {
+    capabilities,
+    supported_parameters: [
+      ...(capabilities.includes('tools') ? ['tools', 'tool_choice'] : []),
+      ...(capabilities.includes('reasoning') ? ['reasoning', 'include_reasoning'] : [])
+    ],
+    architecture: {
+      input_modalities: capabilities.includes('vision') ? ['text', 'image'] : ['text'],
+      output_modalities: ['text']
+    }
+  }
+}
+
 /** The saved chat model leads, marked active, so clients that take the first entry keep the user's
  *  choice; every local chat entry carries the context window the local engine serves, and only
  *  the loaded model carries capabilities (its live ones). */
@@ -91,7 +112,7 @@ export function leadWithActiveChatModel(
     ...entry,
     context_length: contextLength,
     ...(activeId !== null && entry.id === activeId ? { active: true } : {}),
-    ...(loaded && entry.id === loaded.id ? { capabilities: loaded.capabilities } : {})
+    ...(loaded && entry.id === loaded.id ? liveCapabilityFields(loaded.capabilities) : {})
   }))
   return [
     ...marked.filter((entry) => entry.active === true),

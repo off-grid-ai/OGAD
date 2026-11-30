@@ -26,6 +26,8 @@ export interface RemoteVisionCatalogModel {
   outputModalities?: string[]
   supportedParameters?: string[]
   reasoning?: boolean
+  /** The model the server is running now (an Off Grid gateway marks it). */
+  active?: boolean
 }
 
 /**

@@ -1,7 +1,8 @@
 import { ReloadOnPanelChange } from './ReloadOnPanelChange'
 import { flow, track } from '@renderer/lib/analytics'
 import { useEffect, useMemo, useState } from 'react'
-import { modelDisplayName } from '@offgrid/models'
+import { modelDisplayName, type CapabilitySource } from '@offgrid/models'
+import { ModelCapabilityIcons } from './ModelCapabilityIcons'
 import {
   remoteVisionApiBase,
   isRemoteChatModel,
@@ -109,6 +110,17 @@ function normalizeSettings(value: RemoteVisionServerSettings): RemoteVisionServe
 }
 
 /** A model's name, read by the shared resolver: the server's advertised name, else a clean id. */
+/** What a remote server says its model does, in the shape the capability icons read. */
+function remoteCapabilitySource(model: RemoteVisionCatalogModel): CapabilitySource {
+  return {
+    kind: model.inputModalities?.includes('image') ? 'vision' : 'text',
+    name: model.name,
+    sourceModelId: model.id,
+    tools: model.supportedParameters?.includes('tools') === true,
+    reasoning: model.reasoning === true
+  }
+}
+
 function catalogModelName(catalog: RemoteVisionCatalogModel[] | undefined, id: string): string {
   return (
     modelDisplayName(remoteVisionModelId('form', id), {
@@ -205,6 +217,8 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
               .toLowerCase()
               .includes(query))
       )
+      // The running model leads.
+      .sort((a, b) => Number(b.active === true) - Number(a.active === true))
       .slice(0, 75)
   }, [modelQuery, models])
 
@@ -241,11 +255,13 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
       }
       flow.step('remote_server', 'tested')
       const discovered = result.models ?? []
+      // Keep a valid pick; otherwise start from the model the server is running, so a fresh
+      // server works without a decision.
       const nextModel = discovered.some(
         (model) => model.id === selectedModel && isRemoteChatModel(model)
       )
         ? selectedModel
-        : ''
+        : (discovered.find((model) => model.active && isRemoteChatModel(model))?.id ?? '')
       setModels(discovered)
       setForm((current) => ({
         ...current,
@@ -665,8 +681,14 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                           }}
                           className="block w-full px-2 py-1.5 text-left text-xs text-neutral-300 hover:bg-neutral-900 hover:text-white"
                         >
-                          <span className="block truncate">
-                            {catalogModelName(models, model.id)}
+                          <span className="flex items-center gap-1.5">
+                            <span className="truncate">{catalogModelName(models, model.id)}</span>
+                            <ModelCapabilityIcons model={remoteCapabilitySource(model)} />
+                            {model.active ? (
+                              <span className="ml-auto shrink-0 text-[10px] text-green-500">
+                                Running
+                              </span>
+                            ) : null}
                           </span>
                           {catalogModelName(models, model.id) !== model.id ? (
                             <span className="block truncate text-[9px] text-neutral-600">
