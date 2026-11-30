@@ -19,6 +19,8 @@ const rendererEntry = asset(/<script[^>]+src="\.\/(assets\/[^"]+\.js)"/)
 const rendererCss = asset(/<link[^>]+href="\.\/(assets\/[^"]+\.css)"/)
 
 const raw = { gzip: false, brotli: false }
+// One chunk per language, named after the catalog file (desktop.json).
+const CATALOG = 'out/renderer/assets/desktop-*.js'
 
 export default [
   { name: 'main: entry', path: 'out/main/index.js', limit: '2770 kB', ...raw },
@@ -26,5 +28,13 @@ export default [
   { name: 'preload', path: 'out/preload/*.js', limit: '58 kB', ...raw },
   { name: 'renderer: first load (entry JS)', path: rendererEntry, limit: '17460 kB', ...raw },
   { name: 'renderer: first load (CSS)', path: rendererCss, limit: '970 kB', ...raw },
-  { name: 'renderer: all JS', path: 'out/renderer/assets/*.js', limit: '24000 kB', ...raw }
+  // Language catalogs load one at a time (app-language.ts, import.meta.glob), so each has its own
+  // budget and they stay out of the total: adding a language must not grow what one person loads.
+  { name: 'renderer: all JS', path: ['out/renderer/assets/*.js', `!${CATALOG}`], limit: '24000 kB', ...raw },
+  ...fs.globSync(CATALOG, { cwd: root }).map((file) => ({
+    name: `renderer: language catalog ${path.basename(file)}`,
+    path: file,
+    limit: '320 kB',
+    ...raw
+  }))
 ]
