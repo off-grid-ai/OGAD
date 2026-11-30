@@ -889,6 +889,9 @@ const offGridApi = {
 
   // --- LLM inference settings ---
   getLlmSettings: () => ipcRenderer.invoke('llm:get-settings'),
+  /** How the active text model takes thinking: none, on/off, effort levels or a token budget. */
+  getThinkingSupport: (): Promise<import('@offgrid/models').ThinkingSupport> =>
+    ipcRenderer.invoke('llm:thinking-support'),
   setLlmSettings: (s: {
     temperature?: number
     ctxSize?: number
@@ -898,6 +901,9 @@ const offGridApi = {
     repeatPenalty?: number
     maxTokens?: number
     maxToolCalls?: number
+    reasoningBudget?: number
+    /** The active model's own thinking switch. */
+    thinking?: boolean
     systemPrompt?: string
     kvCacheType?: 'f16' | 'q8_0' | 'q4_0'
     flashAttn?: boolean

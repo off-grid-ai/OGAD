@@ -1647,6 +1647,10 @@ export function setupIPC(): void {
     const { llm } = await import('./llm')
     return { ...llm.getSettings(), contextWindow: await llm.contextWindowReport() }
   })
+  ipcMain.handle('llm:thinking-support', async () => {
+    const { llm } = await import('./llm')
+    return llm.thinkingSupport()
+  })
   ipcMain.handle('llm:set-settings', async (_e, s: import('./llm').LlmSettings) => {
     const { llm } = await import('./llm')
     const { isSpeedSettingsPatch } = await import('../shared/best-settings')
