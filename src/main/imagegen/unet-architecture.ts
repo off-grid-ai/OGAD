@@ -97,7 +97,8 @@ export function ggufArchitecture(buf: Buffer): string | null {
 export function unetArchitecture(arch: string | null, fileName: string): UnetArchitecture {
   const a = arch?.trim().toLowerCase()
   if (a === 'sdxl') return { kind: 'sdxl' }
-  if (a && Object.hasOwn(ARCH_LABELS, a)) return { kind: 'other', label: ARCH_LABELS[a] }
+  const label = a && Object.hasOwn(ARCH_LABELS, a) ? ARCH_LABELS[a] : undefined
+  if (label) return { kind: 'other', label }
   if (/qwen[-_]?image/i.test(fileName)) return { kind: 'other', label: 'Qwen-Image' }
   return { kind: 'unknown' }
 }
@@ -119,11 +120,14 @@ export function unetOnlyErrorMessage(
 ): string {
   const lead = `"${base}" is a UNET-only model — it has no built-in text encoder or VAE, so it can't generate on its own`
   const reason =
-    a.kind === 'other'
-      ? `. It's a ${a.label} model, and this app can't load a ${a.label} model from separate parts, so it isn't supported. `
-      : a.kind === 'sdxl'
-        ? ` (it needs SDXL CLIP-L, CLIP-G and a VAE, which aren't installed). `
-        : ` (this app can only complete an SDXL model this way, with SDXL CLIP-L, CLIP-G and a VAE, which aren't installed). `
+    a.kind === 'other' && a.label === ARCH_LABELS.qwen_image
+      ? // Qwen-Image 2.1 runs from its own pack (an earlier path); other Qwen-Image builds don't.
+        `. It's a Qwen-Image model, and this build of it isn't supported: the app runs Qwen-Image 2.1 only (download it from Models), not Qwen-Image Edit or the original Qwen-Image. `
+      : a.kind === 'other'
+        ? `. It's a ${a.label} model, and this app can't load a ${a.label} model from separate parts, so it isn't supported. `
+        : a.kind === 'sdxl'
+          ? ` (it needs SDXL CLIP-L, CLIP-G and a VAE, which aren't installed). `
+          : ` (this app can only complete an SDXL model this way, with SDXL CLIP-L, CLIP-G and a VAE, which aren't installed). `
   const next = usableModels.length
     ? `Pick a complete model instead: ${usableModels.slice(0, 4).join(', ')}.`
     : `Download a complete checkpoint (e.g. SDXL-Lightning) or Z-Image.`

@@ -123,6 +123,8 @@ describe('unetOnlyErrorMessage', () => {
     expect(msg).toContain(`"${QWEN_FILE}" is a UNET-only model`)
     expect(msg).toContain("It's a Qwen-Image model")
     expect(msg).toContain("isn't supported")
+    // The Qwen-Image build the app does run is named, so the message never reads as "no Qwen at all".
+    expect(msg).toContain('Qwen-Image 2.1')
     expect(msg).not.toMatch(/SDXL CLIP|CLIP-L|CLIP-G/)
   })
   it('SDXL: names the SDXL companions that are missing', () => {
