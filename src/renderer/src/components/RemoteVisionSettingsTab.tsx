@@ -122,6 +122,8 @@ function remoteCapabilitySource(model: RemoteVisionCatalogModel): CapabilitySour
 }
 
 function catalogModelName(catalog: RemoteVisionCatalogModel[] | undefined, id: string): string {
+  // No model picked: an empty name, never the form's internal server id ("Remote vision form").
+  if (!id) return ''
   return (
     modelDisplayName(remoteVisionModelId('form', id), {
       remote: [{ serverId: 'form', models: catalog ?? [] }]
