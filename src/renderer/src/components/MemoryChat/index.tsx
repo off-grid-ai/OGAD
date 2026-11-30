@@ -326,6 +326,9 @@ const QUEUE_LABELS: MessageQueueLabels = {
   editField: 'Edit queued message'
 }
 
+// How long after the busy set changes a chat re-checks that something still runs it.
+const ORPHANED_RUN_CHECK_MS = 2_000
+
 /** The image sizes the composer offers, as segmented options. */
 const IMAGE_SIZE_OPTIONS = [
   ...IMAGE_SIZE_PRESETS.map((size) => ({ id: String(size), label: String(size) })),
@@ -1151,6 +1154,31 @@ export function MemoryChat({
     const detail: RunEvent = { action: 'attach', conversationId, owner: streamConvRef.current }
     window.dispatchEvent(new CustomEvent('offgrid:chat-run', { detail }))
   }
+  // A chat stays busy only while something runs it. A comic whose pages finished while this view
+  // remounted kept "Working" up with nothing left to stop (30 Nov). Shortly after the busy set
+  // changes, a chat with no claiming sender, no model stream and no image or video job is released.
+  // Every sender claims its run from its first step, so a live run is never released here.
+  useEffect(() => {
+    if (!generatingConvs.size) return
+    const timer = setTimeout(() => {
+      void (async () => {
+        const active = (await window.api.getActiveRagStreams?.().catch(() => [])) ?? []
+        for (const cid of [...generatingRef.current]) {
+          const running =
+            rendererOwnsRun(cid) ||
+            cid === imageGenConv ||
+            cid === videoGenConv ||
+            active.some((stream) => stream.conversationId === cid)
+          if (running) continue
+          markGenerating(cid, false)
+          drainQueue(cid)
+        }
+      })()
+    }, ORPHANED_RUN_CHECK_MS)
+    return () => clearTimeout(timer)
+    // rendererOwnsRun reads live listeners; the check reruns whenever the busy set or a job owner changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [generatingConvs, imageGenConv, videoGenConv, markGenerating])
   // Accumulated reasoning per streamId, mirrored from the onRagStream reasoning
   // events. Read DETERMINISTICALLY at persist time — reading it out of a
   // setConvMessages updater (a state-updater side effect) was unreliable: React
