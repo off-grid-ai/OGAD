@@ -136,16 +136,20 @@ describe('<ModelPicker/> dismissal', () => {
 
     render(<ModelPicker onClose={() => {}} />)
 
-    const card = await screen.findByLabelText('Computer Use Grounding specialist active model')
-    expect(card.textContent).toContain('UI-Mate 9B')
-    expect(card.textContent).not.toContain('model-package-v1:')
+    // The slot is one dropdown: the chosen model shows by name in its field, never its package id.
+    const slot = await screen.findByRole('region', { name: 'Computer Use Grounding specialist' })
+    expect(await within(slot).findByDisplayValue('UI-Mate 9B')).toBeTruthy()
+    expect(slot.textContent).not.toContain('model-package-v1:')
   })
 
   it('shows and activates a saved remote model through the shared model seam', async () => {
     const user = userEvent.setup()
     const activateModel = renderPickerWithRemote()
-    const card = (): HTMLElement => screen.getByLabelText('Text & Vision active model')
-    await waitFor(() => expect(card().textContent).toContain('None selected'))
+    const slot = (): HTMLElement => screen.getByRole('region', { name: 'Text & Vision' })
+    const field = (): HTMLInputElement =>
+      within(slot()).getByRole('combobox', { name: 'Text & Vision model' })
+    // Nothing chosen yet: the field is empty and offers the search.
+    await waitFor(() => expect(field().value).toBe(''))
     await user.click(screen.getByRole('combobox', { name: 'Text & Vision model' }))
     // The row now also carries capability icons, so match the model by name within the option.
     await user.click(await screen.findByRole('option', { name: /google\/gemma-4 · Remote/ }))
@@ -156,9 +160,9 @@ describe('<ModelPicker/> dismissal', () => {
         'model_picker'
       )
     )
-    await waitFor(() => expect(card().textContent).toContain('google/gemma-4'))
-    // Remote now reads as a cloud icon, not the word — its accessible name still says "Remote".
-    expect(within(card()).getByLabelText('Remote')).toBeTruthy()
+    await waitFor(() => expect(field().value).toContain('google/gemma-4'))
+    // Remote reads as a cloud icon on the slot's heading line; its accessible name says "Remote".
+    expect(within(slot()).getByLabelText('Remote')).toBeTruthy()
   })
 
   it('offers a remote voice model and activates it through the shared model seam', async () => {
