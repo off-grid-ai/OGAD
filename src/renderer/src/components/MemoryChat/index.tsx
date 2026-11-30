@@ -491,14 +491,28 @@ export function MemoryChat({
   const [incomingFiles, setIncomingFiles] = useState<IncomingSharedFile[]>([])
   // Off unless asked for (Settings -> Model -> Generation details), matching mobile.
   const [showGenerationDetails, setShowGenerationDetails] = useState(false)
+  // Settings -> Chat settings -> Suggest a next message. On unless turned off; read at send time.
+  const [chatSuggestions, setChatSuggestions] = useState(true)
+  const chatSuggestionsRef = useRef(chatSuggestions)
+  chatSuggestionsRef.current = chatSuggestions
   useEffect(() => {
     console.log('MemoryChat effect: display settings subscription')
     const refresh = (): void => {
       void window.api
         .getSettings()
-        .then((settings) => setShowGenerationDetails(settings.showGenerationDetails === true))
+        .then((settings) => {
+          setShowGenerationDetails(settings.showGenerationDetails === true)
+          setChatSuggestions(settings.chatSuggestions !== false)
+          // Settings -> Chat settings -> Thinking effort writes the composer's Thinking switch.
+          // Record it as already saved first, so the persist effect does not write it back.
+          if (typeof settings.composerThinking === 'boolean') {
+            persistedPreferenceValues.current.composerThinking = settings.composerThinking
+            setThinkingEnabled(settings.composerThinking)
+          }
+        })
         .catch(() => {})
     }
+    refresh()
     window.addEventListener(DISPLAY_SETTINGS_INVALIDATED_EVENT, refresh)
     return () => window.removeEventListener(DISPLAY_SETTINGS_INVALIDATED_EVENT, refresh)
   }, [])
@@ -3196,6 +3210,7 @@ export function MemoryChat({
           !tr.cutoff &&
           !cancelledRef.current.has(convId) &&
           imageRequests.length === 0 &&
+          chatSuggestionsRef.current &&
           toolCalls.every((call) => call.status === 'completed')
         ) {
           void Promise.resolve()
@@ -5942,6 +5957,7 @@ export function MemoryChat({
                             mode={mode}
                             suggestion={
                               activeConversationId &&
+                              chatSuggestions &&
                               nextMessages[activeConversationId]?.messageId === messages.at(-1)?.id &&
                               nextMessages[activeConversationId]?.answer === messages.at(-1)?.content
                                 ? nextMessages[activeConversationId]?.text
