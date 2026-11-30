@@ -8,7 +8,8 @@ import {
   LockSimpleIcon,
   NotePencilIcon,
   PaperPlaneRightIcon,
-  SparkleIcon
+  SparkleIcon,
+  SlidersHorizontalIcon
 } from '@phosphor-icons/react'
 import { PageShell } from './PageShell'
 import { Button } from './ui/button'
@@ -794,6 +795,23 @@ export function FeatureGuide({
       title="What it does for you"
       eyebrow="Off Grid AI"
       description="Everything runs on your own computer and phone. Ask, or pick a feature to see it."
+      actions={
+        // Your picks decide the menu; change them from here as well as from Settings.
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() =>
+            window.dispatchEvent(
+              new CustomEvent('og:navigate', {
+                detail: { view: 'settings', section: 'what-you-use' }
+              })
+            )
+          }
+        >
+          <SlidersHorizontalIcon className="h-4 w-4" />
+          What you use
+        </Button>
+      }
     >
       {body}
     </PageShell>
