@@ -33,7 +33,9 @@ beforeEach(() => {
       getSettings: async () => ({ ...savedSettings }),
       saveSetting: async (key: string, value: unknown) => {
         savedSettings[key] = value
-      }
+      },
+      // Main decides spell checking from the saved switch; unset here, it reads as off.
+      spellcheckEnabled: async () => savedSettings.spellCheck === true
     }
   })
 })
