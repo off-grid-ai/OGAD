@@ -23,7 +23,8 @@ import {
   invalidateDisplaySettings,
   invalidateLlmSettings
 } from '@renderer/lib/settings-invalidation'
-import { ThinkingEffortRow, useThinkingSupport } from './ThinkingEffortRow'
+import { ThinkingEffortRow } from './ThinkingEffortRow'
+import { useThinkingSupport } from '@renderer/hooks/useThinkingSupport'
 import {
   openActiveModelsPanel,
   type ModelSettingsPanelTab as Tab
