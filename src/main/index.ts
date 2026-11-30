@@ -148,7 +148,7 @@ async function createWindow(): Promise<void> {
   const mainWindow = new BrowserWindow({
     width: workAreaSize.width,
     height: workAreaSize.height,
-    // The old default is now the floor: below this the dense layouts stop working.
+    // Low enough to stack the app with other windows on one portrait monitor (Mac 28 Nov 2026).
     minWidth: 450,
     minHeight: 480,
     show: false,
