@@ -64,10 +64,31 @@ export function requestApplicationRelaunch(source: ApplicationRelaunchSource): v
   source.quit()
 }
 
-export function commitApplicationRelaunch(source: ApplicationRelaunchSource): void {
+/** Relaunches that each come within this many seconds of the previous start count as a chain. */
+const QUICK_RELAUNCH_SECONDS = 60
+/** A chain this long is a loop: the app stays closed instead of restarting again. */
+const MAX_QUICK_RELAUNCHES = 3
+/** Carried to the replacement through the environment Electron's relaunch inherits. */
+const QUICK_RELAUNCH_ENV = 'OFFGRID_QUICK_RELAUNCHES'
+
+export function commitApplicationRelaunch(
+  source: ApplicationRelaunchSource,
+  uptimeSeconds: number = process.uptime()
+): void {
   if (!pendingRelaunch) return
   const { options } = pendingRelaunch
   pendingRelaunch = null
+  // A process that relaunches soon after it started, again and again, is a crash or restart loop
+  // (#217). Count those starts and stop the chain rather than restart forever.
+  const previous = Number(process.env[QUICK_RELAUNCH_ENV]) || 0
+  const quick = uptimeSeconds < QUICK_RELAUNCH_SECONDS ? previous + 1 : 0
+  if (quick > MAX_QUICK_RELAUNCHES) {
+    console.error(
+      `[relaunch] ${previous} restarts in a row within ${QUICK_RELAUNCH_SECONDS}s of start; not restarting again`
+    )
+    return
+  }
+  process.env[QUICK_RELAUNCH_ENV] = String(quick)
   // An AppImage runs from a temporary mount that is gone once this process exits: relaunch the
   // AppImage file itself.
   const appImage = process.env.APPIMAGE
