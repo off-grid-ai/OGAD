@@ -109,16 +109,17 @@ const iconNames = (element: HTMLElement): string[] =>
     .map((icon) => icon.getAttribute('aria-label') ?? '')
 
 describe('<ModelPicker/> capabilities', () => {
-  it('names what the chosen chat model can do on its card', async () => {
+  it('names what the chosen chat model can do on its slot', async () => {
     renderPicker()
-    const card = await screen.findByLabelText('Text & Vision active model')
-    await within(card).findByText('Gemma 4 E4B')
-    expect(iconNames(card)).toEqual(['Sees images', 'Calls tools', 'Reasons step by step'])
+    // The slot is one dropdown: the chosen model is its field's value, its capabilities sit on the heading.
+    const slot = await screen.findByRole('region', { name: 'Text & Vision' })
+    await within(slot).findByDisplayValue('Gemma 4 E4B')
+    expect(iconNames(slot)).toEqual(['Sees images', 'Calls tools', 'Reasons step by step'])
   })
 
   it('lists the other chat models with their capabilities and size, never a staged decision model', async () => {
     renderPicker()
-    await screen.findByText('Gemma 4 E4B')
+    await screen.findByDisplayValue('Gemma 4 E4B')
     await userEvent.setup().click(screen.getByRole('combobox', { name: 'Text & Vision model' }))
     const qwen = await screen.findByRole('option', { name: /^Qwen 3\.8 4B Distill/ })
     expect(iconNames(qwen)).toEqual(['Calls tools'])
@@ -132,18 +133,18 @@ describe('<ModelPicker/> capabilities', () => {
 
   it('marks image-to-image on image models, and never "sees images" for a generator', async () => {
     renderPicker()
-    const card = await screen.findByLabelText('Image active model')
-    await within(card).findByText('Qwen-Image 2.1')
-    expect(iconNames(card)).toEqual(['Image to image'])
+    const slot = await screen.findByRole('region', { name: 'Image' })
+    await within(slot).findByDisplayValue('Qwen-Image 2.1')
+    expect(iconNames(slot)).toEqual(['Image to image'])
     await userEvent.setup().click(screen.getByRole('combobox', { name: 'Image model' }))
     expect(iconNames(await screen.findByRole('option', { name: /^Z-Image Turbo/ }))).toEqual([])
   })
 
   it('marks many languages on multilingual transcription, not on an English-only build', async () => {
     renderPicker()
-    const card = await screen.findByLabelText('Transcription active model')
-    await within(card).findByText('Whisper Small')
-    expect(iconNames(card)).toEqual(['Many languages'])
+    const slot = await screen.findByRole('region', { name: 'Transcription' })
+    await within(slot).findByDisplayValue('Whisper Small')
+    expect(iconNames(slot)).toEqual(['Many languages'])
     await userEvent.setup().click(screen.getByRole('combobox', { name: 'Transcription model' }))
     expect(
       iconNames(await screen.findByRole('option', { name: /^Whisper Small English/ }))
