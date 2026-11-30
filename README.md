@@ -56,7 +56,7 @@
 Off Grid AI is a **local-first AI runtime** for your desktop. Download open models from the
 built-in catalog (or any GGUF from Hugging Face) and use them across every modality — all
 inference runs on your hardware via bundled `llama.cpp`, `stable-diffusion.cpp`,
-`whisper.cpp`, and Kokoro. Nothing routes through a server we own; your conversations,
+`whisper.cpp`, [`sherpa-onnx`](https://github.com/k2-fsa/sherpa-onnx), and Kokoro. Nothing routes through a server we own; your conversations,
 files, and models never leave your device. Anonymous usage data and crash reports are sent
 only if you turn them on.
 
@@ -101,7 +101,7 @@ The free, open app is a complete on-device AI studio:
   Ships **SDXL-Lightning** (few-step, fast), SDXL, SD 1.5/2.1, and **Z-Image-Turbo**
   (2026 flagship, ~8-step). Live per-step preview, progress + ETA, cancel, lightbox, and
   an artifacts gallery of everything you've generated.
-- **Voice** — speech-to-text (whisper) and text-to-speech (**Kokoro-82M**, multilingual),
+- **Voice** — speech-to-text (whisper, or NVIDIA Parakeet via [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)) and text-to-speech (**Kokoro-82M**, multilingual),
   plus a hands-free voice mode.
 - **Artifacts / canvas** — the model's HTML, React/JSX, SVG, Mermaid, and Markdown render
   live in a sandboxed iframe (no network/file access); Code/Preview toggle, download,
