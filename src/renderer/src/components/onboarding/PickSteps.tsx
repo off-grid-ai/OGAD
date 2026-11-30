@@ -98,7 +98,7 @@ function groupIsPro(id: OnboardingGroupId): boolean {
 
 function ProTag(): JSX.Element {
   return (
-    <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+    <span className="shrink-0 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
       Pro
     </span>
   )
@@ -270,7 +270,11 @@ export function WhatYouUse({
       </p>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] items-start gap-x-4 gap-y-5">
         {onboardingGroups(PLATFORM).map((g) => (
-          <section key={g.id} aria-labelledby={`what-you-use-${g.id}`} className="grid gap-2">
+          <section
+            key={g.id}
+            aria-labelledby={`what-you-use-${g.id}`}
+            className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2"
+          >
             <h3
               id={`what-you-use-${g.id}`}
               className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground"
@@ -282,7 +286,7 @@ export function WhatYouUse({
               const on = picks.parts.includes(p.id)
               const readiness = on ? (readinessOf?.(p) ?? null) : null
               return (
-                <div key={p.id} className={cn(choice(on), 'grid')}>
+                <div key={p.id} className={cn(choice(on), 'grid min-w-0 grid-cols-[minmax(0,1fr)]')}>
                   <button
                     type="button"
                     role="checkbox"
@@ -293,11 +297,11 @@ export function WhatYouUse({
                   >
                     <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-foreground" />
                     <span className="flex min-w-0 flex-1 items-center gap-2 text-sm text-foreground">
-                      <span className="truncate">{p.name}</span>
+                      <span className="min-w-0 break-words">{p.name}</span>
                       {isPro(p) ? <ProTag /> : null}
                     </span>
                     {readiness?.ready ? (
-                      <span className="font-mono text-[10px] uppercase tracking-widest text-green-500">
+                      <span className="shrink-0 font-mono text-[10px] uppercase tracking-widest text-green-500">
                         {t('Ready')}
                       </span>
                     ) : null}
