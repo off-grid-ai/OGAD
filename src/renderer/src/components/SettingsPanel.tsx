@@ -19,9 +19,11 @@ import {
 } from '@renderer/lib/ctx-options'
 import { formatContextWindow, resolveActiveTextModel } from '@renderer/lib/model-summary'
 import {
+  LLM_SETTINGS_INVALIDATED_EVENT,
   invalidateDisplaySettings,
   invalidateLlmSettings
 } from '@renderer/lib/settings-invalidation'
+import { ThinkingEffortRow, useThinkingSupport } from './ThinkingEffortRow'
 import {
   openActiveModelsPanel,
   type ModelSettingsPanelTab as Tab
@@ -99,6 +101,7 @@ type LlmSettings = {
   maxTokens?: number
   maxToolCalls?: number
   reasoningBudget?: number
+  thinking?: boolean
   systemPrompt?: string
   kvCacheType?: KvCacheType
   flashAttn?: boolean
@@ -416,6 +419,8 @@ export function SettingsPanel({
   const [dflashModels, setDflashModels] = useState<DraftModelOption[]>([])
   // Default hidden, like mobile: the numbers are for when you go looking, not a permanent fixture.
   const [showGenerationDetails, setShowGenerationDetails] = useState(false)
+  const [chatSuggestions, setChatSuggestions] = useState(true)
+  const thinkingSupport = useThinkingSupport()
   // The count a stepper returns to when "Choose automatically" is turned off again.
   const [manualThreads, setManualThreads] = useState(8)
   const [manualDraftMax, setManualDraftMax] = useState(4)
@@ -434,6 +439,17 @@ export function SettingsPanel({
     }
     window.addEventListener('offgrid-tools-enabled-changed', syncToolsEnabled)
     return () => window.removeEventListener('offgrid-tools-enabled-changed', syncToolsEnabled)
+  }, [])
+  // The Chat section writes the thinking budget too: re-read it so the budget picker below agrees.
+  useEffect(() => {
+    const refresh = (): void => {
+      void (window.api as Partial<typeof window.api>)
+        .getLlmSettings?.()
+        .then((v: LlmSettings) => setS(v))
+        .catch(() => {})
+    }
+    window.addEventListener(LLM_SETTINGS_INVALIDATED_EVENT, refresh)
+    return () => window.removeEventListener(LLM_SETTINGS_INVALIDATED_EVENT, refresh)
   }, [])
 
   const refreshConnectors = useCallback((): void => {
@@ -495,6 +511,7 @@ export function SettingsPanel({
       .getSettings?.()
       .then((settings) => {
         setShowGenerationDetails(settings.showGenerationDetails === true)
+        setChatSuggestions(settings.chatSuggestions !== false)
         setToolsEnabled(settings.toolsEnabled !== false)
         setConnectorsEnabled(settings.connectorsEnabled !== false)
         setKnowledgeRetrieval(
@@ -549,6 +566,14 @@ export function SettingsPanel({
    * the engine, and putting a UI toggle in the engine's parameter block would send a pointless
    * reconfigure on every flip.
    */
+  /** Chat reads it after each answer; a display setting, so it rides saveSetting like the one above. */
+  const toggleChatSuggestions = (on: boolean): void => {
+    setChatSuggestions(on)
+    void Promise.resolve(window.api.saveSetting('chatSuggestions', on))
+      .then(() => invalidateDisplaySettings())
+      .catch(() => setChatSuggestions(!on))
+  }
+
   const toggleGenerationDetails = (): void => {
     const next = !showGenerationDetails
     setShowGenerationDetails(next)
@@ -844,29 +869,41 @@ export function SettingsPanel({
                   ]}
                 />
               </Row>
-              <Row
-                inline
-                label="Thinking budget"
-                controlId="thinking-budget"
-                hint={
-                  (s.reasoningBudget ?? REASONING_BUDGET_AUTO) === REASONING_BUDGET_AUTO
-                    ? 'Auto: when Thinking is on, the model reasons for as long as it wants - it can spend the whole response reasoning and never answer.'
-                    : 'Cap on the tokens spent thinking. At the cap the model stops reasoning and answers. Cannot exceed Max output.'
-                }
-              >
-                <SettingsSelect
-                  id="thinking-budget"
-                  label="Thinking budget"
-                  value={String(s.reasoningBudget ?? REASONING_BUDGET_AUTO)}
-                  onValueChange={(value) =>
-                    set(budgetChange(budgetSettings, { reasoningBudget: Number(value) }))
-                  }
-                  options={thinkingBudgetOptions(budgetSettings).map((value) => ({
-                    value: String(value),
-                    label: reasoningBudgetLabel(value)
-                  }))}
+              {thinkingSupport ? (
+                <ThinkingEffortRow
+                  support={thinkingSupport}
+                  modelName={activeModelName}
+                  thinking={s.thinking}
+                  budget={s.reasoningBudget}
+                  allowedBudgets={thinkingBudgetOptions(budgetSettings)}
+                  onChange={(patch) => set(budgetChange(budgetSettings, patch))}
                 />
-              </Row>
+              ) : null}
+              {thinkingSupport?.kind === 'budget' ? (
+                <Row
+                  inline
+                  label="Thinking budget"
+                  controlId="thinking-budget"
+                  hint={
+                    (s.reasoningBudget ?? REASONING_BUDGET_AUTO) === REASONING_BUDGET_AUTO
+                      ? 'Auto: when Thinking is on, the model reasons for as long as it wants - it can spend the whole response reasoning and never answer.'
+                      : 'Cap on the tokens spent thinking. At the cap the model stops reasoning and answers. Cannot exceed Max output.'
+                  }
+                >
+                  <SettingsSelect
+                    id="thinking-budget"
+                    label="Thinking budget"
+                    value={String(s.reasoningBudget ?? REASONING_BUDGET_AUTO)}
+                    onValueChange={(value) =>
+                      set(budgetChange(budgetSettings, { reasoningBudget: Number(value) }))
+                    }
+                    options={thinkingBudgetOptions(budgetSettings).map((value) => ({
+                      value: String(value),
+                      label: reasoningBudgetLabel(value)
+                    }))}
+                  />
+                </Row>
+              ) : null}
             </SettingsSection>
             <SettingsSection
               id="text.answers"
@@ -900,6 +937,19 @@ export function SettingsPanel({
                   aria-label="Generation details"
                   checked={showGenerationDetails}
                   onCheckedChange={toggleGenerationDetails}
+                />
+              </Row>
+              <Row
+                inline
+                label="Suggest a next message"
+                controlId="chat-suggestions"
+                hint="After each answer, offer a message you might send next."
+              >
+                <Switch
+                  id="chat-suggestions"
+                  aria-label="Suggest a next message"
+                  checked={chatSuggestions}
+                  onCheckedChange={toggleChatSuggestions}
                 />
               </Row>
               <Row

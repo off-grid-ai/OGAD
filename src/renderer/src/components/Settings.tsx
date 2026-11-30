@@ -33,7 +33,6 @@ import { BackupRestoreSection } from './BackupRestoreSection'
 import { SettingsPermissionsPanel } from './PermissionsPanel'
 import { RemoteVisionSettingsTab } from './RemoteVisionSettingsTab'
 import { AIRequestLogs } from './AIRequestLogs'
-import { ChatSettingsSection } from './ChatSettingsSection'
 export { ModelPipelineSection } from './ProcessingControls'
 
 const SETTINGS_SECTION_TITLES: Record<string, string> = {
@@ -42,7 +41,6 @@ const SETTINGS_SECTION_TITLES: Record<string, string> = {
   permissions: 'Setup & health',
   performance: 'Engines',
   'model-settings': 'Model settings',
-  chat: 'Chat settings',
   capture: 'Capture & processing',
   features: 'Vault and Scribe',
   'computer-use': 'Computer use',
@@ -260,14 +258,6 @@ export function Settings({
                   </Button>
                 ))}
               </div>
-            </SettingsCard>
-
-            <SettingsCard
-              title="Chat settings"
-              summary="How much it thinks before answering, and whether it suggests your next message."
-              delay={0.138}
-            >
-              <ChatSettingsSection />
             </SettingsCard>
 
             <SettingsCard

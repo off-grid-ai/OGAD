@@ -1,9 +1,9 @@
 /**
- * E2E: Settings > Chat settings.
+ * E2E: Chat's own settings (the gear in Chat): Thinking effort and Suggest a next message.
  *
- * Thinking effort is the composer's Thinking switch plus the Model settings thinking budget, said in
- * words; picking a level must write those two settings and the Model settings dropdown must agree.
- * "Suggest a next message" is on by default and its switch is stored.
+ * Thinking effort is the active model's thinking switch plus its thinking budget, said in words;
+ * picking a level must write those two values, and the Thinking budget row and the composer's
+ * Thinking button must agree. "Suggest a next message" is on by default and its switch is stored.
  *
  * Fresh temp profile, OFFGRID_PRO=0, synthetic data only.
  */
@@ -13,7 +13,7 @@ import os from 'os'
 import path from 'path'
 import { launchOffGrid } from './helpers/launch'
 import { completeOnboarding } from './helpers/onboarding'
-import { gotoSettings, openSettingsSection } from './helpers/settings'
+import { navButton } from './helpers/settings'
 
 let app: ElectronApplication | null = null
 let page: Page
@@ -52,23 +52,31 @@ test.afterEach(async () => {
 const stored = (): Promise<{ thinking: unknown; budget: unknown; suggestions: unknown }> =>
   page.evaluate(async () => {
     const settings = await window.api.getSettings()
-    const llm = (await window.api.getLlmSettings()) as { reasoningBudget?: number }
+    const llm = (await window.api.getLlmSettings()) as {
+      reasoningBudget?: number
+      thinking?: boolean
+    }
     return {
-      thinking: settings.composerThinking,
+      thinking: llm.thinking,
       budget: llm.reasoningBudget,
       suggestions: settings.chatSuggestions
     }
   })
 
 test('thinking effort writes the thinking switch and budget; suggestions switch is stored', async () => {
-  await gotoSettings(page)
-  await openSettingsSection(page, 'Chat settings')
+  const expandSidebar = page.getByRole('button', { name: 'Expand sidebar' })
+  if (await expandSidebar.isVisible().catch(() => false)) await expandSidebar.click()
+  await navButton(page, 'Chat').click()
+  // Chat's own settings: the gear in the chat header opens them on the Text tab.
+  await page.getByTestId('main-workspace').getByRole('button', { name: 'Settings' }).click()
 
   const suggestions = page.locator('#chat-suggestions')
   await expect(suggestions).toHaveAttribute('aria-checked', 'true')
 
   const effort = page.getByRole('radiogroup', { name: 'Thinking effort' })
   await effort.getByRole('radio', { name: 'Standard' }).click()
+  await expect(page.locator('#thinking-budget')).toContainText('4K tokens')
+  await page.screenshot({ path: test.info().outputPath('chat-settings-panel.png') })
   await expect.poll(stored).toMatchObject({ thinking: true, budget: 4096 })
 
   await effort.getByRole('radio', { name: 'Off' }).click()
@@ -79,11 +87,12 @@ test('thinking effort writes the thinking switch and budget; suggestions switch 
   await expect.poll(stored).toMatchObject({ suggestions: false })
   await expect(suggestions).toHaveAttribute('aria-checked', 'false')
 
-  // The Model settings thinking budget shows the same value.
-  await page.evaluate(() =>
-    window.dispatchEvent(
-      new CustomEvent('og:open-model-settings-panel', { detail: { tab: 'model' } })
-    )
-  )
+  // The thinking budget row beside it shows the same value.
   await expect(page.locator('#thinking-budget')).toContainText('4K tokens')
+
+  // The composer's Thinking button follows: Standard turns it on.
+  await effort.getByRole('radio', { name: 'Standard' }).click()
+  await expect.poll(stored).toMatchObject({ thinking: true })
+  await page.getByRole('button', { name: 'Close' }).first().click()
+  await expect(page.getByRole('button', { name: /^Thinking/ })).toHaveClass(/border-green-500/)
 })
