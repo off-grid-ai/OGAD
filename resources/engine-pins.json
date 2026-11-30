@@ -12,7 +12,8 @@
       "win-cudart": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
       "win-vulkan": "134e518ee19a7c9d27b478a0d0817ce4e5f11b4f0d4f721dee8cbde2fc8017ee",
       "win-cpu": "845e25154ae4051659cf7363908a663cf15f99c57f8d5157d0f38f468acf660d"
-    }
+    },
+    "minApp": "0.0.61"
   },
   "prism": {
     "repo": "PrismML-Eng/llama.cpp",
