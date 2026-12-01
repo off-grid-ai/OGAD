@@ -904,13 +904,15 @@ export function MemoryChat({
   const thinkingTouched = useRef(false)
   // Each read takes a number; only the newest one may show its value (an older model's read can land late).
   const thinkingRead = useRef(0)
+  // The pane's model, passed only when this pane picked one (none = the active model).
+  const paneModelArg: [] | [string] = paneModel ? [paneModel] : []
   useEffect(() => {
     console.log('MemoryChat effect: active model thinking subscription')
     const refresh = (): void => {
       const api = window.api as Partial<typeof window.api>
       if (!api.getLlmSettings) return
       const mine = ++thinkingRead.current
-      void Promise.resolve(api.getLlmSettings(paneModel || undefined))
+      void Promise.resolve(api.getLlmSettings(...paneModelArg))
         .then(async (settings: { thinking?: boolean } | undefined) => {
           // A model nobody has chosen for yet follows the composer's old app-wide value.
           const thinking =
@@ -936,7 +938,7 @@ export function MemoryChat({
     void Promise.resolve(
       (window.api as Partial<typeof window.api>).setLlmSettings?.(
         { thinking: thinkingEnabled },
-        paneModel || undefined
+        ...paneModelArg
       )
     )
       .then(() => invalidateLlmSettings())
