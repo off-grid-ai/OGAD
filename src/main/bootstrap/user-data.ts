@@ -27,13 +27,14 @@ function initializeUserData(): void {
 
   const appData = app.getPath('appData')
   const production = join(appData, 'Off Grid AI Desktop')
-  fs.mkdirSync(production, { recursive: true })
   // Moves an old profile's file or folder into the real profile, once, never over one already there.
+  // The real profile is created only when something moves into it, so a dev build leaves it alone.
   const move = (fromDir: string, name: string): void => {
     try {
       const source = join(fromDir, name)
       const destination = join(production, name)
       if (fs.existsSync(source) && !fs.existsSync(destination)) {
+        fs.mkdirSync(production, { recursive: true })
         fs.renameSync(source, destination)
       }
     } catch (error) {
@@ -62,6 +63,7 @@ function initializeUserData(): void {
   // The old database moves only into the real profile, never into a dev build's own.
   move(join(appData, 'my-memories'), 'memories.db')
   move(join(appData, 'My Memories'), 'memories.db')
+  fs.mkdirSync(canonical, { recursive: true })
   app.setPath('userData', canonical)
   configureRuntime({ modelsDir: readModelStorageChoice(canonical) ?? undefined })
   console.log('[userData] canonical path:', canonical)
