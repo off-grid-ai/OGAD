@@ -1,5 +1,5 @@
 {
-  "_about": "What change reviews have taught. Kept by the graph-engineering-loop skill. cleared: suspects Claude read and judged fine, shown to Mac, never raised again (match = text in the suspect); Mac can strike any. standing: a kind of call Mac always answers the same way; the page shows it as the default and Claude acts on it unless he says no. patterns: change-map fixes already made in scan.py, for the record.",
+  "_about": "What change reviews have taught. Kept by the graph-engineering-loop skill. cleared: suspects Claude read and judged fine, shown to Mac, never raised again (match = one file name, which leaves the call's other names standing, or a phrase in the suspect's text; kind = only that kind of call, e.g. SSOT); Mac can strike any. standing: a kind of call Mac always answers the same way; the page shows it as the default and Claude acts on it unless he says no. patterns: change-map fixes already made in scan.py, for the record.",
   "cleared": [
     {
       "match": "fields, writing-sync",
@@ -18,6 +18,7 @@
     },
     {
       "match": "vault-screen",
+      "kind": "SSOT",
       "why": "One Vault screen per platform is by design (React on desktop, React Native on the phone); the Vault logic lives once in @offgrid/sync.",
       "at": "2026-11-30"
     }

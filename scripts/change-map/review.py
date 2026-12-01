@@ -72,16 +72,41 @@ def principle_calls(concepts):
             ssot[('desktop-pro', hits[0][2])].append((b, [f'{DIRS[s]}/{f}' for s, f, _ in hits]))
     calls = []
     for (s, c), items in dry.items():
-        names = ', '.join(sorted({b for b, _ in items}))
-        calls.append({'surface': s, 'concept': c, 'kind': 'DRY', 'options': ['Use shared', 'Keep for now'],
-                      'text': f'{REPO[s][1]} keeps its own {names}, beside the shared {scan.CONCEPTS[c][0]} rules. Use the shared ones?',
-                      'files': sorted({x for _, fs in items for x in fs})})
+        template = f'{REPO[s][1]} keeps its own {{names}}, beside the shared {scan.CONCEPTS[c][0]} rules. Use the shared ones?'
+        calls.append(grouped_call({'surface': s, 'concept': c, 'kind': 'DRY', 'options': ['Use shared', 'Keep for now']},
+                                  template, items))
     for (s, c), items in ssot.items():
-        names = ', '.join(sorted({b for b, _ in items}))
-        calls.append({'surface': s, 'concept': c, 'kind': 'SSOT', 'options': ['Move to shared', 'Keep for now'],
-                      'text': f'{names}: written once in each Pro app, with no shared owner. Move to a shared package?',
-                      'files': sorted({x for _, fs in items for x in fs})})
+        calls.append(grouped_call({'surface': s, 'concept': c, 'kind': 'SSOT', 'options': ['Move to shared', 'Keep for now']},
+                                  '{names}: written once in each Pro app, with no shared owner. Move to a shared package?', items))
     return calls
+
+
+def grouped_call(call, template, items):
+    """One call for several file names. Each name keeps its own files, so a cleared name can be
+    taken out of the call without hiding the others."""
+    files = {}
+    for b, fs in items:
+        files.setdefault(b, set()).update(fs)
+    return {**call, 'template': template, 'by_name': {b: sorted(fs) for b, fs in files.items()}}
+
+
+def without_cleared(call, cleared):
+    """Drop what learned.json cleared. A single-name match takes out that name only; any other match
+    (a phrase) drops the whole call, as before. An entry with a `kind` applies to that kind of call
+    only. None when nothing is left."""
+    known_fine = [x['match'] for x in cleared if x.get('kind', call['kind']) == call['kind']]
+    call = dict(call)
+    template, by_name = call.pop('template', None), call.pop('by_name', None)
+    if by_name is None:
+        return None if any(m in call['text'] for m in known_fine) else call
+    singles = {m for m in known_fine if ',' not in m and ' ' not in m}
+    left = {b: fs for b, fs in by_name.items() if b not in singles}
+    if not left:
+        return None
+    call['text'] = template.format(names=', '.join(sorted(left)))
+    call['files'] = sorted({x for fs in left.values() for x in fs})
+    phrases = [m for m in known_fine if m not in singles]
+    return None if any(m in call['text'] for m in phrases) else call
 
 
 GROUP = {'writing': ('scribe', 'writing', 'in a web text box', 'editor'), 'notes': ('notes',), 'vault': ('vault',),
@@ -234,6 +259,14 @@ def main(spec_path, out):
                for e in epics
                for pl in require.get(e['key'], e.get('missing', []))
                if pl not in shot_on(e)]
+    # A `require` key no Argus epic carries (a change-map concept, or a release with no epics yet) is
+    # still the release bar: it is checked against this page's own shots.
+    for key, wanted in require.items():
+        if any(e['key'] == key for e in epics):
+            continue
+        name = scan.CONCEPTS[key][0] if key in scan.CONCEPTS else key
+        missing += [{'name': f"{name} · {pl}", 'why': 'not shot yet'}
+                    for pl in wanted if pl not in shot_on({'key': key, 'name': name})]
 
     repos = {x['dir']: x for x in rel.get('repos', [])}
     order = ['shared', 'ui-library', 'desktop', 'desktop-pro', 'mobile', 'mobile-pro', 'extension', 'license-worker']
@@ -300,8 +333,7 @@ def main(spec_path, out):
     # What earlier rounds taught (learned.json, kept by the graph-engineering-loop skill): suspects already judged
     # fine never come back, and a kind of call Mac always answers the same way carries that answer as a standing rule.
     learned = json.load(open(HERE / 'learned.json')) if (HERE / 'learned.json').exists() else {}
-    known_fine = [x['match'] for x in learned.get('cleared', [])]
-    calls = [c for c in calls if not any(m in c['text'] for m in known_fine)]
+    calls = [c for c in (without_cleared(c, learned.get('cleared', [])) for c in calls) if c]
     if spec.get('calls'):
         print('Suspects (spec calls used instead):')
         for c in calls:
