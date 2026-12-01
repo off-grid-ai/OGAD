@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { LOCALES, replyLanguageEnabled, resolveLocale, t } from '@offgrid/i18n'
 import { Switch } from '@offgrid/operator-ui/operator/animate/switch'
 import { persistToggle } from '../lib/persist-toggle'
@@ -82,11 +82,17 @@ function ReplyLanguageToggle(): React.JSX.Element {
  */
 function SpellcheckToggle(): React.JSX.Element {
   const [on, setOn] = useState(false)
+  // Bumped by every read and every flip: a read applies only if nothing newer happened since it began.
+  const turn = useRef(0)
   useEffect(() => {
-    const read = (): void =>
+    const read = (): void => {
+      const mine = ++turn.current
       void Promise.resolve(window.api.spellcheckEnabled())
-        .then(setOn)
+        .then((value) => {
+          if (mine === turn.current) setOn(value)
+        })
         .catch(() => {})
+    }
     read()
     // A new app language can change the default: read again once main has it (sent before this fires).
     return onLanguageChanged(read)
@@ -101,11 +107,12 @@ function SpellcheckToggle(): React.JSX.Element {
       <Switch
         id="spell-check"
         checked={on}
-        onCheckedChange={(next) =>
+        onCheckedChange={(next) => {
+          turn.current++
           void persistToggle(next, on, setOn, (value) =>
             window.api.saveSetting('spellCheck', value)
           )
-        }
+        }}
       />
     </SettingsRow>
   )
