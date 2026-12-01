@@ -394,6 +394,10 @@ export function removeRemoteVisionServer(serverId: string): RemoteVisionServerSe
   return getRemoteVisionServerSettings()
 }
 
+// How long the one-token image probe may take. It only answers a capability question, so a server
+// that is slow or silent leaves the capability unknown and discovery finishes (Save stays usable).
+const IMAGE_PROBE_DEADLINE_MS = 45_000
+
 // 1x1 PNG: the smallest image a chat endpoint will accept.
 const PROBE_IMAGE =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
@@ -401,7 +405,8 @@ const PROBE_IMAGE =
 /**
  * Whether a model reads images, asked the OpenAI-compatible way: one chat request with a tiny image.
  * For servers whose /v1/models says nothing about inputs. true = it answered, false = it refused the
- * image (4xx), null = no answer either way (down, unknown model), so nothing is claimed.
+ * image (an error that names the image input), null = no answer either way (down, slow, unknown model,
+ * any other refusal), so nothing is claimed.
  */
 export async function probeRemoteImageInput(
   update: RemoteVisionServerUpdate,
@@ -413,6 +418,7 @@ export async function probeRemoteImageInput(
   try {
     const response = await fetch(`${endpoint}/chat/completions`, {
       method: 'POST',
+      signal: AbortSignal.timeout(IMAGE_PROBE_DEADLINE_MS),
       headers: {
         'Content-Type': 'application/json',
         ...(key ? { Authorization: `Bearer ${key}` } : {})
@@ -436,9 +442,9 @@ export async function probeRemoteImageInput(
       await response.body?.cancel().catch(() => {})
       return true
     }
-    // Servers refuse an image with 400/415/422, or (llama.cpp and others) a 500 naming it.
+    // A refusal counts only when it names the image input (400/415/422, or llama.cpp's 500): a 4xx
+    // for anything else (max_tokens, an unknown model) says nothing about images.
     const body = await response.text().catch(() => '')
-    if ([400, 415, 422].includes(response.status)) return false
     if (/image|vision|multimodal|mmproj/i.test(body)) return false
     return null
   } catch {
