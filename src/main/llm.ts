@@ -2215,6 +2215,12 @@ export class LLMService {
     )
   }
 
+  /** Which text model answers now: a remote server's model, or the local file. */
+  textModelKey(): string {
+    const remote = this.activeRemoteTextModel()
+    return remote ? `remote:${remote.model}` : `local:${this.localModelFile()}`
+  }
+
   /** Resolve the selected text model once at request admission. Every text
    * method uses this seam, so no caller needs local/remote branches. */
   private activeRemoteTextModel(): RemoteTextModelConnection | null {
@@ -2410,6 +2416,8 @@ export class LLMService {
       enableThinking?: boolean
       disableThinking?: boolean
       separateReasoning?: boolean
+      /** Return a thought the server split out, as <think>…</think>, even with thinking off. */
+      keepThought?: boolean
       signal?: AbortSignal
     } = {}
   ): Promise<string> {
@@ -2467,6 +2475,7 @@ export class LLMService {
       enableThinking?: boolean
       disableThinking?: boolean
       separateReasoning?: boolean
+      keepThought?: boolean
       signal?: AbortSignal
       shared?: boolean
     }
@@ -2541,7 +2550,7 @@ export class LLMService {
         const message = data.choices?.[0]?.message
         const content = message?.content ?? ''
         const reasoning = message?.reasoning_content?.trim() ?? ''
-        if (opts.enableThinking && reasoning && !/<think\b[^>]*>/i.test(content)) {
+        if ((opts.enableThinking || opts.keepThought) && reasoning && !/<think\b[^>]*>/i.test(content)) {
           return `<think>${reasoning}</think>\n${content}`
         }
         return content
