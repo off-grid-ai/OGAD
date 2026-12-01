@@ -84,19 +84,32 @@ export function liveChatCapabilities(props: Record<string, unknown>): string[] |
 }
 
 /** The loaded model's live capabilities, as our own list and as OpenRouter's fields
- *  (supported_parameters, architecture.input_modalities) for any OpenAI-compatible client. */
-function liveCapabilityFields(capabilities: string[]): Record<string, unknown> {
+ *  (supported_parameters, architecture.input_modalities) for any OpenAI-compatible client. Input
+ *  modalities are set only when /props said what the model takes; otherwise the entry keeps its own. */
+function liveCapabilityFields(
+  capabilities: string[],
+  visionKnown: boolean
+): Record<string, unknown> {
   return {
     capabilities,
     supported_parameters: [
       ...(capabilities.includes('tools') ? ['tools', 'tool_choice'] : []),
       ...(capabilities.includes('reasoning') ? ['reasoning', 'include_reasoning'] : [])
     ],
-    architecture: {
-      input_modalities: capabilities.includes('vision') ? ['text', 'image'] : ['text'],
-      output_modalities: ['text']
-    }
+    ...(visionKnown
+      ? {
+          architecture: {
+            input_modalities: capabilities.includes('vision') ? ['text', 'image'] : ['text'],
+            output_modalities: ['text']
+          }
+        }
+      : {})
   }
+}
+
+/** Whether a /props payload says what the model takes in (its modalities), so text-only is a fact. */
+export function liveVisionKnown(props: Record<string, unknown>): boolean {
+  return typeof props.modalities === 'object' && props.modalities !== null
 }
 
 /** The saved chat model leads, marked active, so clients that take the first entry keep the user's
@@ -106,13 +119,15 @@ export function leadWithActiveChatModel(
   entries: readonly Record<string, unknown>[],
   activeId: string | null,
   contextLength: number,
-  loaded: { id: string; capabilities: string[] } | null = null
+  loaded: { id: string; capabilities: string[]; visionKnown?: boolean } | null = null
 ): Record<string, unknown>[] {
   const marked = entries.map((entry) => ({
     ...entry,
     context_length: contextLength,
     ...(activeId !== null && entry.id === activeId ? { active: true } : {}),
-    ...(loaded && entry.id === loaded.id ? liveCapabilityFields(loaded.capabilities) : {})
+    ...(loaded && entry.id === loaded.id
+      ? liveCapabilityFields(loaded.capabilities, loaded.visionKnown ?? true)
+      : {})
   }))
   return [
     ...marked.filter((entry) => entry.active === true),
