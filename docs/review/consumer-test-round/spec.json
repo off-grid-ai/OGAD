@@ -15,7 +15,8 @@
       "platform": "Chrome",
       "features": [
         "vault",
-        "writing"
+        "writing",
+        "language"
       ]
     },
     {
@@ -96,9 +97,9 @@
       "screen": "m-badges-android",
       "kind": "copy",
       "title": "A remote model shows its raw id in the phone picker",
-      "what": "The phone lists a model from the Linux dev app as 'Remote vision 717dc4c3 f128 \u2026 prism ml%2FTernary Bonsai 2.5 27B'. The desktop serves another remote's model under its internal id, and the phone cleans that id instead of using a name.",
+      "what": "The phone lists a model from the Linux dev app as 'Remote vision 717dc4c3 f128 … prism ml%2FTernary Bonsai 2.5 27B'. The desktop serves another remote's model under its internal id, and the phone cleans that id instead of using a name.",
       "risk": "People see a long code instead of a model name and can't tell which model it is.",
-      "rec": "Have the desktop serve the advertised name (Bonsai 2.5 27B \u00b7 Remote) for models it relays from another server.",
+      "rec": "Have the desktop serve the advertised name (Bonsai 2.5 27B · Remote) for models it relays from another server.",
       "recommended": "Desktop serves the clean name",
       "options": [
         "Desktop serves the clean name",
