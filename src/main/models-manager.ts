@@ -698,6 +698,8 @@ export interface DownloadProgress {
   /** On completion: the exact installed package to activate (an alternate size of a catalog model
    *  is its own package), so a switch loads the size that was downloaded. */
   installedId?: string
+  /** The alternate file the person picked (another size), kept so a resume fetches that file. */
+  selectedFile?: string
 }
 export type ProgressCb = (p: DownloadProgress) => void
 
@@ -1079,7 +1081,12 @@ export function downloadStatus(modelId: string): DownloadProgress | null {
 }
 
 export function cancelDownload(modelId: string): boolean {
-  const cancelled = downloadQueue.cancel(modelId)
+  // A download cut off by a quit, not yet resumed, is in no queue: cancelling it takes it off the
+  // list that resumes at startup, so it stays put like any cancelled download.
+  ensureRegistryLoaded()
+  const cutOff = cutOffDownloads.indexOf(modelId)
+  if (cutOff >= 0) cutOffDownloads.splice(cutOff, 1)
+  const cancelled = downloadQueue.cancel(modelId) || cutOff >= 0
   writeDiagnosticLog('models.download', 'cancel.requested', { modelId, cancelled })
   return cancelled
 }
@@ -1283,7 +1290,13 @@ async function downloadModelInner(
   let loggedStatus: DownloadProgress['status'] | undefined
   const modelName = displayModelName(modelId) ?? modelId
   const send = (data: Partial<DownloadProgress>): void => {
-    const p: DownloadProgress = { ...lastProgress.get(modelId), modelId, modelName, ...data }
+    const p: DownloadProgress = {
+      ...lastProgress.get(modelId),
+      modelId,
+      modelName,
+      selectedFile: fileName,
+      ...data
+    }
     lastProgress.set(modelId, p)
     onProgress?.(p)
     if (p.status && p.status !== loggedStatus) {
@@ -1463,6 +1476,8 @@ async function downloadModelInner(
               await pumpToFile(reader, out, (n) => {
                 written += n
                 gotBytes = true
+                // The retry budget runs from the last byte that arrived, not from the failure.
+                lastProgressAt = Date.now()
                 reportTransfer(file.name, fileIndex, written, total)
               })
               break
@@ -1473,7 +1488,6 @@ async function downloadModelInner(
               if (gotBytes) {
                 gotBytes = false
                 retries = 0
-                lastProgressAt = Date.now()
               }
               const delay = downloadRetryDelayMs(retries++)
               if (Date.now() + delay - lastProgressAt > DOWNLOAD_RETRY_BUDGET_MS) throw err
@@ -2875,7 +2889,7 @@ export function resumeInterruptedDownloads(onProgress?: ProgressCb): string[] {
   const ids = cutOffDownloads.splice(0)
   for (const id of ids) {
     if (lastProgress.get(id)?.error !== DOWNLOAD_INTERRUPTED_ERROR) continue
-    void downloadModel(id, onProgress).catch((error) =>
+    void downloadModel(id, onProgress, lastProgress.get(id)?.selectedFile).catch((error) =>
       console.warn('[models.download] resume failed', id, (error as Error).message)
     )
   }
@@ -2893,7 +2907,7 @@ export async function retryDownload(
   modelId: string,
   onProgress?: ProgressCb
 ): Promise<{ success: boolean; error?: string }> {
-  return downloadModel(modelId, onProgress)
+  return downloadModel(modelId, onProgress, lastProgress.get(modelId)?.selectedFile)
 }
 
 /** Dismiss a download-manager entry: abort it if still running, delete its partial
