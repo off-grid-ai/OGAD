@@ -16,6 +16,7 @@ import {
 } from './components/MemoryChat/utlis'
 import type { DemoPreset } from './components/explore/presetCatalog'
 import { Settings, SETTINGS_DESTINATIONS } from './components/Settings'
+import { drawnSettingsDestinations } from './components/pro/proSettingsCatalog'
 import { SettingsPanel } from './components/SettingsPanel'
 import { ModelPicker } from './components/ModelPicker'
 import { ModelsScreen } from './components/ModelsScreen'
@@ -1284,7 +1285,7 @@ function AppContent(): React.JSX.Element {
             locked
           })),
           ...internalTabPaletteScreens([...navigationItems, ...bottomNav]),
-          ...SETTINGS_DESTINATIONS
+          ...drawnSettingsDestinations(SETTINGS_DESTINATIONS)
         ]}
         onGoTo={(view, subroute) => {
           goToView(view as ViewMode, subroute)

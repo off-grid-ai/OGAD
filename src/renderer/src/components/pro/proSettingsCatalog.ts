@@ -1,3 +1,4 @@
+import { getRegisteredSettingsSections } from '../../bootstrap/sectionRegistry'
 // Static catalogue of the Pro SETTINGS sections — the settings-screen analogue of
 // proCatalog.ts (which does the same for the sidebar nav). Core owns the slot list,
 // the render order, and the free-build placeholder copy; the pro package registers
@@ -84,3 +85,17 @@ export const PRO_SETTINGS_SLOTS: ProSettingsSlot[] = [
   // "Your Pro plan" has no free teaser — only shown once pro registers it.
   { id: 'pro-plan', delay: 0.3, placeholder: null }
 ]
+
+/** The Settings destinations that land on a card. A slot with no free placeholder draws nothing
+ *  until Pro registers it, so the palette offers it only once registered. */
+export function drawnSettingsDestinations<T extends { subroute: string }>(
+  destinations: readonly T[]
+): T[] {
+  const registered = new Set(getRegisteredSettingsSections().map(({ id }) => id))
+  const drawsNothing = new Set(
+    PRO_SETTINGS_SLOTS.filter((slot) => !slot.placeholder && !registered.has(slot.id)).map(
+      ({ id }) => id
+    )
+  )
+  return destinations.filter(({ subroute }) => !drawsNothing.has(subroute))
+}
