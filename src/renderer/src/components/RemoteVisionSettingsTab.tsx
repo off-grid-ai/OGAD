@@ -1,6 +1,6 @@
 import { ReloadOnPanelChange } from './ReloadOnPanelChange'
 import { flow, track } from '@renderer/lib/analytics'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { modelDisplayName, type CapabilitySource } from '@offgrid/models'
 import { ModelCapabilityIcons } from './ModelCapabilityIcons'
 import {
@@ -146,6 +146,9 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
   const [remoteEnabled, setRemoteEnabled] = useState(false)
   const [apiKey, setApiKey] = useState('')
   const [models, setModels] = useState<RemoteVisionCatalogModel[]>([])
+  // Bumped whenever the model list is replaced (another server, a new discovery, a new form), so a
+  // probe that answers late never writes into a list it was not asked about.
+  const catalogTurn = useRef(0)
   const [modelQuery, setModelQuery] = useState('')
   const [showModels, setShowModels] = useState(false)
   const [status, setStatus] = useState('Checking saved settings')
@@ -155,6 +158,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
     setForm(formFromServer(server))
     setRemoteEnabled(server.enabled !== false)
     setApiKey('')
+    catalogTurn.current++
     setModels(
       server.modelCatalog ??
         (server.model ? [{ id: server.model, name: server.model, kind: 'text' }] : [])
@@ -174,6 +178,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
     if (selected) selectServer(selected)
     else {
       setForm(EMPTY_FORM)
+      catalogTurn.current++
       setModels([])
       setModelQuery('')
     }
@@ -197,6 +202,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
         if (selected) {
           setForm(formFromServer(selected))
           setRemoteEnabled(selected.enabled !== false)
+          catalogTurn.current++
           setModels(
             selected.modelCatalog ??
               (selected.model ? [{ id: selected.model, name: selected.model, kind: 'text' }] : [])
@@ -250,7 +256,10 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
   ): Promise<void> => {
     if (!model.inputModalitiesUnknown) return
     setStatus(`Checking whether ${name} reads images...`)
+    const asked = catalogTurn.current
     const reads = await window.api.probeRemoteImageInput(update, model.id)
+    // Another server (or a fresh model list) took over while this one answered: its answer is stale.
+    if (asked !== catalogTurn.current) return
     if (reads === null) {
       setStatus(`Could not check whether ${name} reads images. Not saved.`)
       return
@@ -289,6 +298,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
       )
         ? selectedModel
         : (discovered.find((model) => model.active && isRemoteChatModel(model))?.id ?? '')
+      catalogTurn.current++
       setModels(discovered)
       setForm((current) => ({
         ...current,
@@ -416,6 +426,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
     setRemoteEnabled(true)
     setForm(EMPTY_FORM)
     setApiKey('')
+    catalogTurn.current++
     setModels([])
     setModelQuery('')
     setShowModels(false)
@@ -589,6 +600,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                     modelCatalog: [],
                     screenFramesAllowed: false
                   }))
+                  catalogTurn.current++
                   setModels([])
                   setModelQuery('')
                   setStatus('Not tested.')
@@ -648,15 +660,16 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                 </Row>
               </div>
             ) : (
-              // A server you run yourself (another Off Grid AI, Ollama, LM Studio) gets screen images
-              // without asking. The switch stays, on and locked, so it does not vanish while the
-              // address is typed.
+              // Self-hosted server kinds (another Off Grid AI, Ollama, LM Studio) get screen images
+              // without asking. The kind is read from the address, which says nothing about who owns
+              // the host, so the hint states the rule only. The switch stays, on and locked, so it
+              // does not vanish while the address is typed.
               <div className="lg:col-span-2">
                 <Row
                   inline
                   label="Allow screen images"
                   controlId="remote-server-screen-frames"
-                  hint="Always allowed: this is a server you run yourself, so screen images stay on your own computers."
+                  hint="Always allowed for Off Grid AI, Ollama and LM Studio servers."
                 >
                   <Switch
                     id="remote-server-screen-frames"
