@@ -4,7 +4,9 @@ import { withHtmlErrorOverlay } from '../artifact-error-overlay'
 
 /** Runs the page's overlay script in this document, as the generated page would. */
 function installOverlay(): void {
-  const script = /<script>([\s\S]*)<\/script>/.exec(withHtmlErrorOverlay(''))?.[1] ?? ''
+  // The overlay is exactly one <script>…</script> block: take what sits between the two tags.
+  const page = withHtmlErrorOverlay('')
+  const script = page.slice('<script>'.length, page.lastIndexOf('</script>'))
   new Function(script)()
 }
 
