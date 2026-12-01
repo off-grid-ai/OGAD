@@ -27,6 +27,22 @@ function initializeUserData(): void {
 
   const appData = app.getPath('appData')
   const production = join(appData, 'Off Grid AI Desktop')
+  fs.mkdirSync(production, { recursive: true })
+  // Moves an old profile's file or folder into the real profile, once, never over one already there.
+  const move = (fromDir: string, name: string): void => {
+    try {
+      const source = join(fromDir, name)
+      const destination = join(production, name)
+      if (fs.existsSync(source) && !fs.existsSync(destination)) {
+        fs.renameSync(source, destination)
+      }
+    } catch (error) {
+      console.warn('[userData] migrate skip', name, error)
+    }
+  }
+  // Models from the old app names move for every build, so none needs a second multi-GB download.
+  move(join(appData, 'My Memories'), 'models')
+  move(join(appData, 'my-memories'), 'models')
 
   // Dev builds keep their own database, secrets and settings, so testing never touches the
   // real profile (passwords, meetings, notes). Models are shared: no second multi-GB download.
@@ -43,20 +59,7 @@ function initializeUserData(): void {
   }
 
   const canonical = production
-  fs.mkdirSync(canonical, { recursive: true })
-  const move = (fromDir: string, name: string): void => {
-    try {
-      const source = join(fromDir, name)
-      const destination = join(canonical, name)
-      if (fs.existsSync(source) && !fs.existsSync(destination)) {
-        fs.renameSync(source, destination)
-      }
-    } catch (error) {
-      console.warn('[userData] migrate skip', name, error)
-    }
-  }
-  move(join(appData, 'My Memories'), 'models')
-  move(join(appData, 'my-memories'), 'models')
+  // The old database moves only into the real profile, never into a dev build's own.
   move(join(appData, 'my-memories'), 'memories.db')
   move(join(appData, 'My Memories'), 'memories.db')
   app.setPath('userData', canonical)
