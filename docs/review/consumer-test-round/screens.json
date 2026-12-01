@@ -1,0 +1,154 @@
+[
+  {
+    "id": "d-effort-mac",
+    "name": "Thinking effort",
+    "group": "Chat",
+    "step": "effort",
+    "what": "Chat settings set how long the model thinks before it answers. The line under it says what the current model does at that level.",
+    "file": "screens/effort-mac.jpg",
+    "clip": "screens/effort-mac.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), Mac",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/effort-mac.jpg",
+        "clip": "screens/effort-mac.mp4"
+      }
+    ],
+    "platform": "Mac"
+  },
+  {
+    "id": "d-effort-linux",
+    "name": "Thinking effort",
+    "group": "Chat",
+    "step": "effort",
+    "what": "Chat settings set how long the model thinks before it answers. The line under it says what the current model does at that level.",
+    "file": "screens/effort-linux.jpg",
+    "clip": "screens/effort-linux.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), Linux",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/effort-linux.jpg",
+        "clip": "screens/effort-linux.mp4"
+      }
+    ],
+    "platform": "Linux"
+  },
+  {
+    "id": "d-effort-windows",
+    "name": "Thinking effort",
+    "group": "Chat",
+    "step": "effort",
+    "what": "Chat settings set how long the model thinks before it answers. The line under it says what the current model does at that level.",
+    "file": "screens/effort-windows.jpg",
+    "clip": "screens/effort-windows.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), Windows",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/effort-windows.jpg",
+        "clip": "screens/effort-windows.mp4"
+      }
+    ],
+    "platform": "Windows"
+  },
+  {
+    "id": "d-chip-mac",
+    "name": "Suggested next message",
+    "group": "Chat",
+    "step": "chip",
+    "what": "After each reply, one short next message shows under it. Tap it to send it.",
+    "file": "screens/chip-mac.jpg",
+    "clip": "screens/chip-mac.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), Mac",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/chip-mac.jpg",
+        "clip": "screens/chip-mac.mp4"
+      }
+    ],
+    "platform": "Mac"
+  },
+  {
+    "id": "d-chip-linux",
+    "name": "Suggested next message",
+    "group": "Chat",
+    "step": "chip",
+    "what": "After each reply, one short next message shows under it. Tap it to send it.",
+    "file": "screens/chip-linux.jpg",
+    "clip": "screens/chip-linux.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), Linux",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/chip-linux.jpg",
+        "clip": "screens/chip-linux.mp4"
+      }
+    ],
+    "platform": "Linux"
+  },
+  {
+    "id": "d-language-mac",
+    "name": "App language",
+    "group": "Settings",
+    "step": "language",
+    "what": "Settings > Language lists every app language, now with Hindi, Marathi, Gujarati, Telugu, Tamil, Kannada, Malayalam, Bengali, Punjabi, Odia and Assamese. On desktop it also has Reply in my language and Check spelling.",
+    "file": "screens/language-mac.jpg",
+    "clip": "screens/language-mac.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), Mac",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/language-mac.jpg",
+        "clip": "screens/language-mac.mp4"
+      }
+    ],
+    "platform": "Mac"
+  },
+  {
+    "id": "d-language-linux",
+    "name": "App language",
+    "group": "Settings",
+    "step": "language",
+    "what": "Settings > Language lists every app language, now with Hindi, Marathi, Gujarati, Telugu, Tamil, Kannada, Malayalam, Bengali, Punjabi, Odia and Assamese. On desktop it also has Reply in my language and Check spelling.",
+    "file": "screens/language-linux.jpg",
+    "clip": "screens/language-linux.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), Linux",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/language-linux.jpg",
+        "clip": "screens/language-linux.mp4"
+      }
+    ],
+    "platform": "Linux"
+  },
+  {
+    "id": "d-language-windows",
+    "name": "App language",
+    "group": "Settings",
+    "step": "language",
+    "what": "Settings > Language lists every app language, now with Hindi, Marathi, Gujarati, Telugu, Tamil, Kannada, Malayalam, Bengali, Punjabi, Odia and Assamese. On desktop it also has Reply in my language and Check spelling.",
+    "file": "screens/language-windows.jpg",
+    "clip": "screens/language-windows.mp4",
+    "versions": [
+      {
+        "v": 1,
+        "label": "Consumer test round (1 Dec), Windows",
+        "at": "2026-12-01T06:30:00Z",
+        "file": "screens/language-windows.jpg",
+        "clip": "screens/language-windows.mp4"
+      }
+    ],
+    "platform": "Windows"
+  }
+]

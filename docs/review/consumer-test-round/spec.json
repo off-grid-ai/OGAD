@@ -1,14 +1,115 @@
 {
   "title": "Consumer test round",
   "features": [],
-  "concepts": ["text", "vault", "writing", "models", "language"],
+  "concepts": [
+    "text",
+    "vault",
+    "writing",
+    "models",
+    "language"
+  ],
   "reviews": [
-    {"dir": "browser-extension/docs/review/consumer-test-round", "surface": "extension", "platform": "Chrome", "features": ["vault", "writing"]}
+    {
+      "dir": "browser-extension/docs/review/consumer-test-round",
+      "surface": "extension",
+      "platform": "Chrome",
+      "features": [
+        "vault",
+        "writing"
+      ]
+    },
+    {
+      "dir": "mobile/docs/review/consumer-test-round-android",
+      "surface": "mobile",
+      "platform": "Android",
+      "features": [
+        "text",
+        "models",
+        "language"
+      ]
+    },
+    {
+      "dir": "mobile/docs/review/consumer-test-round-ios",
+      "surface": "mobile",
+      "platform": "iPhone",
+      "features": [
+        "text",
+        "models",
+        "language"
+      ]
+    },
+    {
+      "dir": "desktop/docs/review/consumer-test-round",
+      "surface": "desktop",
+      "platform": "Mac",
+      "features": [
+        "text",
+        "models",
+        "language"
+      ]
+    }
   ],
   "require": {
-    "text": ["Mac", "iPhone", "Android"],
-    "models": ["Mac", "iPhone", "Android"],
-    "vault": ["Chrome", "Firefox"],
-    "writing": ["Chrome", "Firefox"]
-  }
+    "text": [
+      "Mac",
+      "iPhone",
+      "Android"
+    ],
+    "models": [
+      "Mac",
+      "iPhone",
+      "Android"
+    ],
+    "vault": [
+      "Chrome",
+      "Firefox"
+    ],
+    "writing": [
+      "Chrome",
+      "Firefox"
+    ]
+  },
+  "calls": [
+    {
+      "id": "lfm3-thinks-anyway",
+      "screen": "d-chip-mac",
+      "kind": "behaviour",
+      "title": "LFM3 1.7B thinks even with thinking off, so no next-message suggestion",
+      "what": "With Thinking effort Off we send enable_thinking=false. LFM3's template then writes an empty <think></think>, but the 1.7B model opens a second <think> on its own and reasons until the 512-token cap, so the suggestion comes back empty. Qwen, Bonsai and Inkling stop correctly.",
+      "risk": "On a Mac that runs LFM3 1.7B (our small default), people never see a suggested next message, and Thinking effort Off still costs thinking time on every reply.",
+      "rec": "Treat a reply that opens <think> while thinking is off as reasoning: strip it, and for the suggestion retry once with the answer prefilled after </think>. Keep the 512 cap.",
+      "recommended": "Strip and prefill after </think>",
+      "options": [
+        "Strip and prefill after </think>",
+        "Hide suggestions on models that think anyway",
+        "Leave as is"
+      ],
+      "files": [
+        "desktop/src/main/chat-next-action.ts",
+        "desktop/src/main/llm/thinking-dialect.ts",
+        "shared/packages/models/src/chat-next-message.ts"
+      ],
+      "surface": "desktop"
+    },
+    {
+      "id": "remote-raw-name",
+      "screen": "m-badges-android",
+      "kind": "copy",
+      "title": "A remote model shows its raw id in the phone picker",
+      "what": "The phone lists a model from the Linux dev app as 'Remote vision 717dc4c3 f128 \u2026 prism ml%2FTernary Bonsai 2.5 27B'. The desktop serves another remote's model under its internal id, and the phone cleans that id instead of using a name.",
+      "risk": "People see a long code instead of a model name and can't tell which model it is.",
+      "rec": "Have the desktop serve the advertised name (Bonsai 2.5 27B \u00b7 Remote) for models it relays from another server.",
+      "recommended": "Desktop serves the clean name",
+      "options": [
+        "Desktop serves the clean name",
+        "Don't relay remote models to phones",
+        "Leave as is"
+      ],
+      "files": [
+        "desktop/src/main/model-server",
+        "shared/packages/models/src"
+      ],
+      "surface": "mobile"
+    }
+  ]
 }
