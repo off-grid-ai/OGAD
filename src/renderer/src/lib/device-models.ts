@@ -41,7 +41,7 @@ export async function readDeviceModels(): Promise<DeviceModels> {
   const chat =
     models.find(
       (m) => m.remoteServerId && KINDS.chat.includes(m.kind as 'text') && active.has(m.id)
-    ) ?? models.find((m) => m.id === (textId ?? modal?.text))
+    ) ?? here(KINDS.chat).find((m) => m.id === (textId ?? modal?.text))
   // Image, video and voice engines use the first one installed when none is chosen.
   const ready = (chosen: unknown, kinds: readonly string[]): boolean =>
     Boolean(chosen) || here(kinds).length > 0
