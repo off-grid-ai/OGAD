@@ -1,5 +1,9 @@
 import { ipcMain } from 'electron'
-import { cleanSuggestion, suggestionMessages } from '../shared/chat-next-action'
+import {
+  cleanSuggestion,
+  NEXT_MESSAGE_MAX_TOKENS,
+  suggestionMessages
+} from '../shared/chat-next-action'
 import { backgroundJob, modalityQueue } from './modality-queue/queue'
 
 /** Optional follow-up work never delays saving or displaying the completed reply. */
@@ -21,7 +25,7 @@ export function setupChatNextActionIpc(): void {
         const text = await llm.chatMessages(
           suggestionMessages({ asked, answer, surface: 'desktop' }),
           15_000,
-          40,
+          NEXT_MESSAGE_MAX_TOKENS,
           { temperature: 0.3, disableThinking: true, signal }
         )
         return cleanSuggestion(text)
