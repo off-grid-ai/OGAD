@@ -1870,11 +1870,14 @@ async function handleModelsList(
       activeRemote.modelCatalog?.find((model) => model.id === activeRemote.model)
     )
     const tools = (await remoteNativeToolCapability(activeRemote)).status !== 'unsupported'
+    const { displayModelName } = await import('./models-manager')
     text = [
       {
         id: remoteVisionModelId(activeRemote.id, activeRemote.model),
+        // A relayed model's id is another desktop's remote id; phones show the name, so never the raw id.
         name:
           activeRemote.modelCatalog?.find((model) => model.id === activeRemote.model)?.name ??
+          displayModelName(activeRemote.model) ??
           activeRemote.model,
         object: 'model',
         created: now,
