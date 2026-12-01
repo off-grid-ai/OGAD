@@ -394,6 +394,21 @@ export function SettingsPanel({
   const [replySound, setReplySound] = useReplySound()
   const [tab, setTab] = useState<Tab>(initialTab)
   const [s, setS] = useState<LlmSettings>({})
+  // Each settings read takes a number; an answer lands only while it is still the newest read, so
+  // an older model's snapshot that arrives late never replaces the active model's.
+  const settingsRead = useRef(0)
+  const latestSettings = async (): Promise<LlmSettings | undefined> => {
+    const mine = ++settingsRead.current
+    const next = await (window.api as Partial<typeof window.api>).getLlmSettings?.()
+    return mine === settingsRead.current ? next : undefined
+  }
+  const readSettings = (): void => {
+    void latestSettings()
+      .then((next) => {
+        if (next) setS(next)
+      })
+      .catch(() => {})
+  }
   const [transcriptionInfo, setTranscriptionInfo] = useState<TranscriptionInfo | null>(null)
   const [tools, setTools] = useState<ToolSetting[]>([])
   const [toolsEnabled, setToolsEnabled] = useState(true)
@@ -428,10 +443,7 @@ export function SettingsPanel({
   // Remounts the tab content after "Use fastest settings" so every section re-reads its values.
   const [settingsVersion, setSettingsVersion] = useState(0)
   const reloadAfterBestSettings = (): void => {
-    ;(window.api as Partial<typeof window.api>)
-      .getLlmSettings?.()
-      .then((v: LlmSettings) => setS(v))
-      .catch(() => {})
+    readSettings()
     setSettingsVersion((version) => version + 1)
   }
   useEffect(() => {
@@ -444,10 +456,7 @@ export function SettingsPanel({
   // The Chat section writes the thinking budget too: re-read it so the budget picker below agrees.
   useEffect(() => {
     const refresh = (): void => {
-      void (window.api as Partial<typeof window.api>)
-        .getLlmSettings?.()
-        .then((v: LlmSettings) => setS(v))
-        .catch(() => {})
+      readSettings()
     }
     window.addEventListener(LLM_SETTINGS_INVALIDATED_EVENT, refresh)
     return () => window.removeEventListener(LLM_SETTINGS_INVALIDATED_EVENT, refresh)
@@ -461,10 +470,7 @@ export function SettingsPanel({
   }, [])
 
   useEffect(() => {
-    ;(window.api as Partial<typeof window.api>)
-      .getLlmSettings?.()
-      .then((v: LlmSettings) => setS(v))
-      .catch(() => {})
+    readSettings()
     const modelApi = window.api as Partial<
       Pick<
         typeof window.api,
@@ -534,19 +540,14 @@ export function SettingsPanel({
   const set = (patch: LlmSettings): void => {
     setS((prev) => ({ ...prev, ...patch }))
     void Promise.resolve((window.api as Partial<typeof window.api>).setLlmSettings?.(patch))
-      .then(() => (window.api as Partial<typeof window.api>).getLlmSettings?.())
+      .then(() => {
+        invalidateLlmSettings()
+        return latestSettings()
+      })
       .then((next) => {
-        if (next) {
-          setS(next)
-          invalidateLlmSettings()
-        }
+        if (next) setS(next)
       })
-      .catch(() => {
-        void (window.api as Partial<typeof window.api>)
-          .getLlmSettings?.()
-          .then((next) => setS(next))
-          .catch(() => {})
-      })
+      .catch(() => readSettings())
   }
 
   const resetDefaults = (): void => {
@@ -554,7 +555,7 @@ export function SettingsPanel({
     void Promise.resolve((window.api as Partial<typeof window.api>).setLlmSettings?.(DEFAULTS))
       .then(() => {
         invalidateLlmSettings()
-        return (window.api as Partial<typeof window.api>).getLlmSettings?.()
+        return latestSettings()
       })
       .then((next) => {
         if (next) setS(next)
