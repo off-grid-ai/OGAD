@@ -1126,6 +1126,12 @@ export class LLMService {
       ...speculativePatch(priorSettings, s)
     }
     const priorExplicit = new Set(this.userExplicit)
+    // The thinking state exactly as it was, absent entries included: a failed save puts it back whole.
+    const priorThinking = {
+      byModel: this.thinkingByModel,
+      fallback: this.thinkingFallback,
+      budget: this.reasoningBudget
+    }
     const before = options.emitSync === false ? undefined : priorSettings
     // Granular launch-time fields the user sets in THIS patch become pinned: a mode
     // preset (now or on a future restart / mode re-pick) must NOT clobber them. Pin
@@ -1296,6 +1302,9 @@ export class LLMService {
       this.persist()
     } catch (error) {
       restorePrior()
+      this.thinkingByModel = priorThinking.byModel
+      this.thinkingFallback = priorThinking.fallback
+      this.reasoningBudget = priorThinking.budget
       throw error
     }
     if (before) {
