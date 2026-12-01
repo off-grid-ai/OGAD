@@ -2432,8 +2432,14 @@ export class LLMService {
       },
       async () => {
         if (remote) {
-          return (
-            await this.completeRemote(remote, messages, () => {}, {
+          let thought = ''
+          const { content } = await this.completeRemote(
+            remote,
+            messages,
+            (text, kind) => {
+              if (opts.keepThought && kind === 'reasoning') thought += text
+            },
+            {
               timeoutMs,
               maxTokens,
               temperature: opts.temperature,
@@ -2441,8 +2447,9 @@ export class LLMService {
               thinking: opts.disableThinking ? false : opts.enableThinking,
               signal: opts.signal,
               responseFormat: opts.responseFormat
-            })
-          ).content
+            }
+          )
+          return thought.trim() ? `<think>${thought.trim()}</think>\n${content}` : content
         }
         await this.beginGeneration()
         try {
