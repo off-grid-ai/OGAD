@@ -1643,21 +1643,41 @@ export function setupIPC(): void {
 
   // --- LLM inference settings (temperature, context window) ---------------
   // Settings carry the active model's context window, the same fact chat budgets read.
-  ipcMain.handle('llm:get-settings', async () => {
+  // A pane's model reference scopes the call to that model (its own thinking choice); none = the active model.
+  async function withPaneModel<T>(
+    reference: string | undefined,
+    task: () => Promise<T>
+  ): Promise<T> {
+    if (!reference) return task()
+    const { runWithChatModel } = await import('./llm/chat-model-scope')
+    const { getRemoteVisionServerForModel } = await import('./vision/remote-vision-server')
+    const model = getRemoteVisionServerForModel(reference)
+    if (!model) throw new Error(await missingPaneModelMessage(reference))
+    return runWithChatModel(model, task)
+  }
+  ipcMain.handle('llm:get-settings', async (_e, modelReference?: string) => {
     const { llm } = await import('./llm')
-    return { ...llm.getSettings(), contextWindow: await llm.contextWindowReport() }
+    return withPaneModel(modelReference, async () => ({
+      ...llm.getSettings(),
+      contextWindow: await llm.contextWindowReport()
+    }))
   })
   ipcMain.handle('llm:thinking-support', async () => {
     const { llm } = await import('./llm')
     return llm.thinkingSupport()
   })
-  ipcMain.handle('llm:set-settings', async (_e, s: import('./llm').LlmSettings) => {
-    const { llm } = await import('./llm')
-    const { isSpeedSettingsPatch } = await import('../shared/best-settings')
-    if (isSpeedSettingsPatch(s)) (await import('./best-settings')).markSpeedSettingsManual()
-    await llm.setSettings(s)
-    return { ...llm.getSettings(), contextWindow: await llm.contextWindowReport() }
-  })
+  ipcMain.handle(
+    'llm:set-settings',
+    async (_e, s: import('./llm').LlmSettings, modelReference?: string) => {
+      const { llm } = await import('./llm')
+      const { isSpeedSettingsPatch } = await import('../shared/best-settings')
+      if (isSpeedSettingsPatch(s)) (await import('./best-settings')).markSpeedSettingsManual()
+      return withPaneModel(modelReference, async () => {
+        await llm.setSettings(s)
+        return { ...llm.getSettings(), contextWindow: await llm.contextWindowReport() }
+      })
+    }
+  )
   ipcMain.handle('vision:remote-server:get', async () => {
     const { getRemoteVisionServerSettings } = await import('./vision/remote-vision-server')
     return getRemoteVisionServerSettings()

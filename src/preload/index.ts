@@ -888,36 +888,41 @@ const offGridApi = {
   ) => ipcRenderer.invoke('tools:chat', query, history, opts),
 
   // --- LLM inference settings ---
-  getLlmSettings: () => ipcRenderer.invoke('llm:get-settings'),
+  /** A split-view pane passes its own model reference, so per-model values (thinking) are that model's. */
+  getLlmSettings: (modelReference?: string) =>
+    ipcRenderer.invoke('llm:get-settings', modelReference),
   /** How the active text model takes thinking: none, on/off, effort levels or a token budget. */
   getThinkingSupport: (): Promise<import('@offgrid/models').ThinkingSupport> =>
     ipcRenderer.invoke('llm:thinking-support'),
-  setLlmSettings: (s: {
-    temperature?: number
-    ctxSize?: number
-    topP?: number
-    topK?: number
-    minP?: number
-    repeatPenalty?: number
-    maxTokens?: number
-    maxToolCalls?: number
-    reasoningBudget?: number
-    /** The active model's own thinking switch. */
-    thinking?: boolean
-    systemPrompt?: string
-    kvCacheType?: 'f16' | 'q8_0' | 'q4_0'
-    flashAttn?: boolean
-    gpuLayers?: number | null
-    gpuPlacement?: 'auto' | 'manual'
-    threads?: number
-    batchSize?: number
-    speculativeDecoding?: 'off' | 'ngram' | 'mtp' | 'draft' | 'dflash'
-    speculativeDraftMax?: number
-    draftModel?: string
-    performanceMode?: 'conservative' | 'balanced' | 'extreme'
-    gatewayMode?: 'single' | 'team'
-    gatewayClients?: number | null
-  }) => ipcRenderer.invoke('llm:set-settings', s),
+  setLlmSettings: (
+    s: {
+      temperature?: number
+      ctxSize?: number
+      topP?: number
+      topK?: number
+      minP?: number
+      repeatPenalty?: number
+      maxTokens?: number
+      maxToolCalls?: number
+      reasoningBudget?: number
+      /** The active model's own thinking switch. */
+      thinking?: boolean
+      systemPrompt?: string
+      kvCacheType?: 'f16' | 'q8_0' | 'q4_0'
+      flashAttn?: boolean
+      gpuLayers?: number | null
+      gpuPlacement?: 'auto' | 'manual'
+      threads?: number
+      batchSize?: number
+      speculativeDecoding?: 'off' | 'ngram' | 'mtp' | 'draft' | 'dflash'
+      speculativeDraftMax?: number
+      draftModel?: string
+      performanceMode?: 'conservative' | 'balanced' | 'extreme'
+      gatewayMode?: 'single' | 'team'
+      gatewayClients?: number | null
+    },
+    modelReference?: string
+  ) => ipcRenderer.invoke('llm:set-settings', s, modelReference),
   getRemoteVisionServer: () => ipcRenderer.invoke('vision:remote-server:get'),
   setRemoteVisionServer: (update: RemoteVisionServerUpdate) =>
     ipcRenderer.invoke('vision:remote-server:set', update),

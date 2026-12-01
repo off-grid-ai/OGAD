@@ -897,23 +897,27 @@ export function MemoryChat({
     console.log('MemoryChat effect: persist connectors preference')
     persistChangedPreference('composerConnectorsOn', connectorsOn)
   }, [connectorsOn, persistChangedPreference])
-  // Thinking on/off is the active model's own setting (main keeps one per model). Settings and a
-  // model switch both invalidate the LLM settings, so the switch follows whichever model is active.
+  // Thinking on/off is the model's own setting (main keeps one per model): the pane's model when this
+  // pane picked one, else the active model. Settings, a model switch and a pane pick all re-read it.
   // The stored value is recorded before it is shown, so showing it never writes it back.
   const storedThinking = useRef<boolean | undefined>(undefined)
   const thinkingTouched = useRef(false)
+  // Each read takes a number; only the newest one may show its value (an older model's read can land late).
+  const thinkingRead = useRef(0)
   useEffect(() => {
     console.log('MemoryChat effect: active model thinking subscription')
     const refresh = (): void => {
       const api = window.api as Partial<typeof window.api>
       if (!api.getLlmSettings) return
-      void Promise.resolve(api.getLlmSettings())
+      const mine = ++thinkingRead.current
+      void Promise.resolve(api.getLlmSettings(paneModel || undefined))
         .then(async (settings: { thinking?: boolean } | undefined) => {
           // A model nobody has chosen for yet follows the composer's old app-wide value.
           const thinking =
             typeof settings?.thinking === 'boolean'
               ? settings.thinking
               : (await api.getSettings?.())?.composerThinking === true
+          if (mine !== thinkingRead.current) return
           storedThinking.current = thinking
           setThinkingEnabled(thinking)
         })
@@ -922,7 +926,7 @@ export function MemoryChat({
     refresh()
     window.addEventListener(LLM_SETTINGS_INVALIDATED_EVENT, refresh)
     return () => window.removeEventListener(LLM_SETTINGS_INVALIDATED_EVENT, refresh)
-  }, [])
+  }, [paneModel])
   useEffect(() => {
     console.log('MemoryChat effect: persist thinking preference')
     if (storedThinking.current === thinkingEnabled) return
@@ -930,11 +934,14 @@ export function MemoryChat({
     if (!thinkingTouched.current) return
     storedThinking.current = thinkingEnabled
     void Promise.resolve(
-      (window.api as Partial<typeof window.api>).setLlmSettings?.({ thinking: thinkingEnabled })
+      (window.api as Partial<typeof window.api>).setLlmSettings?.(
+        { thinking: thinkingEnabled },
+        paneModel || undefined
+      )
     )
       .then(() => invalidateLlmSettings())
       .catch((error: unknown) => console.error('[chat] could not save thinking:', error))
-  }, [thinkingEnabled])
+  }, [thinkingEnabled, paneModel])
   useEffect(() => {
     console.log('MemoryChat effect: persist voice-mode preference')
     persistChangedPreference('composerVoiceMode', chatVoiceMode)
