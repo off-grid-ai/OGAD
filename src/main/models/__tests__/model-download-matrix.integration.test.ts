@@ -282,7 +282,7 @@ describe('model download release matrix', () => {
           )
         }
         // The head's bytes are the published file's; this fixture cannot reproduce its checksum.
-        if (url === head.url) return new Response('unavailable', { status: 503 })
+        if (url === head.url) return new Response('missing', { status: 404 })
         throw new Error(`Unexpected download: ${url}`)
       })
     )

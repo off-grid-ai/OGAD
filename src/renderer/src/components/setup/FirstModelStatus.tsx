@@ -1,0 +1,66 @@
+import { useEffect, useState } from 'react'
+import {
+  Progress,
+  ProgressIndicator,
+  ProgressTrack
+} from '@offgrid/operator-ui/operator/coss/progress'
+import { TextShimmer } from '@offgrid/operator-ui/operator/text-shimmer'
+import type { SetupProgress } from '../../../../shared/setup-contract'
+
+const READY_SHOWN_MS = 4_000
+
+// The chat box's line while the first chat model gets ready ("Start chatting" begins it in the
+// background). Without it, chat opened with no sign that a model was on its way.
+export function FirstModelStatus({
+  className = ''
+}: {
+  className?: string
+}): React.ReactElement | null {
+  const [progress, setProgress] = useState<SetupProgress | null>(null)
+
+  useEffect(() => {
+    const api = window.api as unknown as {
+      onSetupProgress?: (cb: (p: SetupProgress) => void) => () => void
+    }
+    return api.onSetupProgress?.((p) => setProgress(p))
+  }, [])
+
+  useEffect(() => {
+    if (progress?.phase !== 'done') return
+    const timer = setTimeout(() => setProgress(null), READY_SHOWN_MS)
+    return () => clearTimeout(timer)
+  }, [progress])
+
+  if (!progress || progress.phase === 'select') return null
+  if (progress.phase === 'error')
+    return (
+      <p role="alert" className={`font-mono text-[11px] text-red-400 ${className}`}>
+        {progress.message}
+      </p>
+    )
+  if (progress.phase === 'done')
+    return (
+      <p role="status" className={`font-mono text-[11px] text-green-500 ${className}`}>
+        {progress.message}
+      </p>
+    )
+
+  const downloading = progress.phase === 'download' && typeof progress.percent === 'number'
+  return (
+    <div role="status" className={`font-mono text-[11px] text-neutral-400 ${className}`}>
+      <div className="flex items-center justify-between gap-3">
+        <TextShimmer as="span" className="truncate">
+          {progress.message}
+        </TextShimmer>
+        {downloading ? <span className="shrink-0">{Math.round(progress.percent!)}%</span> : null}
+      </div>
+      {downloading ? (
+        <Progress aria-label="First model download" value={progress.percent ?? 0} className="mt-1">
+          <ProgressTrack className="h-0.5 rounded-sm bg-neutral-800">
+            <ProgressIndicator className="bg-green-500" />
+          </ProgressTrack>
+        </Progress>
+      ) : null}
+    </div>
+  )
+}

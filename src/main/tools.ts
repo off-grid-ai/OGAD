@@ -8,7 +8,7 @@
 import { track } from './analytics'
 import { offgridGuideTool } from './tools/offgrid-guide-tool'
 import { llm } from './llm'
-import { replyLanguageLine } from '@offgrid/i18n'
+import { replyLanguageLine, replyLanguageReminder } from '@offgrid/i18n'
 import type { GenerationMetrics } from '../shared/generation-metrics'
 import type { ResponseCutoffContract } from '../shared/ipc-contracts'
 import { SEARCH_KB_TOOL } from '@offgrid/rag'
@@ -910,6 +910,15 @@ function replyLanguagePart(): string {
   return line ? `\n\n${line}` : ''
 }
 
+/** The same choice as a short note on the newest user turn, which small models follow over the system prompt. */
+function replyLanguageNote(): string {
+  const note = replyLanguageReminder(
+    getSetting<string>('appLanguage', 'en'),
+    getSetting<boolean>('replyInAppLanguage', false) === true
+  )
+  return note ? `\n\n${note}` : ''
+}
+
 export async function toolChat(
   query: string,
   history: { role: string; content: string }[] = [],
@@ -1107,6 +1116,7 @@ export async function toolChat(
       role: 'user',
       content: buildContentParts(
         query +
+          replyLanguageNote() +
           (opts.page
             ? buildPageBlock(opts.page, pageBudgetChars(ctx))
             : buildPageFence(opts.pageText)),

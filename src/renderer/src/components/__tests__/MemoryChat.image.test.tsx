@@ -174,6 +174,7 @@ type InstalledApi = {
   cancelImageGen: Mock<() => void>
   chatVisionAvailable: Mock<() => Promise<boolean>>
   saveSetting: Mock<(key: string, value: unknown) => Promise<void>>
+  setLlmSettings: Mock<(patch: Record<string, unknown>) => Promise<Record<string, unknown>>>
   processFile: Mock<ProcessImage>
   ragChat: Mock<(...args: unknown[]) => Promise<{ answer: string; context: { unified: never[] } }>>
   listGeneratedImages: Mock<() => Promise<GalleryImage[]>>
@@ -277,6 +278,11 @@ function installApi(opts: InstallApiOptions): InstalledApi {
     if (refusedOnce.delete(k)) throw new Error(`could not write ${k}: disk full`)
     settings[k] = v
   })
+  // The engine's settings, as main keeps them (thinking is the active model's own value).
+  const llmSettings: Record<string, unknown> = {}
+  const setLlmSettings = vi.fn(async (patch: Record<string, unknown>) =>
+    Object.assign(llmSettings, patch)
+  )
   const api = {
     isPro: opts.isPro ?? false,
     // --- assertion subjects ---
@@ -346,6 +352,8 @@ function installApi(opts: InstallApiOptions): InstalledApi {
     // --- settings round-trip (per-model override persistence) ---
     getSettings: vi.fn(async () => settings),
     saveSetting,
+    getLlmSettings: vi.fn(async () => ({ ...llmSettings })),
+    setLlmSettings,
     // --- misc mount-time calls (inert) ---
     listProjects: vi.fn(async () => []),
     listArtifacts: vi.fn(async () => []),
@@ -379,6 +387,7 @@ function installApi(opts: InstallApiOptions): InstalledApi {
     cancelImageGen,
     chatVisionAvailable,
     saveSetting,
+    setLlmSettings,
     processFile,
     ragChat,
     listGeneratedImages,
@@ -2081,10 +2090,12 @@ describe('<MemoryChat/> image and vision release journeys', () => {
     await waitFor(() => expect(thinkingButton.className).toContain('border-green-500'))
     expect(boundary.saveSetting).not.toHaveBeenCalled()
 
+    expect(boundary.setLlmSettings).not.toHaveBeenCalled()
+
+    // Thinking is the active model's own setting now: the click saves it there, not app-wide.
     await user.click(thinkingButton)
-    await waitFor(() =>
-      expect(boundary.saveSetting).toHaveBeenCalledWith('composerThinking', false)
-    )
+    await waitFor(() => expect(boundary.setLlmSettings).toHaveBeenCalledWith({ thinking: false }))
+    expect(boundary.saveSetting).not.toHaveBeenCalledWith('composerThinking', false)
   })
 
   it('explains why a text-only model rejects an image and sends no unsupported content (#69)', async () => {

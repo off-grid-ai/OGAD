@@ -20,6 +20,12 @@ appx:
   minVersion: 10.0.17763.0
   maxVersionTested: 10.0.26100.0
   backgroundColor: '#0a0a0a'
+  # Partner Center refuses a package whose MinVersion is 10.0.17134.0 or lower, and
+  # electron-builder's x64 default is 10.0.14316.0: the 0.0.61 submission failed on it, so the
+  # Store kept serving a build that still ran our own updater ("Error launching installer").
+  # 1809 is also the oldest Windows 10 that Electron supports.
+  minVersion: 10.0.17763.0
+  maxVersionTested: 10.0.26100.0
   languages:
     - en-US
   capabilities:

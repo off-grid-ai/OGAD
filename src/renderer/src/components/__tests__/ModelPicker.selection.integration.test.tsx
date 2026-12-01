@@ -59,17 +59,20 @@ describe('model selection with remote voice active', () => {
         <ModelPicker onClose={() => {}} />
       </>
     )
-    const textCard = (): HTMLElement => screen.getByLabelText('Text & Vision active model')
-    await waitFor(() => expect(textCard().textContent).toContain('Previous chat'))
+    // Each slot is one dropdown: the chosen model is the field's value.
+    const textField = (): HTMLInputElement =>
+      screen.getByRole('combobox', { name: 'Text & Vision model' })
+    await waitFor(() => expect(textField().value).toBe('Previous chat'))
     await user.click(screen.getByRole('combobox', { name: 'Text & Vision model' }))
     await user.click(await screen.findByRole('option', { name: 'Qwen 3.5 9B' }))
     await waitFor(() => {
-      expect(textCard().textContent).toContain('Qwen 3.5 9B')
+      expect(textField().value).toBe('Qwen 3.5 9B')
       expect(screen.getByLabelText('Current text model').textContent).toBe('Qwen 3.5 9B')
     })
-    expect(textCard().textContent).not.toContain('Previous chat')
     // The remote voice selection is untouched by the text switch.
-    expect(screen.getByLabelText('Voice active model').textContent).toContain('Qwen Audio TTS')
+    expect(
+      (screen.getByRole('combobox', { name: 'Voice model' }) as HTMLInputElement).value
+    ).toContain('Qwen Audio TTS')
     expect(screen.getByRole('dialog', { name: 'Active models' })).toBeTruthy()
   })
 
@@ -83,8 +86,8 @@ describe('model selection with remote voice active', () => {
     await user.click(await screen.findByRole('combobox', { name: 'Text & Vision model' }))
     await user.click(await screen.findByRole('option', { name: 'Qwen 3.5 9B' }))
     expect((await screen.findByRole('alert')).textContent).toBe('Model file is not available.')
-    expect(screen.getByLabelText('Text & Vision active model').textContent).toContain(
-      'Previous chat'
-    )
+    expect(
+      (screen.getByRole('combobox', { name: 'Text & Vision model' }) as HTMLInputElement).value
+    ).toBe('Previous chat')
   })
 })

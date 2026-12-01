@@ -9,7 +9,8 @@ import {
   partsFor,
   tierOf,
   type FeaturePart,
-  type OnboardingGroupId
+  type OnboardingGroupId,
+  type Readiness
 } from '@offgrid/features'
 import {
   BrainIcon,
@@ -43,6 +44,7 @@ import {
 import { PageHeader } from '@offgrid/operator-ui/operator/experience'
 import { cn } from '@renderer/lib/utils'
 import { BoostPromoLine } from '../BoostPromo'
+import { ReadinessNotice } from '../ReadinessNotice'
 import { LicenseActivation } from '../pro/UpgradeScreen'
 import { useProActive } from './useProActive'
 import type { Picks } from './picks'
@@ -96,7 +98,7 @@ function groupIsPro(id: OnboardingGroupId): boolean {
 
 function ProTag(): JSX.Element {
   return (
-    <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+    <span className="shrink-0 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
       Pro
     </span>
   )
@@ -252,8 +254,14 @@ export function FeaturesStep({
  */
 export function WhatYouUse({
   picks,
-  onToggle
-}: Readonly<{ picks: Picks; onToggle: (id: string) => void }>): JSX.Element {
+  onToggle,
+  readinessOf
+}: Readonly<{
+  picks: Picks
+  onToggle: (id: string) => void
+  /** Whether a picked use can run here, and its step when not. Null: nothing to say (not picked, or Pro without Pro). */
+  readinessOf?: (part: FeaturePart) => Readiness | null
+}>): JSX.Element {
   return (
     <div className="grid gap-5">
       <p className="text-xs text-muted-foreground">
@@ -262,7 +270,11 @@ export function WhatYouUse({
       </p>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] items-start gap-x-4 gap-y-5">
         {onboardingGroups(PLATFORM).map((g) => (
-          <section key={g.id} aria-labelledby={`what-you-use-${g.id}`} className="grid gap-2">
+          <section
+            key={g.id}
+            aria-labelledby={`what-you-use-${g.id}`}
+            className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2"
+          >
             <h3
               id={`what-you-use-${g.id}`}
               className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground"
@@ -272,23 +284,33 @@ export function WhatYouUse({
             {partsFor([g.id], PLATFORM).map((p) => {
               const Icon = partIcon(p.id)
               const on = picks.parts.includes(p.id)
+              const readiness = on ? (readinessOf?.(p) ?? null) : null
               return (
-                <button
-                  key={p.id}
-                  type="button"
-                  role="checkbox"
-                  aria-checked={on}
-                  data-testid={`what-you-use-${p.id}`}
-                  onClick={() => onToggle(p.id)}
-                  className={cn(choice(on), 'flex items-center gap-3 px-3 py-2')}
-                >
-                  <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-foreground" />
-                  <span className="flex min-w-0 flex-1 items-center gap-2 text-sm text-foreground">
-                    <span className="truncate">{p.name}</span>
-                    {isPro(p) ? <ProTag /> : null}
-                  </span>
-                  <Tick on={on} size="h-4 w-4" />
-                </button>
+                <div key={p.id} className={cn(choice(on), 'grid min-w-0 grid-cols-[minmax(0,1fr)]')}>
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={on}
+                    data-testid={`what-you-use-${p.id}`}
+                    onClick={() => onToggle(p.id)}
+                    className="flex items-center gap-3 rounded-xl px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                  >
+                    <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-foreground" />
+                    <span className="flex min-w-0 flex-1 items-center gap-2 text-sm text-foreground">
+                      <span className="min-w-0 break-words">{p.name}</span>
+                      {isPro(p) ? <ProTag /> : null}
+                    </span>
+                    {readiness?.ready ? (
+                      <span className="shrink-0 font-mono text-[10px] uppercase tracking-widest text-green-500">
+                        {t('Ready')}
+                      </span>
+                    ) : null}
+                    <Tick on={on} size="h-4 w-4" />
+                  </button>
+                  {readiness && !readiness.ready ? (
+                    <ReadinessNotice readiness={readiness} className="px-3 pb-2 pl-10" />
+                  ) : null}
+                </div>
               )
             })}
           </section>

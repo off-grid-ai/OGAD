@@ -13,7 +13,15 @@ import { isValidGgufFile } from './models/gguf'
 import { readGgufMtpSupport, readGgufTemplateTraits } from './models/gguf-metadata'
 import { pumpToFile } from './models/download-pump'
 import { downloadIntegrityError, sha256IntegrityError } from './models/download-verify'
-import { downloadFailureMessage, isStorageCapacityError } from './models/download-error'
+import {
+  DOWNLOAD_RETRY_BUDGET_MS,
+  downloadFailureMessage,
+  downloadRetryDelayMs,
+  isStorageCapacityError,
+  isTransientDownloadError,
+  isTransientDownloadFailure,
+  waitUnlessAborted
+} from './models/download-error'
 import {
   DOWNLOAD_INTERRUPTED_ERROR,
   modelDownloadQueue,
@@ -140,7 +148,8 @@ export const BONSAI_2_5: ModelEntry = {
   name: 'Bonsai 2.5 27B',
   kind: 'vision',
   org: 'Prism ML',
-  description: 'Compact 27B agent model with tool calling and optional vision; uses the bundled Prism engine.',
+  description:
+    'Compact 27B agent model with tool calling and optional vision; uses the bundled Prism engine.',
   params: 27,
   quality: 25,
   minRamGb: 16,
@@ -600,7 +609,14 @@ export function kevNeedsOnlyRuntime(modelId: string): boolean {
   return Boolean(parts?.modelReady && kevRuntimeToDownload(modelId))
 }
 
-const DESKTOP_CATALOG = [BONSAI_2_5, BONSAI_2, BONSAI_2_9B, DECIDER_2B, DECIDER_2B_VISION, ...KEV_MODELS]
+const DESKTOP_CATALOG = [
+  BONSAI_2_5,
+  BONSAI_2,
+  BONSAI_2_9B,
+  DECIDER_2B,
+  DECIDER_2B_VISION,
+  ...KEV_MODELS
+]
 const DESKTOP_CATALOG_IDS = new Set(DESKTOP_CATALOG.map((model) => model.id))
 
 /** A model only this app's code lists, not the shared catalog or catalog/models.json. It stays
@@ -682,6 +698,8 @@ export interface DownloadProgress {
   /** On completion: the exact installed package to activate (an alternate size of a catalog model
    *  is its own package), so a switch loads the size that was downloaded. */
   installedId?: string
+  /** The alternate file the person picked (another size), kept so a resume fetches that file. */
+  selectedFile?: string
 }
 export type ProgressCb = (p: DownloadProgress) => void
 
@@ -1063,7 +1081,12 @@ export function downloadStatus(modelId: string): DownloadProgress | null {
 }
 
 export function cancelDownload(modelId: string): boolean {
-  const cancelled = downloadQueue.cancel(modelId)
+  // A download cut off by a quit, not yet resumed, is in no queue: cancelling it takes it off the
+  // list that resumes at startup, so it stays put like any cancelled download.
+  ensureRegistryLoaded()
+  const cutOff = cutOffDownloads.indexOf(modelId)
+  if (cutOff >= 0) cutOffDownloads.splice(cutOff, 1)
+  const cancelled = downloadQueue.cancel(modelId) || cutOff >= 0
   writeDiagnosticLog('models.download', 'cancel.requested', { modelId, cancelled })
   return cancelled
 }
@@ -1267,7 +1290,13 @@ async function downloadModelInner(
   let loggedStatus: DownloadProgress['status'] | undefined
   const modelName = displayModelName(modelId) ?? modelId
   const send = (data: Partial<DownloadProgress>): void => {
-    const p: DownloadProgress = { ...lastProgress.get(modelId), modelId, modelName, ...data }
+    const p: DownloadProgress = {
+      ...lastProgress.get(modelId),
+      modelId,
+      modelName,
+      selectedFile: fileName,
+      ...data
+    }
     lastProgress.set(modelId, p)
     onProgress?.(p)
     if (p.status && p.status !== loggedStatus) {
@@ -1385,58 +1414,94 @@ async function downloadModelInner(
           const partPath = `${dest}.part`
           activePartPath = partPath
           activePartRecoverable = true
-          // Resume from a partial .part if one exists (e.g. download interrupted by a
-          // quit/crash) via an HTTP Range request, so we don't re-fetch GBs.
+          // A dropped network or a busy server waits and retries from the partial file instead of
+          // failing the whole queue. The budget restarts whenever bytes arrive, so only a network
+          // that stays down for its full length fails the download.
           let resumeFrom = 0
-          try {
-            if (fs.existsSync(partPath)) resumeFrom = fs.statSync(partPath).size
-          } catch {
-            /* fresh */
+          let total = 0
+          let written = 0
+          let retries = 0
+          let gotBytes = false
+          let lastProgressAt = Date.now()
+          for (;;) {
+            try {
+              // Resume from a partial .part if one exists (e.g. download interrupted by a
+              // quit/crash) via an HTTP Range request, so we don't re-fetch GBs.
+              resumeFrom = 0
+              try {
+                if (fs.existsSync(partPath)) resumeFrom = fs.statSync(partPath).size
+              } catch {
+                /* fresh */
+              }
+              // A partial file already as long as the whole file (cancelled after the last byte, before
+              // it was promoted) has no range left to ask for: a server answers 416 forever. Start over.
+              if (file.sizeBytes && resumeFrom >= file.sizeBytes) {
+                fs.rmSync(partPath, { force: true })
+                resumeFrom = 0
+              }
+              writeDiagnosticLog('models.download', 'file.started', {
+                modelId,
+                file: file.name,
+                resumeBytes: resumeFrom
+              })
+              const res = await fetch(file.url, {
+                signal,
+                headers: resumeFrom > 0 ? { Range: `bytes=${resumeFrom}-` } : undefined
+              })
+              if (!res.ok || !res.body) throw new Error(`HTTP ${res.status} for ${file.name}`)
+              // Server honored the range (206) → append; otherwise (200) start over.
+              const append = resumeFrom > 0 && res.status === 206
+              const remaining = Number(res.headers.get('content-length') ?? 0)
+              total = (append ? resumeFrom : 0) + remaining
+              // Refuse before writing, in words, when the folder cannot hold this file (the size the
+              // server reports): running out halfway wastes the time and bandwidth already spent.
+              // A restart (200) rewrites the partial file, so its bytes come back too.
+              // A server may omit the length; the catalog's size, less what is already on disk, stands in.
+              const needed =
+                remaining || Math.max(0, (file.sizeBytes ?? 0) - (append ? resumeFrom : 0))
+              const free = freeBytes(dir)
+              const reclaimable = append ? 0 : resumeFrom
+              if (free !== null && needed > free + reclaimable) {
+                void res.body.cancel().catch(() => {})
+                throw new Error(
+                  `Not enough disk space. ${file.name} needs ${(needed / 1e9).toFixed(1)} GB and ${(free / 1e9).toFixed(1)} GB is free.`
+                )
+              }
+              const out = fs.createWriteStream(partPath, append ? { flags: 'a' } : {})
+              written = append ? resumeFrom : 0
+              const reader = res.body.getReader()
+              // pumpToFile owns the write-stream error path: a disk-full/EIO 'error' becomes
+              // a rejection (caught below → status 'failed') instead of crashing the main
+              // process, and never hangs on a 'finish' that won't come.
+              await pumpToFile(reader, out, (n) => {
+                written += n
+                gotBytes = true
+                // The retry budget runs from the last byte that arrived, not from the failure.
+                lastProgressAt = Date.now()
+                reportTransfer(file.name, fileIndex, written, total)
+              })
+              break
+            } catch (err) {
+              if (signal.aborted || !isTransientDownloadError(err)) throw err
+              // pumpToFile's byte callback sets gotBytes; TypeScript cannot see that mutation.
+              // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+              if (gotBytes) {
+                gotBytes = false
+                retries = 0
+              }
+              const delay = downloadRetryDelayMs(retries++)
+              if (Date.now() + delay - lastProgressAt > DOWNLOAD_RETRY_BUDGET_MS) throw err
+              writeDiagnosticLog('models.download', 'file.retrying', {
+                modelId,
+                file: file.name,
+                error: downloadFailureMessage(err),
+                attempt: retries,
+                delayMs: delay
+              })
+              send({ status: 'downloading', bytesPerSecond: 0 })
+              await waitUnlessAborted(delay, signal)
+            }
           }
-          // A partial file already as long as the whole file (cancelled after the last byte, before
-          // it was promoted) has no range left to ask for: a server answers 416 forever. Start over.
-          if (file.sizeBytes && resumeFrom >= file.sizeBytes) {
-            fs.rmSync(partPath, { force: true })
-            resumeFrom = 0
-          }
-          writeDiagnosticLog('models.download', 'file.started', {
-            modelId,
-            file: file.name,
-            resumeBytes: resumeFrom
-          })
-          const res = await fetch(file.url, {
-            signal,
-            headers: resumeFrom > 0 ? { Range: `bytes=${resumeFrom}-` } : undefined
-          })
-          if (!res.ok || !res.body) throw new Error(`HTTP ${res.status} for ${file.name}`)
-          // Server honored the range (206) → append; otherwise (200) start over.
-          const append = resumeFrom > 0 && res.status === 206
-          const remaining = Number(res.headers.get('content-length') ?? 0)
-          const total = (append ? resumeFrom : 0) + remaining
-          // Refuse before writing, in words, when the folder cannot hold this file (the size the
-          // server reports): running out halfway wastes the time and bandwidth already spent.
-          // A restart (200) rewrites the partial file, so its bytes come back too.
-          // A server may omit the length; the catalog's size, less what is already on disk, stands in.
-          const needed =
-            remaining || Math.max(0, (file.sizeBytes ?? 0) - (append ? resumeFrom : 0))
-          const free = freeBytes(dir)
-          const reclaimable = append ? 0 : resumeFrom
-          if (free !== null && needed > free + reclaimable) {
-            void res.body.cancel().catch(() => {})
-            throw new Error(
-              `Not enough disk space. ${file.name} needs ${(needed / 1e9).toFixed(1)} GB and ${(free / 1e9).toFixed(1)} GB is free.`
-            )
-          }
-          const out = fs.createWriteStream(partPath, append ? { flags: 'a' } : {})
-          let written = append ? resumeFrom : 0
-          const reader = res.body.getReader()
-          // pumpToFile owns the write-stream error path: a disk-full/EIO 'error' becomes
-          // a rejection (caught below → status 'failed') instead of crashing the main
-          // process, and never hangs on a 'finish' that won't come.
-          await pumpToFile(reader, out, (n) => {
-            written += n
-            reportTransfer(file.name, fileIndex, written, total)
-          })
           if (signal.aborted) {
             return interruptedResult(signal)
           }
@@ -2151,9 +2216,7 @@ async function mediaModelFileName(
     // (another quantization) stands in only when it is not.
     const catalogPackHere =
       e &&
-      (e.files as { name: string }[]).every(
-        (file) => fileSizeOf(llm.getModelsDir(), file.name) > 0
-      )
+      (e.files as { name: string }[]).every((file) => fileSizeOf(llm.getModelsDir(), file.name) > 0)
     const downloaded = catalogPackHere
       ? undefined
       : downloadedVariant(
@@ -2772,6 +2835,9 @@ function downloadsFile(): string {
   return path.join(llm.getModelsDir(), 'downloads.json')
 }
 let registryLoaded = false
+/** Downloads a quit or crash cut off, in the order they ran: active ones first, then the queue. */
+const cutOffDownloads: string[] = []
+let startedCutOffs = 0
 function ensureRegistryLoaded(): void {
   if (registryLoaded) return
   registryLoaded = true
@@ -2784,6 +2850,16 @@ function ensureRegistryLoaded(): void {
       if (p.status === 'downloading' || p.status === 'queued') {
         p.status = 'failed'
         p.error = DOWNLOAD_INTERRUPTED_ERROR
+      }
+      // A download the network gave up on in an earlier run resumes like one a quit cut off.
+      if (p.status === 'failed' && isTransientDownloadFailure(p.error)) {
+        p.error = DOWNLOAD_INTERRUPTED_ERROR
+      }
+      // A clean quit already saved its downloads as interrupted, so that mark (not the status)
+      // says a quit or crash cut it off. Started ones go first, then the queue in its order.
+      if (p.error === DOWNLOAD_INTERRUPTED_ERROR) {
+        if ((p.percent ?? 0) > 0) cutOffDownloads.splice(startedCutOffs++, 0, p.modelId)
+        else cutOffDownloads.push(p.modelId)
       }
       // Rows saved by earlier builds carry no name.
       p.modelName = displayModelName(p.modelId) ?? p.modelId
@@ -2803,6 +2879,23 @@ function persistRegistry(): void {
   }
 }
 
+/**
+ * Carry on with the downloads a quit or crash cut off, from their partial files, so nobody has to
+ * press Retry on each one. Downloads the person cancelled or that failed for a reason stay put.
+ * The download queue keeps its own concurrency limit; the rest wait their turn as before.
+ */
+export function resumeInterruptedDownloads(onProgress?: ProgressCb): string[] {
+  ensureRegistryLoaded()
+  const ids = cutOffDownloads.splice(0)
+  for (const id of ids) {
+    if (lastProgress.get(id)?.error !== DOWNLOAD_INTERRUPTED_ERROR) continue
+    void downloadModel(id, onProgress, lastProgress.get(id)?.selectedFile).catch((error) =>
+      console.warn('[models.download] resume failed', id, (error as Error).message)
+    )
+  }
+  return ids
+}
+
 /** All known downloads (active, failed, interrupted) for a download-manager view. */
 export function listDownloads(): DownloadProgress[] {
   ensureRegistryLoaded()
@@ -2814,7 +2907,7 @@ export async function retryDownload(
   modelId: string,
   onProgress?: ProgressCb
 ): Promise<{ success: boolean; error?: string }> {
-  return downloadModel(modelId, onProgress)
+  return downloadModel(modelId, onProgress, lastProgress.get(modelId)?.selectedFile)
 }
 
 /** Dismiss a download-manager entry: abort it if still running, delete its partial

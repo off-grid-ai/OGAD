@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { ModelPicker } from '../ModelPicker'
 import { withTaskRoles } from './harness/task-roles'
 
@@ -55,16 +55,22 @@ describe('<ModelPicker/> use model details', () => {
     expect(computerUse.textContent).toContain('Reasoning + Specialist')
     // The reasoner is the Text model, listed with Text: only task models here.
     expect(computerUse.textContent).not.toContain('Qwen 3.5 9B')
-    expect(computerUse.textContent).toContain('UI Grounder')
+    // The specialist is chosen in its slot's dropdown: the field shows its name.
+    expect(await within(computerUse).findByDisplayValue('UI Grounder')).toBeTruthy()
 
     const webUse = screen.getByRole('region', { name: 'Web Use' })
     expect(webUse.textContent).toContain('Same as Chat')
     expect(webUse.textContent).toContain('Web Use uses the Chat model.')
 
     // The panel follows the Models screen's tabs: Text, Image, Tasks, Voice, Transcription.
-    const order = ['Text & Vision', 'Image', 'Web Use', 'Computer Use', 'Voice', 'Transcription'].map(
-      (name) => screen.getByRole('region', { name })
-    )
+    const order = [
+      'Text & Vision',
+      'Image',
+      'Web Use',
+      'Computer Use',
+      'Voice',
+      'Transcription'
+    ].map((name) => screen.getByRole('region', { name }))
     for (let i = 1; i < order.length; i++) {
       expect(
         order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING

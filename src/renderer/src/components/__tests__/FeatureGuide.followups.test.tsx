@@ -60,3 +60,14 @@ it('a follow-up about the condition is answered from the flow just shown, with n
     await screen.findByText(/Connect to a paired device by IP address:/, {}, { timeout: 3000 })
   ).toBeTruthy()
 })
+
+it('each feature on the first look links straight to where it is used', async () => {
+  const opened: string[] = []
+  render(<FeatureGuide isPro onOpen={(view) => opened.push(view)} />)
+  const tiles = [...document.querySelectorAll('figure')]
+  expect(tiles.length).toBeGreaterThan(0)
+  // Every tile carries its own way in, beside its preview.
+  for (const tile of tiles) expect(tile.querySelector('figcaption button')).not.toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Pair your phone' }))
+  expect(opened).toEqual(['devices'])
+})

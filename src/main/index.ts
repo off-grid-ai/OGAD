@@ -148,9 +148,9 @@ async function createWindow(): Promise<void> {
   const mainWindow = new BrowserWindow({
     width: workAreaSize.width,
     height: workAreaSize.height,
-    // The old default is now the floor: below this the dense layouts stop working.
+    // Low enough to stack the app with other windows on one portrait monitor (Mac 28 Nov 2026).
     minWidth: 450,
-    minHeight: 670,
+    minHeight: 480,
     show: false,
     title: PRODUCT_NAME,
     autoHideMenuBar: true,
@@ -914,6 +914,20 @@ app.whenReady().then(async () => {
       )
     }, 15_000)
   }
+
+  // Downloads a quit or crash cut off carry on by themselves from their partial files.
+  setTimeout(() => {
+    void import('./models-manager')
+      .then((models) => {
+        const resumed = models.resumeInterruptedDownloads((progress) =>
+          BrowserWindow.getAllWindows().forEach((window) =>
+            window.webContents.send('model:download-progress', progress)
+          )
+        )
+        if (resumed.length) console.warn('[models.download] resumed', resumed.length)
+      })
+      .catch((error) => console.error('[models.download] resume failed', error))
+  }, 5_000).unref()
 
   // Saved model servers: read their model lists again, so what each model can do stays current.
   setTimeout(() => {

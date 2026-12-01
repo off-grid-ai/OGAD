@@ -1,10 +1,14 @@
 import { AGENT_ROLE_INSTRUCTIONS, splitAtImage } from '@offgrid/use'
 import type { WebUseAgentEndpoint } from '../../shared/web-use-settings'
 
-/** Output budgets from docs/MODEL_CONTRACT.md (size targets), with room to spare. */
-const MAX_TOKENS = { planner: 600, actor: 48, evaluator: 96, answerer: 300 } as const
+/**
+ * Output budgets from docs/MODEL_CONTRACT.md (size targets), with room to spare. The actor's budget
+ * holds a whole type() of an email body: 48 tokens cut it mid-text (25 Nov: the mail body typed
+ * again and again, each time cut short).
+ */
+const MAX_TOKENS = { planner: 600, actor: 400, evaluator: 200, answerer: 300 } as const
 /** A general model writes a little more around the same reply. */
-const GENERAL_MAX_TOKENS = { planner: 800, actor: 96, evaluator: 200, answerer: 400 } as const
+const GENERAL_MAX_TOKENS = { planner: 800, actor: 500, evaluator: 200, answerer: 400 } as const
 const REQUEST_TIMEOUT_MS = 60_000
 
 export type BrowserAgentRole = keyof typeof MAX_TOKENS

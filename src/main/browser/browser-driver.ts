@@ -420,6 +420,19 @@ export class BrowserDriver {
     return value && value.width > 0 && value.height > 0 ? value : { width: 1, height: 1 }
   }
 
+  /** Run a page function directly over CDP and return its value. Pure page reads go here, not
+   *  through Playwright MCP, whose browser_evaluate waits its settle time (~400 ms) after every call
+   *  (gap1, 25 Nov: 118 reads, 48 s of a 137 s run). Throws when the page threw. */
+  async evaluate(fn: string): Promise<unknown> {
+    const response = await this.send<{
+      result?: { value?: unknown }
+      exceptionDetails?: { exception?: { description?: string }; text?: string }
+    }>('Runtime.evaluate', { expression: `(${fn})()`, returnByValue: true, awaitPromise: true })
+    const thrown = response.exceptionDetails
+    if (thrown) throw new Error(thrown.exception?.description ?? thrown.text ?? 'page function threw')
+    return response.result?.value
+  }
+
   /** Read only document-lifecycle state. Visual content belongs to the
    * screenshot boundary and semantic action approval belongs to the model. */
   async pageState(): Promise<BrowserPageState> {

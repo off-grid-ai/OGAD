@@ -394,6 +394,64 @@ export function removeRemoteVisionServer(serverId: string): RemoteVisionServerSe
   return getRemoteVisionServerSettings()
 }
 
+// How long the one-token image probe may take. It only answers a capability question, so a server
+// that is slow or silent leaves the capability unknown and discovery finishes (Save stays usable).
+const IMAGE_PROBE_DEADLINE_MS = 45_000
+
+// 1x1 PNG: the smallest image a chat endpoint will accept.
+const PROBE_IMAGE =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+
+/**
+ * Whether a model reads images, asked the OpenAI-compatible way: one chat request with a tiny image.
+ * For servers whose /v1/models says nothing about inputs. true = it answered, false = it refused the
+ * image (an error that names the image input), null = no answer either way (down, slow, unknown model,
+ * any other refusal), so nothing is claimed.
+ */
+export async function probeRemoteImageInput(
+  update: RemoteVisionServerUpdate,
+  modelId: string
+): Promise<boolean | null> {
+  const endpoint = remoteVisionApiBase(remoteVisionEndpoint(update.provider, update.endpoint))
+  if (!endpoint || !modelId) return null
+  const key = update.apiKey?.trim() || (update.serverId ? serverApiKey(update.serverId) : '')
+  try {
+    const response = await fetch(`${endpoint}/chat/completions`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(IMAGE_PROBE_DEADLINE_MS),
+      headers: {
+        'Content-Type': 'application/json',
+        ...(key ? { Authorization: `Bearer ${key}` } : {})
+      },
+      body: JSON.stringify({
+        model: modelId,
+        max_tokens: 1,
+        stream: false,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: 'Reply with one word.' },
+              { type: 'image_url', image_url: { url: PROBE_IMAGE } }
+            ]
+          }
+        ]
+      })
+    })
+    if (response.ok) {
+      await response.body?.cancel().catch(() => {})
+      return true
+    }
+    // A refusal counts only when it names the image input (400/415/422, or llama.cpp's 500): a 4xx
+    // for anything else (max_tokens, an unknown model) says nothing about images.
+    const body = await response.text().catch(() => '')
+    if (/image|vision|multimodal|mmproj/i.test(body)) return false
+    return null
+  } catch {
+    return null
+  }
+}
+
 export async function testRemoteVisionServer(
   update: RemoteVisionServerUpdate
 ): Promise<RemoteVisionConnectionResult> {
@@ -466,6 +524,7 @@ export async function testRemoteVisionServer(
       supported_parameters?: unknown
       reasoning?: unknown
       capabilities?: unknown
+      active?: unknown
       architecture?: { input_modalities?: unknown; output_modalities?: unknown }
     }> = [
       ...new Map(
@@ -508,6 +567,9 @@ export async function testRemoteVisionServer(
       const supportedParameters = Array.isArray(entry.supported_parameters)
         ? entry.supported_parameters.filter((value): value is string => typeof value === 'string')
         : []
+      // An Off Grid gateway older than OpenRouter's fields says tools in its capabilities.
+      if (capabilities.includes('tools') && !supportedParameters.includes('tools'))
+        supportedParameters.push('tools')
       const role: RemoteVisionTaskRole | undefined =
         kind === 'grounding_specialist'
           ? 'grounding'
@@ -549,8 +611,18 @@ export async function testRemoteVisionServer(
           inputModalities: inputs.filter((value): value is string => typeof value === 'string'),
           outputModalities: outputs.filter((value): value is string => typeof value === 'string'),
           supportedParameters,
+          ...(entry.active === true ? { active: true } : {}),
+          // Plain OpenAI /v1/models says nothing about inputs. Unknown, not "text only".
+          ...(modality === 'text' &&
+          !role &&
+          !Array.isArray(entry.architecture?.input_modalities) &&
+          typeof kind !== 'string' &&
+          capabilities.length === 0
+            ? { inputModalitiesUnknown: true }
+            : {}),
           reasoning:
             Boolean(entry.reasoning) ||
+            capabilities.includes('reasoning') ||
             supportedParameters.includes('reasoning') ||
             supportedParameters.includes('include_reasoning')
         }

@@ -46,7 +46,7 @@ CONCEPTS = {
   'guide': ('What it does for you', 'infra', r'(feature-guide|guide-ask|guide-knowledge|guide-media|product-guide|(?<!mcp-)guide-screen|guide-topic|guide-picture|use-guide-action)'),
   'share':     ('Share loop', 'infra', r'(share-?card|media-?share)'),
   'rating':    ('Review prompt', 'infra', r'(share-?prompt|in-app-review|rating-(ask|prompt)|good-reply-run)'),
-  'language':  ('App language', 'infra', r'((^|[/-])i18n([/-]|$)|locale-store|app-language|language-screen)'),
+  'language':  ('App language', 'infra', r'((^|[/-])i18n([/-]|$)|locale-store|app-language|language-screen|apply-language|language-root|language-return)'),
   'onboarding': ('First run: what you want, which ones, how it works', 'infra', r'^(?!articles/).*((?<!mcp-)onboarding|auto-setup|packages/features/src)'),
 }
 

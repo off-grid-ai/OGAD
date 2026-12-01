@@ -39,8 +39,9 @@ describe('ModelPicker unload — per modality, independent', () => {
 
   it('keeps each modality unloaded independently (unloading one does not reset another)', async () => {
     render(<ModelPicker onClose={() => {}} />)
-    await screen.findByText('Kokoro TTS 82M')
-    await screen.findByText('Whisper Tiny')
+    // Each slot is one dropdown: the chosen model is its field's value.
+    await screen.findByDisplayValue('Kokoro TTS 82M')
+    await screen.findByDisplayValue('Whisper Tiny')
 
     // Two active modalities → two Unload buttons, nothing unloaded yet.
     expect(screen.getAllByRole('button', { name: 'Unload' })).toHaveLength(2)

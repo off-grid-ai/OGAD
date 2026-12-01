@@ -47,7 +47,13 @@ import {
   type GatewayMode,
   type GpuPlacement,
   type LlmSlotPlan,
-  type SpeedDeviceClass
+  type SpeedDeviceClass,
+  modelThinkingOf,
+  thinkingSupportOf,
+  withModelThinking,
+  type ModelThinking,
+  type ModelThinkingMap,
+  type ThinkingSupport
 } from '@offgrid/models'
 import { liveMemory } from './runtime-manager'
 import { filesMB } from './model-footprint'
@@ -92,6 +98,7 @@ import {
   nativeToolPlannerUnavailableMessage,
   remoteContextWindow,
   remoteNativeToolCapability,
+  remoteReasoningCapability,
   streamRemoteChatCompletion,
   type RemoteTextModelConnection
 } from './llm/remote-chat'
@@ -131,6 +138,8 @@ export interface LlmSettings {
   maxTokens?: number
   maxToolCalls?: number
   reasoningBudget?: number
+  /** Whether chat thinks before answering. Like reasoningBudget, it is the ACTIVE model's own value. */
+  thinking?: boolean
   systemPrompt?: string
   // Launch-time (require a server respawn to take effect):
   kvCacheType?: KvCacheType // quantize the KV cache to cut memory (needs flash-attn)
@@ -334,6 +343,43 @@ export class LLMService {
   // Thinking budget: caps the tokens a reasoning model spends thinking before it answers.
   // Auto (0) = unrestricted. Applied per request; no reload needed.
   private reasoningBudget = REASONING_BUDGET_AUTO
+  /** Thinking on/off from before choices were kept per model; undefined = never stored here. */
+  private thinkingFallback: boolean | undefined = undefined
+  /** Each model's own thinking choice, keyed by thinkingKey(). */
+  private thinkingByModel: ModelThinkingMap = {}
+
+  /** Which model a thinking choice belongs to: the remote model, or this engine's model file. */
+  private thinkingKey(): string | null {
+    const remote = this.activeRemoteTextModel()
+    if (remote) return `remote:${remote.provider}:${remote.endpoint}:${remote.model}`
+    this.resolveModel()
+    return this.modelPath ? `local:${path.basename(this.modelPath)}` : null
+  }
+
+  /** The active model's thinking switch and budget (shared rule: its own choice, else the fallback). */
+  private liveThinking(): { thinking?: boolean; budget: number } {
+    return modelThinkingOf(this.thinkingByModel, this.thinkingKey(), {
+      thinking: this.thinkingFallback,
+      budget: this.reasoningBudget
+    })
+  }
+
+  /** Record a thinking choice for the active model only. An unchanged value records nothing, so a
+   *  model keeps following the fallback until someone chooses for it. */
+  private setLiveThinking(patch: ModelThinking): void {
+    const live = this.liveThinking()
+    const changed =
+      (patch.budget !== undefined && patch.budget !== live.budget) ||
+      (patch.thinking !== undefined && patch.thinking !== live.thinking)
+    if (!changed) return
+    const key = this.thinkingKey()
+    if (key) {
+      this.thinkingByModel = withModelThinking(this.thinkingByModel, key, patch)
+      return
+    }
+    if (patch.budget !== undefined) this.reasoningBudget = patch.budget
+    if (patch.thinking !== undefined) this.thinkingFallback = patch.thinking
+  }
   private systemPrompt = ''
   // Resource-usage preset. Governs model choice and default context/KV settings.
   private performanceMode: PerformanceMode = 'balanced'
@@ -443,6 +489,9 @@ export class LLMService {
       if (typeof s.maxToolCalls === 'number')
         this.maxToolCalls = normalizeMaxToolCalls(s.maxToolCalls)
       if (typeof s.reasoningBudget === 'number') this.reasoningBudget = s.reasoningBudget
+      if (typeof s.thinking === 'boolean') this.thinkingFallback = s.thinking
+      if (s.thinkingByModel && typeof s.thinkingByModel === 'object')
+        this.thinkingByModel = s.thinkingByModel as ModelThinkingMap
       if (typeof s.systemPrompt === 'string') this.systemPrompt = s.systemPrompt
       if (s.kvCacheType === 'f16' || s.kvCacheType === 'q8_0' || s.kvCacheType === 'q4_0')
         this.kvCacheType = s.kvCacheType
@@ -677,6 +726,7 @@ export class LLMService {
   getSettings(): LlmSettings {
     this.ensureLoaded()
     const speculativeCapabilities = this.speculativeModelCapabilities()
+    const thinking = this.liveThinking()
     return {
       temperature: this.temperature,
       ctxSize: this.ctxSize,
@@ -686,7 +736,8 @@ export class LLMService {
       repeatPenalty: this.repeatPenalty,
       maxTokens: this.maxTokens,
       maxToolCalls: this.maxToolCalls,
-      reasoningBudget: this.reasoningBudget,
+      reasoningBudget: thinking.budget,
+      ...(thinking.thinking === undefined ? {} : { thinking: thinking.thinking }),
       systemPrompt: this.systemPrompt,
       kvCacheType: this.kvCacheType,
       flashAttn: this.flashAttn,
@@ -1020,7 +1071,15 @@ export class LLMService {
     try {
       fs.writeFileSync(
         temporaryFile,
-        JSON.stringify({ ...this.getSettings(), userExplicit: [...this.userExplicit] })
+        JSON.stringify({
+          ...this.getSettings(),
+          // The live thinking values are the active model's; the file keeps the fallback and each
+          // model's own choice apart, so one model's choice never becomes another's.
+          reasoningBudget: this.reasoningBudget,
+          thinking: this.thinkingFallback,
+          thinkingByModel: this.thinkingByModel,
+          userExplicit: [...this.userExplicit]
+        })
       )
       fs.renameSync(temporaryFile, this.settingsFile)
       settingsChanged()
@@ -1067,6 +1126,12 @@ export class LLMService {
       ...speculativePatch(priorSettings, s)
     }
     const priorExplicit = new Set(this.userExplicit)
+    // The thinking state exactly as it was, absent entries included: a failed save puts it back whole.
+    const priorThinking = {
+      byModel: this.thinkingByModel,
+      fallback: this.thinkingFallback,
+      budget: this.reasoningBudget
+    }
     const before = options.emitSync === false ? undefined : priorSettings
     // Granular launch-time fields the user sets in THIS patch become pinned: a mode
     // preset (now or on a future restart / mode re-pick) must NOT clobber them. Pin
@@ -1132,7 +1197,9 @@ export class LLMService {
     if (typeof compatibleSettings.maxToolCalls === 'number')
       this.maxToolCalls = normalizeMaxToolCalls(compatibleSettings.maxToolCalls)
     if (typeof compatibleSettings.reasoningBudget === 'number')
-      this.reasoningBudget = compatibleSettings.reasoningBudget
+      this.setLiveThinking({ budget: compatibleSettings.reasoningBudget })
+    if (typeof compatibleSettings.thinking === 'boolean')
+      this.setLiveThinking({ thinking: compatibleSettings.thinking })
     if (typeof compatibleSettings.systemPrompt === 'string')
       this.systemPrompt = compatibleSettings.systemPrompt
     if (
@@ -1186,12 +1253,13 @@ export class LLMService {
       {
         ctxSize: await this.contextWindow(),
         maxTokens: this.maxTokens,
-        reasoningBudget: this.reasoningBudget
+        reasoningBudget: this.liveThinking().budget
       },
       {}
     )
     this.maxTokens = budgets.maxTokens ?? this.maxTokens
-    this.reasoningBudget = budgets.reasoningBudget ?? this.reasoningBudget
+    if (budgets.reasoningBudget !== undefined)
+      this.setLiveThinking({ budget: budgets.reasoningBudget })
     // Quantized KV cache requires FlashAttention — auto-enable it so the pair is valid.
     if (this.kvCacheType !== 'f16' && !this.flashAttn) this.flashAttn = true
     const restorePrior = (
@@ -1211,7 +1279,10 @@ export class LLMService {
       this.repeatPenalty = priorSettings.repeatPenalty
       this.maxTokens = priorSettings.maxTokens ?? this.maxTokens
       this.maxToolCalls = priorSettings.maxToolCalls ?? this.maxToolCalls
-      this.reasoningBudget = priorSettings.reasoningBudget ?? this.reasoningBudget
+      if (priorSettings.reasoningBudget !== undefined)
+        this.setLiveThinking({ budget: priorSettings.reasoningBudget })
+      if (priorSettings.thinking !== undefined)
+        this.setLiveThinking({ thinking: priorSettings.thinking })
       this.systemPrompt = priorSettings.systemPrompt ?? this.systemPrompt
       this.kvCacheType = priorSettings.kvCacheType ?? this.kvCacheType
       this.flashAttn = priorSettings.flashAttn ?? this.flashAttn
@@ -1231,6 +1302,9 @@ export class LLMService {
       this.persist()
     } catch (error) {
       restorePrior()
+      this.thinkingByModel = priorThinking.byModel
+      this.thinkingFallback = priorThinking.fallback
+      this.reasoningBudget = priorThinking.budget
       throw error
     }
     if (before) {
@@ -2150,6 +2224,12 @@ export class LLMService {
     )
   }
 
+  /** Which text model answers now: a remote server's model, or the local file. */
+  textModelKey(): string {
+    const remote = this.activeRemoteTextModel()
+    return remote ? `remote:${remote.model}` : `local:${this.localModelFile()}`
+  }
+
   /** Resolve the selected text model once at request admission. Every text
    * method uses this seam, so no caller needs local/remote branches. */
   private activeRemoteTextModel(): RemoteTextModelConnection | null {
@@ -2179,6 +2259,19 @@ export class LLMService {
     if (!remote) return { tokens: this.engineContextWindow(), remote: false, reported: true }
     const reported = await remoteContextWindow(remote)
     return { tokens: reported ?? UNKNOWN_REMOTE_CONTEXT_TOKENS, remote: true, reported: !!reported }
+  }
+
+  /** How the active text model takes thinking, from the facts already detected for it: a remote
+   *  server's reasoning metadata, or this engine's loaded chat template. */
+  async thinkingSupport(): Promise<ThinkingSupport> {
+    const remote = this.activeRemoteTextModel()
+    if (!remote) return thinkingSupportOf(this.thinkingDialect, { tokenBudget: true })
+    const capability = await remoteReasoningCapability(remote)
+    return thinkingSupportOf(capability.control, {
+      tokenBudget: capability.tokenBudget === true,
+      mandatory: capability.mandatory,
+      reasoningEffort: capability.reasoningEffort
+    })
   }
 
   async contextWindow(): Promise<number> {
@@ -2242,7 +2335,7 @@ export class LLMService {
         thinking: options.thinking,
         // Same setting the local engine gets — one remote seam, so every remote caller
         // (chat, Web Use, Computer Use) honours the configured thinking cap.
-        reasoningBudget: this.reasoningBudget,
+        reasoningBudget: this.liveThinking().budget,
         responseFormat: options.responseFormat,
         tools: options.tools,
         toolChoice: options.toolChoice
@@ -2332,6 +2425,8 @@ export class LLMService {
       enableThinking?: boolean
       disableThinking?: boolean
       separateReasoning?: boolean
+      /** Return a thought the server split out, as <think>…</think>, even with thinking off. */
+      keepThought?: boolean
       signal?: AbortSignal
     } = {}
   ): Promise<string> {
@@ -2346,8 +2441,14 @@ export class LLMService {
       },
       async () => {
         if (remote) {
-          return (
-            await this.completeRemote(remote, messages, () => {}, {
+          let thought = ''
+          const { content } = await this.completeRemote(
+            remote,
+            messages,
+            (text, kind) => {
+              if (opts.keepThought && kind === 'reasoning') thought += text
+            },
+            {
               timeoutMs,
               maxTokens,
               temperature: opts.temperature,
@@ -2355,8 +2456,9 @@ export class LLMService {
               thinking: opts.disableThinking ? false : opts.enableThinking,
               signal: opts.signal,
               responseFormat: opts.responseFormat
-            })
-          ).content
+            }
+          )
+          return thought.trim() ? `<think>${thought.trim()}</think>\n${content}` : content
         }
         await this.beginGeneration()
         try {
@@ -2389,6 +2491,7 @@ export class LLMService {
       enableThinking?: boolean
       disableThinking?: boolean
       separateReasoning?: boolean
+      keepThought?: boolean
       signal?: AbortSignal
       shared?: boolean
     }
@@ -2417,7 +2520,10 @@ export class LLMService {
         // their official protocol. General models use the separated reasoning
         // channel so a long thought does not hide the final policy answer.
         if (opts.enableThinking !== undefined) {
-          Object.assign(payload, reasoningBudgetPayload(opts.enableThinking, this.reasoningBudget))
+          Object.assign(
+            payload,
+            reasoningBudgetPayload(opts.enableThinking, this.liveThinking().budget)
+          )
           if (opts.separateReasoning) {
             Object.assign(payload, thinkingPayload(opts.enableThinking, this.thinkingDialect))
           } else {
@@ -2460,7 +2566,7 @@ export class LLMService {
         const message = data.choices?.[0]?.message
         const content = message?.content ?? ''
         const reasoning = message?.reasoning_content?.trim() ?? ''
-        if (opts.enableThinking && reasoning && !/<think\b[^>]*>/i.test(content)) {
+        if ((opts.enableThinking || opts.keepThought) && reasoning && !/<think\b[^>]*>/i.test(content)) {
           return `<think>${reasoning}</think>\n${content}`
         }
         return content
@@ -2529,7 +2635,7 @@ export class LLMService {
             // llama.cpp split it into reasoning_content (deepseek-style); when off,
             // suppress it so the token budget goes to the answer.
             ...thinkingPayload(!!opts.thinking, this.thinkingDialect),
-            ...reasoningBudgetPayload(!!opts.thinking, this.reasoningBudget)
+            ...reasoningBudgetPayload(!!opts.thinking, this.liveThinking().budget)
           }
           const body = JSON.stringify(payload)
           log.update({
@@ -2644,7 +2750,7 @@ export class LLMService {
             // report how long a generation took but never how many tokens it produced.
             stream_options: { include_usage: true },
             ...thinkingPayload(!!opts.thinking, this.thinkingDialect),
-            ...reasoningBudgetPayload(!!opts.thinking, this.reasoningBudget)
+            ...reasoningBudgetPayload(!!opts.thinking, this.liveThinking().budget)
           }
           if (opts.responseFormat) payload.response_format = opts.responseFormat
           if (opts.tools && opts.tools.length) {

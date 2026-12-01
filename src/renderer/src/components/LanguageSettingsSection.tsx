@@ -1,10 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { LOCALES, replyLanguageEnabled, resolveLocale, t } from '@offgrid/i18n'
 import { Switch } from '@offgrid/operator-ui/operator/animate/switch'
 import { persistToggle } from '../lib/persist-toggle'
 import { SettingsRow } from './SettingsRow'
 import { SettingsSelect, type SettingsSelectOption } from './SettingsSelect'
-import { pickedLanguage, setPickedLanguage, systemLanguages } from '../lib/app-language'
+import {
+  onLanguageChanged,
+  pickedLanguage,
+  setPickedLanguage,
+  systemLanguages
+} from '../lib/app-language'
 
 const COMPUTER = 'system'
 
@@ -54,7 +59,7 @@ function ReplyLanguageToggle(): React.JSX.Element {
   return (
     <SettingsRow
       label="Reply in my language"
-      hint="The AI answers in the app language unless you write in another language."
+      hint="The AI always answers in the app language, even when you write in another language."
       controlId="reply-language"
       inline
     >
@@ -71,6 +76,48 @@ function ReplyLanguageToggle(): React.JSX.Element {
   )
 }
 
+/**
+ * "Check spelling": main decides the default (on when the app language is the computer's language and has a
+ * dictionary) and applies the switch to the window at once, matching the dictionary to the app language.
+ */
+function SpellcheckToggle(): React.JSX.Element {
+  const [on, setOn] = useState(false)
+  // Bumped by every read and every flip: a read applies only if nothing newer happened since it began.
+  const turn = useRef(0)
+  useEffect(() => {
+    const read = (): void => {
+      const mine = ++turn.current
+      void Promise.resolve(window.api.spellcheckEnabled())
+        .then((value) => {
+          if (mine === turn.current) setOn(value)
+        })
+        .catch(() => {})
+    }
+    read()
+    // A new app language can change the default: read again once main has it (sent before this fires).
+    return onLanguageChanged(read)
+  }, [])
+  return (
+    <SettingsRow
+      label="Check spelling"
+      hint="Underlines misspelt words as you type, in the app language."
+      controlId="spell-check"
+      inline
+    >
+      <Switch
+        id="spell-check"
+        checked={on}
+        onCheckedChange={(next) => {
+          turn.current++
+          void persistToggle(next, on, setOn, (value) =>
+            window.api.saveSetting('spellCheck', value)
+          )
+        }}
+      />
+    </SettingsRow>
+  )
+}
+
 /** Settings → Language. */
 export function LanguageSettingsSection(): React.JSX.Element {
   return (
@@ -79,6 +126,7 @@ export function LanguageSettingsSection(): React.JSX.Element {
         <LanguageSelect id="app-language" />
       </SettingsRow>
       <ReplyLanguageToggle />
+      <SpellcheckToggle />
     </>
   )
 }

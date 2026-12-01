@@ -143,6 +143,8 @@ export class ChatBoundary {
     for (const listener of this.voiceProgressListeners) listener(data)
   }
   readonly settings: Record<string, unknown> = {}
+  /** llm-settings.json, as main keeps it (thinking is the active model's own). */
+  readonly llmSettings: Record<string, unknown> = {}
   readonly activeRagStreams: ActiveChatStreamContract[] = []
 
   private streamCallback: ((event: StreamEvent) => void) | null = null
@@ -372,7 +374,10 @@ export class ChatBoundary {
       return () => void this.voiceProgressListeners.delete(listener)
     },
     getSettings: vi.fn(async () => structuredClone(this.settings)),
-    getLlmSettings: vi.fn(async () => ({})),
+    getLlmSettings: vi.fn(async () => structuredClone(this.llmSettings)),
+    setLlmSettings: vi.fn(async (patch: Record<string, unknown>) => {
+      Object.assign(this.llmSettings, structuredClone(patch))
+    }),
     saveSetting: vi.fn(async (key: string, value: unknown) => {
       this.settings[key] = structuredClone(value)
     }),

@@ -42,8 +42,8 @@ describe('<TaskLineups/>', () => {
         installed={['ui-mate-9b']}
       />
     )
-    // The name stays clean; the status says it is not here; the card is the button to fetch it.
-    expect(screen.getByText('UI-TARS-1.5-7B')).toBeTruthy()
+    // The name stays clean in the slot's dropdown; the heading says it is not here and offers to fetch it.
+    expect(screen.getByDisplayValue('UI-TARS-1.5-7B')).toBeTruthy()
     expect(screen.getByText('Not downloaded')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Download UI-TARS-1.5-7B' })).toBeTruthy()
   })
@@ -56,8 +56,8 @@ describe('<TaskLineups/>', () => {
         installed={['ui-mate-9b']}
       />
     )
-    expect(screen.getByText('UI-Mate-9B')).toBeTruthy()
-    expect(screen.queryByText(/not downloaded/)).toBeNull()
+    expect(screen.getByDisplayValue('UI-Mate-9B')).toBeTruthy()
+    expect(screen.queryByText(/not downloaded/i)).toBeNull()
   })
 
   it('unloads the grounding specialist and switches it from the dropdown, like every other slot', async () => {
@@ -82,19 +82,21 @@ describe('<TaskLineups/>', () => {
       />
     )
     const slot = screen.getByRole('region', { name: 'Computer Use Grounding specialist' })
-    const card = within(slot).getByLabelText('Computer Use Grounding specialist active model')
-    expect(card.textContent).toContain('UI-Mate-9B')
-    expect(card.textContent).not.toContain('Unloaded')
+    // One dropdown per slot: the chosen model is its field; the Unloaded mark sits on the heading line.
+    expect(within(slot).getByDisplayValue('UI-Mate-9B')).toBeTruthy()
+    expect(slot.textContent).not.toContain('Unloaded')
 
     await user.click(within(slot).getByRole('button', { name: 'Unload' }))
-    await waitFor(() => expect(card.textContent).toContain('Unloaded'))
+    await waitFor(() => expect(slot.textContent).toContain('Unloaded'))
     expect(unloaded).toEqual(['grounding'])
 
-    // The dropdown offers the other installed specialist, not the active one again.
+    // The dropdown lists every installed specialist, the active one ticked.
     await user.click(
       within(slot).getByRole('combobox', { name: 'Computer Use Grounding specialist' })
     )
-    expect(screen.queryByRole('option', { name: 'UI-Mate-9B' })).toBeNull()
+    expect(
+      (await screen.findByRole('option', { name: 'UI-Mate-9B' })).hasAttribute('data-selected')
+    ).toBe(true)
     await user.click(await screen.findByRole('option', { name: 'UI-TARS-1.5-7B' }))
     await waitFor(() => expect(picked).toEqual(['ui-tars-1.5-7b']))
   })

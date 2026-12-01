@@ -1,4 +1,5 @@
 import { track } from '@renderer/lib/analytics'
+import { FirstModelStatus } from '../setup/FirstModelStatus'
 import { openModelsTab } from '@/lib/readiness-actions'
 import { CHAT_IMAGE_MODE_EVENT, takeImageModeRequest } from '@/lib/chat-image-mode'
 import { openFailureStep } from '@/lib/failure-step'
@@ -107,7 +108,8 @@ import { ImageDimensionFields } from '../ImageDimensionFields'
 import { IMAGE_SETTINGS_CHANGED_EVENT } from '@renderer/lib/image-settings-events'
 import {
   DISPLAY_SETTINGS_INVALIDATED_EVENT,
-  LLM_SETTINGS_INVALIDATED_EVENT
+  LLM_SETTINGS_INVALIDATED_EVENT,
+  invalidateLlmSettings
 } from '@renderer/lib/settings-invalidation'
 import {
   DEFAULT_VOICE_PREFERENCES,
@@ -325,6 +327,9 @@ const QUEUE_LABELS: MessageQueueLabels = {
   editField: 'Edit queued message'
 }
 
+// How long after the busy set changes a chat re-checks that something still runs it.
+const ORPHANED_RUN_CHECK_MS = 2_000
+
 /** The image sizes the composer offers, as segmented options. */
 const IMAGE_SIZE_OPTIONS = [
   ...IMAGE_SIZE_PRESETS.map((size) => ({ id: String(size), label: String(size) })),
@@ -487,14 +492,22 @@ export function MemoryChat({
   const [incomingFiles, setIncomingFiles] = useState<IncomingSharedFile[]>([])
   // Off unless asked for (Settings -> Model -> Generation details), matching mobile.
   const [showGenerationDetails, setShowGenerationDetails] = useState(false)
+  // Chat settings (gear) -> Chat -> Suggest a next message. On unless turned off; read at send time.
+  const [chatSuggestions, setChatSuggestions] = useState(true)
+  const chatSuggestionsRef = useRef(chatSuggestions)
+  chatSuggestionsRef.current = chatSuggestions
   useEffect(() => {
     console.log('MemoryChat effect: display settings subscription')
     const refresh = (): void => {
       void window.api
         .getSettings()
-        .then((settings) => setShowGenerationDetails(settings.showGenerationDetails === true))
+        .then((settings) => {
+          setShowGenerationDetails(settings.showGenerationDetails === true)
+          setChatSuggestions(settings.chatSuggestions !== false)
+        })
         .catch(() => {})
     }
+    refresh()
     window.addEventListener(DISPLAY_SETTINGS_INVALIDATED_EVENT, refresh)
     return () => window.removeEventListener(DISPLAY_SETTINGS_INVALIDATED_EVENT, refresh)
   }, [])
@@ -884,10 +897,53 @@ export function MemoryChat({
     console.log('MemoryChat effect: persist connectors preference')
     persistChangedPreference('composerConnectorsOn', connectorsOn)
   }, [connectorsOn, persistChangedPreference])
+  // Thinking on/off is the model's own setting (main keeps one per model): the pane's model when this
+  // pane picked one, else the active model. Settings, a model switch and a pane pick all re-read it.
+  // The stored value is recorded before it is shown, so showing it never writes it back.
+  const storedThinking = useRef<boolean | undefined>(undefined)
+  const thinkingTouched = useRef(false)
+  // Each read takes a number; only the newest one may show its value (an older model's read can land late).
+  const thinkingRead = useRef(0)
+  // The pane's model, passed only when this pane picked one (none = the active model).
+  const paneModelArg: [] | [string] = paneModel ? [paneModel] : []
+  useEffect(() => {
+    console.log('MemoryChat effect: active model thinking subscription')
+    const refresh = (): void => {
+      const api = window.api as Partial<typeof window.api>
+      if (!api.getLlmSettings) return
+      const mine = ++thinkingRead.current
+      void Promise.resolve(api.getLlmSettings(...paneModelArg))
+        .then(async (settings: { thinking?: boolean } | undefined) => {
+          // A model nobody has chosen for yet follows the composer's old app-wide value.
+          const thinking =
+            typeof settings?.thinking === 'boolean'
+              ? settings.thinking
+              : (await api.getSettings?.())?.composerThinking === true
+          if (mine !== thinkingRead.current) return
+          storedThinking.current = thinking
+          setThinkingEnabled(thinking)
+        })
+        .catch(() => {})
+    }
+    refresh()
+    window.addEventListener(LLM_SETTINGS_INVALIDATED_EVENT, refresh)
+    return () => window.removeEventListener(LLM_SETTINGS_INVALIDATED_EVENT, refresh)
+  }, [paneModel])
   useEffect(() => {
     console.log('MemoryChat effect: persist thinking preference')
-    persistChangedPreference('composerThinking', thinkingEnabled)
-  }, [persistChangedPreference, thinkingEnabled])
+    if (storedThinking.current === thinkingEnabled) return
+    // Only a click on the switch is a choice to save; loading a value never writes it back.
+    if (!thinkingTouched.current) return
+    storedThinking.current = thinkingEnabled
+    void Promise.resolve(
+      (window.api as Partial<typeof window.api>).setLlmSettings?.(
+        { thinking: thinkingEnabled },
+        ...paneModelArg
+      )
+    )
+      .then(() => invalidateLlmSettings())
+      .catch((error: unknown) => console.error('[chat] could not save thinking:', error))
+  }, [thinkingEnabled, paneModel])
   useEffect(() => {
     console.log('MemoryChat effect: persist voice-mode preference')
     persistChangedPreference('composerVoiceMode', chatVoiceMode)
@@ -1150,6 +1206,31 @@ export function MemoryChat({
     const detail: RunEvent = { action: 'attach', conversationId, owner: streamConvRef.current }
     window.dispatchEvent(new CustomEvent('offgrid:chat-run', { detail }))
   }
+  // A chat stays busy only while something runs it. A comic whose pages finished while this view
+  // remounted kept "Working" up with nothing left to stop (30 Nov). Shortly after the busy set
+  // changes, a chat with no claiming sender, no model stream and no image or video job is released.
+  // Every sender claims its run from its first step, so a live run is never released here.
+  useEffect(() => {
+    if (!generatingConvs.size) return
+    const timer = setTimeout(() => {
+      void (async () => {
+        const active = (await window.api.getActiveRagStreams?.().catch(() => [])) ?? []
+        for (const cid of [...generatingRef.current]) {
+          const running =
+            rendererOwnsRun(cid) ||
+            cid === imageGenConv ||
+            cid === videoGenConv ||
+            active.some((stream) => stream.conversationId === cid)
+          if (running) continue
+          markGenerating(cid, false)
+          drainQueue(cid)
+        }
+      })()
+    }, ORPHANED_RUN_CHECK_MS)
+    return () => clearTimeout(timer)
+    // rendererOwnsRun reads live listeners; the check reruns whenever the busy set or a job owner changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [generatingConvs, imageGenConv, videoGenConv, markGenerating])
   // Accumulated reasoning per streamId, mirrored from the onRagStream reasoning
   // events. Read DETERMINISTICALLY at persist time — reading it out of a
   // setConvMessages updater (a state-updater side effect) was unreliable: React
@@ -3167,6 +3248,7 @@ export function MemoryChat({
           !tr.cutoff &&
           !cancelledRef.current.has(convId) &&
           imageRequests.length === 0 &&
+          chatSuggestionsRef.current &&
           toolCalls.every((call) => call.status === 'completed')
         ) {
           void Promise.resolve()
@@ -5899,6 +5981,8 @@ export function MemoryChat({
                           />
                         ) : (
                           <PromptInputBody>
+                          {/* The first chat model's download, started by onboarding's Start chatting. */}
+                          <FirstModelStatus className="px-3 pt-2" />
                           {/* Dictation: the words appear here as they are spoken, then move into the draft. */}
                           <LiveTranscript
                             subscribe={voiceTurns.subscribeLiveTranscript}
@@ -5911,6 +5995,7 @@ export function MemoryChat({
                             mode={mode}
                             suggestion={
                               activeConversationId &&
+                              chatSuggestions &&
                               nextMessages[activeConversationId]?.messageId === messages.at(-1)?.id &&
                               nextMessages[activeConversationId]?.answer === messages.at(-1)?.content
                                 ? nextMessages[activeConversationId]?.text
@@ -6267,7 +6352,10 @@ export function MemoryChat({
                                   type="button"
                                   variant="outline"
                                   size="sm"
-                                  onClick={() => setThinkingEnabled((t) => !t)}
+                                  onClick={() => {
+                                    thinkingTouched.current = true
+                                    setThinkingEnabled((t) => !t)
+                                  }}
                                   className={`h-8 gap-1.5 rounded-full ${thinkingEnabled ? 'border-green-500 text-primary' : 'text-neutral-400'}`}
                                 >
                                   <Brain className="h-3.5 w-3.5" /> Thinking

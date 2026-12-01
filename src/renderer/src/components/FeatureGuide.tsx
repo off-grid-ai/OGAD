@@ -8,7 +8,8 @@ import {
   LockSimpleIcon,
   NotePencilIcon,
   PaperPlaneRightIcon,
-  SparkleIcon
+  SparkleIcon,
+  SlidersHorizontalIcon
 } from '@phosphor-icons/react'
 import { PageShell } from './PageShell'
 import { Button } from './ui/button'
@@ -461,7 +462,11 @@ function AskPane({
                 {firstLook.map((t) => (
                   <figure key={t.id} className="grid content-start gap-1.5">
                     <MediaFrame topic={t} height="h-40" onClick={() => onShow(t.id)} />
-                    <figcaption className="truncate text-sm text-neutral-300">{t.label}</figcaption>
+                    {/* Each feature links straight to where it is used, not only to its preview. */}
+                    <figcaption className="flex min-w-0 items-center justify-between gap-2">
+                      <span className="truncate text-sm text-neutral-300">{t.label}</span>
+                      <TopicAction topic={t} isPro={isPro} onOpen={onOpen} size="sm" quiet />
+                    </figcaption>
                   </figure>
                 ))}
               </div>
@@ -790,6 +795,23 @@ export function FeatureGuide({
       title="What it does for you"
       eyebrow="Off Grid AI"
       description="Everything runs on your own computer and phone. Ask, or pick a feature to see it."
+      actions={
+        // Your picks decide the menu; change them from here as well as from Settings.
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() =>
+            window.dispatchEvent(
+              new CustomEvent('og:navigate', {
+                detail: { view: 'settings', section: 'what-you-use' }
+              })
+            )
+          }
+        >
+          <SlidersHorizontalIcon className="h-4 w-4" />
+          What you use
+        </Button>
+      }
     >
       {body}
     </PageShell>

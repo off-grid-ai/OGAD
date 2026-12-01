@@ -8,6 +8,7 @@
  * Payloads mirror real sd-server responses captured during bring-up.
  */
 import { describe, it, expect } from 'vitest'
+import { imageEngineSettings } from '@offgrid/models'
 import {
   buildSdServerContextArgs,
   contextKey,
@@ -66,11 +67,54 @@ describe('Qwen image server contract', () => {
     expect(args).toEqual(['--diffusion-model', '/m/image.gguf', '--listen-port', '8440',
       '--llm', '/m/text.gguf', '--llm_vision', '/m/vision.gguf', '--vae', '/m/vae.safetensors', '-t', '4'])
   })
-  it('sends source images and explicit sampling settings in the native edit request', () => {
-    expect(buildImgGenRequest({ prompt: 'Make the circle blue', refImages: ['aW1hZ2U='],
-      width: 256, height: 256, steps: 1, cfgScale: 1, sampleMethod: 'euler', scheduler: 'default' }))
-      .toMatchObject({ ref_images: ['aW1hZ2U='], width: 256, height: 256,
-        sample_params: { sample_steps: 1, sample_method: 'euler', scheduler: 'default', guidance: { txt_cfg: 1 } } })
+  it('sends source images and Euler, and leaves the schedule to the engine', () => {
+    const settings = imageEngineSettings('qwen_image_2.1-Q4_K_M.gguf')
+    const body = buildImgGenRequest({ prompt: 'Make the circle blue', refImages: ['aW1hZ2U='],
+      width: 256, height: 256, steps: 1, cfgScale: 1, sampleMethod: settings.sampler, scheduler: settings.scheduler })
+    expect(body).toMatchObject({ ref_images: ['aW1hZ2U='], width: 256, height: 256,
+      sample_params: { sample_steps: 1, sample_method: 'euler', guidance: { txt_cfg: 1 } } })
+    expect(body.sample_params).not.toHaveProperty('scheduler')
+  })
+})
+
+// sd-server (master-1127) answers HTTP 400 to any scheduler outside this list
+// (examples/common/options.h); master-1104 silently ignored unknown names.
+const SD_SERVER_SCHEDULERS = [
+  'discrete',
+  'karras',
+  'exponential',
+  'ays',
+  'gits',
+  'sgm_uniform',
+  'simple',
+  'smoothstep',
+  'kl_optimal',
+  'lcm',
+  'bong_tangent',
+  'ltx2',
+  'logit_normal',
+  'flux2',
+  'flux',
+  'beta',
+  'llada_image',
+  'auto'
+]
+
+describe('scheduler names sd-server accepts', () => {
+  it.each([
+    'qwen_image_2.1-Q4_K_M.gguf',
+    'sdxl_lightning_4step.safetensors',
+    'dreamshaper_8.safetensors',
+    'sd_turbo.safetensors',
+    'juggernautXL_v9.safetensors'
+  ])('%s gets a scheduler the server knows, or none', (file) => {
+    const settings = imageEngineSettings(file)
+    const sp = buildImgGenRequest({
+      prompt: 'x',
+      sampleMethod: settings.sampler,
+      scheduler: settings.scheduler
+    }).sample_params as Record<string, unknown>
+    if ('scheduler' in sp) expect(SD_SERVER_SCHEDULERS).toContain(sp.scheduler)
   })
 })
 
@@ -111,14 +155,14 @@ describe('buildImgGenRequest', () => {
     expect(body.prompt).toBe('a cat')
   })
 
-  it('applies the crisp fast defaults (512, 8 steps, dpm++2m, KARRAS, cfg 2) when unspecified', () => {
+  it('applies the fast defaults (512, 8 steps, dpm++2m, cfg 2) and the engine schedule when unspecified', () => {
     const body = buildImgGenRequest({ prompt: 'x' })
     expect(body.width).toBe(512)
     expect(body.height).toBe(512)
     const sp = body.sample_params as Record<string, unknown>
     expect(sp.sample_steps).toBe(8)
     expect(sp.sample_method).toBe('dpm++2m')
-    expect(sp.scheduler).toBe('karras')
+    expect(sp).not.toHaveProperty('scheduler')
     expect(sp.guidance).toEqual({ txt_cfg: 2 })
   })
 

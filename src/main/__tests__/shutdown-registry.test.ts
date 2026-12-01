@@ -404,6 +404,39 @@ describe('relaunching', () => {
     expect(options).toEqual({ execPath: '/home/user/Applications/off_grid_ai_desktop.appimage' })
   })
 
+  it('stops a chain of quick restarts instead of looping forever', () => {
+    delete process.env.NODE_ENV_ELECTRON_VITE
+    delete process.env.OFFGRID_QUICK_RELAUNCHES
+    const source = { quit: vi.fn(), relaunch: vi.fn() }
+
+    // Each replacement inherits the environment, so the count travels from process to process.
+    for (let start = 0; start < 5; start++) {
+      requestApplicationRelaunch(source)
+      commitApplicationRelaunch(source, 2)
+    }
+
+    // A replacement that keeps restarting seconds after it started is a loop (#217): three tries,
+    // then the app stays closed and the log says why.
+    expect(source.relaunch).toHaveBeenCalledTimes(3)
+    expect(console.error).toHaveBeenCalledWith(
+      '[relaunch] 3 restarts in a row within 60s of start; not restarting again'
+    )
+  })
+
+  it('lets a restart through again once the app has run for a while', () => {
+    delete process.env.NODE_ENV_ELECTRON_VITE
+    process.env.OFFGRID_QUICK_RELAUNCHES = '3'
+    const source = { quit: vi.fn(), relaunch: vi.fn() }
+
+    requestApplicationRelaunch(source)
+    commitApplicationRelaunch(source, 600)
+
+    // Settings that need a restart (licence, model folder, sync) must keep working after a loop
+    // was caught once: a process that ran ten minutes resets the count.
+    expect(source.relaunch).toHaveBeenCalledTimes(1)
+    expect(process.env.OFFGRID_QUICK_RELAUNCHES).toBe('0')
+  })
+
   it('relaunches Electron alone in a packaged build', () => {
     delete process.env.NODE_ENV_ELECTRON_VITE
     delete process.env.APPIMAGE
