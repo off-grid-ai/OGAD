@@ -32,7 +32,11 @@ export function useChatModelArriving(): { arriving: boolean; inventoryRevision: 
     let live = true
     let wasDownloading = false
     let graceTimer: ReturnType<typeof setTimeout> | undefined
+    // Reads overlap when events arrive close together; only the newest one may set the state, or a
+    // slow read that saw "downloading" could land after "completed" and hold the queue for good.
+    let latestRead = 0
     const read = async (): Promise<void> => {
+      const readId = ++latestRead
       try {
         const downloads: ArrivingDownload[] = (await api?.listDownloads?.()) ?? []
         const running = downloads.some(
@@ -41,7 +45,7 @@ export function useChatModelArriving(): { arriving: boolean; inventoryRevision: 
         // The catalog says which download is a chat model; read it only when one is running.
         const catalog = running ? await api?.getModelCatalog?.() : undefined
         const now = chatModelArriving(downloads, catalog?.models ?? [])
-        if (!live) return
+        if (!live || readId !== latestRead) return
         // A chat model that just landed is made active a moment later; a send keeps waiting for that.
         if (wasDownloading && !now) {
           setSettling(true)
@@ -54,7 +58,7 @@ export function useChatModelArriving(): { arriving: boolean; inventoryRevision: 
         setDownloading(now)
       } catch {
         // Unknown is not arriving: the send goes through and reports what is wrong.
-        if (live) setDownloading(false)
+        if (live && readId === latestRead) setDownloading(false)
       }
     }
     void read()
