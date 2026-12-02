@@ -39,8 +39,21 @@ export function webRankerInstalled(): boolean {
   return rankerServer() !== null || rankerRoot() !== null
 }
 
+/** A dropped connection is tried again (3 tries in all); an answer with an error status is not. One
+ *  "fetch failed" among ~780k ranker calls stopped a whole run (27 Nov, 16 runs sharing the server). */
+async function fetchRetrying(url: string, init: RequestInit): Promise<Response> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await fetch(url, init)
+    } catch (error) {
+      if (attempt >= 3) throw error
+      await new Promise((r) => setTimeout(r, 400 * attempt))
+    }
+  }
+}
+
 async function scoreOnServer(base: string, query: string, units: readonly string[]): Promise<number[]> {
-  const response = await fetch(`${base}/v1/rerank`, {
+  const response = await fetchRetrying(`${base}/v1/rerank`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     // Cut like the in-app path (max_length 128 tokens): the served model's context is 512 tokens,
