@@ -1,0 +1,95 @@
+[
+ {
+  "id": "chat-first-message",
+  "name": "Chat: first message while the first model downloads",
+  "group": "Desktop",
+  "what": "A message sent while the first chat model downloads waits in the queue, then sends itself once the model is active.",
+  "file": "screens/v/chat-first-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Queued during the download",
+    "at": "2026-12-02T12:21:00Z",
+    "file": "screens/v/chat-first-1.jpg",
+    "what": "Fresh install, LFM3 1.7B at 9%: the message shows as 1 queued, no error. Before this fix it answered at once with 'No chat model yet.'"
+   },
+   {
+    "v": 2,
+    "label": "Sent and answered",
+    "at": "2026-12-02T12:23:30Z",
+    "file": "screens/v/chat-first-2.jpg",
+    "what": "The model landed and loaded; the queued message sent itself and came back with 'Lisbon'."
+   }
+  ]
+ },
+ {
+  "id": "bell-sync",
+  "name": "Home: sync progress on the bell",
+  "group": "Phone",
+  "what": "While Sync starts or catches up, a ring turns around the bell. The info icon beside it stays clear.",
+  "file": "screens/v/bell-2.jpg",
+  "clip": "screens/v/bell-2.mp4",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Your report: loader over the info icon",
+    "at": "2026-12-02T09:20:00Z",
+    "file": "screens/v/bell-1.jpg",
+    "what": "The sync loader sat on top of the info icon."
+   },
+   {
+    "v": 2,
+    "label": "Ring around the bell",
+    "at": "2026-12-02T12:10:00Z",
+    "file": "screens/v/bell-2.jpg",
+    "clip": "screens/v/bell-2.mp4",
+    "what": "Android dev app relaunch: the ring turns round the bell while Sync starts; info and crown stay where they were."
+   }
+  ]
+ },
+ {
+  "id": "notes-narrow",
+  "name": "Notes: long title, small window",
+  "group": "Desktop",
+  "what": "A long note title shortens with an ellipsis; the view switch and tools stay in place.",
+  "file": "screens/v/notes-narrow-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Your report: title runs over",
+    "at": "2026-12-02T11:27:00Z",
+    "file": "screens/v/notes-report-1.jpg",
+    "what": "The title ran over Page / Markdown / Split."
+   },
+   {
+    "v": 2,
+    "label": "Old layout at 820 px",
+    "at": "2026-12-02T12:05:00Z",
+    "file": "screens/v/notes-narrow-1.jpg",
+    "what": "Same note, old classes, 820 px wide: the toolbar is pushed off the right edge."
+   },
+   {
+    "v": 3,
+    "label": "Title truncates",
+    "at": "2026-12-02T12:06:00Z",
+    "file": "screens/v/notes-narrow-2.jpg",
+    "what": "Linux dev app, 820 px: the title shortens; every tool stays visible."
+   }
+  ]
+ },
+ {
+  "id": "notes-wide",
+  "name": "Notes: long title, wide window",
+  "group": "Desktop",
+  "what": "At 1280 px the full title shows; nothing changed for wide windows.",
+  "file": "screens/v/notes-wide-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Wide window",
+    "at": "2026-12-02T12:06:00Z",
+    "file": "screens/v/notes-wide-2.jpg"
+   }
+  ]
+ }
+]

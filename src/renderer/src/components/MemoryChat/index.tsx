@@ -42,6 +42,7 @@ import { motion, AnimatePresence, useReducedMotion } from 'motion/react'
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 import { appendTimelineEvent, applyStreamEvent } from '@renderer/lib/stream-reducer'
 import { useActiveModelSummary } from '@renderer/hooks/useActiveModelSummary'
+import { useChatModelArriving } from '@renderer/hooks/useChatModelArriving'
 import { shouldFollowBottom } from '@renderer/lib/scroll-follow'
 import {
   attachmentKindFor,
@@ -1012,7 +1013,22 @@ export function MemoryChat({
   const [settingsInitialTab, setSettingsInitialTab] = useState<'model' | 'voice' | 'video'>('model')
   // Active text model + running context window, shown in the composer. Refreshes when
   // the model picker closes (the selection may have changed).
-  const modelSummary = useActiveModelSummary(modelPickerOpen)
+  const modelArrival = useChatModelArriving()
+  const modelSummary = useActiveModelSummary(`${modelPickerOpen}:${modelArrival.inventoryRevision}`)
+  // No chat model yet but one is downloading: a send waits in the queue and goes when it lands.
+  const waitingForModel = Boolean(modelSummary.known && !modelSummary.name && modelArrival.arriving)
+  const waitingForModelRef = useRef(waitingForModel)
+  waitingForModelRef.current = waitingForModel
+  const wasWaitingForModel = useRef(false)
+  useEffect(() => {
+    // The model landed: send what waited for it, in order, in every conversation.
+    if (wasWaitingForModel.current && !waitingForModel) {
+      for (const convId of Object.keys(queuedRef.current)) {
+        if ((queuedRef.current[convId] ?? []).length > 0) drainQueue(convId)
+      }
+    }
+    wasWaitingForModel.current = waitingForModel
+  }, [waitingForModel])
   const [canvasWidth, setCanvasWidth] = useState<number | null>(null) // px; null = default 30vw
   const [dragOver, setDragOver] = useState(false)
   // Safety net so the "Drop files to attach" overlay never gets stuck: a drag that
@@ -1989,9 +2005,51 @@ export function MemoryChat({
         : '')
     ).trim()
     if (!typed && atts.length === 0) return
+    /** A new chat for this send, named from the prompt; null when it could not be saved. */
+    const openNewConversation = async (): Promise<string | null> => {
+      const convId = crypto.randomUUID()
+      // An action marker (<!-- offgrid-action:... -->) steers the run; it is not what the chat is about.
+      // Markers lead the prompt (presetCatalog), so they are peeled off the front by position, not
+      // stripped by pattern: a pattern pass can leave a `<!--` behind (CodeQL), slicing cannot.
+      let unmarked = trimmed
+      while (unmarked.startsWith('<!--') && unmarked.includes('-->')) {
+        unmarked = unmarked.slice(unmarked.indexOf('-->') + 3).trimStart()
+      }
+      const named = unmarked.trim() || trimmed
+      const title = named.length > 50 ? `${named.slice(0, 47)}...` : named
+      try {
+        await window.api.createRagConversation(convId, title, projectId, surface)
+        const now = new Date().toISOString()
+        const createdConversation: RagConversationContract = {
+          id: convId,
+          title,
+          project_id: projectId,
+          created_at: now,
+          updated_at: now,
+          message_count: 0
+        }
+        setConversations((current) =>
+          current.some((conversation) => conversation.id === convId)
+            ? current
+            : [createdConversation, ...current]
+        )
+        setActiveConversationId(convId)
+        setOpenTabs((t) => (t.includes(convId) ? t : [...t, convId]))
+        return convId
+      } catch (e) {
+        console.error('Failed to create conversation:', e)
+        return null
+      }
+    }
     // Don't block the user — if a generation is in flight, queue this message and
     // let them keep typing/sending. The queue drains in order when each finishes.
-    const targetConv = opts?.conversationId ?? activeConversationId
+    let targetConv = opts?.conversationId ?? activeConversationId
+    // The first message while the first chat model downloads opens its chat now, so it can wait
+    // in that chat's queue instead of failing with "No chat model yet".
+    if (!targetConv && !regen && waitingForModelRef.current) {
+      targetConv = await openNewConversation()
+      if (!targetConv) return
+    }
     const stopTarget = targetConv
       ? captureStopTarget(
           streamConvRef.current,
@@ -2004,7 +2062,9 @@ export function MemoryChat({
       (await submitQueuedTurn(
         queueStore,
         targetConv,
-        generatingRef.current,
+        waitingForModelRef.current && targetConv
+          ? new Set([...generatingRef.current, targetConv])
+          : generatingRef.current,
         {
           id: crypto.randomUUID(),
           text: typed,
@@ -2112,38 +2172,8 @@ export function MemoryChat({
 
     // Create new conversation if none active
     if (!convId) {
-      convId = crypto.randomUUID()
-      // An action marker (<!-- offgrid-action:... -->) steers the run; it is not what the chat is about.
-      // Markers lead the prompt (presetCatalog), so they are peeled off the front by position, not
-      // stripped by pattern: a pattern pass can leave a `<!--` behind (CodeQL), slicing cannot.
-      let unmarked = trimmed
-      while (unmarked.startsWith('<!--') && unmarked.includes('-->')) {
-        unmarked = unmarked.slice(unmarked.indexOf('-->') + 3).trimStart()
-      }
-      const named = unmarked.trim() || trimmed
-      const title = named.length > 50 ? `${named.slice(0, 47)}...` : named
-      try {
-        await window.api.createRagConversation(convId, title, projectId, surface)
-        const now = new Date().toISOString()
-        const createdConversation: RagConversationContract = {
-          id: convId,
-          title,
-          project_id: projectId,
-          created_at: now,
-          updated_at: now,
-          message_count: 0
-        }
-        setConversations((current) =>
-          current.some((conversation) => conversation.id === convId)
-            ? current
-            : [createdConversation, ...current]
-        )
-        setActiveConversationId(convId)
-        setOpenTabs((t) => (t.includes(convId!) ? t : [...t, convId!]))
-      } catch (e) {
-        console.error('Failed to create conversation:', e)
-        return
-      }
+      convId = await openNewConversation()
+      if (!convId) return
     }
 
     // From here this send belongs to `convId` — lock + target THAT conversation, so
@@ -3357,7 +3387,10 @@ export function MemoryChat({
   const drainQueue = (convId: string): void =>
     queueStore.drain(convId, {
       queues: queuedRef,
-      blocked: () => cancelledRef.current.has(convId) || generatingRef.current.has(convId),
+      blocked: () =>
+        cancelledRef.current.has(convId) ||
+        generatingRef.current.has(convId) ||
+        waitingForModelRef.current,
       publish: setQueuedByConv,
       send: (item) =>
         void sendMessageRef.current(item.text || ' ', {
