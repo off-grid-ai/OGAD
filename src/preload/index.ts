@@ -651,6 +651,7 @@ const offGridApi = {
     callback: (data: {
       modelName: string
       percent: number
+      status?: 'queued' | 'downloading' | 'completed' | 'failed' | 'cancelled'
       downloadedMB: string
       totalMB: string
       downloadedBytes?: number
