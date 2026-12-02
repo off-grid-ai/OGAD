@@ -2,16 +2,16 @@
   "schemaVersion": 1,
   "llama": {
     "repo": "ggml-org/llama.cpp",
-    "ref": "b12858",
+    "ref": "b12931",
     "sha256": {
-      "linux-cuda": "1fcf3e855342092dbecc4146a7f018a8825a521abb74182694dba1b2b983a844",
-      "linux-cudart": "8b5f8a33ff1987573b5aff6645aa4fab05e407322e9cc8cd8acf671c600e9a88",
-      "linux-vulkan": "b7ff62e5e1a005d7cd1fdd6dd3046d1f17a7dad7df65b6bb70b0a5b256cf0539",
-      "linux-cpu": "ad3157ecc1cc5be078d3b3928b425bd57dfea1b180e5788cc11bf3571aa9ece6",
-      "win-cuda": "d203daf9d392c47989ab2247aefdcba630d8154051cc85d7476d43b639191e52",
+      "linux-cuda": "4567c9258988058e748a36158d93241c247f9ed247e15bedcb441609d73e393e",
+      "linux-cudart": "51f8df7acbcacb63292a989f7690e37ca75676f6f26245c4e9671e130dfba28a",
+      "linux-vulkan": "d537f88bfa1118837ca27cd73d5e6e2db3497133425b080376e24352a25e2b08",
+      "linux-cpu": "f4c0dab286fa2fa5a9ed515f19d518c05eaf819ff2b06a86844e71b66418a92f",
+      "win-cuda": "2425e421d05473f0328fc7d38879748b571bbe522a01480d7641e57576910e1d",
       "win-cudart": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
-      "win-vulkan": "377280d58527a80449248cdacbdd556f4f92e735e3b0de375dc60adf7380f0ed",
-      "win-cpu": "6be1a0b1e55219299935126468fe50f5b9b74656bbb940492627574dc1c77f31"
+      "win-vulkan": "49e61d5cad2794d40fcb405314adc423fe8e26d16ea29ca0de604fb397d0f727",
+      "win-cpu": "721df5b2148d5a9a18df313943395253a9120c9fa94ff31ecf46072d17a1678e"
     }
   },
   "prism": {
@@ -28,12 +28,12 @@
   },
   "sd": {
     "repo": "leejet/stable-diffusion.cpp",
-    "ref": "master-1127-79dc7ca",
-    "commit": "79dc7ca9074d79419a46380cdb95a4524db9b74c",
+    "ref": "master-1173-95bb623",
+    "commit": "95bb623c301d6d7ececcc70c474bec8958afe36f",
     "sha256": {
-      "win-cuda": "984b6e22803df7cf8ddff968c6e7abbb026b06f326e1d00471b484e59f891f2b",
-      "win-vulkan": "cc504eabda2001367ab21d752b27da60a884e7c5c61f84d79e006b5ea4e5dc9f",
-      "win-cpu": "345d3ab72eec70c23f29cd3414a4403f8ee4d706811cd04b92e3b3ac9c75edbb"
+      "win-cuda": "560ec2d8420345715785f6197e395b95effeee33274925a91c779c9bddb0b985",
+      "win-vulkan": "0cd1da6fd75e941f0b7475a626b6dbd194a43f8509fee5faed23fc6faba4c21d",
+      "win-cpu": "e0cabf6defd59998c0a630158b194e84baf2609eb87e087e54e1f3bebc5a0ba5"
     }
   },
   "whisper": {
@@ -72,17 +72,17 @@
     }
   },
   "mlx": {
-    "version": "0.32.4",
+    "version": "0.32.5",
     "wheels": {
       "mlx": {
-        "name": "mlx-0.32.4-cp312-cp312-macosx_14_0_arm64.whl",
-        "url": "https://files.pythonhosted.org/packages/69/b0/e726ce51e1b445e4ed08c2d0e036a01c7532f4d1a856328da546a6f883bd/mlx-0.32.4-cp312-cp312-macosx_14_0_arm64.whl",
-        "sha256": "ff1d7be54758ea3a875b8fe54eff13bed17ad9566505e301f5d7851bf869680f"
+        "name": "mlx-0.32.5-cp312-cp312-macosx_14_0_arm64.whl",
+        "url": "https://files.pythonhosted.org/packages/e1/54/f82a1fe2a82f105ab97233963a2070b40210cc6e7ffad840fcb70befa1b5/mlx-0.32.5-cp312-cp312-macosx_14_0_arm64.whl",
+        "sha256": "d3564cd8286642ce93d74f7a303899c15a45705278766a09c34fa155da4489c4"
       },
       "mlx-metal": {
-        "name": "mlx_metal-0.32.4-py3-none-macosx_14_0_arm64.whl",
-        "url": "https://files.pythonhosted.org/packages/77/24/7e5b7ed5d28abacab4577c7a8dd1fca6e9058504f5f95ae4333c09420e2e/mlx_metal-0.32.4-py3-none-macosx_14_0_arm64.whl",
-        "sha256": "8019b2db622599267d66cc168b2f0dbf5af929790a6c3b3913e00eabc42a7947"
+        "name": "mlx_metal-0.32.5-py3-none-macosx_14_0_arm64.whl",
+        "url": "https://files.pythonhosted.org/packages/82/9f/de0f97f5f59cef6335c5a22ce9f262da0f1743f70e7ab080286f5fb3bdee/mlx_metal-0.32.5-py3-none-macosx_14_0_arm64.whl",
+        "sha256": "c662c3543b9c5da2cbe121269cdf099d14447a48dac2d4d3e96965df3629c787"
       }
     }
   },
@@ -91,7 +91,7 @@
       "nvidia-cuda-runtime": "13.5.37",
       "nvidia-cublas": "13.10.1.6",
       "nvidia-curand": "10.4.5.25",
-      "nvidia-cudnn-cu13": "9.28.1.4",
+      "nvidia-cudnn-cu13": "9.29.0.40",
       "nvidia-cufft": "12.5.0.14",
       "nvidia-cuda-nvrtc": "13.5.37"
     },
@@ -109,8 +109,8 @@
         "sha256": "8e018af8fa02363876860388bd10ccb89eb9ab8fb0aa749aaf58430a9f7c4891"
       },
       "nvidia-cudnn-cu12": {
-        "version": "9.28.1.4",
-        "sha256": "3467aafa9b260e6adf5fbbfc0e21d180133305b42032aa1160be2d3142bb8b09"
+        "version": "9.29.0.40",
+        "sha256": "69e3b98a4307d9981cdb9503e252a9c7d1d760ded838b5728db98b714ba97088"
       },
       "nvidia-cufft-cu12": {
         "version": "11.4.1.4",
