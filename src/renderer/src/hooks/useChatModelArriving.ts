@@ -5,21 +5,33 @@ import { chatModelArriving, type ArrivingDownload } from '../lib/chat-model-arri
 type ArrivalApi = Partial<
   Pick<
     typeof window.api,
-    'listDownloads' | 'getModelCatalog' | 'onModelDownloadProgress' | 'onModelInventoryChanged'
+    | 'listDownloads'
+    | 'getModelCatalog'
+    | 'onModelDownloadProgress'
+    | 'onModelInventoryChanged'
+    | 'onChatHealthChanged'
   >
 >
 
+/** How long a landed download may take to become the active chat model before a waiting send goes. */
+const ACTIVATION_GRACE_MS = 15_000
+
 /**
- * Whether a chat model is downloading, and a counter that moves when the installed models change
- * (so the active-model summary re-reads once the download lands).
+ * Whether a chat model is on its way: downloading, landed and about to be made active, or starting.
+ * The counter moves when the installed models or the chat engine change, so the active-model
+ * summary re-reads the moment the model becomes active.
  */
 export function useChatModelArriving(): { arriving: boolean; inventoryRevision: number } {
-  const [arriving, setArriving] = useState(false)
+  const [downloading, setDownloading] = useState(false)
+  const [settling, setSettling] = useState(false)
+  const [starting, setStarting] = useState(false)
   const [inventoryRevision, setInventoryRevision] = useState(0)
 
   useEffect(() => {
     const api = window.api as ArrivalApi | undefined
     let live = true
+    let wasDownloading = false
+    let graceTimer: ReturnType<typeof setTimeout> | undefined
     const read = async (): Promise<void> => {
       try {
         const downloads: ArrivingDownload[] = (await api?.listDownloads?.()) ?? []
@@ -28,10 +40,21 @@ export function useChatModelArriving(): { arriving: boolean; inventoryRevision: 
         )
         // The catalog says which download is a chat model; read it only when one is running.
         const catalog = running ? await api?.getModelCatalog?.() : undefined
-        if (live) setArriving(chatModelArriving(downloads, catalog?.models ?? []))
+        const now = chatModelArriving(downloads, catalog?.models ?? [])
+        if (!live) return
+        // A chat model that just landed is made active a moment later; a send keeps waiting for that.
+        if (wasDownloading && !now) {
+          setSettling(true)
+          clearTimeout(graceTimer)
+          graceTimer = setTimeout(() => {
+            if (live) setSettling(false)
+          }, ACTIVATION_GRACE_MS)
+        }
+        wasDownloading = now
+        setDownloading(now)
       } catch {
         // Unknown is not arriving: the send goes through and reports what is wrong.
-        if (live) setArriving(false)
+        if (live) setDownloading(false)
       }
     }
     void read()
@@ -49,12 +72,20 @@ export function useChatModelArriving(): { arriving: boolean; inventoryRevision: 
       setInventoryRevision((revision) => revision + 1)
       void read()
     })
+    // The engine starting means a model was made active; ready or failed ends the wait either way.
+    const offHealth = api?.onChatHealthChanged?.((health) => {
+      setStarting(health.status === 'starting')
+      if (health.status !== 'starting') setSettling(false)
+      setInventoryRevision((revision) => revision + 1)
+    })
     return () => {
       live = false
+      clearTimeout(graceTimer)
       offProgress?.()
       offInventory?.()
+      offHealth?.()
     }
   }, [])
 
-  return { arriving, inventoryRevision }
+  return { arriving: downloading || settling || starting, inventoryRevision }
 }
