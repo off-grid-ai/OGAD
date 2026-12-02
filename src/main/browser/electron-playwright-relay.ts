@@ -24,6 +24,8 @@ const START_TIMEOUT_MS = 5_000
 const BOUNDARY_TIMEOUT_MS = 60_000
 const ACCESSIBILITY_SNAPSHOT_TIMEOUT_MS = 60_000
 const CLOSE_TIMEOUT_MS = 5_000
+/** A child target (iframe, worker) that stops answering must not hold the page for a minute. */
+const CHILD_SESSION_TIMEOUT_MS = 10_000
 const DISCOVERY_COMMANDS = new Set([
   'Target.setDiscoverTargets',
   'Target.getTargets',
@@ -350,11 +352,25 @@ export class ElectronPlaywrightRelay {
     const page = this.attachments.forSession(sessionId)
     if (!page) throw new Error(`CDP session ${sessionId} is outside this Web Use journey.`)
     const childSession = page.sessionId === sessionId ? undefined : sessionId
+    const watch = childSession ? this.attachments.untilChildGone(childSession) : undefined
     const result = await runBounded({
       label: `Electron debugger ${method}`,
-      timeoutMs: commandTimeout(method),
-      run: () => page.contents.debugger.sendCommand(method, params, childSession)
+      timeoutMs: childSession ? CHILD_SESSION_TIMEOUT_MS : commandTimeout(method),
+      run: () =>
+        watch
+          ? Promise.race([page.contents.debugger.sendCommand(method, params, childSession), watch.gone])
+          : page.contents.debugger.sendCommand(method, params, childSession)
     })
+      .catch((error: unknown) => {
+        // The page itself stopped answering (a hung renderer): drop it now rather than let every later command
+        // wait out its own minute. Child frames only fail their own command.
+        if (!childSession && /timed out after/.test(String((error as Error)?.message))) {
+          console.log('[web-use][playwright-relay] page unresponsive, detaching', { method })
+          this.attachments.markUnresponsive(page.id)
+        }
+        throw error
+      })
+      .finally(() => watch?.cancel())
     if (method === 'Page.getFrameTree' && !childSession) {
       return normalizeMainFrameUrl(result, page.contents.getURL())
     }

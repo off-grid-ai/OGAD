@@ -51,6 +51,9 @@ const JOURNEY_BROWSER_CONTEXT_ID = 'offgrid-journey-context'
 export class ElectronPlaywrightAttachments {
   private readonly attached = new Map<number, AttachedPage & { release: () => void }>()
   private readonly crashed = new Set<number>()
+  /** Commands waiting on a child session (an iframe or worker target). When the target goes away,
+   *  Electron never answers them, so they are failed at once instead of waiting out the timeout. */
+  private readonly childWaiters = new Map<string, Set<(error: Error) => void>>()
 
   constructor(
     private readonly provider: ElectronPlaywrightPageProvider,
@@ -104,8 +107,10 @@ export class ElectronPlaywrightAttachments {
     const onMessage = (...[_event, method, params, childSessionId]: DebuggerMessage): void => {
       const nestedId = nestedSession(method, params)
       if (method === 'Target.attachedToTarget' && nestedId) attached.childSessions.add(nestedId)
-      if (method === 'Target.detachedFromTarget' && nestedId)
+      if (method === 'Target.detachedFromTarget' && nestedId) {
         attached.childSessions.delete(nestedId)
+        this.childGone(nestedId)
+      }
       // Electron reports events from the attached WebContents with an empty
       // child session. Playwright needs those events on the synthetic page session.
       void this.publish({ sessionId: childSessionId || attached.sessionId, method, params }).catch(
@@ -152,10 +157,45 @@ export class ElectronPlaywrightAttachments {
     if (!page) return
     this.attached.delete(id)
     page.release()
+    for (const child of page.childSessions) this.childGone(child)
     void this.publish({
       method: 'Target.detachedFromTarget',
       params: { sessionId: page.sessionId, targetId: page.targetId }
     }).catch(this.onFailure)
+  }
+
+  /** A page that stopped answering the debugger: treated like a crashed renderer, so every later command fails at
+   *  once instead of each waiting out its own timeout. */
+  markUnresponsive(id: number): void {
+    if (!this.attached.has(id)) return
+    this.crashed.add(id)
+    this.detach(id)
+  }
+
+  /** Rejects when the child session detaches; call the returned cancel once the command settles. */
+  untilChildGone(sessionId: string): { gone: Promise<never>; cancel: () => void } {
+    let reject: (error: Error) => void = () => undefined
+    const gone = new Promise<never>((_, fail) => {
+      reject = fail
+    })
+    gone.catch(() => undefined)
+    const waiters = this.childWaiters.get(sessionId) ?? new Set()
+    waiters.add(reject)
+    this.childWaiters.set(sessionId, waiters)
+    return {
+      gone,
+      cancel: () => {
+        waiters.delete(reject)
+        if (!waiters.size) this.childWaiters.delete(sessionId)
+      }
+    }
+  }
+
+  private childGone(sessionId: string): void {
+    const waiters = this.childWaiters.get(sessionId)
+    if (!waiters) return
+    this.childWaiters.delete(sessionId)
+    for (const reject of waiters) reject(new Error(`Target closed: session ${sessionId} detached.`))
   }
 
   clear(): void {
