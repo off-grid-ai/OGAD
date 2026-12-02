@@ -402,6 +402,12 @@ async function runAgentTask(input: BrowserAgentTaskInput): Promise<BrowserPlaywr
           : outcome
       },
       handOff: async (why) => {
+        // A bench run has nobody to hand to: the run ends as "asked" at once instead of idling to the
+        // time limit (a third of a harvest's time went to these waits, 2 Dec). The app's own runs wait.
+        if (benchTrace.current) {
+          noteBenchAsk(`takeover: ${why}`, '')
+          throw new Error(`handed to the user: ${why}`)
+        }
         input.onStep(`waiting for you: ${why}`)
         await input.waitForUser(why, input.signal)
         seenEpoch = input.guard.currentActionLease().epoch
