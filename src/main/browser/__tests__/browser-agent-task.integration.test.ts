@@ -306,7 +306,7 @@ describe('Web Use with trained planner, actor and evaluator models', () => {
     )
     expect(page.calls.join('\n')).not.toContain('hunter2')
     expect(page.calls.join('\n')).not.toContain('file:///etc/passwd')
-    expect(steps).toContain('password typing held')
+    expect(steps.some((step) => /blocked sensitive_field/.test(step))).toBe(true)
     expect(steps.some((step) => step.startsWith('verified: Saved REF-9'))).toBe(true)
     // The planner is a general model here: it gets its role instructions first. The actor and
     // evaluator get the screenshot between the two halves of their request.

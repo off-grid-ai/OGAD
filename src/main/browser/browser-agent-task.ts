@@ -9,7 +9,6 @@ import {
   type AgentAction,
   type AgentActionOutcome,
   type AgentLoopPorts,
-  type AgentLoopResult,
   type AgentObservation,
   type AgentTarget,
   type AgentValue
@@ -39,10 +38,7 @@ import { callBrowserAgentModel, type BrowserAgentRole } from './browser-agent-mo
 import { benchTrace, noteBenchAsk } from './web-use-bench-trace'
 import { noteDebug, pauseRound, planText, stepDebug } from './web-use-step-debug'
 import { scoreWebLines, webRankerInstalled } from './web-ranker'
-import { focusImage } from './browser-agent-focus'
 import { vaultSiteLinks, vaultSites } from './browser-vault-fill'
-import { sourceText, taskSource, taskWithSource } from './browser-agent-source'
-import { buttonChoices, clickName, isOneShot, missingAnchored, missingFacts, pagePlace } from './browser-agent-checks'
 
 /**
  * The goal with the user's sites as known facts (`Known: your accounts: ...`, the form nested goals
@@ -69,26 +65,6 @@ function withSitesBar(snapshot: string, bar: string): string {
   return `${snapshot.slice(0, at)}${bar}\n${snapshot.slice(at)}`
 }
 
-/**
- * A made-up address on one of the user's sites goes to that site's home page instead (25 Nov:
- * "offgrid-air.test/flights", "/flight-search", "/?_task=forms", all 404s). An address the page
- * shows (a link, the page itself) or on another site goes as asked.
- */
-function knownAddress(url: string, snapshot: string): string {
-  let parsed: URL
-  try {
-    parsed = new URL(url)
-  } catch {
-    return url
-  }
-  // "www.offgrid-air.test" is the user's "offgrid-air.test" (25 Nov).
-  const bare = `${parsed.protocol}//${parsed.host.replace(/^www\./, '')}/`
-  const path = url.replace(parsed.origin, '')
-  if (snapshot.includes(url) || (path.length > 1 && snapshot.includes(path))) return url
-  if (snapshot.includes(`/url: ${bare}`)) return bare
-  return url
-}
-
 /** The address of a sites-bar link, for a click on its ref; null for the page's own refs. */
 function siteBarUrl(snapshot: string, ref: string | undefined): string | null {
   const n = Number(/^e(\d+)$/.exec(ref ?? '')?.[1])
@@ -98,111 +74,12 @@ function siteBarUrl(snapshot: string, ref: string | undefined): string | null {
   return at < 0 ? null : (/\/url: (https:\/\/\S+)/.exec(lines[at + 1] ?? '')?.[1] ?? null)
 }
 
-/**
- * Run the task in the mode it needs (browser-agent-source.ts): a task that says what to do runs
- * once; a task that points to a source ("what Sam asked in his email") first opens and reads it,
- * then runs as the user's goal with the source's words quoted, once the user approves that.
- */
-async function runTaskPhases(
-  input: BrowserAgentTaskInput,
-  ports: AgentLoopPorts<Buffer>,
-  lastRead: () => string,
-  nested: { nested?: object },
-  onGoal: (goal: string) => void
-): Promise<AgentLoopResult> {
-  const source = taskSource(input.goal)
-  if (!source) return runAgentLoop<Buffer>({ goal: await goalWithSites(input.goal), ...nested }, ports)
-  input.onStep(`Reading ${source.name} first`)
-  console.log('[web-use][agent] source phase', { goal: source.findGoal })
-  // Reading is done when the source's words are on screen: the harness sees that, the evaluator
-  // does not (25 Nov: the email open, "continue" eleven times, scrolling until the loop guard).
-  const readPorts: AgentLoopPorts<Buffer> = {
-    ...ports,
-    confirmEarlySuccess: false,
-    answerer: undefined,
-    evaluator: async (request, image) => {
-      if (sourceText(lastRead(), input.goal)) {
-        return `<think></think>success(${JSON.stringify(`read ${source.name}`)})`
-      }
-      // Done means its words are on screen, not its subject in a list (25 Nov: success on the
-      // search results, nothing read, the task fell back to a plan made blind).
-      const verdict = await ports.evaluator(request, image)
-      return /^(<think>[\s\S]*?<\/think>)?\s*success\(/.test(verdict)
-        ? `<think></think>replan(${JSON.stringify(`${source.name} is not open yet: open it`)})`
-        : verdict
-    }
-  }
-  let found = await runAgentLoop<Buffer>({ goal: await goalWithSites(source.findGoal) }, readPorts)
-  let text = found.outcome === 'success' ? sourceText(lastRead(), input.goal) : ''
-  // One more try: a slip (a click on a ref no longer on the page, three times) ended the read, and a
-  // plan made blind sent the travel desk an invented mail (25 Nov, runs 4 and 13).
-  if (!text) {
-    console.log('[web-use][agent] source read again', { outcome: found.outcome })
-    found = await runAgentLoop<Buffer>({ goal: await goalWithSites(source.findGoal) }, readPorts)
-    text = found.outcome === 'success' ? sourceText(lastRead(), input.goal) : ''
-  }
-  console.log('[web-use][agent] source read', { outcome: found.outcome, chars: text.length })
-  if (process.env.OFFGRID_WEBUSE_BENCH) console.log('[web-use][trace] source text', JSON.stringify(text))
-  // Still nothing: stop and say so. Doing "what Sam asked" without his words is guessing.
-  if (!text) {
-    return { outcome: 'fail', summary: `I could not read ${source.name}'s message, so I did not act on it.`, actions: found.actions, handoffs: found.handoffs }
-  }
-  const task = taskWithSource(input.goal, source, text)
-  // Someone else's words would steer the task: in 'ask' mode the user approves them first
-  // (prompt injection); 'bypass' and sandbox profiles go ahead.
-  if (!input.bypassPermissions && !input.sandboxProfile) {
-    const who = `${source.name[0]!.toUpperCase()}${source.name.slice(1)}`
-    input.onStep(`asking before following ${source.name}`)
-    await input.waitForUser(`${who} is telling me to: "${text}". Approve? Press Continue to do it, or Stop.`, input.signal)
-    input.signal?.throwIfAborted()
-  }
-  input.onStep(`From ${source.name}: ${text}`)
-  // Plan the doing from a new tab, where the page is the user's sites and nothing else: which site
-  // a step belongs to is then a link on the page, as in training. Planned from the source's own
-  // app, every step stayed there (25 Nov: "search flights" in the mail app's search box).
-  await input.session.call('browser_navigate', { url: 'about:blank' }, input.signal).catch(() => null)
-  // The new tab is blank to the eye while the task is planned (Mac 26 Nov: "the screen where it's
-  // working is blank", it looks stuck): a status card is painted on it, hidden from the page's
-  // accessibility tree, so the snapshot the planner reads is still the bare sites page.
-  await input.session.call('browser_evaluate', { function: PLANNING_CARD(text) }, input.signal).catch(() => null)
-  onGoal(task)
-  // Flat: the plan from the source is already concrete; a sub-planner per step re-planned each one
-  // from the mail app ("Open Sandbox mail, enter offgrid-mail.test as the email address", 25 Nov).
-  return runAgentLoop<Buffer>({ goal: await goalWithSites(task), ...nested }, ports)
-}
-
-/**
- * Plan steps that only open one of the user's sites go: the planner picks the site badly (25 Nov:
- * "1 Open Sandbox mail, 2 Book a nonstop flight" from a new tab), the actor picks it well from the
- * sites bar when it gets the real step ("Book a nonstop flight" -> Sandbox airline). Numbers stay
- * in order from the first step's own number.
- */
-export function withoutSiteSteps(reply: string, siteTitles: readonly string[]): string {
-  if (!siteTitles.length) return reply
-  const think = /^<think>[\s\S]*?<\/think>/.exec(reply)?.[0] ?? ''
-  const lines = reply.slice(think.length).split('\n')
-  const step = /^(\d+) (.*?)( \| check: .*)?$/
-  const first = Number(step.exec(lines[0] ?? '')?.[1])
-  if (!Number.isFinite(first)) return reply
-  const opensSite = (title: string): boolean =>
-    siteTitles.some((site) => new RegExp(`^(open|go to|visit|navigate to) (the )?${site.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( (site|page|app))?$`, 'i').test(title.trim()))
-  const kept = lines.filter((line) => {
-    const m = step.exec(line)
-    return !m || !opensSite(m[2]!)
-  })
-  // A plan of only site steps stays as it was: something must run.
-  if (!kept.some((line) => step.test(line))) return reply
-  let n = first
-  return think + kept.map((line) => (step.test(line) ? line.replace(/^\d+/, String(n++)) : line)).join('\n')
-}
-
-async function goalWithSites(goal: string): Promise<string> {
+/** What the planner is told it knows: today's date and the user's accounts. */
+async function knownFacts(): Promise<string[]> {
   const sites = await vaultSites().catch(() => [])
-  const sep = /[.!?]$/.test(goal.trim()) ? ' ' : '. '
   // The models do not know today: "11 December" became 11/12/2025 (25 Nov 2026).
   const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-  const known = [`today is ${today}`, ...(sites.length ? [`your accounts: ${sites.join('; ')}`] : [])]
-  return `${goal.trim()}${sep}Known: ${known.join('; ')}.`
+  return [`today is ${today}`, ...(sites.length ? [`your accounts: ${sites.join('; ')}`] : [])]
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -257,35 +134,6 @@ export function isoDate(text: string, context = ''): string | null {
 
 /** Set a date field (input type=date) to yyyy-mm-dd the way a picker does; typed text does not
  *  land in one. Null when the target is not a date field. */
-/**
- * A card on the blank planning tab: what the task is, that it is being planned. aria-hidden, so the
- * accessibility snapshot of the page stays empty (the planner is trained on the bare sites page).
- */
-export const PLANNING_CARD = (task: string): string => `() => {
-  const old = document.getElementById('offgrid-planning'); if (old) old.remove();
-  const card = document.createElement('div');
-  card.id = 'offgrid-planning';
-  card.setAttribute('aria-hidden', 'true');
-  card.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0b0f0d;color:#e6efe9;font:15px/1.5 system-ui,sans-serif;';
-  const box = document.createElement('div');
-  box.style.cssText = 'max-width:560px;padding:28px 32px;border:1px solid #1f3a2c;border-radius:14px;background:#101814;';
-  const head = document.createElement('div');
-  head.textContent = 'Planning the task';
-  head.style.cssText = 'font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#4ade80;margin-bottom:10px;';
-  const dot = document.createElement('span');
-  dot.style.cssText = 'display:inline-block;width:8px;height:8px;border-radius:50%;background:#4ade80;margin-right:8px;animation:offgridPulse 1.2s ease-in-out infinite;';
-  head.prepend(dot);
-  const body = document.createElement('div');
-  body.textContent = ${JSON.stringify(task.slice(0, 600))};
-  body.style.cssText = 'color:#c8d6ce;';
-  const style = document.createElement('style');
-  style.textContent = '@keyframes offgridPulse{0%,100%{opacity:.3}50%{opacity:1}}';
-  box.append(head, body);
-  card.append(style, box);
-  document.documentElement.append(card);
-  return true;
-}`
-
 const SET_DATE = (iso: string): string => `(el) => {
   if (!el || !/^(date|datetime-local|month)$/.test(el.type)) return 'not a date field'
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
@@ -317,19 +165,6 @@ export interface BrowserAgentTaskInput extends BrowserPlaywrightTaskInput {
   screenshot: () => Promise<Buffer>
   models: WebUseAgentModels
   browser?: AgentBrowserPort
-}
-
-/**
- * Tell the models when the task is back on a page it already opened twice, the loop the round-12+
- * traces get stuck in. On by default (Mac, 22 Nov); OFFGRID_AGENT_VISIT_HINT=0 turns it off, for
- * the with/without A/B against models trained before the line existed.
- */
-function withVisitHint(snapshot: string, count: number): string {
-  if (process.env.OFFGRID_AGENT_VISIT_HINT === '0' || count < 3) return snapshot
-  return snapshot.replace(
-    /^(- Page URL: \S+)$/m,
-    `$1\n- You have opened this page ${count} times in this task`
-  )
 }
 
 /** The snapshot line of one ref: `- textbox "Email" [ref=e15]`. Same pattern as capture.mjs. */
@@ -385,15 +220,6 @@ async function runAgentTask(input: BrowserAgentTaskInput): Promise<BrowserPlaywr
   // The user's sites as a bookmarks bar on every page the agent reads (Mac, 25 Nov): the planner
   // never left the mail app with the sites only named in the goal; a link is what the models act on.
   let sitesBar = ''
-  // The current top-level step, and the one-shot buttons that already worked on each page.
-  let stepNow = ''
-  /** The task the loop runs now: the user's, or in the doing phase what the source asked. */
-  let goalNow = input.goal
-  const pressed = new Map<string, string>()
-  const commitBlocks = new Map<string, number>()
-  let siteTitles: string[] = []
-  // The last page the agent read: the source's words come from it after the reading phase.
-  let lastRead = ''
   const observe = async (): Promise<AgentObservation<Buffer>> => {
     let read = pending ?? (await observeWithCurrentLease(input))
     pending = null
@@ -415,15 +241,14 @@ async function runAgentTask(input: BrowserAgentTaskInput): Promise<BrowserPlaywr
     if (benchTrace.current) benchTrace.current.finalPage = read.text
     await publish(input, { step, phase: 'checking', summary: `Step ${step}` })
     // Read until the Vault answers: it can still be unlocking when the task starts.
-    lastRead = read.text
     if (!sitesBar) {
       const sites = await vaultSiteLinks().catch(() => [])
-      siteTitles = sites.map((site) => site.title)
-      sitesBar = sitesBarLines(sites)
+      // OFFGRID_WEBUSE_NO_SITES_BAR=1: the bench runs without the bar, as the shipping app does (Mac 27 Nov).
+      sitesBar = process.env.OFFGRID_WEBUSE_NO_SITES_BAR ? '' : sitesBarLines(sites)
     }
     const url = pageUrl(read.text)
     return {
-      snapshot: withSitesBar(withVisitHint(read.text, input.browser?.visits(url) ?? 0), sitesBar),
+      snapshot: withSitesBar(read.text, sitesBar),
       image,
       url,
       scrollY: await scrollPosition(input)
@@ -441,11 +266,8 @@ async function runAgentTask(input: BrowserAgentTaskInput): Promise<BrowserPlaywr
     const endpoint =
       role === 'answerer' ? (input.models.answerer ?? input.models.planner) : input.models[role]
     const startedAt = Date.now()
-    // The vision roles see the screenshot zoomed to the elements their page view keeps.
-    const shown =
-      image && (role === 'actor' || role === 'evaluator')
-        ? await focusImage(request, image, (fn) => readPage(input, fn)).catch(() => image)
-        : image
+    // The full screenshot, as in training: no crop.
+    const shown = image
     if (process.env.OFFGRID_WEBUSE_BENCH) console.log('[web-use][trace] model start', role, shown ? shown.length : 0)
     const reply = await callBrowserAgentModel(
       role,
@@ -544,10 +366,7 @@ async function runAgentTask(input: BrowserAgentTaskInput): Promise<BrowserPlaywr
       // A fresh plan keeps its "Open <site>" step: from a blank tab that is the right first move, and
       // the harness clicks the site in the sites bar itself (25 Nov: "Open Sandbox airline" dropped,
       // the actor made up a Google search instead). A re-plan still loses them.
-      planner: async (request, options) => {
-        const reply = await model('planner', request, null, options?.sample ? 0.7 : 0)
-        return /\nDONE:\n/.test(request) ? withoutSiteSteps(reply, siteTitles) : reply
-      },
+      planner: (request, options) => model('planner', request, null, options?.sample ? 0.7 : 0),
       actor: (request, image) => model('actor', request, image),
       evaluator: (request, image) => model('evaluator', request, image),
       // Without an answer model the evaluator's success text is the answer.
@@ -563,49 +382,10 @@ async function runAgentTask(input: BrowserAgentTaskInput): Promise<BrowserPlaywr
             return { isError: true, text: `not run: the user stopped it: ${note}` }
           }
         }
-        // Before an action that cannot be taken back (25 Nov: London to Lisbon booked for
-        // Amsterdam; "Add one checked bag" pressed seven times).
-        const ref = action.name === 'click' ? resolveValue(action.args[0], snapshot) : null
-        const line = ref ? refLine(snapshot, ref) : undefined
-        const name = clickName(line)
-        const key = `${pagePlace(pageUrl(snapshot))} ${name}`
-        if (isOneShot(name) && pressed.get(key) === buttonChoices(snapshot, ref!)) {
-          return { isError: true, text: `blocked: "${name}" was already done with these choices; change a choice first, or go on to the next step` }
-        }
-        // The task's own values first, every time: a wrong place or date is never paid for.
-        const wrong = name && commitClick(line) ? missingAnchored(goalNow, snapshot) : []
-        if (wrong.length) {
-          return {
-            isError: true,
-            text: `blocked: this page does not show ${wrong.join(', ')} from the task; go back and set ${wrong.length > 1 ? 'them' : 'it'} before "${name}"`
-          }
-        }
-        if (name && commitClick(line) && stepNow) {
-          const missing = missingFacts(stepNow, snapshot)
-          const tries = commitBlocks.get(stepNow) ?? 0
-          // Twice at most per step: a page may name a fact another way.
-          if (missing.length && tries < 2) {
-            commitBlocks.set(stepNow, tries + 1)
-            return {
-              isError: true,
-              text: `blocked: the page does not show ${missing.join(', ')} from the step; fix it before "${name}"`
-            }
-          }
-        }
         step += 1
         input.onProgress(step, 'acting', action.line)
         const armed = await armReaction(input)
-        let outcome = await executeAgentAction(input, action, snapshot)
-        // A blocked made-up address searches for the step instead, as a browser's address bar does
-        // with words (25 Nov: "www.airline.com/plans" then the shop, never the user's airline).
-        if (action.name === 'goto' && /^blocked: this browser does not open/.test(outcome.text) && stepNow) {
-          const search = `https://www.google.com/search?q=${encodeURIComponent(stepNow)}`
-          const found = await input.session.call('browser_navigate', { url: search }, input.signal).catch(() => null)
-          if (found && !found.isError) {
-            outcome = { isError: false, text: `that address is not open here; searched for the step instead` }
-          }
-        }
-        if (isOneShot(name) && !outcome.isError) pressed.set(key, buttonChoices(snapshot, ref!))
+        const outcome = await executeAgentAction(input, action, snapshot)
         if (process.env.OFFGRID_WEBUSE_BENCH) console.log('[web-use][trace] executed', action.line)
         const reaction = armed ? await readReaction(input) : null
         if (process.env.OFFGRID_WEBUSE_BENCH) console.log('[web-use][trace] reaction read')
@@ -666,7 +446,6 @@ async function runAgentTask(input: BrowserAgentTaskInput): Promise<BrowserPlaywr
           console.log('[web-use][agent] plan', { steps: event.plan.length, current: event.current })
           if (benchTrace.current) benchTrace.current.plan = event.plan.map((s) => s.title)
           showPlan(event.plan, event.current)
-          stepNow = event.plan[event.current - 1]?.title ?? ''
         } else if (event.type === 'subgoal') {
           noteDebug(event.result ? `sub-goal ended (${event.result.outcome}): ${event.result.summary}` : `sub-goal started: ${event.goal}`)
           console.log('[web-use][agent] sub-goal', {
@@ -704,12 +483,7 @@ async function runAgentTask(input: BrowserAgentTaskInput): Promise<BrowserPlaywr
       }
     }
   const nested = input.models.nestedPlanning ? { nested: {} } : {}
-  const result = await runTaskPhases(input, ports, () => lastRead, nested, (goal) => {
-    goalNow = goal
-    // The source was read: its milestones are done and stay listed above the doing plan.
-    carried = [...carried, ...ownTitles]
-    ownTitles = []
-  })
+  const result = await runAgentLoop<Buffer>({ goal: input.goal, known: await knownFacts(), ...nested }, ports)
   // A finished task: every stage is done.
   if (result.outcome === 'success' && planSize > shownPhase)
     input.onStep(encodeTaskPhase(`phase-${planSize}`))
@@ -1025,12 +799,8 @@ async function executeAgentAction(
           input.session.call('browser_evaluate', { function: SET_DATE(iso), element: decision.element ?? decision.ref, target: decision.ref }, signal)
         )
         if (!set.isError && /set \d{4}-/.test(set.text)) {
-          // In words, and against the task's own dates: a model compares "11 Dec" with "11 December".
-          const [, mm, dd] = iso.split('-').map(Number)
-          const named = namedDates(input.goal)
-          const off = named.length && !named.some(([m, d]) => m === mm && d === dd)
-          const said = named[0] ? `${named[0][1]} ${MONTHS[named[0][0] - 1]}` : ''
-          return { isError: false, text: `date set to ${dateWords(iso)}${off ? `; still open: the task says ${said}` : ''}` }
+          // In words: a model compares "11 Dec" with "11 December".
+          return { isError: false, text: `date set to ${dateWords(iso)}` }
         }
       }
       return run(decision, () =>
@@ -1085,14 +855,8 @@ async function executeAgentAction(
       } catch (error) {
         return { isError: true, text: error instanceof Error ? error.message : String(error) }
       }
-      url = knownAddress(url, snapshot)
       const decision = semanticDecision('navigate', null, snapshot, { url })
-      const outcome = await run(decision, () => input.session.call('browser_navigate', { url }, signal))
-      // A site this browser does not open says so plainly: the raw Chromium error read as a glitch
-      // and the same address was tried 6 times (25 Nov, google.com in a sandbox profile).
-      return outcome.isError && /ERR_BLOCKED_BY_CLIENT/.test(outcome.text)
-        ? { ...outcome, text: `blocked: this browser does not open ${new URL(url).host}; use one of your sites` }
-        : outcome
+      return run(decision, () => input.session.call('browser_navigate', { url }, signal))
     }
     case 'back':
       return run(null, () => input.session.call('browser_navigate_back', {}, signal))
