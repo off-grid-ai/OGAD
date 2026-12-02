@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { chatModelArriving, type ArrivingDownload } from '../lib/chat-model-arriving'
+import { arrivingChatModelIds, type ArrivingDownload } from '../lib/chat-model-arriving'
 
 // Not every window that hosts chat wires every model API, as useActiveModelSummary reads them.
 type ArrivalApi = Partial<
@@ -30,7 +30,7 @@ export function useChatModelArriving(): { arriving: boolean; inventoryRevision: 
   useEffect(() => {
     const api = window.api as ArrivalApi | undefined
     let live = true
-    let wasDownloading = false
+    let previouslyArriving: string[] = []
     let graceTimer: ReturnType<typeof setTimeout> | undefined
     // Reads overlap when events arrive close together; only the newest one may set the state, or a
     // slow read that saw "downloading" could land after "completed" and hold the queue for good.
@@ -44,17 +44,23 @@ export function useChatModelArriving(): { arriving: boolean; inventoryRevision: 
         )
         // The catalog says which download is a chat model; read it only when one is running.
         const catalog = running ? await api?.getModelCatalog?.() : undefined
-        const now = chatModelArriving(downloads, catalog?.models ?? [])
+        const arrivingIds = arrivingChatModelIds(downloads, catalog?.models ?? [])
+        const now = arrivingIds.length > 0
         if (!live || readId !== latestRead) return
         // A chat model that just landed is made active a moment later; a send keeps waiting for that.
-        if (wasDownloading && !now) {
+        // A download that failed or was cancelled landed nothing, so the send goes at once.
+        const landed = downloads.some(
+          (download) =>
+            download.status === 'completed' && previouslyArriving.includes(download.modelId)
+        )
+        if (!now && landed) {
           setSettling(true)
           clearTimeout(graceTimer)
           graceTimer = setTimeout(() => {
             if (live) setSettling(false)
           }, ACTIVATION_GRACE_MS)
         }
-        wasDownloading = now
+        previouslyArriving = arrivingIds
         setDownloading(now)
       } catch {
         // Unknown is not arriving: the send goes through and reports what is wrong.

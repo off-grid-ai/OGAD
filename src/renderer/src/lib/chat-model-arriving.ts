@@ -15,14 +15,24 @@ export interface ArrivingCatalogEntry {
   kind?: string
 }
 
+/** The chat models downloading or queued right now. */
+export function arrivingChatModelIds(
+  downloads: readonly ArrivingDownload[],
+  catalog: readonly ArrivingCatalogEntry[]
+): string[] {
+  const kindOf = new Map(catalog.map((model) => [model.id, model.kind]))
+  return downloads
+    .filter((download) => {
+      if (download.status !== 'downloading' && download.status !== 'queued') return false
+      const kind = kindOf.get(download.modelId)
+      return kind === undefined || kind === 'text' || kind === 'vision'
+    })
+    .map((download) => download.modelId)
+}
+
 export function chatModelArriving(
   downloads: readonly ArrivingDownload[],
   catalog: readonly ArrivingCatalogEntry[]
 ): boolean {
-  const kindOf = new Map(catalog.map((model) => [model.id, model.kind]))
-  return downloads.some((download) => {
-    if (download.status !== 'downloading' && download.status !== 'queued') return false
-    const kind = kindOf.get(download.modelId)
-    return kind === undefined || kind === 'text' || kind === 'vision'
-  })
+  return arrivingChatModelIds(downloads, catalog).length > 0
 }
