@@ -136,6 +136,10 @@ export function rpcHandlers(
       if (platform === undefined) {
         throw new Error('invalid')
       }
+      // A pairing may have replaced this browser while its request was being opened.
+      if (!(await deps.store.list()).some((b) => b.id === browser.id)) {
+        throw new Error('unpaired')
+      }
       recordBrowserMeeting(browser.id, platform, deps.now())
       return true
     },
