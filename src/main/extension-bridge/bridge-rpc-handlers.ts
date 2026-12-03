@@ -6,6 +6,7 @@ import { announceSettingsChangedElsewhere } from '../task-settings-events'
 import type { BridgeFeatures, RpcMethod } from './bridge-protocol'
 import type { BridgeDeps, PairedBrowser } from './bridge-types'
 import { nextSettingsVersion, settingsChanged } from '../settings-version'
+import { forgetBrowserMeeting, parseMeetingPlatform, recordBrowserMeeting } from './browser-meeting'
 
 /** How long one watch request waits before answering unchanged. */
 const SETTINGS_WATCH_MS = 25_000
@@ -25,6 +26,7 @@ export async function unpairBrowser(
   const all = await deps.store.list()
   await deps.store.save(all.filter((b) => b.id !== browser.id))
   forgetSession(browser.id)
+  forgetBrowserMeeting(browser.id)
 }
 
 export function rpcHandlers(
@@ -128,6 +130,14 @@ export function rpcHandlers(
         throw new Error('invalid')
       }
       return deps.data.stopTask(browser, p.taskId)
+    },
+    'meeting.presence': async (p, browser) => {
+      const platform = parseMeetingPlatform(p.platform)
+      if (platform === undefined) {
+        throw new Error('invalid')
+      }
+      recordBrowserMeeting(browser.id, platform, deps.now())
+      return true
     },
     'models.setTaskRole': async (p) => {
       const result = await deps.data.setTaskRole({ task: p.task, role: p.role, modelId: p.modelId })

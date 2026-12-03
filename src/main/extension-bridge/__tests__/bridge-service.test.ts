@@ -12,6 +12,7 @@ import {
   responseAad,
   seal
 } from '../bridge-protocol'
+import { browserMeeting, FRESH_MS } from '../browser-meeting'
 import {
   createBridgeService,
   MAX_BROWSERS,
@@ -642,6 +643,28 @@ describe('sealed rpc', () => {
     expect(
       (await free.call('device000001', 'tasks.stop', { taskId: 'task-1' })).body
     ).toMatchObject({ ok: true, result: true })
+  })
+
+  it('meeting.presence: a paired browser says a call is live, and that it ended', async () => {
+    const pro = await setup({ features: PRO })
+    await pro.pair()
+    // The setup's clock: Desktop stamps each report with it.
+    const now = 1_000_000
+    expect(browserMeeting(now)).toBeNull()
+    expect(
+      (await pro.call('device000001', 'meeting.presence', { platform: 'meet' })).body
+    ).toMatchObject({ ok: true, result: true })
+    expect(browserMeeting(now)).toBe('meet')
+    // A browser that went quiet (quit, slept) stops counting.
+    expect(browserMeeting(now + FRESH_MS)).toBeNull()
+    for (const platform of ['webex', 'https://meet.google.com/abc-defg-hij', 1]) {
+      expect((await pro.call('device000001', 'meeting.presence', { platform })).body).toMatchObject(
+        { ok: false, error: 'invalid' }
+      )
+    }
+    expect(browserMeeting(now)).toBe('meet')
+    await pro.call('device000001', 'meeting.presence', { platform: null })
+    expect(browserMeeting(now)).toBeNull()
   })
 
   it('unpairs after Pro ends even when chat cleanup is unavailable', async () => {
