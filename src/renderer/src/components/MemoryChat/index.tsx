@@ -63,7 +63,13 @@ import {
 import { ChatThinkingBlock } from '../ChatThinkingBlock'
 import { ChatToolRows } from '../ChatToolRows'
 import { ArtifactCanvas, parseArtifact, type Artifact } from '../ArtifactCanvas'
-import { stopAllVoicePlayback } from '@renderer/lib/voice-playback-bus'
+import {
+  claimVoicePlayback,
+  onVoicePlaybackClaim,
+  stopAllVoicePlayback
+} from '@renderer/lib/voice-playback-bus'
+import { createVoiceStreamer } from '@renderer/lib/voice-streamer'
+import { toSpeakableText } from '@renderer/lib/speakable'
 import { ChatVoiceComposer, VoiceModeControl } from '../ChatVoiceComposer'
 import { ChatDraftInput, ChatDraftSendButton, type ChatDraftInputHandle } from '../ChatDraftInput'
 import { createChatDraftStore } from '../chat-draft-store'
@@ -1004,6 +1010,58 @@ export function MemoryChat({
     persistChangedPreference('imgStyle', activeStyle)
   }, [activeStyle, persistChangedPreference])
   const [autoPlayId, setAutoPlayId] = useState<string | null>(null) // assistant reply to auto-speak once
+  // In voice mode the reply is spoken sentence by sentence while it is still being written, so the
+  // first words are heard after the first sentence rather than after the whole answer.
+  const speakWhileStreaming = useRef(false)
+  speakWhileStreaming.current = voiceMode && ttsEnabled
+  const ttsSpeedRef = useRef(ttsSpeed)
+  ttsSpeedRef.current = ttsSpeed
+  const spokenWhileStreaming = useRef(new Set<string>())
+  const voiceStreamerRef = useRef<ReturnType<typeof createVoiceStreamer> | null>(null)
+  // A reply the user silenced (Stop, another message played, chat switched) stays silent.
+  const silencedStreams = useRef(new Set<string>())
+  const silenceStreamedSpeech = useCallback((): void => {
+    const streamId = voiceStreamerRef.current?.streamId()
+    if (streamId) silencedStreams.current.add(streamId)
+    voiceStreamerRef.current?.stop()
+  }, [])
+  const [voiceStreamer] = useState(() =>
+    createVoiceStreamer({
+      synthesize: async (text) => {
+        const settings = await window.api.getSettings()
+        const voice = typeof settings.ttsVoice === 'string' ? settings.ttsVoice : undefined
+        return window.api.speak(text, voice)
+      },
+      play: (dataUrl, signal) =>
+        new Promise<void>((resolve) => {
+          const audio = new Audio(dataUrl)
+          audio.playbackRate = ttsSpeedRef.current
+          const done = (): void => {
+            audio.pause()
+            signal.removeEventListener('abort', done)
+            resolve()
+          }
+          audio.addEventListener('ended', done, { once: true })
+          audio.addEventListener('error', done, { once: true })
+          signal.addEventListener('abort', done, { once: true })
+          audio.play().catch(done)
+        }),
+      clean: toSpeakableText,
+      onSpeaking: (streamId, speaking) => {
+        if (speaking) claimVoicePlayback(streamId)
+        setVoicePlaybackOwner((current) => nextVoicePlaybackOwner(current, streamId, speaking))
+      }
+    })
+  )
+  voiceStreamerRef.current = voiceStreamer
+  // Any other playback (a message's play button, Stop, voice mode off, a chat switch) silences it.
+  useEffect(
+    () =>
+      onVoicePlaybackClaim((messageId) => {
+        if (messageId !== voiceStreamer.streamId()) silenceStreamedSpeech()
+      }),
+    [voiceStreamer, silenceStreamedSpeech]
+  )
   const [speakingId, setSpeakingId] = useState<string | null>(null)
   const [speakLoadingId, setSpeakLoadingId] = useState<string | null>(null)
   const [speakError, setSpeakError] = useState<{ id: string; message: string } | null>(null)
@@ -2785,7 +2843,10 @@ export function MemoryChat({
           await earlyComicChain
           throw error
         })
-        .finally(() => earlyImageRequestByStream.current.delete(toolStreamId))
+        .finally(() => {
+          earlyImageRequestByStream.current.delete(toolStreamId)
+          voiceStreamer.finish(toolStreamId)
+        })
       const toolCalls: ProjectedSyncedTool[] = (tr?.toolCalls || []).map(
         (c: { name: string; result: string; status?: 'completed' | 'failed' | 'pending' }) => ({
           name: c.name,
@@ -3273,7 +3334,8 @@ export function MemoryChat({
               : message
           )
         )
-        if (voiceMode) setAutoPlayId(storedId)
+        // A reply already spoken while it streamed is not read out a second time.
+        if (voiceMode && !spokenWhileStreaming.current.delete(toolStreamId)) setAutoPlayId(storedId)
         if (
           tr?.answer &&
           !tr.cutoff &&
@@ -3296,7 +3358,8 @@ export function MemoryChat({
         }
       } catch {
         /* ignore */
-        if (voiceMode) setAutoPlayId(toolStreamId)
+        if (voiceMode && !spokenWhileStreaming.current.delete(toolStreamId))
+          setAutoPlayId(toolStreamId)
       }
       return
     } catch (e) {
@@ -3684,8 +3747,9 @@ export function MemoryChat({
     task: Pick<TaskSession, 'taskId' | 'journeyId' | 'kind'> | null,
     preserveQueue = false,
     requestedTarget?: RunStopTarget
-  ): Promise<void> =>
-    stopChatRun(
+  ): Promise<void> => {
+    silenceStreamedSpeech()
+    return stopChatRun(
       {
         activeConversationId,
         cancelledRef,
@@ -3718,6 +3782,7 @@ export function MemoryChat({
       preserveQueue,
       requestedTarget
     )
+  }
 
   // Send-to-all: this pane reports whether it is answering, and stops when the shared Stop is pressed.
   const paneGenerating = Boolean(activeConversationId && generatingConvs.has(activeConversationId))
@@ -4120,6 +4185,7 @@ export function MemoryChat({
       ) {
         // The same model restarts after a GPU fault, or its streamed answer was dropped (it
         // claimed a task started without starting one): the reply placeholder starts over.
+        if (voiceStreamer.streamId() === data.streamId) voiceStreamer.stop()
         reasoningByStream.current[data.streamId] = ''
         answerByStream.current[data.streamId] = ''
         timelineByStream.current[data.streamId] = []
@@ -4277,6 +4343,15 @@ export function MemoryChat({
       if (data.type === 'content') {
         answerByStream.current[data.streamId] =
           (answerByStream.current[data.streamId] || '') + (data.text || '')
+        if (
+          speakWhileStreaming.current &&
+          data.text &&
+          streamConvRef.current.has(data.streamId) &&
+          !silencedStreams.current.has(data.streamId)
+        ) {
+          spokenWhileStreaming.current.add(data.streamId)
+          voiceStreamer.feed(data.streamId, data.text)
+        }
       }
       applyStreamViewEvent(data.streamId, data, streamApplier)
     })

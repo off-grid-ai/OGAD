@@ -115,4 +115,43 @@ describe('createVoiceStreamer', () => {
     await drain(spoken, 2)
     expect(spoken).toEqual(['Good one here.', 'Good three here.'])
   })
+
+  it('is speaking from the first sentence until the finished reply has been said, never between sentences', async () => {
+    const spoken: string[] = []
+    const states: string[] = []
+    const { createVoiceStreamer } = await import('../voice-streamer')
+    const vs = createVoiceStreamer({
+      synthesize: async (t) => ({ dataUrl: t }),
+      play: async (url) => {
+        spoken.push(url)
+      },
+      clean: (t) => t,
+      onSpeaking: (id, speaking) => states.push(`${id}:${speaking}`)
+    })
+    vs.feed('s1', 'First sentence here. ')
+    await drain(spoken, 1)
+    expect(states).toEqual(['s1:true']) // the model is still writing: still speaking
+    vs.feed('s1', 'Last words')
+    vs.finish('s1')
+    await drain(spoken, 2)
+    await tick()
+    expect(spoken).toEqual(['First sentence here.', 'Last words'])
+    expect(states).toEqual(['s1:true', 's1:false'])
+  })
+
+  it('stop() ends speaking at once', async () => {
+    const states: string[] = []
+    const { createVoiceStreamer } = await import('../voice-streamer')
+    const vs = createVoiceStreamer({
+      synthesize: async (t) => ({ dataUrl: t }),
+      play: () => new Promise<void>(() => {}),
+      clean: (t) => t,
+      onSpeaking: (id, speaking) => states.push(`${id}:${speaking}`)
+    })
+    vs.feed('s1', 'A long sentence. ')
+    expect(vs.streamId()).toBe('s1')
+    vs.stop()
+    expect(states).toEqual(['s1:true', 's1:false'])
+    expect(vs.streamId()).toBeNull()
+  })
 })
