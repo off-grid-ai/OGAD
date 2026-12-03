@@ -5,6 +5,8 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 import hashlib
+import time
+import http.client
 import json
 import shutil
 import sys
@@ -64,7 +66,26 @@ class HashingReader:
         return block
 
 
+PACK_ATTEMPTS = 4
+
+
 def ort_from_pack(packs_json: Path, output: Path) -> None:
+    """ort_from_pack_once, retried: the pack is several GB streamed from the CDN, and one dropped
+    connection used to fail the whole nightly (truncated gzip -> tarfile.ReadError)."""
+    for attempt in range(1, PACK_ATTEMPTS + 1):
+        try:
+            ort_from_pack_once(packs_json, output)
+            return
+        except (tarfile.TarError, OSError, EOFError, ValueError, http.client.HTTPException) as error:
+            shutil.rmtree(output / ".ort-from-pack", ignore_errors=True)
+            if attempt == PACK_ATTEMPTS:
+                raise
+            wait = 15 * attempt
+            print(f"Pack download failed ({error!r}); retry {attempt}/{PACK_ATTEMPTS - 1} in {wait}s", flush=True)
+            time.sleep(wait)
+
+
+def ort_from_pack_once(packs_json: Path, output: Path) -> None:
     """Copy the ONNX Runtime files out of the pinned Windows pack, then check the whole pack's hash."""
     pack = json.loads(packs_json.read_text())["cuda"]["win32"]
     wanted = {f"{ORT_PACK_FOLDER}{name}": name for name in ORT_DLLS}
