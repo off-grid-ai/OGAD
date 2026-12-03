@@ -667,6 +667,17 @@ describe('sealed rpc', () => {
     expect(browserMeeting(now)).toBeNull()
   })
 
+  it('meeting.presence: a browser that pairs again drops the call its old pairing reported', async () => {
+    const pro = await setup({ features: PRO })
+    await pro.pair()
+    const now = 1_000_000
+    await pro.call('device000001', 'meeting.presence', { platform: 'zoom' })
+    expect(browserMeeting(now)).toBe('zoom')
+    // The same browser (same key) pairs again: device000001 is gone, and so is its report.
+    await pro.pair()
+    expect(browserMeeting(now)).toBeNull()
+  })
+
   it('unpairs after Pro ends even when chat cleanup is unavailable', async () => {
     const s = await setup({
       features: FREE,
