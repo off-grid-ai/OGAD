@@ -2,16 +2,16 @@
   "schemaVersion": 1,
   "llama": {
     "repo": "ggml-org/llama.cpp",
-    "ref": "b12931",
+    "ref": "b12939",
     "sha256": {
-      "linux-cuda": "4567c9258988058e748a36158d93241c247f9ed247e15bedcb441609d73e393e",
-      "linux-cudart": "51f8df7acbcacb63292a989f7690e37ca75676f6f26245c4e9671e130dfba28a",
-      "linux-vulkan": "d537f88bfa1118837ca27cd73d5e6e2db3497133425b080376e24352a25e2b08",
-      "linux-cpu": "f4c0dab286fa2fa5a9ed515f19d518c05eaf819ff2b06a86844e71b66418a92f",
-      "win-cuda": "2425e421d05473f0328fc7d38879748b571bbe522a01480d7641e57576910e1d",
+      "linux-cuda": "7daafb3c353abf1405e33dbe4ab47a6d076bbea456ebfebece91d7b11c9e5a7e",
+      "linux-cudart": "5027503ef963accdd2957c8c1cef4ab64bd9c64dc7db2f41f5071a8dd6763cd2",
+      "linux-vulkan": "059d59e6debfc0888d2784d99413688fc5d7f2cbf1f51077b2523f9264d8a447",
+      "linux-cpu": "eebe8be35ecdb31d4c34ee1c80bcc3e8b197c5373874a37818e170d60679cdd6",
+      "win-cuda": "811c10c86ebef91d22bc03cf74c031f6f34f7fdfd1861002525cce0d5e05417b",
       "win-cudart": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
-      "win-vulkan": "49e61d5cad2794d40fcb405314adc423fe8e26d16ea29ca0de604fb397d0f727",
-      "win-cpu": "721df5b2148d5a9a18df313943395253a9120c9fa94ff31ecf46072d17a1678e"
+      "win-vulkan": "c12b1deb323c3ec7158d6c16184fcd701b7da2ec5ad1c7d929c50931d3c14edf",
+      "win-cpu": "68a6b1fa1c3ed2ee6e0944fb2b377b6f751c6f6942d45d12ba186773332978be"
     }
   },
   "prism": {
