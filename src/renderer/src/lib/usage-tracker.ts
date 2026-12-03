@@ -147,7 +147,8 @@ class UsageTracker {
 
   /** A short while after a screen shows: whether it can scroll, and whether it is empty. */
   settled(): void {
-    if (this.overlays.length) return
+    // The page can close before its screen settles; then there is nothing to look at.
+    if (this.overlays.length || typeof document === 'undefined') return
     const scroller = routeScroller()
     if (scroller && scroller.scrollHeight - scroller.clientHeight > 4) this.scrollable = true
     const host = document.querySelector('[data-route-host]')
