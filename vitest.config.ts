@@ -68,6 +68,10 @@ export default defineConfig({
     // The ui/* primitives come from @offgrid/operator-ui; inline it so the suite's
     // motion/react stub reaches those components as it reaches local ones.
     server: { deps: { inline: ['@offgrid/operator-ui'] } },
+    // Locally the default (one worker per thread) takes the whole workstation on every
+    // run and pre-push, starving the dev app, local models and other work. A quarter of
+    // the threads keeps runs fast; CI machines are dedicated and keep the default.
+    maxWorkers: process.env.CI ? undefined : '25%',
     // jsdom render tests (userEvent + waitFor over real DOM) and DB/crypto integration
     // tests exceed the default under parallel load. The full hosted coverage run
     // takes about three times the local test time; voice journeys can exceed 15s
