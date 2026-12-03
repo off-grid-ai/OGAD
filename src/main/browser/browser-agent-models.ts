@@ -9,7 +9,6 @@ import type { WebUseAgentEndpoint } from '../../shared/web-use-settings'
 const MAX_TOKENS = { planner: 600, actor: 400, evaluator: 200, answerer: 300 } as const
 /** A general model writes a little more around the same reply. */
 const GENERAL_MAX_TOKENS = { planner: 800, actor: 500, evaluator: 200, answerer: 400 } as const
-const REQUEST_TIMEOUT_MS = 60_000
 
 export type BrowserAgentRole = keyof typeof MAX_TOKENS
 
@@ -54,13 +53,12 @@ export async function callBrowserAgentModel(
         { role: 'user', content }
       ]
     : [{ role: 'user', content }]
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
   // A remote endpoint (a tunnel, a LAN server) can drop one request: try it again, at most twice.
   const send = async (attempt: number): Promise<Response> => {
     try {
       return await fetch(`${endpoint.baseUrl}/chat/completions`, init)
     } catch (error) {
-      if (attempt >= 2 || signal?.aborted || timeout.aborted) throw error
+      if (attempt >= 2 || signal?.aborted) throw error
       await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)))
       return send(attempt + 1)
     }
@@ -80,7 +78,7 @@ export async function callBrowserAgentModel(
       // llama.cpp: reuse the processed prefix (GOAL and PLAN come first in every request).
       cache_prompt: true
     }),
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout
+    signal
   }
   const response = await send(0)
   if (!response.ok) {
