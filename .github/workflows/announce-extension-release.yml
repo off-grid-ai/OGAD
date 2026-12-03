@@ -1,0 +1,59 @@
+name: Announce extension release
+
+# The browser extension's releases are announced in the same Slack channel as desktop and mobile.
+# The extension repo is public, so this reads its latest release with no token, and posts it with
+# this repo's SLACK_WEBHOOK_URL. A cache entry per tag makes sure each release is announced once.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: announce-extension-release
+  cancel-in-progress: false
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Latest extension release
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/off-grid-ai/browser-extension/releases/latest > latest.json || exit 0
+          tag=$(jq -r '.tag_name // empty' latest.json)
+          published=$(jq -r '.published_at // empty' latest.json)
+          # Only a release from the last two days: an expired cache entry never re-announces an old one.
+          if [ -n "$tag" ] && [ "$(date -d "$published" +%s)" -gt "$(date -d '2 days ago' +%s)" ]; then
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Announced already?
+        if: steps.latest.outputs.tag != ''
+        id: seen
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: announced
+          key: extension-release-announced-${{ steps.latest.outputs.tag }}
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        if: steps.latest.outputs.tag != '' && steps.seen.outputs.cache-hit != 'true'
+        with:
+          sparse-checkout: scripts/notify-slack-release.mjs
+          sparse-checkout-cone-mode: false
+          path: notify
+      - name: Announce release in Slack
+        if: steps.latest.outputs.tag != '' && steps.seen.outputs.cache-hit != 'true'
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          PRODUCT: Off Grid AI browser extension
+          TAG: ${{ steps.latest.outputs.tag }}
+          NOTES_FILE: release-notes.md
+        run: |
+          jq -r '.body // ""' latest.json > release-notes.md
+          VERSION="${TAG#v}" RELEASE_URL="https://github.com/off-grid-ai/browser-extension/releases/tag/$TAG" \
+            node notify/scripts/notify-slack-release.mjs
+          mkdir -p announced && echo "$TAG" > announced/tag
