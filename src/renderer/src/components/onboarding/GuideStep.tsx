@@ -75,20 +75,22 @@ export function AnalyticsOptIn({
 }: Readonly<{ checked: boolean; onChange: (on: boolean) => void }>): JSX.Element {
   const [sharingOpen, setSharingOpen] = useState(false)
   return (
-    <div className="flex min-w-0 items-start gap-2.5">
-      <Checkbox
-        id="onboarding-share-analytics"
-        checked={checked}
-        onCheckedChange={(value) => onChange(value === true)}
-        className="mt-0.5"
-      />
-      <div className="min-w-0">
+    <div className="min-w-0">
+      {/* The box sits on the label's line; the sentence under it starts where the label does. */}
+      <div className="flex items-center gap-2.5">
+        <Checkbox
+          id="onboarding-share-analytics"
+          checked={checked}
+          onCheckedChange={(value) => onChange(value === true)}
+        />
         <label
           htmlFor="onboarding-share-analytics"
-          className="cursor-pointer text-xs text-foreground"
+          className="cursor-pointer text-xs leading-4 text-foreground"
         >
           Share anonymous stats and crash reports
         </label>
+      </div>
+      <div className="min-w-0 pl-6.5">
         <p className="text-xs text-muted-foreground">
           {t('Helps us fix what breaks. Your chats never leave this {0}.', deviceNoun())}{' '}
           <button
