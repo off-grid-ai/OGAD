@@ -6446,13 +6446,13 @@ export function MemoryChat({
                                   }}
                                   className={`h-8 gap-1.5 rounded-full ${toolsOn ? 'border-primary text-primary' : 'text-muted-foreground'}`}
                                 >
-                                  <GodIcon className="h-3.5 w-3.5" /> God
+                                  <GodIcon className="h-3.5 w-3.5" /> Assistant
                                 </Button>
                               </TooltipTrigger>
                               <TooltipContent>
                                 {toolsOn
-                                  ? 'God on - can act with Web Use or Computer Use'
-                                  : 'God off - answers without controlling websites or apps'}
+                                  ? 'Assistant on - can act with Web Use or Computer Use'
+                                  : 'Assistant off - answers without controlling websites or apps'}
                               </TooltipContent>
                             </Tooltip>
                             <Tooltip>
@@ -7116,7 +7116,7 @@ export function MemoryChat({
         <Dialog open={assistantGateOpen} onOpenChange={setAssistantGateOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>God acting needs Pro</DialogTitle>
+              <DialogTitle>Assistant acting needs Pro</DialogTitle>
               <DialogDescription>
                 God acts with Web Use and Computer Use on this Desktop.
               </DialogDescription>

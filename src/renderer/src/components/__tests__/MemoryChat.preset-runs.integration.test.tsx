@@ -18,14 +18,14 @@ describe('<MemoryChat/> assistant preset runs', () => {
     vi.unstubAllGlobals()
   })
 
-  it('turns God on when an example is picked inside a fresh chat', async () => {
+  it('turns the Assistant on when an example is picked inside a fresh chat', async () => {
     installBoundary(new ChatBoundary())
     const user = userEvent.setup()
     renderChat({ projectId: 'project-alpha' })
 
     await user.click(await screen.findByTestId('explore-preset-price-compare'))
     await screen.findByTestId('preset-intake-price-compare')
-    expect(screen.getByRole('button', { name: 'God' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Assistant' }).getAttribute('aria-pressed')).toBe('true')
   })
 
   it('starts Train My Feed as a God run with the approved bounds', async () => {
@@ -35,7 +35,7 @@ describe('<MemoryChat/> assistant preset runs', () => {
     renderChat({ presetId: 'train-my-feed' })
 
     await screen.findByTestId('preset-intake-train-my-feed')
-    expect(screen.getByRole('button', { name: 'God' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Assistant' }).getAttribute('aria-pressed')).toBe('true')
     expect((screen.getByLabelText(/Social platform/) as HTMLSelectElement).value).toBe('Instagram')
     expect((screen.getByLabelText(/Learning goal/) as HTMLTextAreaElement).value).toBe(
       'Local and on-device AI models, multimodal LLMs, and private AI assistants serving as an AI chief of staff.'
@@ -88,7 +88,7 @@ describe('<MemoryChat/> assistant preset runs', () => {
 
     await waitFor(() => expect(boundary.api.createRagConversation).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(boundary.toolQueries).toHaveLength(1))
-    expect(screen.getByRole('button', { name: 'God' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Assistant' }).getAttribute('aria-pressed')).toBe('true')
     expect(boundary.toolQueries[0]?.query).toContain('A: Local AI models')
     expect(boundary.toolQueries[0]?.query).toContain('A: 45 minutes')
     expect(boundary.toolQueries[0]?.query).toContain('A: YouTube')

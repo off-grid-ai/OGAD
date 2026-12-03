@@ -99,7 +99,7 @@ test('God sends only tools pertinent to the message', async () => {
   // where it matters: the request the local model received.
   const assistant = page
     .getByTestId('chat-composer')
-    .getByRole('button', { name: 'God', exact: true })
+    .getByRole('button', { name: 'Assistant', exact: true })
   await assistant.click()
   await expect(assistant).toHaveAttribute('aria-pressed', 'true')
   await composer.fill('What meetings do I have tomorrow?')
