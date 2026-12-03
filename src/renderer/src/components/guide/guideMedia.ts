@@ -52,14 +52,20 @@ import videoLight from '@renderer/assets/guide/video-light.webp'
 import voiceDark from '@renderer/assets/guide/voice-dark.webp'
 import voiceLight from '@renderer/assets/guide/voice-light.webp'
 
+/** `aspect` is width / height, so a page can give the picture its own shape before it loads. */
 export type GuideMedia =
-  { kind: 'still'; dark: string; light: string; tall?: boolean } | { kind: 'clip'; src: string }
+  | { kind: 'still'; dark: string; light: string; tall?: boolean; aspect: number }
+  | { kind: 'clip'; src: string; aspect: number }
 
-const still = (dark: string, light: string, tall = false): GuideMedia => ({
+/** The desktop feature shots are all one size (1760 x 1137). */
+const SHOT = 1760 / 1137
+
+const still = (dark: string, light: string, tall = false, aspect = SHOT): GuideMedia => ({
   kind: 'still',
   dark,
   light,
-  tall
+  tall,
+  aspect
 })
 
 export const GUIDE_MEDIA: Record<string, GuideMedia> = {
@@ -71,24 +77,24 @@ export const GUIDE_MEDIA: Record<string, GuideMedia> = {
   devices: still(devicesDark, devicesLight),
   entities: still(entitiesDark, entitiesLight),
   explore: still(exploreDark, exploreLight),
-  extension: still(extensionDark, extensionLight),
-  'extension-vault': still(extensionVaultDark, extensionVaultLight),
+  extension: still(extensionDark, extensionLight, false, 1600 / 750),
+  'extension-vault': still(extensionVaultDark, extensionVaultLight, false, 1600 / 750),
   images: still(imagesDark, imagesLight),
   meetings: still(meetingsDark, meetingsLight),
   models: still(modelsDark, modelsLight),
-  notes: { kind: 'clip', src: notesClip },
-  phone: still(phoneDark, phoneLight, true),
-  'phone-video': still(phoneVideoDark, phoneVideoLight, true),
-  'phone-voice': still(phoneVoiceDark, phoneVoiceLight, true),
+  notes: { kind: 'clip', src: notesClip, aspect: 1600 / 914 },
+  phone: still(phoneDark, phoneLight, true, 850 / 1000),
+  'phone-video': still(phoneVideoDark, phoneVideoLight, true, 680 / 1000),
+  'phone-voice': still(phoneVoiceDark, phoneVoiceLight, true, 920 / 1000),
   projects: still(projectsDark, projectsLight),
   reflect: still(reflectDark, reflectLight),
   replay: still(replayDark, replayLight),
-  scribe: { kind: 'clip', src: scribeClip },
+  scribe: { kind: 'clip', src: scribeClip, aspect: 1600 / 914 },
   search: still(searchDark, searchLight),
   tasks: still(tasksDark, tasksLight),
   // Approvals and to-dos waiting on you: one light take, used in both themes.
-  notifications: still(notifications, notifications),
+  notifications: still(notifications, notifications, false, 1760 / 787),
   vault: still(vaultDark, vaultLight),
-  video: still(videoDark, videoLight),
+  video: still(videoDark, videoLight, false, 1400 / 792),
   voice: still(voiceDark, voiceLight)
 }
