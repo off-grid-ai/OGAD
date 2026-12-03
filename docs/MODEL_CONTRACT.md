@@ -118,6 +118,8 @@ error <short reason>
 
 Exactly one action. One line. No other text.
 
+An action marked `not run: already tried` in PAST or LAST is blocked on this page: choose a different one.
+
 ```
 <action>
 ```
@@ -199,6 +201,8 @@ Rules:
 - `n` moves forward only when the `check:` of the earlier steps is visible.
 - `success` needs the final evidence to be visible, and quotes it.
 - The actor never ends the task. Only the evaluator does.
+- `LAST: <action> -> not run: already tried on this page, ...` means the harness held a repeat: this way is
+  stuck, so the evaluator replies `replan("why")` unless the goal is already met (3 Dec 2026).
 
 ### Take over
 
