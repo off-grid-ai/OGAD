@@ -18,10 +18,10 @@ import { expect, type Page } from '@playwright/test'
  * NOTE: the button copy is 'Start using Off Grid AI' while the product name is 'Off Grid AI
  * Desktop'. Matched as-is here rather than changing user-facing copy from a test fix.
  */
-const ONBOARDING_CTA = /^(Continue|Show me how it works|Set up my models|Start using Off Grid AI)/i
+const ONBOARDING_CTA = /^(Continue|Show me how it works|Start chatting|Start using Off Grid AI)/i
 // The picks steps keep Continue disabled until something is picked. Journeys that test the shell
 // leave picks empty, which the user does with this control.
-const SKIP_PICKS = /^Skip, set it up$/i
+const SKIP_PICKS = /^Skip, I'll set it up$/i
 
 const dismissOptionalSetupNudge = async (page: Page): Promise<void> => {
   const dismiss = page.getByRole('button', { name: 'Dismiss', exact: true })

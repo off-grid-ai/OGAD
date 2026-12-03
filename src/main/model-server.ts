@@ -101,7 +101,8 @@ import {
   installedTextModelEntries,
   installedImageModelEntries,
   leadWithActiveChatModel,
-  liveChatCapabilities
+  liveChatCapabilities,
+  liveVisionKnown
 } from './model-server/models-list'
 import { buildGatewayModalities, type GatewayModalities } from './model-server/health'
 import { safeProxyResponse } from './model-server/proxy-response'
@@ -1870,11 +1871,14 @@ async function handleModelsList(
       activeRemote.modelCatalog?.find((model) => model.id === activeRemote.model)
     )
     const tools = (await remoteNativeToolCapability(activeRemote)).status !== 'unsupported'
+    const { displayModelName } = await import('./models-manager')
     text = [
       {
         id: remoteVisionModelId(activeRemote.id, activeRemote.model),
+        // A relayed model's id is another desktop's remote id; phones show the name, so never the raw id.
         name:
           activeRemote.modelCatalog?.find((model) => model.id === activeRemote.model)?.name ??
+          displayModelName(activeRemote.model) ??
           activeRemote.model,
         object: 'model',
         created: now,
@@ -1982,12 +1986,15 @@ async function handleModelsList(
     if (downloaded.length) text = downloaded
     // Only the model llama-server is serving has known capabilities; the rest stay unknown.
     const loadedId = upData.length ? llm.activeModelInfo()?.id : undefined
-    const liveCaps = loadedId ? liveChatCapabilities(await fetchUpstreamModels('/props')) : null
+    const props = loadedId ? await fetchUpstreamModels('/props') : null
+    const liveCaps = props ? liveChatCapabilities(props) : null
     text = leadWithActiveChatModel(
       text,
       getActiveModel(),
       llm.engineContextWindow(),
-      loadedId && liveCaps ? { id: loadedId, capabilities: liveCaps } : null
+      loadedId && props && liveCaps
+        ? { id: loadedId, capabilities: liveCaps, visionKnown: liveVisionKnown(props) }
+        : null
     )
   }
   // A kept model runs with the window its router plan gave it, not this Mac's engine setting.

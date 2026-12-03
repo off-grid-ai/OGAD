@@ -69,7 +69,9 @@ export interface SdGenRequest {
    *  per step) — the fast, few-step turbo/lightning config. */
   cfgScale?: number
   sampleMethod?: string
-  /** Denoiser sigma schedule (e.g. 'karras'). Essential for crisp few-step output. */
+  /** Denoiser sigma schedule (e.g. 'karras'). Essential for crisp few-step output.
+   *  Omit it to let the engine pick the model's own schedule (diffusion-transformer
+   *  stacks); sd-server rejects any name outside its list with HTTP 400. */
   scheduler?: string
   /** Qwen editing uses reference images, not diffusion img2img strength. */
   refImages?: string[]
@@ -111,7 +113,8 @@ export function contextKey(ctx: SdServerContext): string {
 
 /** Build the JSON body for POST /sdcpp/v1/img_gen. The steps/method/guidance
  *  live in a NESTED `sample_params` object — a top-level `sample_steps` is
- *  silently ignored by sd-server (it falls back to its 20-step default). Pure. */
+ *  silently ignored by sd-server (it falls back to its 20-step default). The
+ *  scheduler is sent only when the caller names one, like the CLI's `--scheduler`. Pure. */
 export function buildImgGenRequest(
   req: SdGenRequest,
   withPreview = false
@@ -124,7 +127,7 @@ export function buildImgGenRequest(
     sample_params: {
       sample_steps: req.steps ?? 8,
       sample_method: req.sampleMethod ?? 'dpm++2m',
-      scheduler: req.scheduler ?? 'karras',
+      ...(req.scheduler ? { scheduler: req.scheduler } : {}),
       guidance: { txt_cfg: req.cfgScale ?? 2.0 }
     }
   }

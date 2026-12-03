@@ -4,7 +4,7 @@
  * real guide (no model: its own flows answer). Each step, Back and Forward, resume, skip, and
  * everything the old onboarding did (analytics opt-in, Pro key, connections, local or remote).
  */
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Onboarding } from '../Onboarding'
@@ -52,7 +52,18 @@ beforeEach(() => {
       askGuide: () => Promise.resolve({ error: 'no-model' }),
       analytics: { optIn, dismissPrompt },
       // The main-process quick start (the IPC boundary): it downloads the starter chat model.
-      setupQuickStart: quickStart
+      setupQuickStart: quickStart,
+      // Back and Forward (the IPC boundary): main owns Cmd+[ and Cmd+] (the menu on the Mac, the
+      // input hook elsewhere) and sends 'navigate:history', so the page never sees the keydown.
+      onHistoryNavigate: (cb: (direction: 'back' | 'forward') => void): (() => void) => {
+        const onKey = (event: KeyboardEvent): void => {
+          if (!(event.metaKey || event.ctrlKey)) return
+          if (event.key === '[') cb('back')
+          else if (event.key === ']') cb('forward')
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+      }
     },
     matchMedia: (query: string) => ({
       matches: true,
@@ -152,15 +163,17 @@ describe('desktop onboarding: what you want → which ones → how it works', ()
     await user.click(
       screen.getByRole('checkbox', { name: 'Share anonymous stats and crash reports' })
     )
-    await user.click(button('Set up my models'))
+    await user.click(button('Start chatting'))
     expect(onComplete).toHaveBeenCalledOnce()
-    // Set up my models starts the starter chat model at once, so the first reply is minutes away.
+    // Start chatting starts the starter chat model at once, so the first reply is minutes away.
     expect(quickStart).toHaveBeenCalledOnce()
     expect(sessionStorage.getItem('first_run_session')).toBe('true')
     expect(optIn).toHaveBeenCalledWith('setup')
     expect(localStorage.getItem('onboarding_completed')).toBe('true')
     expect(localStorage.getItem('onboarding_step')).toBeNull()
     expect(saved().parts).toEqual(expect.arrayContaining(['chat', 'integrations']))
+    // It opens Chat, even when the window's address named another screen before onboarding.
+    expect(localStorage.getItem(ONBOARDING_OPEN_KEY)).toBe('memory-chat')
   })
 
   it('a Pro feature in how it works offers Get Pro and the license key', async () => {
@@ -168,6 +181,8 @@ describe('desktop onboarding: what you want → which ones → how it works', ()
     localStorage.setItem('onboarding_step', 'guide')
     const user = userEvent.setup()
     render(<Onboarding onComplete={vi.fn()} />)
+    // Every pick is a tile; a click opens its page.
+    await user.click(await screen.findByTestId('onboarding-topic-meetings'))
     const offer = await screen.findByTestId('onboarding-pro-offer')
     expect(offer.textContent).toMatch(/\$119 once or \$7\.99 a month/)
     await user.click(button('Enter license key'))
@@ -210,7 +225,7 @@ describe('desktop onboarding: what you want → which ones → how it works', ()
     render(<Onboarding onComplete={onComplete} />)
     await toGroups(user)
     await user.click(screen.getByTestId('onboarding-group-create'))
-    await user.click(button('Skip, set it up'))
+    await user.click(button("Skip, I'll set it up"))
     expect(onComplete).toHaveBeenCalledOnce()
     expect(localStorage.getItem(PICKS_KEY)).toBeNull()
     expect(localStorage.getItem('onboarding_completed')).toBe('true')
@@ -224,7 +239,8 @@ describe('desktop onboarding: what you want → which ones → how it works', ()
     const user = userEvent.setup()
     const onComplete = vi.fn()
     render(<Onboarding onComplete={onComplete} />)
-    await user.click(await screen.findByRole('button', { name: /^Open / }))
+    await user.click(await screen.findByTestId('onboarding-topic-images'))
+    await user.click(await screen.findByRole('button', { name: 'Open Images' }))
     // Images first checks for an image model (Models when there is none), then leaves.
     await waitFor(() => expect(onComplete).toHaveBeenCalledOnce())
     expect(localStorage.getItem(ONBOARDING_OPEN_KEY)).toBeTruthy()
@@ -234,8 +250,48 @@ describe('desktop onboarding: what you want → which ones → how it works', ()
     ;(window as unknown as { api: { platform: string } }).api.platform = 'unknown'
     localStorage.setItem(PICKS_KEY, JSON.stringify({ groups: ['meetings'], parts: ['meetings'] }))
     localStorage.setItem('onboarding_step', 'guide')
+    const user = userEvent.setup()
     render(<Onboarding onComplete={vi.fn()} />)
-    expect(await screen.findByTestId('onboarding-not-here')).toBeTruthy()
     expect(screen.getByRole('navigation', { name: 'Features' }).textContent).toMatch(/Meetings/)
+    await user.click(await screen.findByTestId('onboarding-topic-meetings'))
+    expect(await screen.findByTestId('onboarding-not-here')).toBeTruthy()
+  })
+
+  it('a pick page and the Ask box close with Back and Cmd+[ before the step does', async () => {
+    localStorage.setItem(PICKS_KEY, JSON.stringify({ groups: ['create'], parts: ['images'] }))
+    localStorage.setItem('onboarding_step', 'guide')
+    const user = userEvent.setup()
+    render(<Onboarding onComplete={vi.fn()} />)
+    await user.click(await screen.findByTestId('onboarding-topic-images'))
+    expect(await screen.findByRole('button', { name: 'Open Images' })).toBeTruthy()
+    // Back returns to the picks, not to the step before.
+    await user.click(button('Back'))
+    expect(await screen.findByTestId('onboarding-topic-images')).toBeTruthy()
+    expect(screen.queryByText('Which ones?')).toBeNull()
+
+    // A starter question opens the Ask box with its answer, built by the guide with no model.
+    await user.click(
+      within(screen.getByRole('list', { name: 'Questions to start from' })).getByRole('button', {
+        name: 'What can it do with my meetings?'
+      })
+    )
+    expect(
+      await screen.findByText('What can it do with my meetings?', { selector: 'p' })
+    ).toBeTruthy()
+    await user.keyboard('{Meta>}[[{/Meta}')
+    expect(await screen.findByText('Your picks')).toBeTruthy()
+    // From the picks, Back goes to the step before.
+    await user.keyboard('{Meta>}[[{/Meta}')
+    expect(await screen.findByText('Which ones?')).toBeTruthy()
+  })
+
+  it('the welcome and the picks steps show real screens of the app beside the words', async () => {
+    const user = userEvent.setup()
+    render(<Onboarding onComplete={vi.fn()} />)
+    expect(
+      screen.getByTestId('onboarding-pictures').querySelectorAll('img').length
+    ).toBeGreaterThan(0)
+    await toGroups(user)
+    expect(screen.getByTestId('onboarding-pictures').textContent).toMatch(/private AI/)
   })
 })

@@ -219,6 +219,8 @@ export const RPC_METHODS = [
   'settings.get',
   'settings.set',
   'settings.watch',
+  /** A call is live in this browser (its platform), or it ended (null). */
+  'meeting.presence',
   'unpair'
 ] as const
 export type RpcMethod = (typeof RPC_METHODS)[number]

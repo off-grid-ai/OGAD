@@ -18,7 +18,12 @@ import { modalityQueue, IMAGE_JOB, CHAT_JOB } from './modality-queue/queue'
 import { getResidencyMode } from './runtime-residency'
 import { llm } from './llm'
 import { getSetting } from './database'
-import { QWEN_IMAGE_21_COMPANIONS, sdImagePackFor, type SDImagePack } from '@offgrid/models'
+import {
+  imageEngineSettings,
+  QWEN_IMAGE_21_COMPANIONS,
+  sdImagePackFor,
+  type SDImagePack
+} from '@offgrid/models'
 import { resolveImageDimensions, type ImageDimensionStore } from '../shared/image-dimensions'
 import {
   generatedImageSidecarPath,
@@ -66,6 +71,12 @@ import {
   ensureCheckpointExt
 } from './imagegen/model-filter'
 import { evaluateMemoryGuard, type MemoryGuardResult } from './imagegen/memory-guard'
+import {
+  ggufArchitecture,
+  unetArchitecture,
+  unetOnlyErrorMessage,
+  usesSdxlCompanions
+} from './imagegen/unet-architecture'
 import {
   buildCoreMLArgs,
   buildQwenImage21Args,
@@ -369,6 +380,24 @@ function ggufIsFullCheckpoint(p: string): boolean {
   }
   ggufFullCache.set(key, full)
   return full
+}
+
+/** The `general.architecture` a GGUF declares in its header, or null if unreadable. */
+function readGgufArchitecture(p: string): string | null {
+  try {
+    const fd = fs.openSync(p, 'r')
+    try {
+      // The architecture key is the first KV entry in practice; 1 MB covers any
+      // metadata that precedes it in a UNET-only file (no tokenizer arrays).
+      const buf = Buffer.alloc(Math.min(1_000_000, fs.fstatSync(fd).size))
+      fs.readSync(fd, buf, 0, buf.length, 0)
+      return ggufArchitecture(buf)
+    } finally {
+      fs.closeSync(fd)
+    }
+  } catch {
+    return null
+  }
 }
 
 /** Pick a model: the requested filename if present, else prefer the higher-quality v2.1, else any. */
@@ -974,6 +1003,7 @@ async function runImageGen(
     (isQwenImage21 || (!params.initImage && ggufIsFullCheckpoint(model)))
   if (eligibleForServer) {
     const defaults = standardModelDefaults(base)
+    const engineSettings = imageEngineSettings(base)
     const context: SdServerContext = {
       modelPath: model,
       diffusionFa: true,
@@ -1003,8 +1033,9 @@ async function runImageGen(
           height: params.height ?? defaults.defaultSize,
           steps: params.steps ?? defaults.defaultSteps,
           cfgScale: params.cfgScale ?? defaults.defaultCfg,
-          sampleMethod: isQwenImage21 ? 'euler' : defaults.sampler,
-          scheduler: isQwenImage21 ? 'default' : defaults.scheduler,
+          // Same sampler and scheduler as the one-shot engine: Qwen keeps the engine's own schedule.
+          sampleMethod: engineSettings.sampler,
+          scheduler: engineSettings.scheduler,
           seed,
           refImages: params.initImage
             ? [(await fs.promises.readFile(params.initImage)).toString('base64')]
@@ -1138,17 +1169,20 @@ async function runImageGen(
       initImage: params.initImage
     })
   } else {
-    // Full checkpoint → load with -m. UNET-only quant → load the diffusion model
-    // separately and supply SDXL CLIP-L/CLIP-G + VAE; if those companions aren't
-    // installed, fail with a clear message instead of the cryptic sd.cpp abort.
+    // Full checkpoint → load with -m. UNET-only SDXL quant → load the diffusion
+    // model separately and supply SDXL CLIP-L/CLIP-G + VAE. Another architecture
+    // (e.g. Qwen-Image) or missing companions → fail with a message that matches
+    // the model's architecture instead of the cryptic sd.cpp abort.
     let modelFlags: string[]
     if (ggufIsFullCheckpoint(model)) {
       modelFlags = ['-m', model]
     } else {
+      const arch = unetArchitecture(readGgufArchitecture(model), base)
+      const sdxl = usesSdxlCompanions(arch)
       const clipL = findInModels(/clip[_-]?l.*\.(safetensors|gguf)$/i)
       const clipG = findInModels(/clip[_-]?g.*\.(safetensors|gguf)$/i)
       const sdxlVae = findInModels(/(sdxl[_-]?vae|vae[_-]?sdxl|sdxl.*vae).*\.(safetensors|gguf)$/i)
-      if (clipL && clipG && sdxlVae) {
+      if (sdxl && clipL && clipG && sdxlVae) {
         modelFlags = [
           '--diffusion-model',
           model,
@@ -1166,13 +1200,7 @@ async function runImageGen(
             (f) => /z[-_]?image|lightning/i.test(f) || ggufIsFullCheckpoint(path.join(dir, f))
           )
           .map((f) => path.basename(f))
-        throw new Error(
-          `"${base}" is a UNET-only model — it has no built-in text encoder or VAE, so it can't generate on its own ` +
-            `(it needs SDXL CLIP-L, CLIP-G and a VAE, which aren't installed). ` +
-            (usable.length
-              ? `Pick a complete model instead: ${usable.slice(0, 4).join(', ')}.`
-              : `Download a complete checkpoint (e.g. SDXL-Lightning) or Z-Image.`)
-        )
+        throw new Error(unetOnlyErrorMessage(base, arch, usable))
       }
     }
     // Per-model defaults (steps/cfg/schedule/size) come from the shared

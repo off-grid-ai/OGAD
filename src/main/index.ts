@@ -1,15 +1,7 @@
 import { restoreCanonicalProductName } from './bootstrap/user-data'
 import { createWindowAndScheduleModelStorageCleanup } from './bootstrap/model-storage-cleanup'
-import {
-  app,
-  shell,
-  BrowserWindow,
-  Menu,
-  protocol,
-  session,
-  screen,
-  crashReporter
-} from 'electron'
+import { app, shell, BrowserWindow, Menu, protocol, session, screen, crashReporter } from 'electron'
+import { isBackgroundLaunch } from '../shared/quick-paste-shortcut'
 import { tmpdir } from 'os'
 
 // Electron 39 needs the portal to register global shortcuts on Wayland.
@@ -156,9 +148,9 @@ async function createWindow(): Promise<void> {
   const mainWindow = new BrowserWindow({
     width: workAreaSize.width,
     height: workAreaSize.height,
-    // The old default is now the floor: below this the dense layouts stop working.
+    // Low enough to stack the app with other windows on one portrait monitor (Mac 28 Nov 2026).
     minWidth: 450,
-    minHeight: 670,
+    minHeight: 480,
     show: false,
     title: PRODUCT_NAME,
     autoHideMenuBar: true,
@@ -263,7 +255,8 @@ async function createWindow(): Promise<void> {
       const bracketModifier = (input.control || input.meta) && !input.alt
       const arrowModifier = input.alt && !input.control && !input.meta
       const direction =
-        (bracketModifier && input.code === 'BracketLeft') || (arrowModifier && input.key === 'ArrowLeft')
+        (bracketModifier && input.code === 'BracketLeft') ||
+        (arrowModifier && input.key === 'ArrowLeft')
           ? 'back'
           : (bracketModifier && input.code === 'BracketRight') ||
               (arrowModifier && input.key === 'ArrowRight')
@@ -391,7 +384,11 @@ if (!isolatedEvidenceInstance && !app.requestSingleInstanceLock()) {
     }
   }
   // Windows and Linux deliver an offgrid:// link to the running app as a second instance.
-  app.on('second-instance', focusExistingWindow)
+  // A launch with an --action= argument (a desktop shortcut for quick paste) is handled by its feature
+  // and must not pull the main window over the app the person is in.
+  app.on('second-instance', (_event, argv) => {
+    if (!isBackgroundLaunch(argv)) focusExistingWindow()
+  })
   // offgrid:// opens or focuses the app (the browser extension's "Open Off Grid"). The link is never
   // read: it carries no command, so a web page can do nothing with it beyond bringing the app forward.
   // Only an installed build claims the scheme; a dev run would take it from the installed app.
@@ -446,8 +443,26 @@ function startServerOnlyMode(): void {
         clients: llm.gatewayClients() ?? 'auto'
       })
     }
-    return llm.init().catch((err) => console.error('[gateway] LLM init failed', err))
+    return llm
+      .init()
+      .then(() => applyHeadlessSpeedSettings())
+      .catch((err) => console.error('[gateway] LLM init failed', err))
   })
+}
+
+/** The headless server has no settings panel. --fastest-settings (or OFFGRID_FASTEST_SETTINGS=1)
+ *  turns on "Use fastest settings", as the button does; without it, an install already on them
+ *  stays current as the hardware or model changes. */
+async function applyHeadlessSpeedSettings(): Promise<void> {
+  const best = await import('./best-settings')
+  if (process.argv.includes('--fastest-settings') || process.env.OFFGRID_FASTEST_SETTINGS === '1') {
+    const { plan } = await best.applyBestSettings()
+    writeDiagnosticLog('gateway', 'server-only.fastest_settings', {
+      speculativeDecoding: plan.chat.speculativeDecoding
+    })
+  } else {
+    await best.prepareBestSettingsOnStartup()
+  }
 }
 
 app.whenReady().then(async () => {
@@ -899,6 +914,20 @@ app.whenReady().then(async () => {
       )
     }, 15_000)
   }
+
+  // Downloads a quit or crash cut off carry on by themselves from their partial files.
+  setTimeout(() => {
+    void import('./models-manager')
+      .then((models) => {
+        const resumed = models.resumeInterruptedDownloads((progress) =>
+          BrowserWindow.getAllWindows().forEach((window) =>
+            window.webContents.send('model:download-progress', progress)
+          )
+        )
+        if (resumed.length) console.warn('[models.download] resumed', resumed.length)
+      })
+      .catch((error) => console.error('[models.download] resume failed', error))
+  }, 5_000).unref()
 
   // Saved model servers: read their model lists again, so what each model can do stays current.
   setTimeout(() => {

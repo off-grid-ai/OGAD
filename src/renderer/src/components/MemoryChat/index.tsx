@@ -1,4 +1,5 @@
 import { track } from '@renderer/lib/analytics'
+import { FirstModelStatus } from '../setup/FirstModelStatus'
 import { openModelsTab } from '@/lib/readiness-actions'
 import { CHAT_IMAGE_MODE_EVENT, takeImageModeRequest } from '@/lib/chat-image-mode'
 import { openFailureStep } from '@/lib/failure-step'
@@ -36,10 +37,12 @@ import { buildSendHistory } from '@renderer/lib/chat-history'
 import { waitingLabel } from '@renderer/lib/chat-labels'
 import { parseSqliteUtc, shiftLocalDay, startOfLocalDay } from '@renderer/lib/time'
 import { writeClipboardWithFallback } from '@renderer/lib/clipboard-write'
+import { CopyButton } from '../ui/CopyButton'
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react'
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 import { appendTimelineEvent, applyStreamEvent } from '@renderer/lib/stream-reducer'
 import { useActiveModelSummary } from '@renderer/hooks/useActiveModelSummary'
+import { useChatModelArriving } from '@renderer/hooks/useChatModelArriving'
 import { shouldFollowBottom } from '@renderer/lib/scroll-follow'
 import {
   attachmentKindFor,
@@ -50,7 +53,7 @@ import {
 } from '@offgrid/sync'
 import type { VoiceTurnMode } from '@offgrid/speech'
 import { isImageRequest, isVideoRequest, modelDisplayName } from '@offgrid/models'
-import { getSlot, SLOTS } from '@/bootstrap/slotRegistry'
+import { getSlot, SLOTS, useSlotRevision } from '@/bootstrap/slotRegistry'
 import { callHook } from '@/bootstrap/hookRegistry'
 import { useRendererEntitlement } from '@/bootstrap/useRendererEntitlement'
 import {
@@ -60,7 +63,13 @@ import {
 import { ChatThinkingBlock } from '../ChatThinkingBlock'
 import { ChatToolRows } from '../ChatToolRows'
 import { ArtifactCanvas, parseArtifact, type Artifact } from '../ArtifactCanvas'
-import { stopAllVoicePlayback } from '@renderer/lib/voice-playback-bus'
+import {
+  claimVoicePlayback,
+  onVoicePlaybackClaim,
+  stopAllVoicePlayback
+} from '@renderer/lib/voice-playback-bus'
+import { createVoiceStreamer } from '@renderer/lib/voice-streamer'
+import { toSpeakableText } from '@renderer/lib/speakable'
 import { ChatVoiceComposer, VoiceModeControl } from '../ChatVoiceComposer'
 import { ChatDraftInput, ChatDraftSendButton, type ChatDraftInputHandle } from '../ChatDraftInput'
 import { createChatDraftStore } from '../chat-draft-store'
@@ -106,7 +115,8 @@ import { ImageDimensionFields } from '../ImageDimensionFields'
 import { IMAGE_SETTINGS_CHANGED_EVENT } from '@renderer/lib/image-settings-events'
 import {
   DISPLAY_SETTINGS_INVALIDATED_EVENT,
-  LLM_SETTINGS_INVALIDATED_EVENT
+  LLM_SETTINGS_INVALIDATED_EVENT,
+  invalidateLlmSettings
 } from '@renderer/lib/settings-invalidation'
 import {
   DEFAULT_VOICE_PREFERENCES,
@@ -324,6 +334,9 @@ const QUEUE_LABELS: MessageQueueLabels = {
   editField: 'Edit queued message'
 }
 
+// How long after the busy set changes a chat re-checks that something still runs it.
+const ORPHANED_RUN_CHECK_MS = 2_000
+
 /** The image sizes the composer offers, as segmented options. */
 const IMAGE_SIZE_OPTIONS = [
   ...IMAGE_SIZE_PRESETS.map((size) => ({ id: String(size), label: String(size) })),
@@ -486,14 +499,22 @@ export function MemoryChat({
   const [incomingFiles, setIncomingFiles] = useState<IncomingSharedFile[]>([])
   // Off unless asked for (Settings -> Model -> Generation details), matching mobile.
   const [showGenerationDetails, setShowGenerationDetails] = useState(false)
+  // Chat settings (gear) -> Chat -> Suggest a next message. On unless turned off; read at send time.
+  const [chatSuggestions, setChatSuggestions] = useState(true)
+  const chatSuggestionsRef = useRef(chatSuggestions)
+  chatSuggestionsRef.current = chatSuggestions
   useEffect(() => {
     console.log('MemoryChat effect: display settings subscription')
     const refresh = (): void => {
       void window.api
         .getSettings()
-        .then((settings) => setShowGenerationDetails(settings.showGenerationDetails === true))
+        .then((settings) => {
+          setShowGenerationDetails(settings.showGenerationDetails === true)
+          setChatSuggestions(settings.chatSuggestions !== false)
+        })
         .catch(() => {})
     }
+    refresh()
     window.addEventListener(DISPLAY_SETTINGS_INVALIDATED_EVENT, refresh)
     return () => window.removeEventListener(DISPLAY_SETTINGS_INVALIDATED_EVENT, refresh)
   }, [])
@@ -883,10 +904,53 @@ export function MemoryChat({
     console.log('MemoryChat effect: persist connectors preference')
     persistChangedPreference('composerConnectorsOn', connectorsOn)
   }, [connectorsOn, persistChangedPreference])
+  // Thinking on/off is the model's own setting (main keeps one per model): the pane's model when this
+  // pane picked one, else the active model. Settings, a model switch and a pane pick all re-read it.
+  // The stored value is recorded before it is shown, so showing it never writes it back.
+  const storedThinking = useRef<boolean | undefined>(undefined)
+  const thinkingTouched = useRef(false)
+  // Each read takes a number; only the newest one may show its value (an older model's read can land late).
+  const thinkingRead = useRef(0)
+  // The pane's model, passed only when this pane picked one (none = the active model).
+  const paneModelArg: [] | [string] = paneModel ? [paneModel] : []
+  useEffect(() => {
+    console.log('MemoryChat effect: active model thinking subscription')
+    const refresh = (): void => {
+      const api = window.api as Partial<typeof window.api>
+      if (!api.getLlmSettings) return
+      const mine = ++thinkingRead.current
+      void Promise.resolve(api.getLlmSettings(...paneModelArg))
+        .then(async (settings: { thinking?: boolean } | undefined) => {
+          // A model nobody has chosen for yet follows the composer's old app-wide value.
+          const thinking =
+            typeof settings?.thinking === 'boolean'
+              ? settings.thinking
+              : (await api.getSettings?.())?.composerThinking === true
+          if (mine !== thinkingRead.current) return
+          storedThinking.current = thinking
+          setThinkingEnabled(thinking)
+        })
+        .catch(() => {})
+    }
+    refresh()
+    window.addEventListener(LLM_SETTINGS_INVALIDATED_EVENT, refresh)
+    return () => window.removeEventListener(LLM_SETTINGS_INVALIDATED_EVENT, refresh)
+  }, [paneModel])
   useEffect(() => {
     console.log('MemoryChat effect: persist thinking preference')
-    persistChangedPreference('composerThinking', thinkingEnabled)
-  }, [persistChangedPreference, thinkingEnabled])
+    if (storedThinking.current === thinkingEnabled) return
+    // Only a click on the switch is a choice to save; loading a value never writes it back.
+    if (!thinkingTouched.current) return
+    storedThinking.current = thinkingEnabled
+    void Promise.resolve(
+      (window.api as Partial<typeof window.api>).setLlmSettings?.(
+        { thinking: thinkingEnabled },
+        ...paneModelArg
+      )
+    )
+      .then(() => invalidateLlmSettings())
+      .catch((error: unknown) => console.error('[chat] could not save thinking:', error))
+  }, [thinkingEnabled, paneModel])
   useEffect(() => {
     console.log('MemoryChat effect: persist voice-mode preference')
     persistChangedPreference('composerVoiceMode', chatVoiceMode)
@@ -946,6 +1010,58 @@ export function MemoryChat({
     persistChangedPreference('imgStyle', activeStyle)
   }, [activeStyle, persistChangedPreference])
   const [autoPlayId, setAutoPlayId] = useState<string | null>(null) // assistant reply to auto-speak once
+  // In voice mode the reply is spoken sentence by sentence while it is still being written, so the
+  // first words are heard after the first sentence rather than after the whole answer.
+  const speakWhileStreaming = useRef(false)
+  speakWhileStreaming.current = voiceMode && ttsEnabled
+  const ttsSpeedRef = useRef(ttsSpeed)
+  ttsSpeedRef.current = ttsSpeed
+  const spokenWhileStreaming = useRef(new Set<string>())
+  const voiceStreamerRef = useRef<ReturnType<typeof createVoiceStreamer> | null>(null)
+  // A reply the user silenced (Stop, another message played, chat switched) stays silent.
+  const silencedStreams = useRef(new Set<string>())
+  const silenceStreamedSpeech = useCallback((): void => {
+    const streamId = voiceStreamerRef.current?.streamId()
+    if (streamId) silencedStreams.current.add(streamId)
+    voiceStreamerRef.current?.stop()
+  }, [])
+  const [voiceStreamer] = useState(() =>
+    createVoiceStreamer({
+      synthesize: async (text) => {
+        const settings = await window.api.getSettings()
+        const voice = typeof settings.ttsVoice === 'string' ? settings.ttsVoice : undefined
+        return window.api.speak(text, voice)
+      },
+      play: (dataUrl, signal) =>
+        new Promise<void>((resolve) => {
+          const audio = new Audio(dataUrl)
+          audio.playbackRate = ttsSpeedRef.current
+          const done = (): void => {
+            audio.pause()
+            signal.removeEventListener('abort', done)
+            resolve()
+          }
+          audio.addEventListener('ended', done, { once: true })
+          audio.addEventListener('error', done, { once: true })
+          signal.addEventListener('abort', done, { once: true })
+          audio.play().catch(done)
+        }),
+      clean: toSpeakableText,
+      onSpeaking: (streamId, speaking) => {
+        if (speaking) claimVoicePlayback(streamId)
+        setVoicePlaybackOwner((current) => nextVoicePlaybackOwner(current, streamId, speaking))
+      }
+    })
+  )
+  voiceStreamerRef.current = voiceStreamer
+  // Any other playback (a message's play button, Stop, voice mode off, a chat switch) silences it.
+  useEffect(
+    () =>
+      onVoicePlaybackClaim((messageId) => {
+        if (messageId !== voiceStreamer.streamId()) silenceStreamedSpeech()
+      }),
+    [voiceStreamer, silenceStreamedSpeech]
+  )
   const [speakingId, setSpeakingId] = useState<string | null>(null)
   const [speakLoadingId, setSpeakLoadingId] = useState<string | null>(null)
   const [speakError, setSpeakError] = useState<{ id: string; message: string } | null>(null)
@@ -955,7 +1071,22 @@ export function MemoryChat({
   const [settingsInitialTab, setSettingsInitialTab] = useState<'model' | 'voice' | 'video'>('model')
   // Active text model + running context window, shown in the composer. Refreshes when
   // the model picker closes (the selection may have changed).
-  const modelSummary = useActiveModelSummary(modelPickerOpen)
+  const modelArrival = useChatModelArriving()
+  const modelSummary = useActiveModelSummary(`${modelPickerOpen}:${modelArrival.inventoryRevision}`)
+  // No chat model yet but one is downloading: a send waits in the queue and goes when it lands.
+  const waitingForModel = Boolean(modelSummary.known && !modelSummary.name && modelArrival.arriving)
+  const waitingForModelRef = useRef(waitingForModel)
+  waitingForModelRef.current = waitingForModel
+  const wasWaitingForModel = useRef(false)
+  useEffect(() => {
+    // The model landed: send what waited for it, in order, in every conversation.
+    if (wasWaitingForModel.current && !waitingForModel) {
+      for (const convId of Object.keys(queuedRef.current)) {
+        if ((queuedRef.current[convId] ?? []).length > 0) drainQueue(convId)
+      }
+    }
+    wasWaitingForModel.current = waitingForModel
+  }, [waitingForModel])
   const [canvasWidth, setCanvasWidth] = useState<number | null>(null) // px; null = default 30vw
   const [dragOver, setDragOver] = useState(false)
   // Safety net so the "Drop files to attach" overlay never gets stuck: a drag that
@@ -997,6 +1128,8 @@ export function MemoryChat({
   )
   // Pro registers this slot after the core renderer starts. Resolve it on each render so an
   // execution-chat approval cannot stay hidden behind a value cached before Pro activation.
+  // Subscribing redraws this screen when a slot registers late (the task overlay included).
+  useSlotRevision()
   const ChatMessagesFooter = isPro ? getSlot(SLOTS.chatMessagesFooter) : undefined
   // Web Use and Computer Use are free: the task overlay registers without Pro (registerTaskUseSlots).
   const TaskSupervisorOverlay = getSlot(SLOTS.taskSupervisorOverlay)
@@ -1083,16 +1216,18 @@ export function MemoryChat({
   const generatingRef = useRef<Set<string>>(new Set())
   const [generatingConvs, setGeneratingConvs] = useState<Set<string>>(new Set())
   const restTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const closedRef = useRef(false)
   // Closing the chat mid-rest settles the assistant now, rather than from a timer that outlives it.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    closedRef.current = false
+    return () => {
+      closedRef.current = true
       if (!restTimerRef.current) return
       clearTimeout(restTimerRef.current)
       restTimerRef.current = null
       announceAssistantActivity('idle')
-    },
-    []
-  )
+    }
+  }, [])
   const [replySound] = useReplySound()
   const replySoundRef = useRef(replySound)
   replySoundRef.current = replySound
@@ -1104,7 +1239,9 @@ export function MemoryChat({
       const arrived = generatingRef.current.has(cid) && !cancelledRef.current.has(cid)
       if (arrived && replySoundRef.current) playChime()
       announceAssistantActivity('done')
-      restTimerRef.current = setTimeout(() => announceAssistantActivity('idle'), 900)
+      // A reply that lands after the chat closed settles now: nothing is left to clear a timer.
+      if (closedRef.current) announceAssistantActivity('idle')
+      else restTimerRef.current = setTimeout(() => announceAssistantActivity('idle'), 900)
     }
     if (on) generatingRef.current.add(cid)
     else generatingRef.current.delete(cid)
@@ -1143,6 +1280,31 @@ export function MemoryChat({
     const detail: RunEvent = { action: 'attach', conversationId, owner: streamConvRef.current }
     window.dispatchEvent(new CustomEvent('offgrid:chat-run', { detail }))
   }
+  // A chat stays busy only while something runs it. A comic whose pages finished while this view
+  // remounted kept "Working" up with nothing left to stop (30 Nov). Shortly after the busy set
+  // changes, a chat with no claiming sender, no model stream and no image or video job is released.
+  // Every sender claims its run from its first step, so a live run is never released here.
+  useEffect(() => {
+    if (!generatingConvs.size) return
+    const timer = setTimeout(() => {
+      void (async () => {
+        const active = (await window.api.getActiveRagStreams?.().catch(() => [])) ?? []
+        for (const cid of [...generatingRef.current]) {
+          const running =
+            rendererOwnsRun(cid) ||
+            cid === imageGenConv ||
+            cid === videoGenConv ||
+            active.some((stream) => stream.conversationId === cid)
+          if (running) continue
+          markGenerating(cid, false)
+          drainQueue(cid)
+        }
+      })()
+    }, ORPHANED_RUN_CHECK_MS)
+    return () => clearTimeout(timer)
+    // rendererOwnsRun reads live listeners; the check reruns whenever the busy set or a job owner changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [generatingConvs, imageGenConv, videoGenConv, markGenerating])
   // Accumulated reasoning per streamId, mirrored from the onRagStream reasoning
   // events. Read DETERMINISTICALLY at persist time — reading it out of a
   // setConvMessages updater (a state-updater side effect) was unreliable: React
@@ -1901,9 +2063,51 @@ export function MemoryChat({
         : '')
     ).trim()
     if (!typed && atts.length === 0) return
+    /** A new chat for this send, named from the prompt; null when it could not be saved. */
+    const openNewConversation = async (): Promise<string | null> => {
+      const convId = crypto.randomUUID()
+      // An action marker (<!-- offgrid-action:... -->) steers the run; it is not what the chat is about.
+      // Markers lead the prompt (presetCatalog), so they are peeled off the front by position, not
+      // stripped by pattern: a pattern pass can leave a `<!--` behind (CodeQL), slicing cannot.
+      let unmarked = trimmed
+      while (unmarked.startsWith('<!--') && unmarked.includes('-->')) {
+        unmarked = unmarked.slice(unmarked.indexOf('-->') + 3).trimStart()
+      }
+      const named = unmarked.trim() || trimmed
+      const title = named.length > 50 ? `${named.slice(0, 47)}...` : named
+      try {
+        await window.api.createRagConversation(convId, title, projectId, surface)
+        const now = new Date().toISOString()
+        const createdConversation: RagConversationContract = {
+          id: convId,
+          title,
+          project_id: projectId,
+          created_at: now,
+          updated_at: now,
+          message_count: 0
+        }
+        setConversations((current) =>
+          current.some((conversation) => conversation.id === convId)
+            ? current
+            : [createdConversation, ...current]
+        )
+        setActiveConversationId(convId)
+        setOpenTabs((t) => (t.includes(convId) ? t : [...t, convId]))
+        return convId
+      } catch (e) {
+        console.error('Failed to create conversation:', e)
+        return null
+      }
+    }
     // Don't block the user — if a generation is in flight, queue this message and
     // let them keep typing/sending. The queue drains in order when each finishes.
-    const targetConv = opts?.conversationId ?? activeConversationId
+    let targetConv = opts?.conversationId ?? activeConversationId
+    // The first message while the first chat model downloads opens its chat now, so it can wait
+    // in that chat's queue instead of failing with "No chat model yet".
+    if (!targetConv && !regen && waitingForModelRef.current) {
+      targetConv = await openNewConversation()
+      if (!targetConv) return
+    }
     const stopTarget = targetConv
       ? captureStopTarget(
           streamConvRef.current,
@@ -1916,7 +2120,9 @@ export function MemoryChat({
       (await submitQueuedTurn(
         queueStore,
         targetConv,
-        generatingRef.current,
+        waitingForModelRef.current && targetConv
+          ? new Set([...generatingRef.current, targetConv])
+          : generatingRef.current,
         {
           id: crypto.randomUUID(),
           text: typed,
@@ -2024,38 +2230,8 @@ export function MemoryChat({
 
     // Create new conversation if none active
     if (!convId) {
-      convId = crypto.randomUUID()
-      // An action marker (<!-- offgrid-action:... -->) steers the run; it is not what the chat is about.
-      // Markers lead the prompt (presetCatalog), so they are peeled off the front by position, not
-      // stripped by pattern: a pattern pass can leave a `<!--` behind (CodeQL), slicing cannot.
-      let unmarked = trimmed
-      while (unmarked.startsWith('<!--') && unmarked.includes('-->')) {
-        unmarked = unmarked.slice(unmarked.indexOf('-->') + 3).trimStart()
-      }
-      const named = unmarked.trim() || trimmed
-      const title = named.length > 50 ? `${named.slice(0, 47)}...` : named
-      try {
-        await window.api.createRagConversation(convId, title, projectId, surface)
-        const now = new Date().toISOString()
-        const createdConversation: RagConversationContract = {
-          id: convId,
-          title,
-          project_id: projectId,
-          created_at: now,
-          updated_at: now,
-          message_count: 0
-        }
-        setConversations((current) =>
-          current.some((conversation) => conversation.id === convId)
-            ? current
-            : [createdConversation, ...current]
-        )
-        setActiveConversationId(convId)
-        setOpenTabs((t) => (t.includes(convId!) ? t : [...t, convId!]))
-      } catch (e) {
-        console.error('Failed to create conversation:', e)
-        return
-      }
+      convId = await openNewConversation()
+      if (!convId) return
     }
 
     // From here this send belongs to `convId` — lock + target THAT conversation, so
@@ -2657,7 +2833,8 @@ export function MemoryChat({
             : {}),
           imageAvailable,
           streamId: toolStreamId,
-          thinking: god ? true : thinkingEnabled,
+          // God answers at once: thinking comes before the first word, and in voice before any sound.
+          thinking: god ? false : thinkingEnabled,
           ...(paneModel ? { modelReference: paneModel } : {})
         })
         .catch(async (error) => {
@@ -2666,7 +2843,10 @@ export function MemoryChat({
           await earlyComicChain
           throw error
         })
-        .finally(() => earlyImageRequestByStream.current.delete(toolStreamId))
+        .finally(() => {
+          earlyImageRequestByStream.current.delete(toolStreamId)
+          voiceStreamer.finish(toolStreamId)
+        })
       const toolCalls: ProjectedSyncedTool[] = (tr?.toolCalls || []).map(
         (c: { name: string; result: string; status?: 'completed' | 'failed' | 'pending' }) => ({
           name: c.name,
@@ -3154,12 +3334,14 @@ export function MemoryChat({
               : message
           )
         )
-        if (voiceMode) setAutoPlayId(storedId)
+        // A reply already spoken while it streamed is not read out a second time.
+        if (voiceMode && !spokenWhileStreaming.current.delete(toolStreamId)) setAutoPlayId(storedId)
         if (
           tr?.answer &&
           !tr.cutoff &&
           !cancelledRef.current.has(convId) &&
           imageRequests.length === 0 &&
+          chatSuggestionsRef.current &&
           toolCalls.every((call) => call.status === 'completed')
         ) {
           void Promise.resolve()
@@ -3176,7 +3358,8 @@ export function MemoryChat({
         }
       } catch {
         /* ignore */
-        if (voiceMode) setAutoPlayId(toolStreamId)
+        if (voiceMode && !spokenWhileStreaming.current.delete(toolStreamId))
+          setAutoPlayId(toolStreamId)
       }
       return
     } catch (e) {
@@ -3268,7 +3451,10 @@ export function MemoryChat({
   const drainQueue = (convId: string): void =>
     queueStore.drain(convId, {
       queues: queuedRef,
-      blocked: () => cancelledRef.current.has(convId) || generatingRef.current.has(convId),
+      blocked: () =>
+        cancelledRef.current.has(convId) ||
+        generatingRef.current.has(convId) ||
+        waitingForModelRef.current,
       publish: setQueuedByConv,
       send: (item) =>
         void sendMessageRef.current(item.text || ' ', {
@@ -3561,8 +3747,9 @@ export function MemoryChat({
     task: Pick<TaskSession, 'taskId' | 'journeyId' | 'kind'> | null,
     preserveQueue = false,
     requestedTarget?: RunStopTarget
-  ): Promise<void> =>
-    stopChatRun(
+  ): Promise<void> => {
+    silenceStreamedSpeech()
+    return stopChatRun(
       {
         activeConversationId,
         cancelledRef,
@@ -3595,6 +3782,7 @@ export function MemoryChat({
       preserveQueue,
       requestedTarget
     )
+  }
 
   // Send-to-all: this pane reports whether it is answering, and stops when the shared Stop is pressed.
   const paneGenerating = Boolean(activeConversationId && generatingConvs.has(activeConversationId))
@@ -3857,17 +4045,30 @@ export function MemoryChat({
   const followedContent = followedArtifactMessage?.content ?? null
   const followedStreaming = Boolean(followedArtifactMessage?.streaming)
   const [liveCanvasArtifact, setLiveCanvasArtifact] = useState<Artifact | null>(null)
+  const lastFollowedContentRef = useRef<string | null>(null)
   const lastCanvasReadRef = useRef(0)
   useEffect(() => {
-    if (followedContent === null) {
+    if (canvasMessageId === null) {
+      lastFollowedContentRef.current = null
       setLiveCanvasArtifact(null)
       return
     }
+    if (followedContent === null) {
+      // A finished reply replaces its streaming message with the saved copy under a new id. The
+      // last streamed content holds the whole artifact, so the canvas renders that, not the partial
+      // artifact it opened with.
+      const last = lastFollowedContentRef.current
+      if (last !== null) setLiveCanvasArtifact(parseArtifact(last))
+      return
+    }
+    lastFollowedContentRef.current = followedContent
     const read = (): void => {
       lastCanvasReadRef.current = Date.now()
       setLiveCanvasArtifact(parseArtifact(followedContent))
     }
-    const wait = followedStreaming ? 500 - (Date.now() - lastCanvasReadRef.current) : 0
+    // The code pane follows the reply as it streams; the canvas rebuilds its preview only from a
+    // complete artifact (ArtifactCanvas), so this no longer reloads the frame.
+    const wait = followedStreaming ? 150 - (Date.now() - lastCanvasReadRef.current) : 0
     if (wait <= 0) {
       read()
       return
@@ -3875,7 +4076,7 @@ export function MemoryChat({
     // A throttle, not a debounce: a new token reschedules for the same moment, never later.
     const timer = window.setTimeout(read, wait)
     return () => window.clearTimeout(timer)
-  }, [followedContent, followedStreaming])
+  }, [canvasMessageId, followedContent, followedStreaming])
   const shownCanvasArtifact = liveCanvasArtifact ?? canvasArtifact
 
   const openGallery = useCallback(() => {
@@ -3984,6 +4185,7 @@ export function MemoryChat({
       ) {
         // The same model restarts after a GPU fault, or its streamed answer was dropped (it
         // claimed a task started without starting one): the reply placeholder starts over.
+        if (voiceStreamer.streamId() === data.streamId) voiceStreamer.stop()
         reasoningByStream.current[data.streamId] = ''
         answerByStream.current[data.streamId] = ''
         timelineByStream.current[data.streamId] = []
@@ -4141,6 +4343,15 @@ export function MemoryChat({
       if (data.type === 'content') {
         answerByStream.current[data.streamId] =
           (answerByStream.current[data.streamId] || '') + (data.text || '')
+        if (
+          speakWhileStreaming.current &&
+          data.text &&
+          streamConvRef.current.has(data.streamId) &&
+          !silencedStreams.current.has(data.streamId)
+        ) {
+          spokenWhileStreaming.current.add(data.streamId)
+          voiceStreamer.feed(data.streamId, data.text)
+        }
       }
       applyStreamViewEvent(data.streamId, data, streamApplier)
     })
@@ -4548,6 +4759,7 @@ export function MemoryChat({
       setEditingId(message.id)
     },
     cancelEdit: () => setEditingId(null),
+    startNewChat: startNewConversation,
     saveEdit,
     updateVoiceTranscript,
     retryImageMemory: (retry) => {
@@ -4618,6 +4830,7 @@ export function MemoryChat({
       saveEdit: (...args) => messageActionsRef.current.saveEdit(...args),
       updateVoiceTranscript: (...args) => messageActionsRef.current.updateVoiceTranscript(...args),
       retryImageMemory: (...args) => messageActionsRef.current.retryImageMemory(...args),
+      startNewChat: () => messageActionsRef.current.startNewChat(),
       openArtifact: (...args) => messageActionsRef.current.openArtifact(...args),
       selectAskOption: (...args) => messageActionsRef.current.selectAskOption(...args),
       submitAsk: (...args) => messageActionsRef.current.submitAsk(...args),
@@ -5813,7 +6026,19 @@ export function MemoryChat({
                         <ActionGateDock conversationId={activeConversationId} />
                         {/* Vision rail: the supervisor overlay slides in during a computer-use task */}
                         {TaskSupervisorOverlay ? <TaskSupervisorOverlay /> : null}
-                        {voiceTurns.microphoneDenied && (
+                        {voiceTurns.microphoneDenied && voiceTurns.microphoneFix ? (
+                          // A snap with its microphone plug off: the one command that turns it on, to copy.
+                          <div
+                            role="alert"
+                            className="mx-2 mb-2 flex flex-col gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100"
+                          >
+                            <span>{voiceTurns.error}</span>
+                            <div className="flex items-center gap-2 rounded bg-black/30 py-1 pl-2 pr-1 font-mono text-[11px] text-amber-50">
+                              <code className="min-w-0 flex-1 truncate">{voiceTurns.microphoneFix}</code>
+                              <CopyButton text={voiceTurns.microphoneFix} />
+                            </div>
+                          </div>
+                        ) : voiceTurns.microphoneDenied && (
                           <div
                             role="alert"
                             className="mx-2 mb-2 flex items-center justify-between gap-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100"
@@ -5865,6 +6090,8 @@ export function MemoryChat({
                           />
                         ) : (
                           <PromptInputBody>
+                          {/* The first chat model's download, started by onboarding's Start chatting. */}
+                          <FirstModelStatus className="px-3 pt-2" />
                           {/* Dictation: the words appear here as they are spoken, then move into the draft. */}
                           <LiveTranscript
                             subscribe={voiceTurns.subscribeLiveTranscript}
@@ -5877,6 +6104,7 @@ export function MemoryChat({
                             mode={mode}
                             suggestion={
                               activeConversationId &&
+                              chatSuggestions &&
                               nextMessages[activeConversationId]?.messageId === messages.at(-1)?.id &&
                               nextMessages[activeConversationId]?.answer === messages.at(-1)?.content
                                 ? nextMessages[activeConversationId]?.text
@@ -6218,13 +6446,13 @@ export function MemoryChat({
                                   }}
                                   className={`h-8 gap-1.5 rounded-full ${toolsOn ? 'border-primary text-primary' : 'text-muted-foreground'}`}
                                 >
-                                  <GodIcon className="h-3.5 w-3.5" /> God
+                                  <GodIcon className="h-3.5 w-3.5" /> Assistant
                                 </Button>
                               </TooltipTrigger>
                               <TooltipContent>
                                 {toolsOn
-                                  ? 'God on - can act with Web Use or Computer Use'
-                                  : 'God off - answers without controlling websites or apps'}
+                                  ? 'Assistant on - can act with Web Use or Computer Use'
+                                  : 'Assistant off - answers without controlling websites or apps'}
                               </TooltipContent>
                             </Tooltip>
                             <Tooltip>
@@ -6233,7 +6461,10 @@ export function MemoryChat({
                                   type="button"
                                   variant="outline"
                                   size="sm"
-                                  onClick={() => setThinkingEnabled((t) => !t)}
+                                  onClick={() => {
+                                    thinkingTouched.current = true
+                                    setThinkingEnabled((t) => !t)
+                                  }}
                                   className={`h-8 gap-1.5 rounded-full ${thinkingEnabled ? 'border-green-500 text-primary' : 'text-neutral-400'}`}
                                 >
                                   <Brain className="h-3.5 w-3.5" /> Thinking
@@ -6885,7 +7116,7 @@ export function MemoryChat({
         <Dialog open={assistantGateOpen} onOpenChange={setAssistantGateOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>God acting needs Pro</DialogTitle>
+              <DialogTitle>Assistant acting needs Pro</DialogTitle>
               <DialogDescription>
                 God acts with Web Use and Computer Use on this Desktop.
               </DialogDescription>

@@ -1,7 +1,8 @@
 import { ReloadOnPanelChange } from './ReloadOnPanelChange'
 import { flow, track } from '@renderer/lib/analytics'
-import { useEffect, useMemo, useState } from 'react'
-import { modelDisplayName } from '@offgrid/models'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { modelDisplayName, type CapabilitySource } from '@offgrid/models'
+import { ModelCapabilityIcons } from './ModelCapabilityIcons'
 import {
   remoteVisionApiBase,
   isRemoteChatModel,
@@ -109,7 +110,20 @@ function normalizeSettings(value: RemoteVisionServerSettings): RemoteVisionServe
 }
 
 /** A model's name, read by the shared resolver: the server's advertised name, else a clean id. */
+/** What a remote server says its model does, in the shape the capability icons read. */
+function remoteCapabilitySource(model: RemoteVisionCatalogModel): CapabilitySource {
+  return {
+    kind: model.inputModalities?.includes('image') ? 'vision' : 'text',
+    name: model.name,
+    sourceModelId: model.id,
+    tools: model.supportedParameters?.includes('tools') === true,
+    reasoning: model.reasoning === true
+  }
+}
+
 function catalogModelName(catalog: RemoteVisionCatalogModel[] | undefined, id: string): string {
+  // No model picked: an empty name, never the form's internal server id ("Remote vision form").
+  if (!id) return ''
   return (
     modelDisplayName(remoteVisionModelId('form', id), {
       remote: [{ serverId: 'form', models: catalog ?? [] }]
@@ -132,6 +146,9 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
   const [remoteEnabled, setRemoteEnabled] = useState(false)
   const [apiKey, setApiKey] = useState('')
   const [models, setModels] = useState<RemoteVisionCatalogModel[]>([])
+  // Bumped whenever the model list is replaced (another server, a new discovery, a new form), so a
+  // probe that answers late never writes into a list it was not asked about.
+  const catalogTurn = useRef(0)
   const [modelQuery, setModelQuery] = useState('')
   const [showModels, setShowModels] = useState(false)
   const [status, setStatus] = useState('Checking saved settings')
@@ -141,6 +158,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
     setForm(formFromServer(server))
     setRemoteEnabled(server.enabled !== false)
     setApiKey('')
+    catalogTurn.current++
     setModels(
       server.modelCatalog ??
         (server.model ? [{ id: server.model, name: server.model, kind: 'text' }] : [])
@@ -160,6 +178,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
     if (selected) selectServer(selected)
     else {
       setForm(EMPTY_FORM)
+      catalogTurn.current++
       setModels([])
       setModelQuery('')
     }
@@ -183,6 +202,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
         if (selected) {
           setForm(formFromServer(selected))
           setRemoteEnabled(selected.enabled !== false)
+          catalogTurn.current++
           setModels(
             selected.modelCatalog ??
               (selected.model ? [{ id: selected.model, name: selected.model, kind: 'text' }] : [])
@@ -205,6 +225,8 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
               .toLowerCase()
               .includes(query))
       )
+      // The running model leads.
+      .sort((a, b) => Number(b.active === true) - Number(a.active === true))
       .slice(0, 75)
   }, [modelQuery, models])
 
@@ -225,6 +247,34 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
     }
   }
 
+  // A server that does not say what a model takes in (plain OpenAI /v1/models) gets asked once,
+  // with one tiny image, when that model is chosen. The answer is saved with the catalog.
+  const checkImageInput = async (
+    update: RemoteVisionServerUpdate,
+    model: RemoteVisionCatalogModel,
+    name: string
+  ): Promise<void> => {
+    if (!model.inputModalitiesUnknown) return
+    setStatus(`Checking whether ${name} reads images...`)
+    const asked = catalogTurn.current
+    const reads = await window.api.probeRemoteImageInput(update, model.id)
+    // Another server (or a fresh model list) took over while this one answered: its answer is stale.
+    if (asked !== catalogTurn.current) return
+    if (reads === null) {
+      setStatus(`Could not check whether ${name} reads images. Not saved.`)
+      return
+    }
+    const known = (list: RemoteVisionCatalogModel[]): RemoteVisionCatalogModel[] =>
+      list.map((entry) => {
+        if (entry.id !== model.id) return entry
+        const { inputModalitiesUnknown: _unknown, ...rest } = entry
+        return { ...rest, inputModalities: reads ? ['text', 'image'] : ['text'] }
+      })
+    setModels(known)
+    setForm((current) => ({ ...current, modelCatalog: known(current.modelCatalog) }))
+    setStatus(`${name} ${reads ? 'reads images' : 'reads text only'}. Not saved.`)
+  }
+
   const discoverModels = async (
     update: RemoteVisionServerUpdate,
     selectedModel: string
@@ -241,11 +291,14 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
       }
       flow.step('remote_server', 'tested')
       const discovered = result.models ?? []
+      // Keep a valid pick; otherwise start from the model the server is running, so a fresh
+      // server works without a decision.
       const nextModel = discovered.some(
         (model) => model.id === selectedModel && isRemoteChatModel(model)
       )
         ? selectedModel
-        : ''
+        : (discovered.find((model) => model.active && isRemoteChatModel(model))?.id ?? '')
+      catalogTurn.current++
       setModels(discovered)
       setForm((current) => ({
         ...current,
@@ -276,6 +329,9 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
           ? `Connected in ${result.latencyMs} ms. ${discovered.length} model${discovered.length === 1 ? '' : 's'} found.`
           : `Connected in ${result.latencyMs} ms, but no models were found.`
       )
+      const picked = discovered.find((model) => model.id === nextModel)
+      if (picked)
+        await checkImageInput(update, picked, catalogModelName(discovered, picked.id))
     } catch {
       setStatus('Connection failed.')
     } finally {
@@ -370,6 +426,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
     setRemoteEnabled(true)
     setForm(EMPTY_FORM)
     setApiKey('')
+    catalogTurn.current++
     setModels([])
     setModelQuery('')
     setShowModels(false)
@@ -543,6 +600,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                     modelCatalog: [],
                     screenFramesAllowed: false
                   }))
+                  catalogTurn.current++
                   setModels([])
                   setModelQuery('')
                   setStatus('Not tested.')
@@ -601,7 +659,27 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                   />
                 </Row>
               </div>
-            ) : null}
+            ) : (
+              // Self-hosted server kinds (another Off Grid AI, Ollama, LM Studio) get screen images
+              // without asking. The kind is read from the address, which says nothing about who owns
+              // the host, so the hint states the rule only. The switch stays, on and locked, so it
+              // does not vanish while the address is typed.
+              <div className="lg:col-span-2">
+                <Row
+                  inline
+                  label="Allow screen images"
+                  controlId="remote-server-screen-frames"
+                  hint="Always allowed for Off Grid AI, Ollama and LM Studio servers."
+                >
+                  <Switch
+                    id="remote-server-screen-frames"
+                    aria-label="Allow screen images"
+                    checked
+                    disabled
+                  />
+                </Row>
+              </div>
+            )}
             <Row
               label="Text + Vision"
               controlId="remote-server-model-search"
@@ -643,11 +721,22 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                             setModelQuery(catalogModelName(models, model.id))
                             setShowModels(false)
                             setStatus('Not saved.')
+                            void checkImageInput(
+                              payload(),
+                              model,
+                              catalogModelName(models, model.id)
+                            )
                           }}
                           className="block w-full px-2 py-1.5 text-left text-xs text-neutral-300 hover:bg-neutral-900 hover:text-white"
                         >
-                          <span className="block truncate">
-                            {catalogModelName(models, model.id)}
+                          <span className="flex items-center gap-1.5">
+                            <span className="truncate">{catalogModelName(models, model.id)}</span>
+                            <ModelCapabilityIcons model={remoteCapabilitySource(model)} />
+                            {model.active ? (
+                              <span className="ml-auto shrink-0 text-[10px] text-green-500">
+                                Running
+                              </span>
+                            ) : null}
                           </span>
                           {catalogModelName(models, model.id) !== model.id ? (
                             <span className="block truncate text-[9px] text-neutral-600">

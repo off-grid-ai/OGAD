@@ -16,6 +16,7 @@ import {
 } from './components/MemoryChat/utlis'
 import type { DemoPreset } from './components/explore/presetCatalog'
 import { Settings, SETTINGS_DESTINATIONS } from './components/Settings'
+import { drawnSettingsDestinations } from './components/pro/proSettingsCatalog'
 import { SettingsPanel } from './components/SettingsPanel'
 import { ModelPicker } from './components/ModelPicker'
 import { ModelsScreen } from './components/ModelsScreen'
@@ -1150,7 +1151,12 @@ function AppContent(): React.JSX.Element {
     }
   ]
   // What you picked in onboarding leads, in pick order; each row moves there, so nothing is lost.
-  const pickedItems = picked.flatMap((view) =>
+  // Models ends the list: every pick runs on a model, and inside the collapsed System group a new
+  // person never found it.
+  const pickedItems = [
+    ...picked,
+    ...(picked.length && !picked.includes('models') ? ['models'] : [])
+  ].flatMap((view) =>
     featureGroups.flatMap((group) => group.items).filter((item) => item.view === view)
   )
   const navigationGroups = [
@@ -1279,7 +1285,7 @@ function AppContent(): React.JSX.Element {
             locked
           })),
           ...internalTabPaletteScreens([...navigationItems, ...bottomNav]),
-          ...SETTINGS_DESTINATIONS
+          ...drawnSettingsDestinations(SETTINGS_DESTINATIONS)
         ]}
         onGoTo={(view, subroute) => {
           goToView(view as ViewMode, subroute)

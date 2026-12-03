@@ -530,6 +530,7 @@ const offGridApi = {
     ipcRenderer.invoke('ai-logs:related', id),
   aiLogsOpenWindow: (): Promise<void> => ipcRenderer.invoke('ai-logs:open-window'),
   saveSetting: (key: string, value: unknown) => ipcRenderer.invoke('settings:save', key, value),
+  spellcheckEnabled: (): Promise<boolean> => ipcRenderer.invoke('spellcheck:enabled'),
   consoleEnroll: (url: string, token: string) => ipcRenderer.invoke('console:enroll', url, token),
   consoleStatus: () => ipcRenderer.invoke('console:status'),
   consoleSyncNow: () => ipcRenderer.invoke('console:sync-now'),
@@ -636,6 +637,8 @@ const offGridApi = {
     ipcRenderer.invoke('permissions:open-screen-recording-settings'),
   relaunchForPermissions: () => ipcRenderer.invoke('permissions:relaunch'),
   openMicrophoneSettings: () => ipcRenderer.invoke('permissions:open-microphone-settings'),
+  snapPlugFix: (plug: 'audio-record' | 'camera') =>
+    ipcRenderer.invoke('permissions:snap-plug-fix', plug),
   openLocalNetworkSettings: () => ipcRenderer.invoke('permissions:open-local-network-settings'),
   openFilesAndFoldersSettings: () =>
     ipcRenderer.invoke('permissions:open-files-and-folders-settings'),
@@ -648,6 +651,7 @@ const offGridApi = {
     callback: (data: {
       modelName: string
       percent: number
+      status?: 'queued' | 'downloading' | 'completed' | 'failed' | 'cancelled'
       downloadedMB: string
       totalMB: string
       downloadedBytes?: number
@@ -885,35 +889,48 @@ const offGridApi = {
   ) => ipcRenderer.invoke('tools:chat', query, history, opts),
 
   // --- LLM inference settings ---
-  getLlmSettings: () => ipcRenderer.invoke('llm:get-settings'),
-  setLlmSettings: (s: {
-    temperature?: number
-    ctxSize?: number
-    topP?: number
-    topK?: number
-    minP?: number
-    repeatPenalty?: number
-    maxTokens?: number
-    maxToolCalls?: number
-    systemPrompt?: string
-    kvCacheType?: 'f16' | 'q8_0' | 'q4_0'
-    flashAttn?: boolean
-    gpuLayers?: number | null
-    gpuPlacement?: 'auto' | 'manual'
-    threads?: number
-    batchSize?: number
-    speculativeDecoding?: 'off' | 'ngram' | 'mtp' | 'draft' | 'dflash'
-    speculativeDraftMax?: number
-    draftModel?: string
-    performanceMode?: 'conservative' | 'balanced' | 'extreme'
-    gatewayMode?: 'single' | 'team'
-    gatewayClients?: number | null
-  }) => ipcRenderer.invoke('llm:set-settings', s),
+  /** A split-view pane passes its own model reference, so per-model values (thinking) are that model's. */
+  getLlmSettings: (modelReference?: string) =>
+    ipcRenderer.invoke('llm:get-settings', modelReference),
+  /** How the active text model takes thinking: none, on/off, effort levels or a token budget. */
+  getThinkingSupport: (): Promise<import('@offgrid/models').ThinkingSupport> =>
+    ipcRenderer.invoke('llm:thinking-support'),
+  setLlmSettings: (
+    s: {
+      temperature?: number
+      ctxSize?: number
+      topP?: number
+      topK?: number
+      minP?: number
+      repeatPenalty?: number
+      maxTokens?: number
+      maxToolCalls?: number
+      reasoningBudget?: number
+      /** The active model's own thinking switch. */
+      thinking?: boolean
+      systemPrompt?: string
+      kvCacheType?: 'f16' | 'q8_0' | 'q4_0'
+      flashAttn?: boolean
+      gpuLayers?: number | null
+      gpuPlacement?: 'auto' | 'manual'
+      threads?: number
+      batchSize?: number
+      speculativeDecoding?: 'off' | 'ngram' | 'mtp' | 'draft' | 'dflash'
+      speculativeDraftMax?: number
+      draftModel?: string
+      performanceMode?: 'conservative' | 'balanced' | 'extreme'
+      gatewayMode?: 'single' | 'team'
+      gatewayClients?: number | null
+    },
+    modelReference?: string
+  ) => ipcRenderer.invoke('llm:set-settings', s, modelReference),
   getRemoteVisionServer: () => ipcRenderer.invoke('vision:remote-server:get'),
   setRemoteVisionServer: (update: RemoteVisionServerUpdate) =>
     ipcRenderer.invoke('vision:remote-server:set', update),
   testRemoteVisionServer: (update: RemoteVisionServerUpdate) =>
     ipcRenderer.invoke('vision:remote-server:test', update),
+  probeRemoteImageInput: (update: RemoteVisionServerUpdate, modelId: string): Promise<boolean | null> =>
+    ipcRenderer.invoke('vision:remote-server:probe-images', update, modelId),
   removeRemoteVisionServer: (serverId: string) =>
     ipcRenderer.invoke('vision:remote-server:remove', serverId),
   // Cleanly unload the chat engine so it releases the model port (for LM Studio / another tool)
@@ -1228,6 +1245,7 @@ const offGridApi = {
   crmAhead: (nowSec?: number) => ipcRenderer.invoke('crm:ahead', nowSec),
   crmCalendar: (startSec: number, endSec: number) =>
     ipcRenderer.invoke('crm:calendar', startSec, endSec),
+  crmCalendarSources: () => ipcRenderer.invoke('crm:calendar-sources'),
   crmEventPrep: (title: string, attendees: string[], emails: string[] = []) =>
     ipcRenderer.invoke('crm:event-prep', title, attendees, emails),
   crmDayPlan: (nowSec?: number) => ipcRenderer.invoke('crm:day-plan', nowSec),
@@ -1296,6 +1314,12 @@ const offGridApi = {
   idTrail: () => ipcRenderer.invoke('id:trail'),
 
   // Secrets (values never returned to renderer — only key names)
+  webSearchState: () => ipcRenderer.invoke('web-search:state'),
+  webSearchSave: (value: unknown) => ipcRenderer.invoke('web-search:save', value),
+  webSearchSetKey: (provider: string, key: string) =>
+    ipcRenderer.invoke('web-search:set-key', provider, key),
+  webSearchRemoveKey: (provider: string) => ipcRenderer.invoke('web-search:remove-key', provider),
+  webSearchTest: (value: unknown) => ipcRenderer.invoke('web-search:test', value),
   secretsAvailable: () => ipcRenderer.invoke('secrets:available'),
   secretsSet: (key: string, value: string) => ipcRenderer.invoke('secrets:set', key, value),
   secretsDelete: (key: string) => ipcRenderer.invoke('secrets:delete', key),

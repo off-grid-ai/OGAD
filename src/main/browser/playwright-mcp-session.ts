@@ -104,6 +104,8 @@ export class PlaywrightMcpSession implements SemanticPageSession {
             snapshot: { mode: 'none', boxes: false },
             // Short: a click that cannot prove the element stable falls back to an in-page click
             // (browser-playwright-actions.ts) instead of waiting 45s per try.
+            // Settle is short too: after every action the agent waits for the page to go quiet itself
+            // (readReaction), so a long settle here waited twice (25 Nov: ~350 ms per click).
             timeouts: { action: ACTION_WAIT_MS, navigation: 45_000, settle: 100 }
           })
       })

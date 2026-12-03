@@ -72,20 +72,46 @@ def principle_calls(concepts):
             ssot[('desktop-pro', hits[0][2])].append((b, [f'{DIRS[s]}/{f}' for s, f, _ in hits]))
     calls = []
     for (s, c), items in dry.items():
-        names = ', '.join(sorted({b for b, _ in items}))
-        calls.append({'surface': s, 'concept': c, 'kind': 'DRY', 'options': ['Use shared', 'Keep for now'],
-                      'text': f'{REPO[s][1]} keeps its own {names}, beside the shared {scan.CONCEPTS[c][0]} rules. Use the shared ones?',
-                      'files': sorted({x for _, fs in items for x in fs})})
+        template = f'{REPO[s][1]} keeps its own {{names}}, beside the shared {scan.CONCEPTS[c][0]} rules. Use the shared ones?'
+        calls.append(grouped_call({'surface': s, 'concept': c, 'kind': 'DRY', 'options': ['Use shared', 'Keep for now']},
+                                  template, items))
     for (s, c), items in ssot.items():
-        names = ', '.join(sorted({b for b, _ in items}))
-        calls.append({'surface': s, 'concept': c, 'kind': 'SSOT', 'options': ['Move to shared', 'Keep for now'],
-                      'text': f'{names}: written once in each Pro app, with no shared owner. Move to a shared package?',
-                      'files': sorted({x for _, fs in items for x in fs})})
+        calls.append(grouped_call({'surface': s, 'concept': c, 'kind': 'SSOT', 'options': ['Move to shared', 'Keep for now']},
+                                  '{names}: written once in each Pro app, with no shared owner. Move to a shared package?', items))
     return calls
 
 
-GROUP = {'writing': ('scribe', 'writing', 'in a web text box', 'editor'), 'notes': ('notes',), 'vault': ('vault',)}
-PLAT_OF = {'desktop': ['Mac'], 'desktop-pro': ['Mac'], 'mobile': ['iPhone', 'Android'], 'mobile-pro': ['iPhone', 'Android'],
+def grouped_call(call, template, items):
+    """One call for several file names. Each name keeps its own files, so a cleared name can be
+    taken out of the call without hiding the others."""
+    files = {}
+    for b, fs in items:
+        files.setdefault(b, set()).update(fs)
+    return {**call, 'template': template, 'by_name': {b: sorted(fs) for b, fs in files.items()}}
+
+
+def without_cleared(call, cleared):
+    """Drop what learned.json cleared. A single-name match takes out that name only; any other match
+    (a phrase) drops the whole call, as before. An entry with a `kind` applies to that kind of call
+    only. None when nothing is left."""
+    known_fine = [x['match'] for x in cleared if x.get('kind', call['kind']) == call['kind']]
+    call = dict(call)
+    template, by_name = call.pop('template', None), call.pop('by_name', None)
+    if by_name is None:
+        return None if any(m in call['text'] for m in known_fine) else call
+    singles = {m for m in known_fine if ',' not in m and ' ' not in m}
+    left = {b: fs for b, fs in by_name.items() if b not in singles}
+    if not left:
+        return None
+    call['text'] = template.format(names=', '.join(sorted(left)))
+    call['files'] = sorted({x for fs in left.values() for x in fs})
+    phrases = [m for m in known_fine if m not in singles]
+    return None if any(m in call['text'] for m in phrases) else call
+
+
+GROUP = {'writing': ('scribe', 'writing', 'in a web text box', 'editor'), 'notes': ('notes',), 'vault': ('vault',),
+         'onboarding': ('onboarding', 'desktop onboarding', 'desktop after onboarding', 'mobile onboarding')}
+PLAT_OF = {'desktop': ['Mac', 'Windows', 'Linux'], 'desktop-pro': ['Mac', 'Windows', 'Linux'], 'mobile': ['iPhone', 'Android'], 'mobile-pro': ['iPhone', 'Android'],
            'extension': ['Chrome', 'Firefox'], 'shared': ['Mac', 'iPhone', 'Android', 'Chrome', 'Firefox']}
 LAYERS = ('owner', 'engine', 'logic', 'view', 'data', 'copy')
 
@@ -128,9 +154,15 @@ def graph(m, spec, screens, calls):
             places.append({'key': s, 'name': {'shared': 'Shared rules', 'desktop': 'Desktop', 'desktop-pro': 'Desktop Pro', 'mobile': 'Mobile',
                                               'mobile-pro': 'Mobile Pro', 'extension': 'Extension', 'website': 'Website'}[s],
                            'path': names[s], 'n': n, 'live': live.get(s)})
+    # Checkout (license-worker) is no scan surface, so its place comes from what its branch changes now.
+    if live.get('license-worker'):
+        places.append({'key': 'license-worker', 'name': 'Checkout', 'path': DIRS['license-worker'],
+                       'n': len(live['license-worker']['files']), 'live': live['license-worker']})
     plats = []
     for p in PLATFORMS:
-        on = [sc for sc in screens if sc['platform'] == p]
+        # An iPhone shot with an Android version proves Android too, as the coverage rows count it.
+        on = [sc for sc in screens if sc['platform'] == p or
+              (p == 'Android' and any(v.get('android') for v in sc.get('versions', [])))]
         if not on:
             continue
         by = {k: [sc['id'] for sc in on if str(sc.get('group', '')).lower().startswith(GROUP.get(k, (k,)))] for k in keys}
@@ -165,7 +197,8 @@ def main(spec_path, out):
         for s in json.load(open(d / 'screens.json')):
             s = dict(s)
             s['id'] = f"{r['surface']}-{s['id']}"
-            s['platform'], s['surface'] = r['platform'], r['surface']
+            # A shot may name its own platform (one review folder holding Chrome and Firefox).
+            s['platform'], s['surface'] = s.get('platform') or r['platform'], r['surface']
 
             def pub(p):
                 if not p:
@@ -198,7 +231,9 @@ def main(spec_path, out):
     require = spec.get('require', {})
     def shot_on(e):
         keys = {e['key'], e['name'].lower()}
-        return {sc['platform'] for sc in screens if proves.get(id(sc), set()) & keys}
+        mine = [sc for sc in screens if proves.get(id(sc), set()) & keys]
+        # An iPhone shot with an Android version proves Android for that feature too.
+        return {sc['platform'] for sc in mine} | {'Android' for sc in mine for v in sc.get('versions', []) if v.get('android')}
     names = {'tech': 'Tech', 'design': 'Design', 'product': 'Product', 'business': 'Business', 'quality': 'Quality'}
 
     def current(f, c):
@@ -224,9 +259,17 @@ def main(spec_path, out):
                for e in epics
                for pl in require.get(e['key'], e.get('missing', []))
                if pl not in shot_on(e)]
+    # A `require` key no Argus epic carries (a change-map concept, or a release with no epics yet) is
+    # still the release bar: it is checked against this page's own shots.
+    for key, wanted in require.items():
+        if any(e['key'] == key for e in epics):
+            continue
+        name = scan.CONCEPTS[key][0] if key in scan.CONCEPTS else key
+        missing += [{'name': f"{name} · {pl}", 'why': 'not shot yet'}
+                    for pl in wanted if pl not in shot_on({'key': key, 'name': name})]
 
     repos = {x['dir']: x for x in rel.get('repos', [])}
-    order = ['shared', 'ui-library', 'desktop', 'desktop-pro', 'mobile', 'mobile-pro', 'extension']
+    order = ['shared', 'ui-library', 'desktop', 'desktop-pro', 'mobile', 'mobile-pro', 'extension', 'license-worker']
     dirmap = {'shared': 'shared', 'ui-library': 'ui-library', 'desktop': 'desktop', 'desktop-pro': 'desktop/pro', 'mobile': 'mobile', 'mobile-pro': 'mobile/pro', 'extension': 'browser-extension', 'license-worker': 'license-worker'}
     cmap = []
     for s in order:
@@ -244,11 +287,19 @@ def main(spec_path, out):
     m = scan.build(str(ROOT))
     # Every product the change belongs in must show on the page: one with no code yet, or no shots yet, gets
     # a missing row, so a gap is seen without anyone looking for it (the extension's first run was missed).
-    shots = {s['platform'] for s in screens} | {'Android' for s in screens for v in s.get('versions', []) if v.get('android')}
+    def shots_of(k):
+        """The platforms this concept's own screens are shot on: an unrelated screen proves nothing for it."""
+        mine = [s for s in screens if k in proves.get(id(s), set())
+                or str(s.get('group', '')).lower().startswith(GROUP.get(k, (k,)))]
+        return {s['platform'] for s in mine} | {'Android' for s in mine for v in s.get('versions', []) if v.get('android')}
     for k in spec['concepts']:
         c = m['c'].get(k, {})
+        shots = shots_of(k)
         for app in c.get('apps', []):
             for pl in PLAT_OF.get(app, []):
+                # Windows and Linux are outside the release bar: checked only once the page has shots there.
+                if pl in ('Windows', 'Linux') and not any(s['platform'] == pl for s in screens):
+                    continue
                 name = f"{c['name']} · {pl}"
                 unbuilt = app in c.get('missing', [])
                 # Shots of today's screens never close a product that has nothing built yet.
@@ -282,8 +333,7 @@ def main(spec_path, out):
     # What earlier rounds taught (learned.json, kept by the graph-engineering-loop skill): suspects already judged
     # fine never come back, and a kind of call Mac always answers the same way carries that answer as a standing rule.
     learned = json.load(open(HERE / 'learned.json')) if (HERE / 'learned.json').exists() else {}
-    known_fine = [x['match'] for x in learned.get('cleared', [])]
-    calls = [c for c in calls if not any(m in c['text'] for m in known_fine)]
+    calls = [c for c in (without_cleared(c, learned.get('cleared', [])) for c in calls) if c]
     if spec.get('calls'):
         print('Suspects (spec calls used instead):')
         for c in calls:

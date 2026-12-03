@@ -15,7 +15,7 @@ Free on Desktop (macOS, Windows, Linux):
 - Connectors (MCP) and direct account connections (Google, Microsoft, Obsidian), read live.
 - Models: curated catalog and Hugging Face search, one active model per kind.
 - The Gateway: one OpenAI-compatible endpoint at 127.0.0.1:7878 for other apps.
-- God: this assistant. Chat or voice mode, wake word "Ares", knows your day, asks before it acts.
+- Assistant: this assistant. Chat or voice mode, wake word "Ares", knows your day, asks before it acts.
 
 Pro (desktop):
 - Sees and remembers: screen understanding into Day, Entities (a private CRM) and Replay.

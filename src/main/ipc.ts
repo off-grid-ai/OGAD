@@ -2,6 +2,7 @@ import { ANALYTICS_SETTING_KEYS, isAnalyticsSettingKey } from '../shared/analyti
 import { analytics, countInteraction, reportModelSelected, track } from './analytics'
 import { backendChoicesForUi } from './backend-facts'
 import { settingsChanged } from './settings-version'
+import { applySpellcheck, SPELLCHECK_SETTING_KEY } from './spellcheck'
 import { storageDownloadsActive } from './model-storage-guard'
 import { moveModelStorage } from './model-storage-move'
 import { ipcMain, BrowserWindow, app, clipboard } from 'electron'
@@ -38,6 +39,7 @@ import { deleteEntityById } from './entity-domain'
 import { setComputerUseSettings } from './computer-use-settings'
 import { COMPUTER_USE_SETTINGS_KEY } from '../shared/computer-use-settings'
 import { setWebUseSettings } from './web-use-settings'
+import { registerWebSearchIpc } from './web-search-settings'
 import { WEB_USE_SETTINGS_KEY } from '../shared/web-use-settings'
 import {
   getResidency,
@@ -56,6 +58,7 @@ import {
   openLocalNetworkSettings,
   openFilesAndFoldersSettings
 } from './permissions'
+import { isSnapMediaPlug, snapPlugFix } from './snap-plugs'
 import { nativeStepComponentId, setupSystemStatusIpc } from './system-status-ipc'
 import { NATIVE_STEPS, nativeSteps } from './native-step-guard'
 import { CACHE_CLEANUP_CHANNEL } from '../shared/ipc-contracts'
@@ -432,6 +435,10 @@ export function setupIPC(): void {
     return true
   })
 
+  ipcMain.handle('permissions:snap-plug-fix', (_event, plug: unknown) =>
+    isSnapMediaPlug(plug) ? snapPlugFix(plug) : null
+  )
+
   ipcMain.handle('permissions:open-files-and-folders-settings', () => {
     openFilesAndFoldersSettings()
     return true
@@ -634,6 +641,9 @@ export function setupIPC(): void {
     return getSettings()
   })
 
+  // Settings → Tools → Web search. The key goes in, never back out.
+  registerWebSearchIpc()
+
   // Browsers paired through the extension bridge, and which are connected (Tasks > Web Use).
   ipcMain.handle('extension-bridge:browsers', () => listBridgeBrowsers())
   ipcMain.handle('extension-bridge:remove', (_e, id: string) => removeBridgeBrowser(id))
@@ -652,6 +662,9 @@ export function setupIPC(): void {
       : app.getVersion()
   )
 
+  // Settings → Language → "Check spelling": the switch shows what the window session does now.
+  ipcMain.handle('spellcheck:enabled', async () => (await applySpellcheck()).enabled)
+
   ipcMain.handle('settings:save', (_, key: string, value: unknown) => {
     if (key === COMPUTER_USE_SETTINGS_KEY) setComputerUseSettings(value)
     else if (key === WEB_USE_SETTINGS_KEY) setWebUseSettings(value)
@@ -665,6 +678,11 @@ export function setupIPC(): void {
       else return false
     } else {
       saveSetting(key, value)
+      if (key === SPELLCHECK_SETTING_KEY || key === 'appLanguage') {
+        void applySpellcheck().catch((error: unknown) =>
+          console.warn('[spellcheck] apply failed', error)
+        )
+      }
       // The key, and the value only when it is a switch: a typed value never leaves.
       if (/^[a-zA-Z][a-zA-Z0-9_]{1,47}$/.test(key)) {
         // snake_case, as OGAM names settings.
@@ -1625,17 +1643,41 @@ export function setupIPC(): void {
 
   // --- LLM inference settings (temperature, context window) ---------------
   // Settings carry the active model's context window, the same fact chat budgets read.
-  ipcMain.handle('llm:get-settings', async () => {
+  // A pane's model reference scopes the call to that model (its own thinking choice); none = the active model.
+  async function withPaneModel<T>(
+    reference: string | undefined,
+    task: () => Promise<T>
+  ): Promise<T> {
+    if (!reference) return task()
+    const { runWithChatModel } = await import('./llm/chat-model-scope')
+    const { getRemoteVisionServerForModel } = await import('./vision/remote-vision-server')
+    const model = getRemoteVisionServerForModel(reference)
+    if (!model) throw new Error(await missingPaneModelMessage(reference))
+    return runWithChatModel(model, task)
+  }
+  ipcMain.handle('llm:get-settings', async (_e, modelReference?: string) => {
     const { llm } = await import('./llm')
-    return { ...llm.getSettings(), contextWindow: await llm.contextWindowReport() }
+    return withPaneModel(modelReference, async () => ({
+      ...llm.getSettings(),
+      contextWindow: await llm.contextWindowReport()
+    }))
   })
-  ipcMain.handle('llm:set-settings', async (_e, s: import('./llm').LlmSettings) => {
+  ipcMain.handle('llm:thinking-support', async () => {
     const { llm } = await import('./llm')
-    const { isSpeedSettingsPatch } = await import('../shared/best-settings')
-    if (isSpeedSettingsPatch(s)) (await import('./best-settings')).markSpeedSettingsManual()
-    await llm.setSettings(s)
-    return { ...llm.getSettings(), contextWindow: await llm.contextWindowReport() }
+    return llm.thinkingSupport()
   })
+  ipcMain.handle(
+    'llm:set-settings',
+    async (_e, s: import('./llm').LlmSettings, modelReference?: string) => {
+      const { llm } = await import('./llm')
+      const { isSpeedSettingsPatch } = await import('../shared/best-settings')
+      if (isSpeedSettingsPatch(s)) (await import('./best-settings')).markSpeedSettingsManual()
+      return withPaneModel(modelReference, async () => {
+        await llm.setSettings(s)
+        return { ...llm.getSettings(), contextWindow: await llm.contextWindowReport() }
+      })
+    }
+  )
   ipcMain.handle('vision:remote-server:get', async () => {
     const { getRemoteVisionServerSettings } = await import('./vision/remote-vision-server')
     return getRemoteVisionServerSettings()
@@ -1654,6 +1696,17 @@ export function setupIPC(): void {
       const { testRemoteVisionServer } = await import('./vision/remote-vision-server')
       ;(await import('./llm/remote-chat')).forgetRemoteServerFacts(update.endpoint)
       return testRemoteVisionServer(update)
+    }
+  )
+  ipcMain.handle(
+    'vision:remote-server:probe-images',
+    async (
+      _e,
+      update: import('../shared/remote-vision-server').RemoteVisionServerUpdate,
+      modelId: string
+    ) => {
+      const { probeRemoteImageInput } = await import('./vision/remote-vision-server')
+      return probeRemoteImageInput(update, modelId)
     }
   )
   ipcMain.handle('vision:remote-server:remove', async (_e, serverId: string) => {

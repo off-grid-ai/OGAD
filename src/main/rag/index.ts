@@ -77,6 +77,9 @@ async function indexFile(
   return { documentId: read.documentId, kind: read.kind, path: read.path ?? filePath }
 }
 
+/** The Notes knowledge base (pro/main/notes/search-index.ts). Notes sync as files, never as documents. */
+const NOTES_INDEX_PROJECT_ID = 'offgrid-notes'
+
 /** Files being indexed, so a turn does not start the same transcription twice. */
 const indexing = new Map<number, Promise<string | null>>()
 
@@ -160,7 +163,11 @@ export const knowledgeBase = {
   },
 
   getAllDocumentsForSync(): KnowledgeDocumentSnapshot[] {
-    return listAllRagDocuments().map(snapshot)
+    // The Notes search index is not a project to share: notes reach other devices as files through
+    // note sync, so sending the index too would land every note twice.
+    return listAllRagDocuments()
+      .filter((document) => document.projectId !== NOTES_INDEX_PROJECT_ID)
+      .map(snapshot)
   },
 
   getDocumentBySyncId(syncId: string): RagDocument | undefined {

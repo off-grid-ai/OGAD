@@ -3,16 +3,17 @@ import { t } from '@offgrid/i18n'
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react'
 import { TextMorph } from '@offgrid/operator-ui/operator/motion/text-morph'
 import type { OnboardingGroupId } from '@offgrid/features'
-import { LampContainer } from './ui/lamp'
 import { deviceNoun } from '@renderer/lib/device'
 import { cn } from '@renderer/lib/utils'
 import type { ViewMode } from '@renderer/lib/view-modes'
 import logo from '@/assets/logo.png'
 import { Button } from './ui/button'
 import { analyticsBridge } from '@renderer/lib/analytics'
+import { CHAT_VIEW } from '@renderer/lib/current-view'
 import { ArrowRightIcon, CheckIcon, LockSimpleIcon } from '@phosphor-icons/react'
 import { FeaturesStep, GroupsStep } from './onboarding/PickSteps'
-import { GuideStep } from './onboarding/GuideStep'
+import { AnalyticsOptIn, GuideStep, type GuideView } from './onboarding/GuideStep'
+import { GuideTiles } from './guide/GuideTiles'
 import { LanguageSelect } from './LanguageSettingsSection'
 import {
   FIRST_RUN_SESSION_KEY,
@@ -68,12 +69,26 @@ const fade = {
   exit: { opacity: 0 }
 }
 
+/** A translated sentence with the device name in place of {0}, highlighted. */
+function DeviceSentence({ text }: Readonly<{ text: string }>): JSX.Element {
+  const [before, after = ''] = text.split('{0}')
+  return (
+    <>
+      {before}
+      <span className="text-emerald-600 dark:text-emerald-400">{deviceNoun()}</span>
+      {after}
+    </>
+  )
+}
+
 export function Onboarding({ onComplete }: OnboardingProps): JSX.Element {
   const [currentStep, setCurrentStep] = useState(restoredStep)
   // The furthest step reached: Forward (Cmd+]) goes back up to it, never past it.
   const [reached, setReached] = useState(restoredStep)
   const [picks, setPicks] = useState<Picks>(loadPicks)
   const [connectionBusy, setConnectionBusy] = useState(false)
+  // How it works: every pick as a tile, one pick's page, or the Ask box. Back closes a page first.
+  const [guideView, setGuideView] = useState<GuideView>('picks')
   // Opt-in analytics: unticked unless the user ticks it.
   const [shareAnalytics, setShareAnalytics] = useState(false)
   const reducedMotion = useReducedMotion()
@@ -84,7 +99,14 @@ export function Onboarding({ onComplete }: OnboardingProps): JSX.Element {
     localStorage.setItem(ONBOARDING_STEP_KEY, steps[index]!.id)
     setCurrentStep(index)
     setReached((r) => Math.max(r, index))
+    setGuideView('picks')
   }, [])
+
+  /** Back: from a pick's page or the Ask box to the picks, else to the step before. */
+  const back = useCallback((): void => {
+    if (steps[currentStep]!.id === 'guide' && guideView !== 'picks') setGuideView('picks')
+    else if (currentStep > 0) goTo(currentStep - 1)
+  }, [currentStep, guideView, goTo])
 
   const updatePicks = (next: Picks): void => {
     setPicks(next)
@@ -92,6 +114,8 @@ export function Onboarding({ onComplete }: OnboardingProps): JSX.Element {
   }
 
   const finish = (open?: ViewMode): void => {
+    // The picks shown are the picks kept, defaults included, so the app opens what Settings shows.
+    savePicks(picks)
     localStorage.removeItem(ONBOARDING_STEP_KEY)
     localStorage.setItem('onboarding_completed', 'true')
     if (open) localStorage.setItem(ONBOARDING_OPEN_KEY, open)
@@ -124,110 +148,122 @@ export function Onboarding({ onComplete }: OnboardingProps): JSX.Element {
 
   const next = (): void => {
     if (currentStep < last) goTo(currentStep + 1)
-    else finish()
+    // Start chatting opens Chat, whatever screen the window's address named before onboarding.
+    else finish(CHAT_VIEW)
   }
 
   // Every step is a route: Cmd+[ goes back, Cmd+] goes forward to a step already reached.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (!(e.metaKey || e.ctrlKey)) return
-      if (e.key === '[' && currentStep > 0) {
-        e.preventDefault()
-        goTo(currentStep - 1)
-      } else if (e.key === ']' && currentStep < reached) {
-        e.preventDefault()
-        goTo(currentStep + 1)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [currentStep, reached, goTo])
+  // The keys reach the app as Back and Forward from the main process (the menu accelerator on the
+  // Mac, the input hook on Linux and Windows), which never hands them to the page as a keydown.
+  useEffect(
+    () =>
+      window.api.onHistoryNavigate((direction) => {
+        if (direction === 'back') back()
+        else if (currentStep < reached) goTo(currentStep + 1)
+      }),
+    [currentStep, reached, goTo, back]
+  )
 
   const nextLabel =
     stepId === 'features'
       ? t('Show me how it works')
       : stepId === 'guide'
-        ? t('Set up my models')
+        ? t('Start chatting')
         : t('Continue')
   const nothingPicked =
     (stepId === 'groups' && picks.groups.length === 0) ||
     (stepId === 'features' && picks.parts.length === 0)
 
   return (
-    <div className="fixed inset-0 overflow-hidden">
-      <AnimatePresence mode="wait">
-        {stepId === 'welcome' && (
-          <motion.div key="welcome" {...fade} className="relative h-full w-full bg-neutral-950">
-            {/* The language, set to the computer's; the same list as Settings → Language. */}
-            <div className="absolute right-6 top-6 z-10 w-48">
-              <LanguageSelect id="onboarding-language" />
-            </div>
-            <LampContainer className="min-h-screen bg-neutral-950">
-              <motion.div
-                initial={{ opacity: 0.5, y: 100 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3, duration: 0.8, ease: 'easeInOut' }}
-                className="text-center"
-              >
-                <div className="mx-auto mb-2 flex size-16 items-center justify-center rounded-2xl border border-green-500/30 bg-neutral-900 shadow-[0_0_48px_-8px_rgb(var(--og-rgb-primary)/0.6)] md:size-20">
-                  <img src={logo} alt="" className="size-9 md:size-11" />
+    <div className="fixed inset-0 flex flex-col overflow-hidden bg-background">
+      <div className="relative min-h-0 flex-1">
+        <AnimatePresence mode="wait">
+          {stepId === 'welcome' && (
+            <motion.div
+              key="welcome"
+              {...fade}
+              className="grid h-full w-full grid-cols-2 gap-10 px-12 pb-8 pt-6"
+            >
+              {/* The words on the left half, what the app does on the right: the phone app's
+                  welcome on an iPad held sideways. */}
+              <div className="relative flex min-w-0 flex-col justify-center">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -left-24 top-1/2 h-96 w-96 -translate-y-1/2 rounded-full bg-primary/10 blur-3xl"
+                />
+                <motion.div
+                  initial={reducedMotion ? false : { opacity: 0, y: 24 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.15, duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+                  className="relative grid gap-6"
+                >
+                  <div className="flex size-16 items-center justify-center rounded-2xl border border-green-500/30 bg-neutral-900 shadow-[0_0_48px_-8px_rgb(var(--og-rgb-primary)/0.6)] lg:size-20">
+                    <img src={logo} alt="" className="size-9 lg:size-11" />
+                  </div>
+                  <h1 className="text-5xl font-semibold tracking-tight text-foreground lg:text-7xl">
+                    Off Grid AI
+                  </h1>
+                  <span aria-hidden="true" className="h-0.5 w-12 bg-primary" />
+                  <p className="max-w-xl text-lg text-muted-foreground lg:text-xl">
+                    <DeviceSentence text={t('Your AI, on your {0}.')} />{' '}
+                    {t('No account, and your chats and files stay on it.')}
+                  </p>
+                </motion.div>
+              </div>
+              <div className="flex min-h-0 min-w-0 flex-col gap-4">
+                {/* The language, set to the computer's; the same list as Settings → Language. */}
+                <div className="flex justify-end">
+                  <div className="w-48">
+                    <LanguageSelect id="onboarding-language" />
+                  </div>
                 </div>
-                <h1 className="bg-gradient-to-br from-white to-neutral-400 py-4 bg-clip-text text-4xl font-semibold tracking-tight text-transparent md:text-7xl">
-                  Off Grid AI
-                </h1>
-                <p className="mx-auto mt-4 max-w-xl text-lg text-neutral-400">
-                  Your AI workspace starts on{' '}
-                  <span className="text-emerald-600 dark:text-emerald-400">your</span>{' '}
-                  {deviceNoun()}. Local models and your data need no Off Grid AI cloud or account.
-                </p>
-              </motion.div>
-            </LampContainer>
-          </motion.div>
-        )}
+                <div className="min-h-0 flex-1" data-testid="onboarding-pictures">
+                  <GuideTiles />
+                </div>
+              </div>
+            </motion.div>
+          )}
 
-        {stepId === 'groups' && (
-          <motion.div
-            key="groups"
-            {...fade}
-            className="flex h-full w-full flex-col overflow-y-auto px-12 pb-32 pt-12"
-          >
-            <GroupsStep
-              picks={picks}
-              onToggle={(id: OnboardingGroupId) => updatePicks(toggleGroup(picks, id))}
-            />
-          </motion.div>
-        )}
+          {stepId === 'groups' && (
+            <motion.div key="groups" {...fade} className="h-full w-full px-12 pb-6 pt-10">
+              <GroupsStep
+                picks={picks}
+                onToggle={(id: OnboardingGroupId) => updatePicks(toggleGroup(picks, id))}
+              />
+            </motion.div>
+          )}
 
-        {stepId === 'features' && (
-          <motion.div
-            key="features"
-            {...fade}
-            className="flex h-full w-full flex-col overflow-y-auto px-12 pb-32 pt-12"
-          >
-            <FeaturesStep picks={picks} onToggle={(id) => updatePicks(togglePart(picks, id))} />
-          </motion.div>
-        )}
+          {stepId === 'features' && (
+            <motion.div key="features" {...fade} className="h-full w-full px-12 pb-6 pt-10">
+              <FeaturesStep picks={picks} onToggle={(id) => updatePicks(togglePart(picks, id))} />
+            </motion.div>
+          )}
 
-        {stepId === 'guide' && (
-          <motion.div key="guide" {...fade} className="h-full w-full px-12 pb-28 pt-12">
-            <GuideStep
-              picks={picks}
-              shareAnalytics={shareAnalytics}
-              onShareAnalytics={setShareAnalytics}
-              onConnectionBusy={setConnectionBusy}
-              onOpen={(view) => finish(view)}
-            />
-          </motion.div>
-        )}
-      </AnimatePresence>
+          {stepId === 'guide' && (
+            <motion.div key="guide" {...fade} className="h-full w-full px-12 pb-6 pt-8">
+              <GuideStep
+                picks={picks}
+                view={guideView}
+                onView={setGuideView}
+                onConnectionBusy={setConnectionBusy}
+                onOpen={(view) => finish(view)}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
 
       {/* Navigation */}
-      <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-border bg-background/80 px-12 py-4 backdrop-blur-xl">
-        <div className="flex w-full items-center justify-between gap-6">
-          <p className="hidden items-center gap-2 text-xs text-muted-foreground md:flex">
-            <LockSimpleIcon className="h-3.5 w-3.5" aria-hidden="true" />
-            Everything runs on your {deviceNoun()}. Nothing leaves it.
-          </p>
+      <div className="relative z-50 shrink-0 border-t border-border bg-background/80 px-12 py-4 backdrop-blur-xl">
+        <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-6">
+          {stepId === 'guide' ? (
+            <AnalyticsOptIn checked={shareAnalytics} onChange={setShareAnalytics} />
+          ) : (
+            <p className="hidden items-center gap-2 text-xs text-muted-foreground md:flex">
+              <LockSimpleIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('Local models run on your {0}.', deviceNoun())}
+            </p>
+          )}
           {/* A quiet progress line: thin segments, one gliding emerald pill, the step's name below. */}
           <div
             role="progressbar"
@@ -276,19 +312,15 @@ export function Onboarding({ onComplete }: OnboardingProps): JSX.Element {
               </AnimatePresence>
             </span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center justify-end gap-3">
             {currentStep > 0 && (
-              <Button
-                variant="ghost"
-                disabled={connectionBusy}
-                onClick={() => goTo(currentStep - 1)}
-              >
+              <Button variant="ghost" disabled={connectionBusy} onClick={back}>
                 Back
               </Button>
             )}
             {(stepId === 'groups' || stepId === 'features') && (
               <Button variant="ghost" onClick={skip}>
-                Skip, set it up
+                Skip, I&apos;ll set it up
               </Button>
             )}
             <Button onClick={next} disabled={connectionBusy || nothingPicked} className="group">

@@ -26,23 +26,44 @@ function initializeUserData(): void {
   }
 
   const appData = app.getPath('appData')
-  const canonical = join(appData, 'Off Grid AI Desktop')
-  fs.mkdirSync(canonical, { recursive: true })
+  const production = join(appData, 'Off Grid AI Desktop')
+  // Moves an old profile's file or folder into the real profile, once, never over one already there.
+  // The real profile is created only when something moves into it, so a dev build leaves it alone.
   const move = (fromDir: string, name: string): void => {
     try {
       const source = join(fromDir, name)
-      const destination = join(canonical, name)
+      const destination = join(production, name)
       if (fs.existsSync(source) && !fs.existsSync(destination)) {
+        fs.mkdirSync(production, { recursive: true })
         fs.renameSync(source, destination)
       }
     } catch (error) {
       console.warn('[userData] migrate skip', name, error)
     }
   }
+  // Models from the old app names move for every build, so none needs a second multi-GB download.
   move(join(appData, 'My Memories'), 'models')
   move(join(appData, 'my-memories'), 'models')
+
+  // Dev builds keep their own database, secrets and settings, so testing never touches the
+  // real profile (passwords, meetings, notes). Models are shared: no second multi-GB download.
+  if (!app.isPackaged) {
+    const dev = join(appData, 'Off Grid AI Desktop Dev')
+    fs.mkdirSync(dev, { recursive: true })
+    app.setPath('userData', dev)
+    configureRuntime({
+      modelsDir:
+        readModelStorageChoice(dev) ?? readModelStorageChoice(production) ?? join(production, 'models'),
+    })
+    console.log('[userData] dev path:', dev)
+    return
+  }
+
+  const canonical = production
+  // The old database moves only into the real profile, never into a dev build's own.
   move(join(appData, 'my-memories'), 'memories.db')
   move(join(appData, 'My Memories'), 'memories.db')
+  fs.mkdirSync(canonical, { recursive: true })
   app.setPath('userData', canonical)
   configureRuntime({ modelsDir: readModelStorageChoice(canonical) ?? undefined })
   console.log('[userData] canonical path:', canonical)

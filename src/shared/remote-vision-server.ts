@@ -26,6 +26,11 @@ export interface RemoteVisionCatalogModel {
   outputModalities?: string[]
   supportedParameters?: string[]
   reasoning?: boolean
+  /** The model the server is running now (an Off Grid gateway marks it). */
+  active?: boolean
+  /** The server did not say what the model takes in (plain OpenAI /v1/models: oMLX, vLLM...).
+   *  The app checks images once, when the model is chosen. */
+  inputModalitiesUnknown?: boolean
 }
 
 /**

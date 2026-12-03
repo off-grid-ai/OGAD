@@ -7,6 +7,10 @@ import {
 } from '@offgrid/speech'
 import { playbackSpeed } from '../../../shared/voice-speed'
 
+const QUICK_SILENCE_AFTER_SPEECH_MS = SILENCE_AFTER_SPEECH_CHOICES_MS.includes(2_000)
+  ? 2_000
+  : DEFAULT_SILENCE_AFTER_SPEECH_MS
+
 export const VOICE_PREFERENCES_CHANGED_EVENT = 'og:voice-preferences-changed'
 
 export interface VoicePreferences {
@@ -22,7 +26,9 @@ export const DEFAULT_VOICE_PREFERENCES: VoicePreferences = {
   voiceMode: false,
   // Auto: you start it, and it ends when you stop speaking.
   turnMode: 'silence',
-  silenceAfterSpeechMs: DEFAULT_SILENCE_AFTER_SPEECH_MS,
+  // Two seconds of quiet ends a spoken turn: five felt like dead air before every answer. A
+  // length picked in Voice settings still wins.
+  silenceAfterSpeechMs: QUICK_SILENCE_AFTER_SPEECH_MS,
   speakerDrainMs: DEFAULT_SPEAKER_DRAIN_MS,
   ttsEnabled: true,
   speed: 1

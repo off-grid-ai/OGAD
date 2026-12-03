@@ -17,6 +17,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = str(HERE.parents[2])
+REPO_APP = {'browser-extension': 'extension', 'desktop/pro': 'desktop-pro', 'mobile/pro': 'mobile-pro'}
 REPOS = ['shared', 'desktop', 'desktop/pro', 'mobile', 'mobile/pro', 'browser-extension', 'website', 'executorch-speech']
 
 CONCEPTS = {
@@ -35,6 +36,7 @@ CONCEPTS = {
   'memory':    ('Day memory', 'feature', r'(capture|screen-memory|replay|journal|clipboard|(^|[/-])focus|timeline|day-view|work-block)'),
   'meetings':  ('Meetings', 'feature', r'(meeting)'),
   'todos':     ('To-dos and people', 'feature', r'(todo|(^|[/-])crm|people|entity|briefing|identity|dossier)'),
+  'websearch': ('Web search', 'infra', r'(web-?search|search-provider|searxng|tavily|brave-search|services/tools/handlers|src/main/tools\.ts$)'),
   'browser':   ('Built-in browser', 'feature', r'((^|[/-])browser-(host|library|session|partition|downloads|shortcuts|visits-store|bookmarks-store|open-tabs-store|page-input|user-agent|secret-scrub|commit-gate|vault-fill|chrome|library-panel|everyday)|sandbox-profiles|agent-browser)'),
   'agents':    ('Agents', 'feature', r'(computer-use|web-use|automation|operator|(^|[/-])agent|(^|[/-])use([/-]|$)|action-pipeline)'),
   'sync':      ('Devices and sync', 'feature', r'((^|[/-])sync|pair|mesh|transfer|discovery|companion)'),
@@ -44,7 +46,7 @@ CONCEPTS = {
   'guide': ('What it does for you', 'infra', r'(feature-guide|guide-ask|guide-knowledge|guide-media|product-guide|(?<!mcp-)guide-screen|guide-topic|guide-picture|use-guide-action)'),
   'share':     ('Share loop', 'infra', r'(share-?card|media-?share)'),
   'rating':    ('Review prompt', 'infra', r'(share-?prompt|in-app-review|rating-(ask|prompt)|good-reply-run)'),
-  'language':  ('App language', 'infra', r'((^|[/-])i18n([/-]|$)|locale-store|app-language|language-screen)'),
+  'language':  ('App language', 'infra', r'((^|[/-])i18n([/-]|$)|locale-store|app-language|language-screen|apply-language|language-root|language-return)'),
   'onboarding': ('First run: what you want, which ones, how it works', 'infra', r'^(?!articles/).*((?<!mcp-)onboarding|auto-setup|packages/features/src)'),
 }
 
@@ -56,18 +58,20 @@ PRODUCTS = ['desktop', 'mobile', 'extension']
 NARROW = {'share': (['mobile'], 'the mark says "on my phone"; desktop and the extension have no share loop'),
           'rating': (['mobile'], 'store review prompts exist only in the phone stores'),
           'models': (['desktop', 'mobile'], 'the extension runs on the computer app\'s models'),
+          'websearch': (['desktop', 'mobile'], 'the extension searches through the computer app\'s tools'),
           'browser': (['desktop'], 'the built-in browser is the computer app\'s own Chromium; phones and the extension use the system browser')}
 
 def expected(k, kind, feats):
+    # A narrowing written down here wins, for a feature too.
+    if k in NARROW:
+        return NARROW[k][0]
     if kind == 'feature' and k in feats:
         pl = feats[k].get('platforms', {})
         return [a for a in PRODUCTS if pl.get(a, 'no') != 'no']
-    if k in NARROW:
-        return NARROW[k][0]
     return [a for a in PRODUCTS if any(f.get('platforms', {}).get(a, 'no') != 'no' for f in feats.values())] or PRODUCTS
 
-SKIP = re.compile(r'(^|/)(docs|outputs|\.artifacts|node_modules|dist|coverage|generated|\.github|scripts|fastlane|patches|vendor|Pods|\.vscode|test-results|marketing|demo-gifs|resources|preview-ui|tools|_includes|_layouts)(/|$)|\.(png|jpe?g|gif|webp|svg|mp4|mov|ttf|otf|woff2?|lock|ico|icns|car|mp3|wav|pdf|zip|bin|onnx|txt|md)$|package(-lock)?\.json$|tsconfig|eslint|vite|vitest|playwright|knip|jest|babel|metro')
-TEST = re.compile(r'(__tests__|\.test\.|\.spec\.|(^|/)e2e/|integration-tests/|swift-tests/|(^|/)test/)')
+SKIP = re.compile(r'(^|/)(docs|outputs|\.artifacts|node_modules|dist|coverage|generated|\.github|scripts|fastlane|patches|vendor|Pods|\.vscode|test-results|marketing|demo-gifs|resources|preview-ui|_includes|_layouts)(/|$)|^tools/|\.(png|jpe?g|gif|webp|svg|mp4|mov|ttf|otf|woff2?|lock|ico|icns|car|mp3|wav|pdf|zip|bin|onnx|txt|md)$|package(-lock)?\.json$|tsconfig|eslint|vite|vitest|playwright|knip|jest|babel|metro')
+TEST = re.compile(r'(__tests__|\.(db)?test\.|\.spec\.|(^|/)e2e/|integration-tests/|swift-tests/|(^|/)test/)')
 
 def norm(p):
     p = re.sub(r'([a-z0-9])([A-Z])', r'\1-\2', p)
@@ -127,9 +131,12 @@ def build(root):
     cells = defaultdict(lambda: defaultdict(list))
     file_concepts = {}
     rx = {k: re.compile(v[2]) for k, v in CONCEPTS.items()}
+    # Apps whose repo is not checked out: their coverage is unknown, not missing.
+    unavailable = set()
     for repo in REPOS:
         if not os.path.isdir(os.path.join(root, repo)):
             print(f'change-map: {repo} is not checked out; skipped', file=sys.stderr)
+            unavailable.add(REPO_APP.get(repo, repo))
             continue
         for p in ls(root, repo):
             c = classify(repo, p)
@@ -165,7 +172,8 @@ def build(root):
         apps = expected(k, kind, feats)
         has = lambda a: any(cs.get(f'{s}|{l}', {}).get('n') for s in (a, f'{a}-pro') for l in ('owner', 'engine', 'logic', 'view'))
         out['c'][k] = {'name': name, 'kind': kind, 'does': f.get('does', ''), 'group': f.get('group', 'infra'),
-                       'apps': apps, 'missing': [a for a in apps if not has(a)], 'cells': cs}
+                       'apps': apps, 'missing': [a for a in apps if a not in unavailable and not has(a)],
+                       'unknown': [a for a in apps if a in unavailable], 'cells': cs}
     return out
 
 SURF = [('shared', 'shared'), ('desktop', 'desktop'), ('desktop-pro', 'desktop/pro'), ('mobile', 'mobile'), ('mobile-pro', 'mobile/pro'), ('extension', 'extension'), ('website', 'website')]
@@ -233,7 +241,9 @@ def main():
     if a.list or not (a.plan or a.html or a.json):
         for k in sorted(m['c'], key=lambda k: -places(m, k)):
             gap = m['c'][k]['missing']
-            print(f"{k:10} {m['c'][k]['name']:20} {places(m, k)} places" + (f"  MISSING on {', '.join(gap)}" if gap else ''))
+            unk = m['c'][k].get('unknown', [])
+            print(f"{k:10} {m['c'][k]['name']:20} {places(m, k)} places" + (f"  MISSING on {', '.join(gap)}" if gap else '')
+                  + (f"  UNKNOWN on {', '.join(unk)} (not checked out)" if unk else ''))
     slim = {'c': {k: {**v, 'cells': {ck: {'n': cv['n'], 'f': cv['f']} for ck, cv in v['cells'].items()}} for k, v in m['c'].items()}, 'col': m['col']}
     if a.json: json.dump(slim, open(a.json, 'w'), indent=1)
     if a.html:

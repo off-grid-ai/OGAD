@@ -2,38 +2,38 @@
   "schemaVersion": 1,
   "llama": {
     "repo": "ggml-org/llama.cpp",
-    "ref": "b12415",
+    "ref": "b12939",
     "sha256": {
-      "linux-cuda": "718a1d32aac5a6e9a08d6602ee22b76e9ea49e6f1f6af88e9b4b4a90500409df",
-      "linux-cudart": "a72f54ab11b66de6d0fd0378ddb0ff11717801f174ca2c438de0be1a3e500b1e",
-      "linux-vulkan": "be4413d83d54e062009f162c2a40056175ab291f67e1963402277215b86a0749",
-      "linux-cpu": "02ceef24a039ca8ae7b623d8cebd06e3bce2b5786b7447a2bd1952320a7838d8",
-      "win-cuda": "9a39e335f8068b130364491034f66e11d911b958e3d92db354002404c9c76c9b",
+      "linux-cuda": "7daafb3c353abf1405e33dbe4ab47a6d076bbea456ebfebece91d7b11c9e5a7e",
+      "linux-cudart": "5027503ef963accdd2957c8c1cef4ab64bd9c64dc7db2f41f5071a8dd6763cd2",
+      "linux-vulkan": "059d59e6debfc0888d2784d99413688fc5d7f2cbf1f51077b2523f9264d8a447",
+      "linux-cpu": "eebe8be35ecdb31d4c34ee1c80bcc3e8b197c5373874a37818e170d60679cdd6",
+      "win-cuda": "811c10c86ebef91d22bc03cf74c031f6f34f7fdfd1861002525cce0d5e05417b",
       "win-cudart": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
-      "win-vulkan": "35a5d47cb1e4aca82b119b2f8630fc8927b2f57a59c588bd9a4cfc7eaa648104",
-      "win-cpu": "83d65aca06314b8fa38378a49c4fb16e08d5547460f7bc916b737204ba6a39c1"
+      "win-vulkan": "c12b1deb323c3ec7158d6c16184fcd701b7da2ec5ad1c7d929c50931d3c14edf",
+      "win-cpu": "68a6b1fa1c3ed2ee6e0944fb2b377b6f751c6f6942d45d12ba186773332978be"
     }
   },
   "prism": {
     "repo": "PrismML-Eng/llama.cpp",
-    "ref": "prism-b12128-d7b2896",
+    "ref": "prism-b12232-f702476",
     "sha256": {
-      "linux-cuda": "d800a807295e73742d4dff7d3aa3a3438d6147882c9b609ef8bacba333bead01",
-      "linux-vulkan": "a73a76f26b161e2fff3815cc3ae6f1daeee5991e1269982561aa620e8e07cca4",
-      "linux-cpu": "67bdd24e458715fd2fbb128297c44f480b3b4bbea254adf5e571feb3e82c5f53",
-      "win-cuda": "14969ae6831abfc836295e8f4b8e09e686a063b559a8c974412001d9f5ce4f7f",
-      "win-vulkan": "ec1479514a34272c815b3d194046d27003867aa9c95069d9cd3031b5c31e01ff",
-      "win-cpu": "a6e41db401ce93a28f4a2ed20fb7809455302231dd37037c9f1b4505d33fe00b"
+      "linux-cuda": "5aeef1a6c543765a488920a771c4cde0931b95f4cb52dfa9aa3c7e0e106d329f",
+      "linux-vulkan": "c65f0134336b8c60cf18998cfd5ac0dd863340e756bcf9ed255c3e463d64f263",
+      "linux-cpu": "c768a086d35baebcd836c68d4eeecf12c5221b6c6123aeed3c8d9b15e9dedbea",
+      "win-cuda": "b8fc8ed66a77b946792c03d388df1f935acd292d59c8568468ea38d1f457b499",
+      "win-vulkan": "9c9799c56a5290079fe0b40be79278eb54ba2c07392a33e1f67dd3df6f3ffcfc",
+      "win-cpu": "0d130c303efab5a3703695357ba92946024f97df91701616c56879fe7f50c022"
     }
   },
   "sd": {
     "repo": "leejet/stable-diffusion.cpp",
-    "ref": "master-1106-532d2c1",
-    "commit": "532d2c15c430a785a712b2d94281f04e733008a4",
+    "ref": "master-1127-79dc7ca",
+    "commit": "79dc7ca9074d79419a46380cdb95a4524db9b74c",
     "sha256": {
-      "win-cuda": "b087219145a382cc1b1e826318289e1f672b9bb6965977734ef0deb85fe2d03a",
-      "win-vulkan": "3e66222c87ca27074e1fd8ce79706eef17a8aaf39949906aa1bee7e060f22ecc",
-      "win-cpu": "abef332cfca7861cc567910e79bedb70bfb2920bb4eedac97fcbb6db477f1596"
+      "win-cuda": "984b6e22803df7cf8ddff968c6e7abbb026b06f326e1d00471b484e59f891f2b",
+      "win-vulkan": "cc504eabda2001367ab21d752b27da60a884e7c5c61f84d79e006b5ea4e5dc9f",
+      "win-cpu": "345d3ab72eec70c23f29cd3414a4403f8ee4d706811cd04b92e3b3ac9c75edbb"
     }
   },
   "whisper": {
@@ -48,11 +48,11 @@
   },
   "sherpa": {
     "repo": "k2-fsa/sherpa-onnx",
-    "ref": "v2.0.1",
+    "ref": "v2.0.3",
     "sha256": {
-      "mac-universal": "bf6718f708e15390f1da133dd888661a68df270791b178aaf765d4e3f0baa9fe",
-      "linux-x64": "2e823376987c3b6960d50726b6560155e2ad92da0b8b3886325773225ec6bdec",
-      "win-x64": "dc703575a68594435f53dec93df775ff4913af851a196c0537163f21d8d2364e"
+      "mac-universal": "563e084981190996f3f5620000b1c62447182ff01ff39dea1158df9dc4fd229c",
+      "linux-x64": "615b1bf0140bf09051c15fde6579e48543696352ebd477217d2e69b49d9aec13",
+      "win-x64": "1d2414ac8921f718ba3188782f80475f525a3d82eeb59cef75ceb9360fbf8182"
     }
   },
   "ffmpeg": {
@@ -89,9 +89,9 @@
   "nvidia": {
     "linux": {
       "nvidia-cuda-runtime": "13.5.37",
-      "nvidia-cublas": "13.10.0.20",
+      "nvidia-cublas": "13.10.1.6",
       "nvidia-curand": "10.4.5.25",
-      "nvidia-cudnn-cu13": "9.28.1.4",
+      "nvidia-cudnn-cu13": "9.29.0.40",
       "nvidia-cufft": "12.5.0.14",
       "nvidia-cuda-nvrtc": "13.5.37"
     },
@@ -109,8 +109,8 @@
         "sha256": "8e018af8fa02363876860388bd10ccb89eb9ab8fb0aa749aaf58430a9f7c4891"
       },
       "nvidia-cudnn-cu12": {
-        "version": "9.28.1.4",
-        "sha256": "3467aafa9b260e6adf5fbbfc0e21d180133305b42032aa1160be2d3142bb8b09"
+        "version": "9.29.0.40",
+        "sha256": "69e3b98a4307d9981cdb9503e252a9c7d1d760ded838b5728db98b714ba97088"
       },
       "nvidia-cufft-cu12": {
         "version": "11.4.1.4",
@@ -121,16 +121,16 @@
   "archives": {
     "release": "native-deps-2026-09",
     "mac-native": {
-      "name": "ogad-mac-native-20261115-r6.tar.gz",
-      "sha256": "a817c6545c3826f7ed489958956f2ce612e9254890578bd00895655a4b0724d6"
+      "name": "ogad-mac-native-20261203-r52.tar.gz",
+      "sha256": "eba48ad174bde7acd6cbb1078484a6cb1a910d4db226af7268cf7c20aa4d06a4"
     },
     "linux-native": {
-      "name": "ogad-linux-native-x64-20261115-r6.tar.gz",
-      "sha256": "5c6498d09b0686aed583c4035afb149e3b23e6a014a4bd93ac705b33be8ced6d"
+      "name": "ogad-linux-native-x64-20261203-r52.tar.gz",
+      "sha256": "c9baab3be924b4dfbd180f7bf0260caf8b0360d5f7a58c6e3015d9446cd0a06a"
     },
     "linux-sd-cuda": {
-      "name": "ogad-sd-master-1104-5dcfa79-linux-x64-cuda12.8-multiarch-20261115-r6.tar.gz",
-      "sha256": "4b73b5b142ca558842afbd87ce83663d525455262addcfca1347b725124a2f2d"
+      "name": "ogad-sd-master-1127-79dc7ca-linux-x64-cuda12.8-multiarch-20261124-r43.tar.gz",
+      "sha256": "44b88c914f2ded68b23a702c1c03e24fc81a0f5489b8987f44ec7fc6f630d0d0"
     },
     "linux-whisper": {
       "name": "ogad-whisper-v1.9.5-linux-x64-cuda12.8-multiarch-v1.tar.gz",

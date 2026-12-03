@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const electronBoundary = vi.hoisted(() => ({
   appData: '',
+  isPackaged: false,
   setName: vi.fn(),
   setPath: vi.fn(),
   exit: vi.fn(),
@@ -16,7 +17,9 @@ const electronBoundary = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({
   app: {
-    isPackaged: false,
+    get isPackaged() {
+      return electronBoundary.isPackaged
+    },
     getPath: electronBoundary.getPath,
     setName: electronBoundary.setName,
     setPath: electronBoundary.setPath,
@@ -32,6 +35,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-user-data-'))
   electronBoundary.appData = root
+  electronBoundary.isPackaged = false
   delete process.env.OFFGRID_USER_DATA
 })
 
@@ -54,7 +58,18 @@ describe('user-data bootstrap', () => {
     expect(electronBoundary.setName).toHaveBeenLastCalledWith('Off Grid AI Desktop')
   })
 
+  it('gives a dev build its own profile and leaves the real one untouched', async () => {
+    await import('../bootstrap/user-data')
+
+    const dev = path.join(root, 'Off Grid AI Desktop Dev')
+    expect(fs.statSync(dev).isDirectory()).toBe(true)
+    expect(electronBoundary.setPath).toHaveBeenCalledWith('userData', dev)
+    expect(fs.existsSync(path.join(root, 'Off Grid AI Desktop'))).toBe(false)
+  })
+
   it('moves legacy model and database data into the canonical profile', async () => {
+    // The real profile: only a released build owns it and carries old data forward.
+    electronBoundary.isPackaged = true
     const legacyModels = path.join(root, 'My Memories', 'models')
     const legacyDatabase = path.join(root, 'my-memories', 'memories.db')
     fs.mkdirSync(legacyModels, { recursive: true })

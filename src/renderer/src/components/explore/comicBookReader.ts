@@ -31,7 +31,13 @@ export function comicBookTitle(prompt: string): string | null {
   if (explicit) return explicit.slice(0, 80)
   const brief = prompt.match(/Q: Story brief\s*\nA: ([^\n]+)/i)?.[1]?.trim()
   if (!brief) return null
-  return brief.split(/\s+/).slice(0, 8).join(' ').replace(/[.,;:!?]+$/, '') || null
+  return (
+    brief
+      .split(/\s+/)
+      .slice(0, 8)
+      .join(' ')
+      .replace(/[.,;:!?]+$/, '') || null
+  )
 }
 
 export function comicBookPageFromPrompt(prompt: string): Omit<ComicBookPage, 'src'> {
@@ -123,7 +129,7 @@ export function buildComicBookReader(
   <script>
     const pages=[...document.querySelectorAll('.page')];const thumbs=[...document.querySelectorAll('[data-go]')];let current=${startIndex};
     const previous=document.getElementById('previous');const next=document.getElementById('next');const label=document.getElementById('page-label');const language=document.getElementById('speech-language');const model=document.getElementById('speech-model');const voice=document.getElementById('speech-voice');const read=document.getElementById('read-aloud');const speechStatus=document.getElementById('speech-status');let voices=[];let speaking=false;let gatewayBase='';let browserAudio=null;let browserAudioUrl='';
-    function fitCopy(page){page.querySelectorAll('.story p,.notes p').forEach((text)=>{text.style.fontSize='';let size=parseFloat(getComputedStyle(text).fontSize);const box=text.parentElement;while(size>7&&box.scrollHeight>box.clientHeight){size-=.5;text.style.fontSize=size+'px'}})}
+    function fitCopy(page){if(!page)return;page.querySelectorAll('.story p,.notes p').forEach((text)=>{text.style.fontSize='';let size=parseFloat(getComputedStyle(text).fontSize);const box=text.parentElement;while(size>7&&box.scrollHeight>box.clientHeight){size-=.5;text.style.fontSize=size+'px'}})}
     function directState(state,message=''){speaking=state==='loading'||state==='playing';read.textContent=speaking?'STOP':'READ ALOUD';speechStatus.textContent=message||(state==='loading'?'GENERATING AUDIO':state==='playing'?'PLAYING':'')}
     function releaseBrowserAudio(){if(browserAudio){browserAudio.pause();browserAudio=null}if(browserAudioUrl){URL.revokeObjectURL(browserAudioUrl);browserAudioUrl=''}}
     function stopSpeech(){if(gatewayBase){releaseBrowserAudio();directState('idle')}else parent.postMessage({__ogComicTts:'stop'},'*')}
