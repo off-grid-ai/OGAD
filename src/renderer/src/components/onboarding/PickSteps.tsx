@@ -47,6 +47,7 @@ import { BoostPromoLine } from '../BoostPromo'
 import { ReadinessNotice } from '../ReadinessNotice'
 import { LicenseActivation } from '../pro/UpgradeScreen'
 import { useProActive } from './useProActive'
+import { PicksLayout } from './PicksLayout'
 import type { Picks } from './picks'
 
 const PLATFORM = 'desktop' as const
@@ -126,23 +127,19 @@ function Tick({ on, size }: Readonly<{ on: boolean; size: string }>): JSX.Elemen
   )
 }
 
-/** Step 1: what do you want to do? Pick any group. */
+/** Step 1: what do you want to do? Pick any group. The groups grow to fill the left half. */
 export function GroupsStep({
   picks,
   onToggle
 }: Readonly<{ picks: Picks; onToggle: (id: OnboardingGroupId) => void }>): JSX.Element {
   return (
-    <div className="my-auto grid w-full gap-8">
+    <PicksLayout picks={picks}>
       <PageHeader
         eyebrow={t('Off Grid AI · Setup')}
         title="What do you want to do?"
         description={t('Pick any. Next you choose the details.')}
       />
-      <div
-        role="group"
-        aria-label="What you want to do"
-        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
-      >
+      <div role="group" aria-label="What you want to do" className="flex flex-1 flex-col gap-2">
         {onboardingGroups(PLATFORM).map((g) => {
           const Icon = GROUP_ICONS[g.id]
           const on = picks.groups.includes(g.id)
@@ -154,27 +151,30 @@ export function GroupsStep({
               aria-checked={on}
               data-testid={`onboarding-group-${g.id}`}
               onClick={() => onToggle(g.id)}
-              className={cn(choice(on), 'flex min-h-44 flex-col gap-1 p-5')}
+              className={cn(choice(on), 'flex min-h-14 flex-1 items-center gap-4 px-4 py-3')}
             >
-              <span className="mb-auto flex items-center justify-between pb-4">
-                <Icon aria-hidden="true" className="h-5 w-5 text-foreground" />
-                <span className="flex items-center gap-2">
+              <Icon aria-hidden="true" className="h-5 w-5 shrink-0 text-foreground" />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2 text-sm text-foreground">
+                  {g.name}
                   {groupIsPro(g.id) ? <ProTag /> : null}
-                  <Tick on={on} size="h-4 w-4" />
                 </span>
+                <span className="block text-xs text-muted-foreground">{g.does}</span>
               </span>
-              <span className="text-sm text-foreground">{g.name}</span>
-              <span className="text-xs text-muted-foreground">{g.does}</span>
+              <Tick on={on} size="h-4 w-4" />
             </button>
           )
         })}
       </div>
       <BoostPromoLine delay={0.6} className="justify-start text-left" />
-    </div>
+    </PicksLayout>
   )
 }
 
-/** Step 2: which ones? The parts of each picked group, a column per group. */
+/**
+ * Step 2: which ones? The parts of each picked group, a section per group. When they are few, the
+ * rows grow to fill the left half; when they are many, it scrolls.
+ */
 export function FeaturesStep({
   picks,
   onToggle
@@ -185,66 +185,74 @@ export function FeaturesStep({
   const hasPro = useProActive()
   const proPicked = !hasPro && offered.some((p) => picks.parts.includes(p.id) && isPro(p))
   return (
-    <div className="my-auto grid w-full gap-8">
+    <PicksLayout picks={picks}>
       <PageHeader
         eyebrow={t('The details')}
         title="Which ones?"
         description={t('We only set up what you pick. Add more any time.')}
       />
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] items-start gap-x-4 gap-y-6">
-        {groups.map((g) => (
-          <section key={g.id} aria-labelledby={`onboarding-parts-${g.id}`} className="grid gap-2">
-            <h3
-              id={`onboarding-parts-${g.id}`}
-              className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground"
+      <div className="flex flex-1 flex-col gap-5">
+        {groups.map((g) => {
+          const parts = partsFor([g.id], PLATFORM)
+          return (
+            <section
+              key={g.id}
+              aria-labelledby={`onboarding-parts-${g.id}`}
+              className="flex flex-col gap-2"
+              style={{ flexGrow: parts.length }}
             >
-              {g.name}
-            </h3>
-            {partsFor([g.id], PLATFORM).map((p) => {
-              const Icon = partIcon(p.id)
-              const on = picks.parts.includes(p.id)
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  role="checkbox"
-                  aria-checked={on}
-                  data-testid={`onboarding-part-${p.id}`}
-                  onClick={() => onToggle(p.id)}
-                  className={cn(choice(on), 'flex min-h-14 items-start gap-3 px-3 py-2.5')}
-                >
-                  <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-foreground" />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2 text-sm text-foreground">
-                      {p.name}
-                      {isPro(p) ? <ProTag /> : null}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">{p.does}</span>
-                    {p.platforms[PLATFORM] === 'large' ? (
-                      <span className="block text-xs text-muted-foreground">
-                        Needs a large model. It runs best with lots of memory.
+              <h3
+                id={`onboarding-parts-${g.id}`}
+                className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground"
+              >
+                {g.name}
+              </h3>
+              {parts.map((p) => {
+                const Icon = partIcon(p.id)
+                const on = picks.parts.includes(p.id)
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={on}
+                    data-testid={`onboarding-part-${p.id}`}
+                    onClick={() => onToggle(p.id)}
+                    className={cn(
+                      choice(on),
+                      'flex min-h-14 flex-1 items-center gap-3 px-4 py-2.5'
+                    )}
+                  >
+                    <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-foreground" />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2 text-sm text-foreground">
+                        {p.name}
+                        {isPro(p) ? <ProTag /> : null}
                       </span>
-                    ) : null}
-                  </span>
-                  <Tick on={on} size="h-4 w-4" />
-                </button>
-              )
-            })}
-          </section>
-        ))}
+                      <span className="block text-xs text-muted-foreground">{p.does}</span>
+                      {p.platforms[PLATFORM] === 'large' ? (
+                        <span className="block text-xs text-muted-foreground">
+                          Needs a large model. It runs best with lots of memory.
+                        </span>
+                      ) : null}
+                    </span>
+                    <Tick on={on} size="h-4 w-4" />
+                  </button>
+                )
+              })}
+            </section>
+          )
+        })}
       </div>
       {proPicked ? (
-        <div
-          className="grid max-w-md gap-2 border-t border-border pt-6"
-          data-testid="onboarding-have-pro"
-        >
+        <div className="grid gap-2 border-t border-border pt-6" data-testid="onboarding-have-pro">
           <LicenseActivation />
           <p className="text-xs text-muted-foreground">
             Or pair a device that has Pro, from Devices, once you are set up.
           </p>
         </div>
       ) : null}
-    </div>
+    </PicksLayout>
   )
 }
 
@@ -286,7 +294,10 @@ export function WhatYouUse({
               const on = picks.parts.includes(p.id)
               const readiness = on ? (readinessOf?.(p) ?? null) : null
               return (
-                <div key={p.id} className={cn(choice(on), 'grid min-w-0 grid-cols-[minmax(0,1fr)]')}>
+                <div
+                  key={p.id}
+                  className={cn(choice(on), 'grid min-w-0 grid-cols-[minmax(0,1fr)]')}
+                >
                   <button
                     type="button"
                     role="checkbox"

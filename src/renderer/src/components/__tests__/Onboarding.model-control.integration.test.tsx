@@ -4,7 +4,7 @@
  * real guide (no model: its own flows answer). Each step, Back and Forward, resume, skip, and
  * everything the old onboarding did (analytics opt-in, Pro key, connections, local or remote).
  */
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Onboarding } from '../Onboarding'
@@ -179,6 +179,8 @@ describe('desktop onboarding: what you want → which ones → how it works', ()
     localStorage.setItem('onboarding_step', 'guide')
     const user = userEvent.setup()
     render(<Onboarding onComplete={vi.fn()} />)
+    // Every pick is a tile; a click opens its page.
+    await user.click(await screen.findByTestId('onboarding-topic-meetings'))
     const offer = await screen.findByTestId('onboarding-pro-offer')
     expect(offer.textContent).toMatch(/\$119 once or \$7\.99 a month/)
     await user.click(button('Enter license key'))
@@ -235,6 +237,7 @@ describe('desktop onboarding: what you want → which ones → how it works', ()
     const user = userEvent.setup()
     const onComplete = vi.fn()
     render(<Onboarding onComplete={onComplete} />)
+    await user.click(await screen.findByTestId('onboarding-topic-images'))
     await user.click(await screen.findByRole('button', { name: 'Open Images' }))
     // Images first checks for an image model (Models when there is none), then leaves.
     await waitFor(() => expect(onComplete).toHaveBeenCalledOnce())
@@ -245,8 +248,48 @@ describe('desktop onboarding: what you want → which ones → how it works', ()
     ;(window as unknown as { api: { platform: string } }).api.platform = 'unknown'
     localStorage.setItem(PICKS_KEY, JSON.stringify({ groups: ['meetings'], parts: ['meetings'] }))
     localStorage.setItem('onboarding_step', 'guide')
+    const user = userEvent.setup()
     render(<Onboarding onComplete={vi.fn()} />)
-    expect(await screen.findByTestId('onboarding-not-here')).toBeTruthy()
     expect(screen.getByRole('navigation', { name: 'Features' }).textContent).toMatch(/Meetings/)
+    await user.click(await screen.findByTestId('onboarding-topic-meetings'))
+    expect(await screen.findByTestId('onboarding-not-here')).toBeTruthy()
+  })
+
+  it('a pick page and the Ask box close with Back and Cmd+[ before the step does', async () => {
+    localStorage.setItem(PICKS_KEY, JSON.stringify({ groups: ['create'], parts: ['images'] }))
+    localStorage.setItem('onboarding_step', 'guide')
+    const user = userEvent.setup()
+    render(<Onboarding onComplete={vi.fn()} />)
+    await user.click(await screen.findByTestId('onboarding-topic-images'))
+    expect(await screen.findByRole('button', { name: 'Open Images' })).toBeTruthy()
+    // Back returns to the picks, not to the step before.
+    await user.click(button('Back'))
+    expect(await screen.findByTestId('onboarding-topic-images')).toBeTruthy()
+    expect(screen.queryByText('Which ones?')).toBeNull()
+
+    // A starter question opens the Ask box with its answer, built by the guide with no model.
+    await user.click(
+      within(screen.getByRole('list', { name: 'Questions to start from' })).getByRole('button', {
+        name: 'What can it do with my meetings?'
+      })
+    )
+    expect(
+      await screen.findByText('What can it do with my meetings?', { selector: 'p' })
+    ).toBeTruthy()
+    await user.keyboard('{Meta>}[[{/Meta}')
+    expect(await screen.findByText('Your picks')).toBeTruthy()
+    // From the picks, Back goes to the step before.
+    await user.keyboard('{Meta>}[[{/Meta}')
+    expect(await screen.findByText('Which ones?')).toBeTruthy()
+  })
+
+  it('the welcome and the picks steps show real screens of the app beside the words', async () => {
+    const user = userEvent.setup()
+    render(<Onboarding onComplete={vi.fn()} />)
+    expect(
+      screen.getByTestId('onboarding-pictures').querySelectorAll('img').length
+    ).toBeGreaterThan(0)
+    await toGroups(user)
+    expect(screen.getByTestId('onboarding-pictures').textContent).toMatch(/private AI/)
   })
 })

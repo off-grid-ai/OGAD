@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { openImageChat } from '@/lib/chat-image-mode'
 import {
   ArrowSquareOutIcon,
@@ -40,7 +40,8 @@ import {
   guideTopics,
   type GuideTopic
 } from './guide/guideKnowledge'
-import type { GuideMedia } from './guide/guideMedia'
+import { GuideMediaView } from './guide/GuideMediaView'
+import { GuideTiles } from './guide/GuideTiles'
 
 type Turn = { role: 'user' | 'assistant'; content: string }
 
@@ -50,42 +51,6 @@ const STARTERS = GUIDE_STARTERS.desktop
 
 /** A few features worth a first look, shown under the Ask box before anything is asked. */
 const FIRST_LOOK = GUIDE_FIRST_LOOK.desktop
-
-/** The app's theme is data-theme on <html>, so the light take shows only there. */
-function MediaView({
-  media,
-  label,
-  className
-}: Readonly<{ media: GuideMedia; label: string; className?: string }>): React.ReactElement {
-  if (media.kind === 'clip') {
-    return (
-      <video
-        key={media.src}
-        src={media.src}
-        className={cn('block w-full', className)}
-        autoPlay
-        muted
-        loop
-        playsInline
-        aria-label={label}
-      />
-    )
-  }
-  return (
-    <>
-      <img
-        src={media.dark}
-        alt={label}
-        className={cn('block w-full object-contain [[data-theme=light]_&]:hidden', className)}
-      />
-      <img
-        src={media.light}
-        alt={label}
-        className={cn('hidden w-full object-contain [[data-theme=light]_&]:block', className)}
-      />
-    </>
-  )
-}
 
 /** The frame a picture sits in. Phone shots are tall, so they stand centred at a fixed height. */
 function MediaFrame({
@@ -100,7 +65,7 @@ function MediaFrame({
   if (!topic.media) return null
   const tall = topic.media.kind === 'still' && topic.media.tall
   const body = (
-    <MediaView
+    <GuideMediaView
       media={topic.media}
       label={topic.label}
       className={tall ? `${height} w-auto max-w-full` : 'max-h-[56vh] w-auto max-w-full'}
@@ -184,60 +149,195 @@ function TopicAction({
   )
 }
 
-function TopicDetail({
+/** How many of the rest of a topic's group its page shows under "More like this". */
+const MORE_COUNT = 3
+
+/** The page is wide enough to put the picture beside the words (about a laptop window's content). */
+const WIDE_PAGE = 880
+
+/** The width of an element, measured as it changes. Zero until measured (and in tests). */
+function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
+  const ref = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setWidth(Math.round(entry.contentRect.width))
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  return [ref, width]
+}
+
+/**
+ * "More like this": the rest of a topic's group first, then the groups after it, so a small group
+ * still shows a full row.
+ */
+function moreLike(topic: GuideTopic, topics: readonly GuideTopic[]): string[] {
+  const others = topics.filter((t) => t.id !== topic.id && t.media && !t.notHere)
+  const from = Math.max(
+    0,
+    others.findIndex((t) => t.group === topic.group)
+  )
+  const after = [...others.slice(from), ...others.slice(0, from)]
+  return [
+    ...after.filter((t) => t.group === topic.group),
+    ...after.filter((t) => t.group !== topic.group)
+  ]
+    .slice(0, MORE_COUNT)
+    .map((t) => t.id)
+}
+
+/**
+ * One feature: where it runs and whether it is Pro, its picture, what it does, what you get, and the
+ * way in, with more of its group under it. On a wide page (the phone app's iPad layout) the picture
+ * sits beside the words and the page fills the window: a wide picture keeps its own shape with More
+ * like this under it; a tall (phone) picture takes the full height, with More like this under the
+ * actions. A narrow page stacks them.
+ */
+export function TopicDetail({
   topic,
+  topics,
   isPro,
   onOpen,
   onAsk,
-  mediaHeight = 'h-[56vh]',
+  onShow,
   footer,
   quiet = false
 }: Readonly<{
   topic: GuideTopic
+  /** Where More like this comes from. */
+  topics: readonly GuideTopic[]
   isPro: boolean
   onOpen: (view: ViewMode) => void
   onAsk: (question: string) => void
-  mediaHeight?: string
+  /** Opens another topic (More like this). */
+  onShow: (id: string) => void
   /** Shown under the feature: onboarding puts Get Pro or the connections here. */
   footer?: ReactNode
   quiet?: boolean
 }>): React.ReactElement {
-  return (
-    <article className="og-guide-in grid max-w-5xl gap-5" aria-labelledby="guide-topic-title">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <TopicTag topic={topic} />
-          <h2 id="guide-topic-title" className="mt-1 text-2xl font-light text-neutral-100">
-            {topic.label}
-          </h2>
-          <p className="mt-1 text-sm text-neutral-300">{topic.tagline}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            onClick={() => onAsk(`Tell me more about ${topic.label}.`)}
-            data-testid="guide-topic-ask"
-          >
-            <ChatCircleIcon className="h-4 w-4" />
-            Ask more
-          </Button>
-          <TopicAction topic={topic} isPro={isPro} onOpen={onOpen} quiet={quiet} />
-        </div>
+  const [ref, width] = useWidth()
+  const wide = width >= WIDE_PAGE
+  const tall = topic.media?.kind === 'still' && Boolean(topic.media.tall)
+  const more = moreLike(topic, topics)
+  const actions = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        variant="outline"
+        onClick={() => onAsk(`Tell me more about ${topic.label}.`)}
+        data-testid="guide-topic-ask"
+      >
+        <ChatCircleIcon className="h-4 w-4" />
+        Ask more
+      </Button>
+      <TopicAction topic={topic} isPro={isPro} onOpen={onOpen} quiet={quiet} />
+    </div>
+  )
+  const heading = (
+    <div className="min-w-0">
+      <TopicTag topic={topic} />
+      <h2 id="guide-topic-title" className="mt-1 text-2xl font-light text-neutral-100">
+        {topic.label}
+      </h2>
+      <p className="mt-1 text-sm text-neutral-300">{topic.tagline}</p>
+    </div>
+  )
+  const highlights = (
+    <ul className="grid content-start gap-2">
+      {topic.highlights.map((line) => (
+        <li key={line} className="flex items-start gap-2 text-sm text-neutral-300">
+          <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
+          {line}
+        </li>
+      ))}
+    </ul>
+  )
+  const moreTiles = (className: string): React.ReactElement | null =>
+    more.length > 0 ? (
+      <section aria-label="More like this" className={cn('flex min-h-0 flex-col gap-2', className)}>
+        <h3 className="font-mono text-[10px] uppercase tracking-widest text-neutral-500">
+          More like this
+        </h3>
+        <GuideTiles ids={more} only onPick={onShow} testIdPrefix="guide-more" />
+      </section>
+    ) : null
+
+  if (!wide) {
+    return (
+      <div ref={ref} className="min-h-full">
+        <article className="og-guide-in grid gap-5" aria-labelledby="guide-topic-title">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            {heading}
+            {actions}
+          </div>
+          <MediaFrame topic={topic} height="h-[56vh]" />
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <p className="text-sm leading-relaxed text-neutral-400">{topic.description}</p>
+            {highlights}
+          </div>
+          {footer}
+          {moreTiles('h-56')}
+        </article>
       </div>
-      <MediaFrame topic={topic} height={mediaHeight} />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <p className="text-sm leading-relaxed text-neutral-400">{topic.description}</p>
-        <ul className="grid content-start gap-2">
-          {topic.highlights.map((line) => (
-            <li key={line} className="flex items-start gap-2 text-sm text-neutral-300">
-              <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
-              {line}
-            </li>
-          ))}
-        </ul>
-      </div>
+    )
+  }
+
+  const frame = 'overflow-hidden rounded-lg border border-neutral-800 bg-neutral-950'
+  const words = (
+    <div className="flex min-h-0 flex-col gap-5 overflow-y-auto pr-1">
+      {heading}
+      <p className="text-sm leading-relaxed text-neutral-400">{topic.description}</p>
+      {highlights}
+      {actions}
       {footer}
-    </article>
+      {tall ? moreTiles('min-h-52 flex-1') : null}
+    </div>
+  )
+  if (tall && topic.media) {
+    // A phone picture: the full height on the left, the words and More like this beside it.
+    return (
+      <div ref={ref} className="h-full min-h-0">
+        <article
+          className="og-guide-in grid h-full min-h-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-8"
+          aria-labelledby="guide-topic-title"
+        >
+          <div className={cn(frame, 'flex h-full min-h-0 justify-center px-6 py-4')}>
+            <GuideMediaView media={topic.media} label={topic.label} className="h-full w-auto" />
+          </div>
+          {words}
+        </article>
+      </div>
+    )
+  }
+  // A computer screen: the picture at its own shape beside the words, so it has no band, and More
+  // like this across the full width under both, filling the rest of the window.
+  return (
+    <div ref={ref} className="h-full min-h-0">
+      <article
+        className="og-guide-in flex h-full min-h-0 flex-col gap-6"
+        aria-labelledby="guide-topic-title"
+      >
+        <div className="grid max-h-[74%] min-h-0 shrink-0 grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-8">
+          {topic.media ? (
+            <div
+              className={cn(frame, 'max-h-full w-full self-start')}
+              style={{ aspectRatio: String(topic.media.aspect) }}
+            >
+              <GuideMediaView media={topic.media} label={topic.label} className="h-full" />
+            </div>
+          ) : (
+            <div className={cn(frame, 'grid aspect-video place-items-center')}>
+              <topic.icon aria-hidden="true" className="h-12 w-12 text-green-500" />
+            </div>
+          )}
+          {words}
+        </div>
+        {moreTiles('min-h-40 flex-1')}
+      </article>
+    </div>
   )
 }
 
@@ -329,7 +429,7 @@ function AnswerTile({
   )
 }
 
-function AskPane({
+export function AskPane({
   topics,
   isPro,
   onShow,
@@ -652,86 +752,31 @@ function NavRow({
  * "What it does for you": ask about anything, or pick a feature to see it, what it does and a
  * way in. Covers this app, the phone app and the browser extension. The list and the pane
  * scroll on their own, so picking something never moves the page. The Ask pane stays mounted
- * while a feature is shown, so the conversation is there when you come back.
+ * while a feature is shown, so the conversation is there when you come back. Onboarding's How it
+ * works uses the same pieces (AskPane, TopicDetail) laid out for the picks.
  */
 export function FeatureGuide({
   isPro,
-  onOpen,
-  picks
+  onOpen
 }: Readonly<{
   isPro: boolean
   onOpen: (view: ViewMode) => void
-  /**
-   * Onboarding's "How it works": only these topics, in this order, as "Your picks", starting on
-   * the first. The footer goes under each one (Get Pro, connections).
-   */
-  picks?: {
-    ids: string[]
-    footer?: (topic: GuideTopic) => ReactNode
-    /** Under the list of picks: onboarding's where-it-runs line and opt-in. */
-    navFooter?: ReactNode
-  }
 }>): React.ReactElement {
   const topics = useMemo(() => guideTopics(currentPlatform()), [])
-  // A pick this platform does not have yet still shows, with a line saying so.
-  const withUnsupported = useMemo(
-    () => (picks ? guideTopics(currentPlatform(), { unsupported: true }) : topics),
-    [picks, topics]
-  )
-  const picked = useMemo(
-    () =>
-      picks?.ids
-        .map((id) => withUnsupported.find((t) => t.id === id))
-        .filter((t): t is GuideTopic => Boolean(t)) ?? [],
-    [picks?.ids, withUnsupported]
-  )
-  const [selectedId, setSelectedId] = useState(() => picked[0]?.id ?? ASK)
+  const [selectedId, setSelectedId] = useState<string>(ASK)
   const [pending, setPending] = useState<{ question: string; at: number } | null>(null)
-  const selected = withUnsupported.find((t) => t.id === selectedId)
+  const selected = topics.find((t) => t.id === selectedId)
 
-  const askRow = (
-    <NavRow
-      active={!selected}
-      onClick={() => setSelectedId(ASK)}
-      icon={SparkleIcon}
-      label="Ask about Off Grid AI"
-    />
-  )
   const body = (
     <div className="grid min-h-0 flex-1 gap-8 md:grid-cols-[220px_minmax(0,1fr)]">
-      <nav
-        aria-label="Features"
-        className={cn(
-          'min-h-0 overflow-y-auto pr-1',
-          picks ? 'flex flex-col gap-5' : 'grid content-start gap-5'
-        )}
-      >
-        {picks ? null : askRow}
-        {picks ? (
-          <section aria-labelledby="guide-your-picks">
-            <h2
-              id="guide-your-picks"
-              className="pb-1.5 pl-2 font-mono text-[10px] uppercase tracking-widest text-neutral-500"
-            >
-              Your picks
-            </h2>
-            <ul className="grid gap-0.5">
-              {picked.map((t) => (
-                <li key={t.id}>
-                  <NavRow
-                    active={t.id === selectedId}
-                    onClick={() => setSelectedId(t.id)}
-                    icon={t.icon}
-                    label={t.label}
-                  />
-                </li>
-              ))}
-              <li>{askRow}</li>
-            </ul>
-          </section>
-        ) : null}
-        {picks?.navFooter ? <div className="mt-auto grid gap-4">{picks.navFooter}</div> : null}
-        {(picks ? [] : GUIDE_GROUPS).map((group) => {
+      <nav aria-label="Features" className="grid min-h-0 content-start gap-5 overflow-y-auto pr-1">
+        <NavRow
+          active={!selected}
+          onClick={() => setSelectedId(ASK)}
+          icon={SparkleIcon}
+          label="Ask about Off Grid AI"
+        />
+        {GUIDE_GROUPS.map((group) => {
           const inGroup = topics.filter((t) => t.group === group.id)
           if (inGroup.length === 0) return null
           return (
@@ -773,22 +818,20 @@ export function FeatureGuide({
           <div key={selected.id} className="h-full overflow-y-auto pr-2">
             <TopicDetail
               topic={selected}
+              topics={topics}
               isPro={isPro}
               onOpen={onOpen}
+              onShow={setSelectedId}
               onAsk={(question) => {
                 setPending({ question, at: Date.now() })
                 setSelectedId(ASK)
               }}
-              mediaHeight={picks ? 'h-[34vh]' : undefined}
-              footer={picks?.footer?.(selected)}
-              quiet={Boolean(picks)}
             />
           </div>
         ) : null}
       </div>
     </div>
   )
-  if (picks) return body
   return (
     <PageShell
       fill
