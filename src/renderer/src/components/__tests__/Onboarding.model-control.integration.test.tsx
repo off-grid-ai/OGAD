@@ -172,6 +172,8 @@ describe('desktop onboarding: what you want → which ones → how it works', ()
     expect(localStorage.getItem('onboarding_completed')).toBe('true')
     expect(localStorage.getItem('onboarding_step')).toBeNull()
     expect(saved().parts).toEqual(expect.arrayContaining(['chat', 'integrations']))
+    // It opens Chat, even when the window's address named another screen before onboarding.
+    expect(localStorage.getItem(ONBOARDING_OPEN_KEY)).toBe('memory-chat')
   })
 
   it('a Pro feature in how it works offers Get Pro and the license key', async () => {

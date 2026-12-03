@@ -9,6 +9,7 @@ import type { ViewMode } from '@renderer/lib/view-modes'
 import logo from '@/assets/logo.png'
 import { Button } from './ui/button'
 import { analyticsBridge } from '@renderer/lib/analytics'
+import { CHAT_VIEW } from '@renderer/lib/current-view'
 import { ArrowRightIcon, CheckIcon, LockSimpleIcon } from '@phosphor-icons/react'
 import { FeaturesStep, GroupsStep } from './onboarding/PickSteps'
 import { AnalyticsOptIn, GuideStep, type GuideView } from './onboarding/GuideStep'
@@ -147,7 +148,8 @@ export function Onboarding({ onComplete }: OnboardingProps): JSX.Element {
 
   const next = (): void => {
     if (currentStep < last) goTo(currentStep + 1)
-    else finish()
+    // Start chatting opens Chat, whatever screen the window's address named before onboarding.
+    else finish(CHAT_VIEW)
   }
 
   // Every step is a route: Cmd+[ goes back, Cmd+] goes forward to a step already reached.
