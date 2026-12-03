@@ -25,6 +25,12 @@ export function createSpeechQueue(deps: SpeechQueueDeps): SpeechQueue {
   let running = false
   let controller: AbortController | null = null
 
+  const synthesize = (text: string): Promise<string> =>
+    deps.synthesize(text).then(
+      ({ dataUrl }) => dataUrl,
+      () => '' // a segment that fails to synthesize is skipped, not fatal
+    )
+
   const pump = async (): Promise<void> => {
     if (running) {
       return
@@ -33,24 +39,25 @@ export function createSpeechQueue(deps: SpeechQueueDeps): SpeechQueue {
     controller = new AbortController()
     const signal = controller.signal
     try {
-      while (pending.length > 0) {
-        const text = pending.shift()!
+      // The next segment is made while this one plays, so sentences follow without a gap.
+      let next = pending.length > 0 ? synthesize(pending.shift()!) : null
+      while (next) {
+        const dataUrl = await next
         if (signal.aborted) {
           break
         }
-        let dataUrl = ''
-        try {
-          dataUrl = (await deps.synthesize(text)).dataUrl
-        } catch {
-          continue // a segment that fails to synthesize is skipped, not fatal
+        next = pending.length > 0 ? synthesize(pending.shift()!) : null
+        if (!dataUrl) {
+          continue
         }
         // play() receives the signal and returns immediately if it aborted during
-        // synthesis (barge-in); an empty url simply fails there and is caught.
+        // synthesis (barge-in).
         try {
           await deps.play(dataUrl, signal)
         } catch {
           /* playback error / aborted — move on */
         }
+        if (!next && pending.length > 0) next = synthesize(pending.shift()!)
       }
     } finally {
       running = false
