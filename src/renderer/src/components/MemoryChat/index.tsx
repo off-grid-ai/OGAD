@@ -4400,6 +4400,14 @@ export function MemoryChat({
   }, [activeConversationId, markGenerating, setConvMessages, paneKey, openTabsKey])
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  // The "Copied" confirmation clears itself, and never after the chat has gone.
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current)
+    },
+    []
+  )
   const copyText = useCallback(async (t: string, key?: string) => {
     // Electron's renderer navigator.clipboard is flaky (silent reject), so copy via
     // the main-process clipboard; fall back to navigator if the bridge is missing.
@@ -4412,7 +4420,8 @@ export function MemoryChat({
     // Brief "Copied" confirmation on the button that was pressed.
     const k = key ?? 'copy'
     setCopiedKey(k)
-    setTimeout(() => setCopiedKey((prev) => (prev === k ? null : prev)), 1500)
+    if (copiedTimer.current) clearTimeout(copiedTimer.current)
+    copiedTimer.current = setTimeout(() => setCopiedKey((prev) => (prev === k ? null : prev)), 1500)
   }, [])
 
   const replacementDependencies = (): ReplacementDependencies => ({
