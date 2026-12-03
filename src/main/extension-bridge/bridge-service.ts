@@ -1,4 +1,5 @@
 import { rpcHandlers, unpairBrowser } from './bridge-rpc-handlers'
+import { forgetBrowserMeeting } from './browser-meeting'
 import type { BridgeDeps, BridgeReply, PairedBrowser } from './bridge-types'
 // The extension bridge, as pure logic: pairing and the sealed RPC loop. Everything it touches
 // (key storage, the native confirm dialog, the chat database, tools, the vault) is injected,
@@ -118,14 +119,20 @@ export function createBridgeService(deps: BridgeDeps): BridgeService {
           declinedPeers.set(address, deps.now() + 30_000)
           return { status: 403, body: { error: 'declined' } }
         }
-        const existing = (await deps.store.list()).filter((b) => b.publicKey !== request.publicKey)
+        const before = await deps.store.list()
+        const existing = before.filter((b) => b.publicKey !== request.publicKey)
         const browser: PairedBrowser = {
           id: deps.newId(),
           name: request.deviceName,
           publicKey: request.publicKey,
           pairedAt: deps.now()
         }
-        await deps.store.save([browser, ...existing].slice(0, MAX_BROWSERS))
+        const kept = [browser, ...existing].slice(0, MAX_BROWSERS)
+        await deps.store.save(kept)
+        // A browser this pairing replaced or pushed out no longer reports a live call.
+        for (const gone of before) {
+          if (!kept.some((b) => b.id === gone.id)) forgetBrowserMeeting(gone.id)
+        }
         return { status: 200, body: { deviceId: browser.id } }
       } finally {
         pairing = false

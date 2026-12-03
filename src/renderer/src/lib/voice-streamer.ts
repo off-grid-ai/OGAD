@@ -16,6 +16,11 @@ export interface VoiceStreamerDeps {
   play: (dataUrl: string, signal: AbortSignal) => Promise<void>
   /** Markdown → speakable text, applied per segment (the shared toSpeakableText). */
   clean: (text: string) => string
+  /**
+   * Speech for a stream began (its first sentence) or is over: the turn finished and its last
+   * sentence played, or it was stopped. Never false between sentences while the model writes.
+   */
+  onSpeaking?: (streamId: string, speaking: boolean) => void
 }
 
 export interface VoiceStreamer {
@@ -26,6 +31,8 @@ export interface VoiceStreamer {
   finish: (streamId: string) => void
   /** Halt + clear everything now. */
   stop: () => void
+  /** The stream being spoken now, if any. */
+  streamId: () => string | null
 }
 
 export function createVoiceStreamer(deps: VoiceStreamerDeps): VoiceStreamer {
@@ -33,24 +40,52 @@ export function createVoiceStreamer(deps: VoiceStreamerDeps): VoiceStreamer {
     streamId: string
     segmenter: ReturnType<typeof createSpeechSegmenter>
     queue: SpeechQueue
+    speaking: boolean
+    finished: boolean
   } | null = null
 
+  const quiet = (session: NonNullable<typeof active>): void => {
+    if (!session.speaking) return
+    session.speaking = false
+    deps.onSpeaking?.(session.streamId, false)
+  }
+
   const stop = (): void => {
-    active?.queue.stop()
+    const session = active
     active = null
+    if (!session) return
+    session.queue.stop()
+    quiet(session)
   }
 
   const start = (streamId: string): NonNullable<typeof active> => {
     stop()
-    const queue = createSpeechQueue({ synthesize: deps.synthesize, play: deps.play })
-    const segmenter = createSpeechSegmenter((seg) => {
-      const spoken = deps.clean(seg).trim()
-      if (spoken) {
-        queue.enqueue(spoken)
+    const session: NonNullable<typeof active> = {
+      streamId,
+      segmenter: undefined as never,
+      queue: undefined as never,
+      speaking: false,
+      finished: false
+    }
+    session.queue = createSpeechQueue({
+      synthesize: deps.synthesize,
+      play: deps.play,
+      // Idle between sentences while the model is still writing is not the end of the turn.
+      onIdle: () => {
+        if (session.finished) quiet(session)
       }
     })
-    active = { streamId, segmenter, queue }
-    return active
+    session.segmenter = createSpeechSegmenter((seg) => {
+      const spoken = deps.clean(seg).trim()
+      if (!spoken) return
+      if (!session.speaking) {
+        session.speaking = true
+        deps.onSpeaking?.(streamId, true)
+      }
+      session.queue.enqueue(spoken)
+    })
+    active = session
+    return session
   }
 
   return {
@@ -59,10 +94,14 @@ export function createVoiceStreamer(deps: VoiceStreamerDeps): VoiceStreamer {
       s.segmenter.push(text)
     },
     finish: (streamId): void => {
-      if (active && active.streamId === streamId) {
-        active.segmenter.flush()
-      }
+      const session = active
+      if (!session || session.streamId !== streamId) return
+      session.finished = true
+      session.segmenter.flush()
+      // Nothing left to say (or it has all been said already): speech is over.
+      if (!session.queue.isActive()) quiet(session)
     },
-    stop
+    stop,
+    streamId: () => active?.streamId ?? null
   }
 }

@@ -75,6 +75,17 @@ on:
           - candidate
           - beta
           - edge
+      store_targets:
+        # Which store packages a snap_release_tag run makes. snap = rebuild only the snap
+        # (a security rebuild for new Ubuntu packages) without a new Microsoft Store submission.
+        description: 'Store packages for that release'
+        type: choice
+        required: false
+        default: both
+        options:
+          - both
+          - snap
+          - msix
 
 permissions:
   contents: read
@@ -413,7 +424,7 @@ jobs:
           compression-level: 0
 
   publish-snap:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.snap_release_tag != '' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.snap_release_tag != '' && inputs.store_targets != 'msix' }}
     runs-on: ubuntu-24.04
     env:
       HAS_SNAP_LOGIN: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
@@ -455,7 +466,7 @@ jobs:
           release: ${{ inputs.snap_channel }}
 
   package-msix:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.snap_release_tag != '' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.snap_release_tag != '' && inputs.store_targets != 'snap' }}
     runs-on: windows-2022
     env:
       HAS_MS_STORE_API: ${{ secrets.MS_STORE_CLIENT_SECRET != '' && secrets.MS_STORE_PRODUCT_ID != '' }}
