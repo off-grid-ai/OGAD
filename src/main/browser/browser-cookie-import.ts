@@ -341,6 +341,24 @@ function readCookies(file: string): { rows: StoredCookie[]; hostPrefixed: boolea
   }
 }
 
+/**
+ * What one import comes to. Nothing imported because the values are locked to the other browser, or
+ * because its key could not be read (Linux with no keyring entry), says why: never "0 sites".
+ */
+export function importOutcome(counts: {
+  imported: number
+  skipped: number
+  sites: number
+  browserBound: number
+  keyMissing: number
+}): BrowserImportResult {
+  if (counts.imported === 0 && counts.keyMissing > 0) return { ok: false, reason: 'no_key' }
+  if (counts.imported === 0 && counts.browserBound > 0) {
+    return { ok: false, reason: 'locked_by_browser' }
+  }
+  return { ok: true, imported: counts.imported, skipped: counts.skipped, sites: counts.sites }
+}
+
 export async function importBrowserCookies(
   request: BrowserImportRequest,
   session: Session,
@@ -358,6 +376,7 @@ export async function importBrowserCookies(
     let imported = 0
     let skipped = 0
     let browserBound = 0
+    let keyMissing = 0
     const sites = new Set<string>()
     for (const row of rows) {
       const site = siteOf(row.host_key)
@@ -366,7 +385,9 @@ export async function importBrowserCookies(
       const value =
         encrypted.length > 0 ? decryptCookieValue(encrypted, keys, hostPrefixed) : row.value
       if (value === null) {
-        if (encrypted.subarray(0, 3).toString('latin1') === 'v20') browserBound++
+        const prefix = encrypted.subarray(0, 3).toString('latin1')
+        if (prefix === 'v20') browserBound++
+        if (prefix === 'v11' && !keys.v11) keyMissing++
         skipped++
         continue
       }
@@ -384,8 +405,7 @@ export async function importBrowserCookies(
       }
     }
     await session.cookies.flushStore()
-    if (imported === 0 && browserBound > 0) return { ok: false, reason: 'locked_by_browser' }
-    return { ok: true, imported, skipped, sites: sites.size }
+    return importOutcome({ imported, skipped, sites: sites.size, browserBound, keyMissing })
   } catch (error) {
     return { ok: false, reason: 'failed', detail: (error as Error).message }
   }

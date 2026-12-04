@@ -5,6 +5,7 @@ import {
   deriveCbcKey,
   siteOf,
   toElectronCookie,
+  importOutcome,
   type ChromiumCookieRow
 } from '../browser-cookie-import'
 
@@ -107,5 +108,29 @@ describe('siteOf', () => {
     expect(siteOf('gist.github.com')).toBe('github.com')
     expect(siteOf('.bbc.co.uk')).toBe('bbc.co.uk')
     expect(siteOf('localhost')).toBe('localhost')
+  })
+})
+
+describe('importOutcome', () => {
+  const none = { imported: 0, skipped: 12, sites: 0, browserBound: 0, keyMissing: 0 }
+
+  it('asks for the key when a missing keyring entry blocked every value, never "0 sites"', () => {
+    expect(importOutcome({ ...none, keyMissing: 12 })).toEqual({ ok: false, reason: 'no_key' })
+  })
+
+  it('says the browser keeps them locked when every value is browser-bound', () => {
+    expect(importOutcome({ ...none, browserBound: 12 })).toEqual({
+      ok: false,
+      reason: 'locked_by_browser'
+    })
+  })
+
+  it('counts a partial import as done, with what was skipped', () => {
+    expect(importOutcome({ ...none, imported: 30, sites: 4, keyMissing: 2 })).toEqual({
+      ok: true,
+      imported: 30,
+      skipped: 12,
+      sites: 4
+    })
   })
 })
