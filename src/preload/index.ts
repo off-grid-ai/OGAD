@@ -1,4 +1,5 @@
 import type { RuntimeBackend } from '../shared/runtime-backends'
+import { UI_MOTION_CHANNEL, type MotionPreference } from '../shared/ui-motion'
 import type { PerformancePackStatus } from '../shared/performance-pack'
 import type { EngineUpdateStatus } from '../shared/engine-updates'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
@@ -98,6 +99,9 @@ const offGridApi = {
     ipcRenderer.sendSync('pro:entitlement-bootstrap-enabled') === true,
   // Host OS, bridged once so renderer copy and availability rules use the same value.
   platform: process.platform,
+  // Settings > UI > Animations: main gives every app window this prefers-reduced-motion.
+  setMotionPreference: (preference: MotionPreference): void =>
+    ipcRenderer.send(UI_MOTION_CHANNEL, preference),
   // Opt-in analytics. Main validates every report and sends nothing without consent.
   analytics: {
     consent: initialAnalyticsConsent(),
