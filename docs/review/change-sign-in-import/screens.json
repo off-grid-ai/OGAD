@@ -1,0 +1,229 @@
+[
+ {
+  "id": "desktop-offer",
+  "name": "Offer on first open",
+  "group": "First-run offer",
+  "what": "The first time the browser opens: bring your sign-ins from the browser and profile used last. Import all, Choose sites or Not now.",
+  "file": "desktop/screens/offer.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-04T11:10:00Z",
+    "file": "desktop/screens/offer.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-offer-done",
+  "name": "Offer: imported",
+  "group": "First-run offer",
+  "what": "After Import all: the result line, and the page reloaded signed in.",
+  "file": "desktop/screens/offer-done.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-04T11:10:00Z",
+    "file": "desktop/screens/offer-done.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-offer-chose",
+  "name": "Offer: choose sites",
+  "group": "First-run offer",
+  "what": "Choose sites closes the strip and opens the Sign-ins tab.",
+  "file": "desktop/screens/offer-chose.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-04T11:10:00Z",
+    "file": "desktop/screens/offer-chose.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-offer-gone",
+  "name": "Asked once",
+  "group": "First-run offer",
+  "what": "Opened again after answering: no strip; the page stays signed in.",
+  "file": "desktop/screens/offer-gone.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-04T11:10:00Z",
+    "file": "desktop/screens/offer-gone.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-library",
+  "name": "Browser library",
+  "group": "Sign-ins",
+  "what": "The built-in browser's library. A Sign-ins tab sits beside History, Bookmarks and Downloads.",
+  "file": "desktop/screens/v/library-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Before: no Sign-ins tab",
+    "at": "2026-12-04T03:00:00Z",
+    "file": "desktop/screens/v/library-1.jpg",
+    "what": "main today: History, Bookmarks, Downloads, Test accounts (dev only)."
+   },
+   {
+    "v": 2,
+    "label": "Sign-ins tab",
+    "at": "2026-12-04T10:30:00Z",
+    "file": "desktop/screens/v/library-2.jpg",
+    "what": "Brave \u00b7 Personal picked, every site ticked, Import all sign-ins."
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "calls": [
+   {
+    "id": "web-use-signed-in",
+    "kind": "privacy",
+    "title": "Web Use runs with the imported sign-ins",
+    "text": "Web Use runs with the imported sign-ins",
+    "what": "Imported cookies go into your own browser partition, the one Web Use also runs in. The tab says so: Pages and Web Use open signed in.",
+    "risk": "After Import all, the agent can act as you on every imported site, banks included.",
+    "rec": "Keep it: it is the point of the feature, and the tab says it plainly. Default stays every site ticked, as you asked.",
+    "recommended": "Keep, as is",
+    "files": [
+     "desktop/src/main/browser/browser-host.ts",
+     "desktop/pro/renderer/components/browser/tasks/BrowserLibraryPanel.tsx"
+    ],
+    "options": [
+     "Keep, as is",
+     "Start with nothing ticked"
+    ]
+   },
+   {
+    "id": "mac-windows-shots",
+    "kind": "release",
+    "title": "Shots are Linux only",
+    "text": "Shots are Linux only",
+    "what": "Every shot is from Linux with a synthetic Brave profile. Mac (Keychain prompt) and Windows (locked message) have hand-test rows #157-159 but no shots.",
+    "risk": "The Keychain prompt and the Windows message are not seen before the stable.",
+    "rec": "Run rows #157 and #159 on the Mac and the Windows VM before the stable goes out.",
+    "recommended": "Run the rows first",
+    "files": [
+     "desktop/docs/RELEASE_TEST_CHECKLIST.csv"
+    ],
+    "options": [
+     "Run the rows first",
+     "Ship on Linux proof"
+    ]
+   }
+  ],
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-profile-picker",
+  "name": "Pick a browser profile",
+  "group": "Sign-ins",
+  "what": "Each browser profile on this computer, by the name given in that browser.",
+  "file": "desktop/screens/profile-picker.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-04T10:30:00Z",
+    "file": "desktop/screens/profile-picker.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-chosen-sites",
+  "name": "Choose sites",
+  "group": "Sign-ins",
+  "what": "Untick sites to leave them out; the button counts what is left.",
+  "file": "desktop/screens/chosen-sites.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-04T10:30:00Z",
+    "file": "desktop/screens/chosen-sites.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-imported",
+  "name": "Imported, signed in",
+  "group": "Sign-ins",
+  "what": "After Import all sign-ins: Signed in to 10 sites \u00b7 33 cookies. The page behind now reads Signed in as Alex Rivera.",
+  "file": "desktop/screens/imported.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-04T10:30:00Z",
+    "file": "desktop/screens/imported.jpg",
+    "what": "After Import all sign-ins: Signed in to 10 sites \u00b7 33 cookies. The page behind now reads Signed in as Alex Rivera."
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "calls": [
+   {
+    "id": "windows-locked",
+    "kind": "product",
+    "title": "On Windows, most sign-ins stay locked",
+    "text": "On Windows, most sign-ins stay locked",
+    "what": "Chrome 127+, Edge and Brave on Windows encrypt most cookies with a key only that browser can use (v20). Import skips them and says the browser keeps its sign-ins locked.",
+    "risk": "A Windows user tries Import and mostly gets the locked message. It never hangs or crashes, but rarely works there.",
+    "rec": "Ship as is: honest message, works on Mac and Linux. Note it on Windows in the release notes.",
+    "recommended": "Ship, note Windows",
+    "files": [
+     "desktop/src/main/browser/browser-cookie-import.ts"
+    ],
+    "options": [
+     "Ship, note Windows",
+     "Hide the tab on Windows"
+    ]
+   }
+  ],
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-no-browsers",
+  "name": "No browser found",
+  "group": "Sign-ins",
+  "what": "No Chrome, Brave, Edge or Chromium profile on this computer.",
+  "file": "desktop/screens/no-browsers.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-04T10:30:00Z",
+    "file": "desktop/screens/no-browsers.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ }
+]

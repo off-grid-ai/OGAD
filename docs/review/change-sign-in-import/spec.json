@@ -1,0 +1,82 @@
+{
+ "title": "Sign-in import from other browsers",
+ "features": [],
+ "concepts": [
+  "browser"
+ ],
+ "reviews": [
+  {
+   "dir": "desktop/docs/review/browser-import",
+   "surface": "desktop",
+   "platform": "Linux"
+  }
+ ],
+ "require": {
+  "browser": [
+   "Linux",
+   "Mac",
+   "Windows"
+  ]
+ },
+ "cleared": [],
+ "calls": [
+  {
+   "id": "windows-locked",
+   "screen": "desktop-imported",
+   "kind": "product",
+   "title": "On Windows, most sign-ins stay locked",
+   "what": "Chrome 127+, Edge and Brave on Windows encrypt most cookies with a key only that browser can use (v20). Import skips them and says the browser keeps its sign-ins locked.",
+   "risk": "A Windows user tries Import and mostly gets the locked message. It never hangs or crashes, but rarely works there.",
+   "rec": "Ship as is: honest message, works on Mac and Linux. Note it on Windows in the release notes.",
+   "recommended": "Ship, note Windows",
+   "options": [
+    "Ship, note Windows",
+    "Hide the tab on Windows"
+   ],
+   "files": [
+    "desktop/src/main/browser/browser-cookie-import.ts"
+   ],
+   "surface": "desktop",
+   "text": "On Windows, most sign-ins stay locked"
+  },
+  {
+   "id": "web-use-signed-in",
+   "screen": "desktop-library",
+   "kind": "privacy",
+   "title": "Web Use runs with the imported sign-ins",
+   "what": "Imported cookies go into your own browser partition, the one Web Use also runs in. The tab says so: Pages and Web Use open signed in.",
+   "risk": "After Import all, the agent can act as you on every imported site, banks included.",
+   "rec": "Keep it: it is the point of the feature, and the tab says it plainly. Default stays every site ticked, as you asked.",
+   "recommended": "Keep, as is",
+   "options": [
+    "Keep, as is",
+    "Start with nothing ticked"
+   ],
+   "files": [
+    "desktop/src/main/browser/browser-host.ts",
+    "desktop/pro/renderer/components/browser/tasks/BrowserLibraryPanel.tsx"
+   ],
+   "surface": "desktop",
+   "text": "Web Use runs with the imported sign-ins"
+  },
+  {
+   "id": "mac-windows-shots",
+   "screen": "desktop-library",
+   "kind": "release",
+   "title": "Shots are Linux only",
+   "what": "Every shot is from Linux with a synthetic Brave profile. Mac (Keychain prompt) and Windows (locked message) have hand-test rows #157-159 but no shots.",
+   "risk": "The Keychain prompt and the Windows message are not seen before the stable.",
+   "rec": "Run rows #157 and #159 on the Mac and the Windows VM before the stable goes out.",
+   "recommended": "Run the rows first",
+   "options": [
+    "Run the rows first",
+    "Ship on Linux proof"
+   ],
+   "files": [
+    "desktop/docs/RELEASE_TEST_CHECKLIST.csv"
+   ],
+   "surface": "desktop",
+   "text": "Shots are Linux only"
+  }
+ ]
+}
