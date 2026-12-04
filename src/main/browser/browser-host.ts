@@ -60,6 +60,7 @@ import { BrowserOpenTabsStore } from './browser-open-tabs-store'
 import { BrowserDownloads } from './browser-downloads'
 import { PERSONAL_BROWSER_PARTITION, prepareBrowserPartition } from './browser-partition'
 import { importBrowserCookies, importSites, importSources } from './browser-cookie-import'
+import { normalizeBrowserAddress } from './browser-address'
 import type { BrowserImportRequest } from '../../shared/browser-library'
 import { attachPageMenu } from './browser-page-input'
 import { browserShortcut, type BrowserShortcut } from './browser-shortcuts'
@@ -141,32 +142,6 @@ interface Rect {
 }
 
 type BrowserTaskState = BrowserTaskPointer & { sessionId: string }
-
-/** Convert what the user enters in the address field to a safe web URL. A host
- *  gets HTTPS; other text becomes a search. The browser rail never accepts
- *  file:, javascript:, or app protocols from this surface. */
-export function normalizeBrowserAddress(input: string): string | null {
-  const value = input.trim()
-  if (!value) {
-    return null
-  }
-  if (/^https?:\/\//i.test(value)) {
-    try {
-      const parsed = new URL(value)
-      return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null
-    } catch {
-      return null
-    }
-  }
-  if (!/\s/.test(value) && value.includes('.')) {
-    try {
-      return new URL(`https://${value}`).toString()
-    } catch {
-      return null
-    }
-  }
-  return `https://www.google.com/search?q=${encodeURIComponent(value)}`
-}
 
 /** Use an address that the user wrote explicitly. This removes a full visual
  * model round trip for simple "open example.com" tasks. */
