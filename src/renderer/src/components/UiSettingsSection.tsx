@@ -1,12 +1,20 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Switch } from '@offgrid/operator-ui/operator/animate/switch'
 import { SettingsRow } from './SettingsRow'
-import { animationsOn, setAnimations, setUiAnimations, uiAnimationsOn } from '../ui-animations'
+import {
+  animationsOn,
+  setAnimations,
+  setUiAnimations,
+  uiAnimationsOn,
+  watchSystemAnimations
+} from '../ui-animations'
 
 /** Settings > UI: how much the app moves. */
 export function UiSettingsSection(): React.JSX.Element {
   const [allAnimations, setAllAnimations] = useState(animationsOn)
   const [animations, setHoverAnimations] = useState(uiAnimationsOn)
+  // Until the person picks, the switch shows what the computer says, live.
+  useEffect(() => watchSystemAnimations(setAllAnimations), [])
   return (
     <>
       <SettingsRow
