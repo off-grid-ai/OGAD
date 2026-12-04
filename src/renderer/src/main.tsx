@@ -88,8 +88,9 @@ void applyAppLanguage()
   .then(() => {
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
-        {/* popLayout exits pin themselves with a <style>; the CSP admits it only with the nonce. */}
-        <MotionConfig nonce={cspNonce()}>
+        {/* popLayout exits pin themselves with a <style>; the CSP admits it only with the nonce.
+            reducedMotion follows the window, which Settings > UI > Animations can set. */}
+        <MotionConfig nonce={cspNonce()} reducedMotion="user">
           {/* Base UI's popups (selects, menus) render <style> tags; same nonce. */}
           <CSPProvider nonce={cspNonce()}>
             {/* Starts the operator-ui alive conductor (pointer light, pulses) for every surface. */}
