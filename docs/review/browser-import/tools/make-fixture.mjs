@@ -1,12 +1,20 @@
 import { DatabaseSync } from 'node:sqlite'
 import { createCipheriv, createHash, pbkdf2Sync } from 'node:crypto'
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
 const root = process.argv[2]
 const dir = path.join(root, 'BraveSoftware', 'Brave-Browser')
+// Only ever replace a fixture this script made: pointed at a real config folder, it would delete
+// the real browser's profiles.
+const MARK = path.join(dir, '.offgrid-fixture')
+if (existsSync(dir) && !existsSync(MARK)) {
+  console.error(`${dir} exists and is not a fixture: refusing to replace it. Use an empty folder.`)
+  process.exit(1)
+}
 rmSync(dir, { recursive: true, force: true })
 const profiles = { Default: 'Personal', 'Profile 1': 'Work', 'Profile 2': 'Side project' }
 mkdirSync(dir, { recursive: true })
+writeFileSync(MARK, '')
 writeFileSync(path.join(dir, 'Local State'), JSON.stringify({ profile: { last_used: 'Default', info_cache: Object.fromEntries(Object.entries(profiles).map(([d, n]) => [d, { name: n }])) } }))
 const key = pbkdf2Sync('peanuts', 'saltysalt', 1, 16, 'sha1')
 const enc = (host, value) => {
