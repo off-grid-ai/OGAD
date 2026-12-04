@@ -37,7 +37,7 @@ CONCEPTS = {
   'meetings':  ('Meetings', 'feature', r'(meeting)'),
   'todos':     ('To-dos and people', 'feature', r'(todo|(^|[/-])crm|people|entity|briefing|identity|dossier)'),
   'websearch': ('Web search', 'infra', r'(web-?search|search-provider|searxng|tavily|brave-search|services/tools/handlers|src/main/tools\.ts$)'),
-  'browser':   ('Built-in browser', 'feature', r'((^|[/-])browser-(host|library|session|partition|downloads|shortcuts|visits-store|bookmarks-store|open-tabs-store|page-input|user-agent|secret-scrub|commit-gate|vault-fill|chrome|library-panel|everyday)|sandbox-profiles|agent-browser)'),
+  'browser':   ('Built-in browser', 'feature', r'((^|[/-])browser-(host|library|session|partition|downloads|shortcuts|visits-store|bookmarks-store|open-tabs-store|page-input|user-agent|secret-scrub|commit-gate|vault-fill|chrome|library-panel|everyday|cookie-import)|sandbox-profiles|agent-browser)'),
   'agents':    ('Agents', 'feature', r'(computer-use|web-use|automation|operator|(^|[/-])agent|(^|[/-])use([/-]|$)|action-pipeline)'),
   'sync':      ('Devices and sync', 'feature', r'((^|[/-])sync|pair|mesh|transfer|discovery|companion)'),
   'models':    ('Model library', 'infra', r'(model-(download|manager|browser|catalog|residency|picks)|download|catalog|hugging-?face|huggingface|active-model|engine-pack|device-picks|best-settings|fastest-settings|recommend|boost-promo|bundled-model|asset-pack|ai-pack|arriving-chat-model)'),
