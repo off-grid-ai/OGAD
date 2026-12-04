@@ -14,7 +14,15 @@
  * is excluded from in-process coverage like the other rail hosts - exercised
  * on a real display in the e2e tour and the real-machine pass, not here.
  */
-import { BrowserWindow, WebContentsView, app, ipcMain, shell, type WebContents } from 'electron'
+import {
+  BrowserWindow,
+  WebContentsView,
+  app,
+  ipcMain,
+  session as electronSession,
+  shell,
+  type WebContents
+} from 'electron'
 import { existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { createBrowserVisionScreen } from './browser-vision-screen'
@@ -51,6 +59,7 @@ import { BrowserBookmarksStore } from './browser-bookmarks-store'
 import { BrowserOpenTabsStore } from './browser-open-tabs-store'
 import { BrowserDownloads } from './browser-downloads'
 import { PERSONAL_BROWSER_PARTITION, prepareBrowserPartition } from './browser-partition'
+import { importBrowserCookies, importSources } from './browser-cookie-import'
 import { attachPageMenu } from './browser-page-input'
 import { browserShortcut, type BrowserShortcut } from './browser-shortcuts'
 import { fillVaultLogin, hasLoginForm, vaultStateFor } from './browser-vault-fill'
@@ -1175,6 +1184,17 @@ class BrowserHost implements BrowserRailHost {
     return name.trim() && existsSync(file) ? file : null
   }
 
+  /** Browsers on this computer whose sign-ins can be copied in. */
+  listImportSources(): ReturnType<typeof importSources> {
+    return importSources()
+  }
+
+  /** Copy a browser's sign-ins into the person's own partition, where Web Use runs too. */
+  importSignIns(sourceId: string): ReturnType<typeof importBrowserCookies> {
+    const partition = this.partitionFor(undefined)
+    return importBrowserCookies(sourceId, electronSession.fromPartition(partition))
+  }
+
   listSandboxProfiles(): ReturnType<typeof sandboxProfiles> {
     return sandboxProfiles()
   }
@@ -1970,6 +1990,12 @@ export function registerBrowserViewIpc(): void {
       : { ok: false, reason: 'no_login' }
   )
   ipcMain.handle('browser:sandbox-profiles', () => browserHost().listSandboxProfiles())
+  ipcMain.handle('browser:import-sources', () => browserHost().listImportSources())
+  ipcMain.handle('browser:import-sign-ins', (_e, sourceId: unknown) =>
+    typeof sourceId === 'string'
+      ? browserHost().importSignIns(sourceId)
+      : { ok: false, reason: 'not_found' }
+  )
   ipcMain.handle('browser:open-sandbox-profile', (_e, profileId: unknown) =>
     typeof profileId === 'string' ? browserHost().openSandboxProfile(profileId) : null
   )

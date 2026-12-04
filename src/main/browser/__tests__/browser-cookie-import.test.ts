@@ -1,0 +1,101 @@
+import { createCipheriv, createHash, randomBytes } from 'node:crypto'
+import { describe, expect, it } from 'vitest'
+import {
+  decryptCookieValue,
+  deriveCbcKey,
+  toElectronCookie,
+  type ChromiumCookieRow
+} from '../browser-cookie-import'
+
+/** Encrypts a value the way Chromium does on Linux and macOS. */
+function chromiumCbc(prefix: 'v10' | 'v11', key: Buffer, value: string, host?: string): Buffer {
+  const plain = host
+    ? Buffer.concat([createHash('sha256').update(host).digest(), Buffer.from(value)])
+    : Buffer.from(value)
+  const cipher = createCipheriv('aes-128-cbc', key, Buffer.alloc(16, 0x20))
+  return Buffer.concat([Buffer.from(prefix), cipher.update(plain), cipher.final()])
+}
+
+const row = (over: Partial<ChromiumCookieRow> = {}): ChromiumCookieRow => ({
+  host_key: '.example.com',
+  name: 'sid',
+  path: '/',
+  // 2100-01-01 in microseconds since 1601-01-01.
+  expires_utc: (4_102_444_800 + 11_644_473_600) * 1e6,
+  has_expires: 1,
+  is_secure: 1,
+  is_httponly: 1,
+  samesite: 1,
+  ...over
+})
+
+describe('decryptCookieValue', () => {
+  it('reads a Linux keyring value with the host hash in front', () => {
+    const key = deriveCbcKey('keyring-secret', 1)
+    const encrypted = chromiumCbc('v11', key, 'abc123', '.example.com')
+    expect(decryptCookieValue(encrypted, { v11: key }, true)).toBe('abc123')
+  })
+
+  it('reads a macOS value from an older database without the host hash', () => {
+    const key = deriveCbcKey('keychain-password', 1003)
+    const encrypted = chromiumCbc('v10', key, 'token=xyz')
+    expect(decryptCookieValue(encrypted, { v10: key }, false)).toBe('token=xyz')
+  })
+
+  it('reads a Windows AES-GCM value', () => {
+    const key = randomBytes(32)
+    const nonce = randomBytes(12)
+    const cipher = createCipheriv('aes-256-gcm', key, nonce)
+    const body = Buffer.concat([cipher.update('win-value'), cipher.final()])
+    const encrypted = Buffer.concat([Buffer.from('v10'), nonce, body, cipher.getAuthTag()])
+    expect(decryptCookieValue(encrypted, { gcm: key }, false)).toBe('win-value')
+  })
+
+  it('gives up on a browser-bound value and on a wrong key', () => {
+    expect(decryptCookieValue(Buffer.from('v20abcdefabcdefabcdef'), {}, false)).toBeNull()
+    const encrypted = chromiumCbc('v11', deriveCbcKey('right', 1), 'secret')
+    expect(decryptCookieValue(encrypted, { v11: deriveCbcKey('wrong', 1) }, false)).not.toBe(
+      'secret'
+    )
+  })
+})
+
+describe('toElectronCookie', () => {
+  const now = Date.UTC(2026, 11, 4)
+
+  it('keeps a domain cookie with its expiry and flags', () => {
+    expect(toElectronCookie(row(), 'v', now)).toEqual({
+      url: 'https://example.com/',
+      name: 'sid',
+      value: 'v',
+      domain: '.example.com',
+      path: '/',
+      secure: true,
+      httpOnly: true,
+      sameSite: 'lax',
+      expirationDate: 4_102_444_800
+    })
+  })
+
+  it('keeps a host-only session cookie without a domain or expiry', () => {
+    const cookie = toElectronCookie(
+      row({ host_key: 'app.example.com', has_expires: 0, is_secure: 0, samesite: -1 }),
+      'v',
+      now
+    )
+    expect(cookie).toMatchObject({ url: 'http://app.example.com/', sameSite: 'unspecified' })
+    expect(cookie).not.toHaveProperty('domain')
+    expect(cookie).not.toHaveProperty('expirationDate')
+  })
+
+  it('drops an expired cookie', () => {
+    const past = (1_600_000_000 + 11_644_473_600) * 1e6
+    expect(toElectronCookie(row({ expires_utc: past }), 'v', now)).toBeNull()
+  })
+
+  it('never sends SameSite=None without Secure', () => {
+    expect(toElectronCookie(row({ samesite: 0, is_secure: 0 }), 'v', now)?.sameSite).toBe(
+      'unspecified'
+    )
+  })
+})

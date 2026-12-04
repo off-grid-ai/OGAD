@@ -67,3 +67,13 @@ export interface BrowserFindResult {
 export const BROWSER_HISTORY_PAGE = 100
 /** Visits older than this are dropped, the same window Chrome keeps. */
 export const BROWSER_HISTORY_DAYS = 90
+
+/** A browser on this computer whose sign-ins can be copied into the built-in browser. */
+export interface BrowserImportSource {
+  id: 'brave' | 'chrome' | 'edge' | 'chromium'
+  label: string
+}
+
+export type BrowserImportResult =
+  | { ok: true; imported: number; skipped: number }
+  | { ok: false; reason: 'not_found' | 'no_key' | 'locked_by_browser' | 'failed'; detail?: string }

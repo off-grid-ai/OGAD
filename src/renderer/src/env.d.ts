@@ -216,6 +216,10 @@ interface RendererAPIOverrides {
     ) => Promise<import('../../shared/browser-library').BrowserFillOutcome>
     sandboxProfiles: () => Promise<{ id: string; label: string; category: string }[]>
     openSandboxProfile: (profileId: string) => Promise<{ sessionId: string } | null>
+    importSources: () => Promise<import('../../shared/browser-library').BrowserImportSource[]>
+    importSignIns: (
+      sourceId: import('../../shared/browser-library').BrowserImportSource['id']
+    ) => Promise<import('../../shared/browser-library').BrowserImportResult>
     onDownloadsState: (
       cb: (downloads: import('../../shared/browser-library').BrowserDownload[]) => void
     ) => () => void
