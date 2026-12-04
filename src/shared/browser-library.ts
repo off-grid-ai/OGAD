@@ -72,8 +72,31 @@ export const BROWSER_HISTORY_DAYS = 90
 export interface BrowserImportSource {
   id: 'brave' | 'chrome' | 'edge' | 'chromium'
   label: string
+  /** Its profiles, the one last used first. */
+  profiles: BrowserImportProfile[]
+}
+
+export interface BrowserImportProfile {
+  /** The profile's folder, e.g. "Default" or "Profile 1". */
+  dir: string
+  /** The name the person gave it in that browser. */
+  name: string
+}
+
+/** One site's sign-in cookies in a profile, before importing. */
+export interface BrowserImportSite {
+  /** Registrable domain, e.g. "github.com". */
+  site: string
+  cookies: number
+}
+
+export interface BrowserImportRequest {
+  sourceId: BrowserImportSource['id']
+  profileDir: string
+  /** Only these sites. Omitted: every site in the profile. */
+  sites?: string[]
 }
 
 export type BrowserImportResult =
-  | { ok: true; imported: number; skipped: number }
+  | { ok: true; imported: number; skipped: number; sites: number }
   | { ok: false; reason: 'not_found' | 'no_key' | 'locked_by_browser' | 'failed'; detail?: string }

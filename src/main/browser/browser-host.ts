@@ -59,7 +59,8 @@ import { BrowserBookmarksStore } from './browser-bookmarks-store'
 import { BrowserOpenTabsStore } from './browser-open-tabs-store'
 import { BrowserDownloads } from './browser-downloads'
 import { PERSONAL_BROWSER_PARTITION, prepareBrowserPartition } from './browser-partition'
-import { importBrowserCookies, importSources } from './browser-cookie-import'
+import { importBrowserCookies, importSites, importSources } from './browser-cookie-import'
+import type { BrowserImportRequest } from '../../shared/browser-library'
 import { attachPageMenu } from './browser-page-input'
 import { browserShortcut, type BrowserShortcut } from './browser-shortcuts'
 import { fillVaultLogin, hasLoginForm, vaultStateFor } from './browser-vault-fill'
@@ -1189,10 +1190,15 @@ class BrowserHost implements BrowserRailHost {
     return importSources()
   }
 
+  /** The sites a browser profile holds sign-ins for, so the person can choose. */
+  listImportSites(sourceId: string, profileDir: string): ReturnType<typeof importSites> {
+    return importSites(sourceId, profileDir)
+  }
+
   /** Copy a browser's sign-ins into the person's own partition, where Web Use runs too. */
-  importSignIns(sourceId: string): ReturnType<typeof importBrowserCookies> {
+  importSignIns(request: BrowserImportRequest): ReturnType<typeof importBrowserCookies> {
     const partition = this.partitionFor(undefined)
-    return importBrowserCookies(sourceId, electronSession.fromPartition(partition))
+    return importBrowserCookies(request, electronSession.fromPartition(partition))
   }
 
   listSandboxProfiles(): ReturnType<typeof sandboxProfiles> {
@@ -1991,11 +1997,25 @@ export function registerBrowserViewIpc(): void {
   )
   ipcMain.handle('browser:sandbox-profiles', () => browserHost().listSandboxProfiles())
   ipcMain.handle('browser:import-sources', () => browserHost().listImportSources())
-  ipcMain.handle('browser:import-sign-ins', (_e, sourceId: unknown) =>
-    typeof sourceId === 'string'
-      ? browserHost().importSignIns(sourceId)
-      : { ok: false, reason: 'not_found' }
+  ipcMain.handle('browser:import-sites', (_e, sourceId: unknown, profileDir: unknown) =>
+    typeof sourceId === 'string' && typeof profileDir === 'string'
+      ? browserHost().listImportSites(sourceId, profileDir)
+      : []
   )
+  ipcMain.handle('browser:import-sign-ins', (_e, request: unknown) => {
+    const input = (request ?? {}) as Partial<BrowserImportRequest>
+    if (typeof input.sourceId !== 'string' || typeof input.profileDir !== 'string') {
+      return { ok: false, reason: 'not_found' }
+    }
+    const sites = Array.isArray(input.sites)
+      ? input.sites.filter((site): site is string => typeof site === 'string')
+      : undefined
+    return browserHost().importSignIns({
+      sourceId: input.sourceId,
+      profileDir: input.profileDir,
+      ...(sites ? { sites } : {})
+    })
+  })
   ipcMain.handle('browser:open-sandbox-profile', (_e, profileId: unknown) =>
     typeof profileId === 'string' ? browserHost().openSandboxProfile(profileId) : null
   )

@@ -6,7 +6,14 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import Database from 'better-sqlite3-multiple-ciphers'
 import type { CookiesSetDetails, Session } from 'electron'
-import type { BrowserImportResult, BrowserImportSource } from '../../shared/browser-library'
+import { getDomain } from 'tldts'
+import type {
+  BrowserImportProfile,
+  BrowserImportRequest,
+  BrowserImportResult,
+  BrowserImportSite,
+  BrowserImportSource
+} from '../../shared/browser-library'
 
 /**
  * Copies the person's sign-ins (cookies) from a Chromium browser on this computer into the
@@ -17,7 +24,7 @@ import type { BrowserImportResult, BrowserImportSource } from '../../shared/brow
 
 const run = promisify(execFile)
 
-interface BrowserSpec extends BrowserImportSource {
+interface BrowserSpec extends Pick<BrowserImportSource, 'id' | 'label'> {
   linux: string
   mac: string
   win: string
@@ -87,24 +94,64 @@ function localState(dir: string): Record<string, unknown> {
   }
 }
 
-/** The profile the person last used in that browser, else Default. */
-function cookiesFile(dir: string): string | null {
-  const profile = (localState(dir).profile as { last_used?: unknown } | undefined)?.last_used
-  const name = typeof profile === 'string' && profile ? profile : 'Default'
+/** A profile folder's cookie database, or null when it has none. */
+function cookiesFile(dir: string, profileDir: string): string | null {
+  if (!profileDir || profileDir.includes('..') || path.isAbsolute(profileDir)) return null
   for (const candidate of [
-    path.join(dir, name, 'Network', 'Cookies'),
-    path.join(dir, name, 'Cookies')
+    path.join(dir, profileDir, 'Network', 'Cookies'),
+    path.join(dir, profileDir, 'Cookies')
   ]) {
     if (existsSync(candidate)) return candidate
   }
   return null
 }
 
-export function importSources(): BrowserImportSource[] {
-  return SPECS.filter((spec) => cookiesFile(userDataDir(spec))).map(({ id, label }) => ({
-    id,
-    label
+/** The browser's profiles that hold cookies, the one last used first. */
+function profilesOf(dir: string): BrowserImportProfile[] {
+  const profile = (localState(dir).profile ?? {}) as {
+    last_used?: unknown
+    info_cache?: Record<string, { name?: unknown }>
+  }
+  const named = Object.entries(profile.info_cache ?? {}).map(([folder, info]) => ({
+    dir: folder,
+    name: typeof info.name === 'string' && info.name ? info.name : folder
   }))
+  const profiles = named.length > 0 ? named : [{ dir: 'Default', name: 'Default' }]
+  const last = typeof profile.last_used === 'string' ? profile.last_used : 'Default'
+  return profiles
+    .filter((entry) => cookiesFile(dir, entry.dir))
+    .sort((a, b) => Number(b.dir === last) - Number(a.dir === last))
+}
+
+export function importSources(): BrowserImportSource[] {
+  return SPECS.map(({ id, label, ...spec }) => ({
+    id,
+    label,
+    profiles: profilesOf(userDataDir({ id, label, ...spec }))
+  })).filter((source) => source.profiles.length > 0)
+}
+
+/** The site a cookie host belongs to: its registrable domain, or the host itself. */
+export function siteOf(hostKey: string): string {
+  const host = hostKey.replace(/^\./, '').toLowerCase()
+  return getDomain(host, { allowPrivateDomains: true }) ?? host
+}
+
+/** Sites with live cookies in a profile, most cookies first. Nothing is decrypted. */
+export function importSites(sourceId: string, profileDir: string): BrowserImportSite[] {
+  const spec = SPECS.find((candidate) => candidate.id === sourceId)
+  const file = spec ? cookiesFile(userDataDir(spec), profileDir) : null
+  if (!file) return []
+  const nowS = Date.now() / 1000
+  const counts = new Map<string, number>()
+  for (const row of readCookies(file).rows) {
+    if (row.has_expires && row.expires_utc / 1e6 - WINDOWS_EPOCH_OFFSET_S <= nowS) continue
+    const site = siteOf(row.host_key)
+    counts.set(site, (counts.get(site) ?? 0) + 1)
+  }
+  return [...counts.entries()]
+    .map(([site, cookies]) => ({ site, cookies }))
+    .sort((a, b) => b.cookies - a.cookies || a.site.localeCompare(b.site))
 }
 
 /** The keys a Chromium browser encrypts cookie values with, by value prefix. */
@@ -295,14 +342,15 @@ function readCookies(file: string): { rows: StoredCookie[]; hostPrefixed: boolea
 }
 
 export async function importBrowserCookies(
-  id: string,
+  request: BrowserImportRequest,
   session: Session,
   now: () => number = Date.now
 ): Promise<BrowserImportResult> {
-  const spec = SPECS.find((candidate) => candidate.id === id)
+  const spec = SPECS.find((candidate) => candidate.id === request.sourceId)
   const dir = spec ? userDataDir(spec) : ''
-  const file = spec ? cookiesFile(dir) : null
+  const file = spec ? cookiesFile(dir, request.profileDir) : null
   if (!spec || !file) return { ok: false, reason: 'not_found' }
+  const wanted = request.sites ? new Set(request.sites) : null
   try {
     const keys = await readKeys(spec, dir).catch(() => null)
     if (!keys) return { ok: false, reason: 'no_key' }
@@ -310,7 +358,10 @@ export async function importBrowserCookies(
     let imported = 0
     let skipped = 0
     let browserBound = 0
+    const sites = new Set<string>()
     for (const row of rows) {
+      const site = siteOf(row.host_key)
+      if (wanted && !wanted.has(site)) continue
       const encrypted = Buffer.from(row.encrypted_value)
       const value =
         encrypted.length > 0 ? decryptCookieValue(encrypted, keys, hostPrefixed) : row.value
@@ -327,13 +378,14 @@ export async function importBrowserCookies(
       try {
         await session.cookies.set(details)
         imported++
+        sites.add(site)
       } catch {
         skipped++
       }
     }
     await session.cookies.flushStore()
     if (imported === 0 && browserBound > 0) return { ok: false, reason: 'locked_by_browser' }
-    return { ok: true, imported, skipped }
+    return { ok: true, imported, skipped, sites: sites.size }
   } catch (error) {
     return { ok: false, reason: 'failed', detail: (error as Error).message }
   }

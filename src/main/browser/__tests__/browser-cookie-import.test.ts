@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   decryptCookieValue,
   deriveCbcKey,
+  siteOf,
   toElectronCookie,
   type ChromiumCookieRow
 } from '../browser-cookie-import'
@@ -97,5 +98,14 @@ describe('toElectronCookie', () => {
     expect(toElectronCookie(row({ samesite: 0, is_secure: 0 }), 'v', now)?.sameSite).toBe(
       'unspecified'
     )
+  })
+})
+
+describe('siteOf', () => {
+  it('groups a cookie host under its registrable domain', () => {
+    expect(siteOf('.github.com')).toBe('github.com')
+    expect(siteOf('gist.github.com')).toBe('github.com')
+    expect(siteOf('.bbc.co.uk')).toBe('bbc.co.uk')
+    expect(siteOf('localhost')).toBe('localhost')
   })
 })

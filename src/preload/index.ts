@@ -35,7 +35,9 @@ import type {
   BrowserChromeCommand,
   BrowserDownload,
   BrowserFillOutcome,
+  BrowserImportRequest,
   BrowserImportResult,
+  BrowserImportSite,
   BrowserImportSource,
   BrowserFindResult,
   BrowserVaultState,
@@ -241,8 +243,10 @@ const offGridApi = {
       ipcRenderer.invoke('browser:open-sandbox-profile', profileId),
     importSources: (): Promise<BrowserImportSource[]> =>
       ipcRenderer.invoke('browser:import-sources'),
-    importSignIns: (sourceId: BrowserImportSource['id']): Promise<BrowserImportResult> =>
-      ipcRenderer.invoke('browser:import-sign-ins', sourceId),
+    importSites: (sourceId: string, profileDir: string): Promise<BrowserImportSite[]> =>
+      ipcRenderer.invoke('browser:import-sites', sourceId, profileDir),
+    importSignIns: (request: BrowserImportRequest): Promise<BrowserImportResult> =>
+      ipcRenderer.invoke('browser:import-sign-ins', request),
     onDownloadsState: (cb: (downloads: BrowserDownload[]) => void) => {
       const sub = (_e: unknown, downloads: BrowserDownload[]): void => cb(downloads)
       ipcRenderer.on('browser:downloads-state', sub)
