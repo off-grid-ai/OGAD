@@ -14,6 +14,7 @@ import type {
   BrowserImportSite,
   BrowserImportSource
 } from '../../shared/browser-library'
+import { IN_USE_MARK } from '../../shared/browser-library'
 
 /**
  * Copies the person's sign-ins (cookies) from a Chromium browser on this computer into the
@@ -314,14 +315,35 @@ interface StoredCookie extends ChromiumCookieRow {
   encrypted_value: Buffer
 }
 
+/** Windows refuses to copy a file another process holds open: the browser is still running. */
+const IN_USE_CODES = new Set(['EBUSY', 'EPERM'])
+
+/** Thrown when the browser still holds its cookie database, so it can say "quit it first". */
+export class BrowserFileInUseError extends Error {
+  constructor(cause: Error) {
+    super(`${IN_USE_MARK} ${cause.message}`)
+  }
+}
+
+/** A copy that fails because the browser holds the file becomes a `BrowserFileInUseError`. */
+export function copyHeldFile(from: string, to: string, copy = copyFileSync): void {
+  try {
+    copy(from, to)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code && IN_USE_CODES.has(code)) throw new BrowserFileInUseError(error as Error)
+    throw error
+  }
+}
+
 function readCookies(file: string): { rows: StoredCookie[]; hostPrefixed: boolean } {
   // The browser holds its database open: read a private copy, with its write-ahead log.
   const scratch = mkdtempSync(path.join(tmpdir(), 'offgrid-cookie-import-'))
   try {
     const copy = path.join(scratch, 'Cookies')
-    copyFileSync(file, copy)
+    copyHeldFile(file, copy)
     for (const suffix of ['-wal', '-journal']) {
-      if (existsSync(file + suffix)) copyFileSync(file + suffix, copy + suffix)
+      if (existsSync(file + suffix)) copyHeldFile(file + suffix, copy + suffix)
     }
     const db = new Database(copy)
     try {
@@ -407,6 +429,9 @@ export async function importBrowserCookies(
     await session.cookies.flushStore()
     return importOutcome({ imported, skipped, sites: sites.size, browserBound, keyMissing })
   } catch (error) {
-    return { ok: false, reason: 'failed', detail: (error as Error).message }
+    if (error instanceof BrowserFileInUseError) return { ok: false, reason: 'in_use' }
+    const detail = (error as Error).message
+    console.warn(`[browser-import] failed source=${request.sourceId} detail=${detail}`)
+    return { ok: false, reason: 'failed', detail }
   }
 }

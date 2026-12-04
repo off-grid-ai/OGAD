@@ -99,4 +99,16 @@ export interface BrowserImportRequest {
 
 export type BrowserImportResult =
   | { ok: true; imported: number; skipped: number; sites: number }
-  | { ok: false; reason: 'not_found' | 'no_key' | 'locked_by_browser' | 'failed'; detail?: string }
+  | {
+      ok: false
+      reason: 'not_found' | 'no_key' | 'locked_by_browser' | 'in_use' | 'failed'
+      detail?: string
+    }
+
+/** Marks the error a site listing rejects with when the browser still holds its cookie file. */
+export const IN_USE_MARK = 'in_use:'
+
+/** True when a site listing failed because the browser is still running. */
+export function isInUseError(error: unknown): boolean {
+  return String(error).includes(IN_USE_MARK)
+}

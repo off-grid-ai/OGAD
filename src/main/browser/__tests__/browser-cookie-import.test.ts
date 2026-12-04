@@ -6,6 +6,8 @@ import {
   siteOf,
   toElectronCookie,
   importOutcome,
+  copyHeldFile,
+  BrowserFileInUseError,
   type ChromiumCookieRow
 } from '../browser-cookie-import'
 
@@ -132,5 +134,21 @@ describe('importOutcome', () => {
       skipped: 12,
       sites: 4
     })
+  })
+})
+
+describe('copyHeldFile', () => {
+  const refuse = (code: string) => (): void => {
+    throw Object.assign(new Error(`${code}: resource busy or locked, copyfile`), { code })
+  }
+
+  it('reports a file the running browser holds (Windows EBUSY / EPERM) as in use', () => {
+    for (const code of ['EBUSY', 'EPERM']) {
+      expect(() => copyHeldFile('Cookies', 'copy', refuse(code))).toThrow(BrowserFileInUseError)
+    }
+  })
+
+  it('passes any other copy failure through unchanged', () => {
+    expect(() => copyHeldFile('Cookies', 'copy', refuse('ENOENT'))).toThrow(/^ENOENT/)
   })
 })
