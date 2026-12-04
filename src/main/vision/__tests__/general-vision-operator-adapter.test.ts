@@ -128,7 +128,8 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  llm.stop()
+  // Wait for the engine to exit: a bare stop() lets its exit log land after the worker closes.
+  await llm.unload()
   await brain.close()
   for (const { pid } of engine.launches()) if (processAlive(pid)) process.kill(pid, 'SIGKILL')
   fs.rmSync(PROFILE, { recursive: true, force: true })
