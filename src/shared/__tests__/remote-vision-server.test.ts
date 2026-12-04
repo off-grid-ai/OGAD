@@ -116,6 +116,29 @@ describe('remote model inventory ids', () => {
     ]).find((m) => m.remoteModelId === 'typesafe/jev')
     expect(decider?.tags).toEqual(['Remote', 'Decision'])
   })
+
+  it('says a pick the server stopped sharing is not shared, and keeps the pick', () => {
+    const server = {
+      id: 'peer',
+      name: 'OpOp',
+      provider: 'ogad' as const,
+      endpoint: 'http://peer:7878/v1',
+      model: 'prism-ml/Ternary-Bonsai-2.5-27B-GGUF',
+      hasApiKey: false,
+      screenFramesAllowed: false
+    }
+    const voiceOnly = [{ id: 'onnx-community/Kokoro-82M-v1.0-ONNX', name: 'Kokoro', kind: 'voice' as const }]
+    const [stale] = remoteVisionInventoryModels([{ ...server, modelCatalog: voiceOnly }])
+    expect(stale).toMatchObject({
+      remoteModelId: 'prism-ml/Ternary-Bonsai-2.5-27B-GGUF',
+      notShared: true,
+      description: "OpOp isn't sharing this model now."
+    })
+    const shared = [...voiceOnly, { id: server.model, name: 'Ternary Bonsai', kind: 'text' as const }]
+    expect(remoteVisionInventoryModels([{ ...server, modelCatalog: shared }])[0]?.notShared).toBeUndefined()
+    // A list never fetched says nothing either way.
+    expect(remoteVisionInventoryModels([server])[0]?.notShared).toBeUndefined()
+  })
 })
 
 describe('remote model display names', () => {

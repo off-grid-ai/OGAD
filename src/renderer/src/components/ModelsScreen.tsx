@@ -204,6 +204,8 @@ interface ModelEntry {
   grounder?: boolean
   remoteServerId?: string
   remoteModelId?: string
+  /** A remote pick its server no longer shares: the card says so instead of offering Use. */
+  notShared?: boolean
   quality?: number
   activeParams?: number
   supersededBy?: string
@@ -1512,6 +1514,9 @@ export function ModelsScreen({
             {/* A task model says the role it plays, and where: several are active at once. */}
             {(m.kind === 'computer_use' && taskRoles?.badges[m.id]) || 'Active'}
           </span>
+        ) : m.notShared ? (
+          // The server stopped sharing this pick; its description says so. Nothing to use.
+          <span className="text-[10px] text-neutral-500">Not shared now</span>
         ) : isInstalled ? (
           // Every installed model is activatable for its type — no kind branch.
           // Includes a downloaded HF model (registered as installed), so its search
@@ -2467,6 +2472,9 @@ export function ModelsScreen({
                     </span>
                   ) : isInstalled ? (
                     <>
+                      {m.notShared ? (
+                        <span className="text-xs text-neutral-500">{m.description}</span>
+                      ) : (
                       <button
                         onClick={() => {
                           void activateModel(m.id)
@@ -2477,6 +2485,7 @@ export function ModelsScreen({
                       >
                         Use this model
                       </button>
+                      )}
                       {!m.id.startsWith('external:') && (
                         <IconTip label="Delete">
                           <Button

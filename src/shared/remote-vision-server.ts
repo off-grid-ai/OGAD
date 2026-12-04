@@ -86,6 +86,8 @@ export interface RemoteVisionInventoryModel {
   tags: readonly string[]
   remoteServerId: string
   remoteModelId: string
+  /** The server's shared list is known and no longer has this pick. The pick stays saved. */
+  notShared?: boolean
 }
 
 const REMOTE_VISION_MODEL_PREFIX = 'remote-vision:'
@@ -130,12 +132,21 @@ export function remoteVisionInventoryModels(
       const name = describeModel(remoteVisionModelId(server.id, modelId), {
         remote: [{ serverId: server.id, models: advertised ?? [] }]
       }).displayName
+      // A pick the server stopped sharing stays saved (it comes back when shared again), but the
+      // card says so instead of offering Use. An unknown list (never fetched) says nothing.
+      const serverName = remoteServerDisplayName(server.name)
+      const notShared =
+        (server.modelCatalog?.length ?? 0) > 0 &&
+        !server.modelCatalog!.some((model) => model.id === modelId)
       return {
         id: remoteVisionModelId(server.id, modelId),
         name,
         kind,
-        org: remoteServerDisplayName(server.name),
-        description: `Runs through ${remoteServerDisplayName(server.name)}.`,
+        org: serverName,
+        description: notShared
+          ? `${serverName} isn't sharing this model now.`
+          : `Runs through ${serverName}.`,
+        ...(notShared ? { notShared: true } : {}),
         files: [] as [],
         tags,
         remoteServerId: server.id,
