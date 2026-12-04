@@ -36,10 +36,9 @@ DONE:
 [x] 1 <step>
 [x] 2 <step>
 REASON: <evaluator verdict that caused the re-plan>
-NEXT: the first new step is number 3
 ```
 
-NEXT is there when DONE has steps: the re-plan numbers its first step with it (a plan that starts lower is not read).
+The re-plan returns only the remaining steps, numbered from 1; they follow the DONE steps. A DONE step that came undone is planned again.
 
 ### Response
 
