@@ -14,7 +14,15 @@
  * is excluded from in-process coverage like the other rail hosts - exercised
  * on a real display in the e2e tour and the real-machine pass, not here.
  */
-import { BrowserWindow, WebContentsView, app, ipcMain, shell, type WebContents } from 'electron'
+import {
+  BrowserWindow,
+  WebContentsView,
+  app,
+  ipcMain,
+  session as electronSession,
+  shell,
+  type WebContents
+} from 'electron'
 import { existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { createBrowserVisionScreen } from './browser-vision-screen'
@@ -51,6 +59,9 @@ import { BrowserBookmarksStore } from './browser-bookmarks-store'
 import { BrowserOpenTabsStore } from './browser-open-tabs-store'
 import { BrowserDownloads } from './browser-downloads'
 import { PERSONAL_BROWSER_PARTITION, prepareBrowserPartition } from './browser-partition'
+import { importBrowserCookies, importSites, importSources } from './browser-cookie-import'
+import { normalizeBrowserAddress } from './browser-address'
+import type { BrowserImportRequest } from '../../shared/browser-library'
 import { attachPageMenu } from './browser-page-input'
 import { browserShortcut, type BrowserShortcut } from './browser-shortcuts'
 import { fillVaultLogin, hasLoginForm, vaultStateFor } from './browser-vault-fill'
@@ -131,32 +142,6 @@ interface Rect {
 }
 
 type BrowserTaskState = BrowserTaskPointer & { sessionId: string }
-
-/** Convert what the user enters in the address field to a safe web URL. A host
- *  gets HTTPS; other text becomes a search. The browser rail never accepts
- *  file:, javascript:, or app protocols from this surface. */
-export function normalizeBrowserAddress(input: string): string | null {
-  const value = input.trim()
-  if (!value) {
-    return null
-  }
-  if (/^https?:\/\//i.test(value)) {
-    try {
-      const parsed = new URL(value)
-      return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null
-    } catch {
-      return null
-    }
-  }
-  if (!/\s/.test(value) && value.includes('.')) {
-    try {
-      return new URL(`https://${value}`).toString()
-    } catch {
-      return null
-    }
-  }
-  return `https://www.google.com/search?q=${encodeURIComponent(value)}`
-}
 
 /** Use an address that the user wrote explicitly. This removes a full visual
  * model round trip for simple "open example.com" tasks. */
@@ -1175,6 +1160,22 @@ class BrowserHost implements BrowserRailHost {
     return name.trim() && existsSync(file) ? file : null
   }
 
+  /** Browsers on this computer whose sign-ins can be copied in. */
+  listImportSources(): ReturnType<typeof importSources> {
+    return importSources()
+  }
+
+  /** The sites a browser profile holds sign-ins for, so the person can choose. */
+  listImportSites(sourceId: string, profileDir: string): ReturnType<typeof importSites> {
+    return importSites(sourceId, profileDir)
+  }
+
+  /** Copy a browser's sign-ins into the person's own partition, where Web Use runs too. */
+  importSignIns(request: BrowserImportRequest): ReturnType<typeof importBrowserCookies> {
+    const partition = this.partitionFor(undefined)
+    return importBrowserCookies(request, electronSession.fromPartition(partition))
+  }
+
   listSandboxProfiles(): ReturnType<typeof sandboxProfiles> {
     return sandboxProfiles()
   }
@@ -1970,6 +1971,26 @@ export function registerBrowserViewIpc(): void {
       : { ok: false, reason: 'no_login' }
   )
   ipcMain.handle('browser:sandbox-profiles', () => browserHost().listSandboxProfiles())
+  ipcMain.handle('browser:import-sources', () => browserHost().listImportSources())
+  ipcMain.handle('browser:import-sites', (_e, sourceId: unknown, profileDir: unknown) =>
+    typeof sourceId === 'string' && typeof profileDir === 'string'
+      ? browserHost().listImportSites(sourceId, profileDir)
+      : []
+  )
+  ipcMain.handle('browser:import-sign-ins', (_e, request: unknown) => {
+    const input = (request ?? {}) as Partial<BrowserImportRequest>
+    if (typeof input.sourceId !== 'string' || typeof input.profileDir !== 'string') {
+      return { ok: false, reason: 'not_found' }
+    }
+    const sites = Array.isArray(input.sites)
+      ? input.sites.filter((site): site is string => typeof site === 'string')
+      : undefined
+    return browserHost().importSignIns({
+      sourceId: input.sourceId,
+      profileDir: input.profileDir,
+      ...(sites ? { sites } : {})
+    })
+  })
   ipcMain.handle('browser:open-sandbox-profile', (_e, profileId: unknown) =>
     typeof profileId === 'string' ? browserHost().openSandboxProfile(profileId) : null
   )

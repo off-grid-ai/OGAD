@@ -1,0 +1,205 @@
+{
+ "title": "Sign-in import from other browsers",
+ "verdict": "",
+ "lenses": [
+  {
+   "name": "Tech",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Design",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Product",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Business",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Quality",
+   "verdict": "GO",
+   "line": ""
+  }
+ ],
+ "map": [],
+ "collides": [
+  "Vault"
+ ],
+ "platforms": [
+  {
+   "name": "Linux",
+   "shown": true
+  }
+ ],
+ "missing": [
+  {
+   "name": "Built-in browser \u00b7 Linux",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Built-in browser \u00b7 Mac",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Built-in browser \u00b7 Windows",
+   "why": "not shot yet"
+  }
+ ],
+ "noScreen": [],
+ "proven": [],
+ "graph": {
+  "concepts": [
+   {
+    "key": "browser",
+    "name": "Built-in browser",
+    "does": "",
+    "files": 20,
+    "tests": 10,
+    "rows": [
+     "#157 Built-in browser-library Sign-ins tab imports all sign-ins",
+     "#158 Built-in browser-library Sign-ins tab imports chosen sites only",
+     "#159 Built-in browser-library Sign-ins tab on Windows",
+     "#160 Built-in browser-library first-run offer to bring sign-ins"
+    ]
+   }
+  ],
+  "places": [
+   {
+    "key": "desktop",
+    "name": "Desktop",
+    "path": "desktop",
+    "n": 18,
+    "live": {
+     "branch": "release/sync-prefs-fixes",
+     "files": [
+      "desktop/src/main/browser/browser-cookie-import.ts",
+      "desktop/src/main/browser/browser-host.ts",
+      "desktop/src/shared/browser-library.ts"
+     ]
+    }
+   },
+   {
+    "key": "desktop-pro",
+    "name": "Desktop Pro",
+    "path": "desktop/pro",
+    "n": 2,
+    "live": {
+     "branch": "release/sync-prefs-fixes",
+     "files": [
+      "desktop/pro/renderer/components/browser/tasks/BrowserChrome.tsx",
+      "desktop/pro/renderer/components/browser/tasks/BrowserLibraryPanel.tsx"
+     ]
+    }
+   }
+  ],
+  "edges": [
+   {
+    "c": "browser",
+    "s": "desktop",
+    "n": 18,
+    "layers": {
+     "logic": 18
+    },
+    "tests": 9,
+    "files": [
+     "desktop/src/main/browser/browser-bookmarks-store.ts",
+     "desktop/src/main/browser/browser-commit-gate.ts",
+     "desktop/src/main/browser/browser-cookie-import.ts",
+     "desktop/src/main/browser/browser-downloads.ts",
+     "desktop/src/main/browser/browser-host.ts",
+     "desktop/src/main/browser/browser-open-tabs-store.ts",
+     "desktop/src/main/browser/browser-page-input.ts",
+     "desktop/src/main/browser/browser-partition.ts",
+     "desktop/src/main/browser/browser-secret-scrub.ts",
+     "desktop/src/main/browser/browser-session-store.ts",
+     "desktop/src/main/browser/browser-shortcuts.ts",
+     "desktop/src/main/browser/browser-user-agent.ts",
+     "desktop/src/main/browser/browser-vault-fill.ts",
+     "desktop/src/main/browser/browser-visits-store.ts",
+     "desktop/src/main/browser/extension-browser-host.ts",
+     "desktop/src/main/browser/sandbox-profiles.ts",
+     "desktop/src/shared/browser-library.ts",
+     "desktop/src/shared/browser-session.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "browser",
+    "s": "desktop-pro",
+    "n": 2,
+    "layers": {
+     "view": 2
+    },
+    "tests": 1,
+    "files": [
+     "desktop/pro/renderer/components/browser/tasks/BrowserChrome.tsx",
+     "desktop/pro/renderer/components/browser/tasks/BrowserLibraryPanel.tsx"
+    ],
+    "more": 0
+   }
+  ],
+  "platforms": [
+   {
+    "name": "Linux",
+    "n": 9,
+    "by": {
+     "browser": []
+    },
+    "first": "desktop-offer"
+   }
+  ],
+  "pedges": [
+   {
+    "s": "desktop",
+    "p": "Linux"
+   },
+   {
+    "s": "desktop-pro",
+    "p": "Linux"
+   }
+  ],
+  "collides": [
+   {
+    "a": "browser",
+    "b": "vault",
+    "name": "Vault",
+    "n": 2,
+    "files": [
+     "desktop/src/main/browser/browser-vault-fill.ts",
+     "desktop/src/main/browser/browser-secret-scrub.ts"
+    ]
+   }
+  ],
+  "inside": [],
+  "calls": [
+   {
+    "id": "windows-locked",
+    "title": "On Windows, most sign-ins stay locked",
+    "kind": "product",
+    "s": "desktop",
+    "screen": "desktop-imported"
+   },
+   {
+    "id": "web-use-signed-in",
+    "title": "Web Use runs with the imported sign-ins",
+    "kind": "privacy",
+    "s": "desktop",
+    "screen": "desktop-library"
+   },
+   {
+    "id": "mac-windows-shots",
+    "title": "Shots are Linux only",
+    "kind": "release",
+    "s": "desktop",
+    "screen": "desktop-library"
+   }
+  ]
+ }
+}

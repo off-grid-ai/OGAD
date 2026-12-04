@@ -1,4 +1,5 @@
 import type { RuntimeBackend } from '../shared/runtime-backends'
+import { UI_MOTION_CHANNEL, type MotionPreference } from '../shared/ui-motion'
 import type { PerformancePackStatus } from '../shared/performance-pack'
 import type { EngineUpdateStatus } from '../shared/engine-updates'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
@@ -35,6 +36,10 @@ import type {
   BrowserChromeCommand,
   BrowserDownload,
   BrowserFillOutcome,
+  BrowserImportRequest,
+  BrowserImportResult,
+  BrowserImportSite,
+  BrowserImportSource,
   BrowserFindResult,
   BrowserVaultState,
   BrowserVisit
@@ -94,6 +99,9 @@ const offGridApi = {
     ipcRenderer.sendSync('pro:entitlement-bootstrap-enabled') === true,
   // Host OS, bridged once so renderer copy and availability rules use the same value.
   platform: process.platform,
+  // Settings > UI > Animations: main gives every app window this prefers-reduced-motion.
+  setMotionPreference: (preference: MotionPreference): void =>
+    ipcRenderer.send(UI_MOTION_CHANNEL, preference),
   // Opt-in analytics. Main validates every report and sends nothing without consent.
   analytics: {
     consent: initialAnalyticsConsent(),
@@ -237,6 +245,12 @@ const offGridApi = {
       ipcRenderer.invoke('browser:sandbox-profiles'),
     openSandboxProfile: (profileId: string): Promise<{ sessionId: string } | null> =>
       ipcRenderer.invoke('browser:open-sandbox-profile', profileId),
+    importSources: (): Promise<BrowserImportSource[]> =>
+      ipcRenderer.invoke('browser:import-sources'),
+    importSites: (sourceId: string, profileDir: string): Promise<BrowserImportSite[]> =>
+      ipcRenderer.invoke('browser:import-sites', sourceId, profileDir),
+    importSignIns: (request: BrowserImportRequest): Promise<BrowserImportResult> =>
+      ipcRenderer.invoke('browser:import-sign-ins', request),
     onDownloadsState: (cb: (downloads: BrowserDownload[]) => void) => {
       const sub = (_e: unknown, downloads: BrowserDownload[]): void => cb(downloads)
       ipcRenderer.on('browser:downloads-state', sub)

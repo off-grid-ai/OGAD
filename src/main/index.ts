@@ -62,6 +62,7 @@ import {
 } from './licensing/license-service'
 import { PERSONAL_MESH_ENTITLEMENT_REVALIDATION_INTERVAL_MS } from '@offgrid/sync'
 import { setupLicenseIpc } from './license-ipc'
+import { setupUiMotionIpc } from './ui-motion'
 import { nativeImage } from 'electron'
 import {
   purgeLegacyChatImports,
@@ -636,6 +637,7 @@ app.whenReady().then(async () => {
   })
   initLicensing()
   setupLicenseIpc()
+  setupUiMotionIpc()
   const entitlementRefresh = setInterval(() => {
     refreshCachedProEntitlement()
     void revalidateProEntitlement('foreground')

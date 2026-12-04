@@ -231,9 +231,7 @@ export function buildLaunchArgs(i: LaunchArgsInput): string[] {
   // leaves one slot; a default follows the team rule (q8_0 when tight, V never q4_0, Gemma f16).
   // Single mode uses the person's choice for both.
   const team = (i.gatewayMode ?? 'single') === 'team'
-  const kv = team
-    ? llmSlotPlan(slotInput(i)).kv
-    : { k: i.kvCacheType, v: i.kvCacheType }
+  const kv = team ? llmSlotPlan(slotInput(i)).kv : { k: i.kvCacheType, v: i.kvCacheType }
   // FlashAttention: faster + lower memory. Required for a quantized KV cache.
   if (i.flashAttn || kv.k !== 'f16' || kv.v !== 'f16') {
     args.push('--flash-attn', 'on')
@@ -249,8 +247,10 @@ export function buildLaunchArgs(i: LaunchArgsInput): string[] {
   if (typeof i.threads === 'number' && i.threads > 0) {
     args.push('-t', String(i.threads))
   }
-  if (typeof i.batchSize === 'number') {
-    args.push('-b', String(i.batchSize))
+  // A batch below 1 aborts llama-server (GGML_ASSERT n_outputs >= 1, llama.cpp#28525): a 0 that
+  // reached the settings, from a sync or an old value, falls back to the default batch instead.
+  if (typeof i.batchSize === 'number' && Number.isFinite(i.batchSize) && i.batchSize >= 1) {
+    args.push('-b', String(Math.floor(i.batchSize)))
   } else if (i.spillBatch) {
     // Experts on the CPU: a wide batch keeps prompt reading on the GPU busy.
     args.push('-b', String(i.spillBatch), '-ub', String(i.spillBatch))
@@ -322,8 +322,7 @@ export function launchArgsChanged(
     (patch.kvCacheType !== undefined && patch.kvCacheType !== current.kvCacheType) ||
     (typeof patch.flashAttn === 'boolean' && patch.flashAttn !== current.flashAttn) ||
     (typeof patch.gpuLayers === 'number' && patch.gpuLayers !== current.gpuLayers) ||
-    (patch.gpuPlacement !== undefined &&
-      patch.gpuPlacement !== (current.gpuPlacement ?? 'auto')) ||
+    (patch.gpuPlacement !== undefined && patch.gpuPlacement !== (current.gpuPlacement ?? 'auto')) ||
     (typeof patch.threads === 'number' && patch.threads !== current.threads) ||
     (typeof patch.batchSize === 'number' && patch.batchSize !== current.batchSize) ||
     (patch.speculativeDecoding !== undefined &&
@@ -331,8 +330,7 @@ export function launchArgsChanged(
     (typeof patch.speculativeDraftMax === 'number' &&
       patch.speculativeDraftMax !== (current.speculativeDraftMax ?? 0)) ||
     (typeof patch.draftModel === 'string' && patch.draftModel !== current.draftModel) ||
-    (patch.gatewayMode !== undefined &&
-      patch.gatewayMode !== (current.gatewayMode ?? 'single')) ||
+    (patch.gatewayMode !== undefined && patch.gatewayMode !== (current.gatewayMode ?? 'single')) ||
     (patch.gatewayClients !== undefined &&
       patch.gatewayClients !== (current.gatewayClients ?? null))
   )

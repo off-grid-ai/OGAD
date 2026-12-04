@@ -390,6 +390,9 @@ function AppContent(): React.JSX.Element {
     setProReady(true)
   }, [])
   const TaskWorkspace = proReady ? getSlot(SLOTS.taskWorkspace) : undefined
+  // The Tasks page puts the task panel's buttons on its own title line, so the panel needs no
+  // header row of its own under the page title.
+  const [taskHeaderActions, setTaskHeaderActions] = useState<HTMLElement | null>(null)
   // Rendered at the app root, NOT inside the route switch: a running task follows the user across
   // navigation, so a route-scoped mount would unmount it exactly when it is wanted.
   const TaskFloatingView = proReady ? getSlot(SLOTS.taskFloatingView) : undefined
@@ -1686,8 +1689,16 @@ function AppContent(): React.JSX.Element {
                       />
                     ) : viewMode === 'tasks' ? (
                       TaskWorkspace ? (
-                        <PageShell fill title="Tasks">
-                          <TaskWorkspace standalone onDetailModeChange={setTaskDetailSidebarMode} />
+                        <PageShell
+                          fill
+                          title="Tasks"
+                          actions={<div ref={setTaskHeaderActions} className="flex items-center" />}
+                        >
+                          <TaskWorkspace
+                            standalone
+                            headerActions={taskHeaderActions}
+                            onDetailModeChange={setTaskDetailSidebarMode}
+                          />
                         </PageShell>
                       ) : (
                         <UpgradeScreen feature={getProFeature(viewMode)} />

@@ -377,7 +377,7 @@ export function Settings({
 
             <SettingsCard
               title="UI"
-              summary="Choose whether buttons and cards animate when you hover and click."
+              summary="Turn animations on or off, everywhere or just on hover and click."
               delay={0.448}
             >
               <UiSettingsSection />

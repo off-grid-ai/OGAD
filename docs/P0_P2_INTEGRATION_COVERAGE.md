@@ -20,21 +20,21 @@ manual claim does not count as complete integration coverage.
   - P0 partial: 68.
   - P0 open: 2.
   - P0 left: 70.
-  - P1: 72 total.
+  - P1: 76 total.
   - P1 complete: 12.
-  - P1 partial: 60.
+  - P1 partial: 64.
   - P1 open: 0.
-  - P1 left: 60.
+  - P1 left: 64.
   - P2: 10 total.
   - P2 complete: 3.
   - P2 partial: 7.
   - P2 open: 0.
   - P2 left: 7.
-  - Overall: 156 total.
+  - Overall: 160 total.
   - Overall complete: 19.
-  - Overall partial: 135.
+  - Overall partial: 139.
   - Overall open: 2.
-  - Overall left: 137.
+  - Overall left: 141.
 - Complete P0 journeys:
   - #9 - Fresh onboarding completes.
   - #79 - Gateway models endpoint.
@@ -67,7 +67,8 @@ manual claim does not count as complete integration coverage.
   - #11, #14, #16, #18, #19, #20, #21, #22, #23, #24, #35, #36, #37, #40, #45, #47,
     #49, #54, #57, #58, #60, #64, #65, #66, #67, #70, #72, #77, #78, #81, #82, #88,
     #91, #92, #93, #98, #101, #102, #103, #105, #107, #108, #109, #110, #111, #113,
-    #114, #115, #120, #123, #131, #133, #139, #141, #142, #143, #146, #149, #154, #156.
+    #114, #115, #120, #123, #131, #133, #139, #141, #142, #143, #146, #149, #154, #156,
+    #157, #158, #159, #160.
 - Partial P2 journeys left:
   - #31, #50, #55, #104, #124, #152, #153.
 - Open journeys:

@@ -1,0 +1,146 @@
+[
+ {
+  "id": "offer",
+  "name": "Offer on first open",
+  "group": "First-run offer",
+  "what": "The first time the browser opens: bring your sign-ins from the browser and profile used last. Import all, Choose sites or Not now.",
+  "file": "screens/offer.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-04T11:10:00Z",
+    "file": "screens/offer.jpg"
+   }
+  ]
+ },
+ {
+  "id": "offer-done",
+  "name": "Offer: imported",
+  "group": "First-run offer",
+  "what": "After Import all: the result line, and the page reloaded signed in.",
+  "file": "screens/offer-done.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-04T11:10:00Z",
+    "file": "screens/offer-done.jpg"
+   }
+  ]
+ },
+ {
+  "id": "offer-chose",
+  "name": "Offer: choose sites",
+  "group": "First-run offer",
+  "what": "Choose sites closes the strip and opens the Sign-ins tab.",
+  "file": "screens/offer-chose.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-04T11:10:00Z",
+    "file": "screens/offer-chose.jpg"
+   }
+  ]
+ },
+ {
+  "id": "offer-gone",
+  "name": "Asked once",
+  "group": "First-run offer",
+  "what": "Opened again after answering: no strip; the page stays signed in.",
+  "file": "screens/offer-gone.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-04T11:10:00Z",
+    "file": "screens/offer-gone.jpg"
+   }
+  ]
+ },
+ {
+  "id": "library",
+  "name": "Browser library",
+  "group": "Sign-ins",
+  "what": "The built-in browser's library. A Sign-ins tab sits beside History, Bookmarks and Downloads.",
+  "file": "screens/v/library-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Before: no Sign-ins tab",
+    "at": "2026-12-04T03:00:00Z",
+    "file": "screens/v/library-1.jpg",
+    "what": "main today: History, Bookmarks, Downloads, Test accounts (dev only)."
+   },
+   {
+    "v": 2,
+    "label": "Sign-ins tab",
+    "at": "2026-12-04T10:30:00Z",
+    "file": "screens/v/library-2.jpg",
+    "what": "Brave \u00b7 Personal picked, every site ticked, Import all sign-ins."
+   }
+  ]
+ },
+ {
+  "id": "profile-picker",
+  "name": "Pick a browser profile",
+  "group": "Sign-ins",
+  "what": "Each browser profile on this computer, by the name given in that browser.",
+  "file": "screens/profile-picker.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-04T10:30:00Z",
+    "file": "screens/profile-picker.jpg"
+   }
+  ]
+ },
+ {
+  "id": "chosen-sites",
+  "name": "Choose sites",
+  "group": "Sign-ins",
+  "what": "Untick sites to leave them out; the button counts what is left.",
+  "file": "screens/chosen-sites.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-04T10:30:00Z",
+    "file": "screens/chosen-sites.jpg"
+   }
+  ]
+ },
+ {
+  "id": "imported",
+  "name": "Imported, signed in",
+  "group": "Sign-ins",
+  "what": "After Import all sign-ins: Signed in to 10 sites \u00b7 33 cookies. The page behind now reads Signed in as Alex Rivera.",
+  "file": "screens/imported.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-04T10:30:00Z",
+    "file": "screens/imported.jpg",
+    "what": "After Import all sign-ins: Signed in to 10 sites \u00b7 33 cookies. The page behind now reads Signed in as Alex Rivera."
+   }
+  ]
+ },
+ {
+  "id": "no-browsers",
+  "name": "No browser found",
+  "group": "Sign-ins",
+  "what": "No Chrome, Brave, Edge or Chromium profile on this computer.",
+  "file": "screens/no-browsers.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-04T10:30:00Z",
+    "file": "screens/no-browsers.jpg"
+   }
+  ]
+ }
+]
