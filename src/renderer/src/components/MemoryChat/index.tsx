@@ -6,6 +6,7 @@ import { openFailureStep } from '@/lib/failure-step'
 import { explainFailure } from '@offgrid/failures'
 import { FEATURE_NAMES } from '@offgrid/features'
 import { reportChatInput } from '@renderer/lib/usage-tracker'
+import { isNewChatShortcut } from '@renderer/lib/useNewChatShortcut'
 import { restoredStreamMessage, withRestoredStream } from '@renderer/lib/chat-stream-restore'
 import { stopChatRun } from '@renderer/lib/chat-stop'
 import { observeOwnedRun, type RunEvent } from '@renderer/lib/chat-run-owner'
@@ -1909,10 +1910,10 @@ export function MemoryChat({
     setApprovalSetup(null)
   }, [setConvMessages])
 
-  // ⌘T on macOS, Ctrl+T on Windows and Linux: a new chat, like a new browser tab.
+  // ⌘N or ⌘T on macOS, Ctrl+N or Ctrl+T on Windows and Linux: a new chat, like a new browser tab.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 't') return
+      if (!isNewChatShortcut(e)) return
       // In the split view only the pane you are typing in starts the new chat.
       const focusedPane =
         document.activeElement?.closest('[data-chat-pane]')?.getAttribute('data-chat-pane') ??

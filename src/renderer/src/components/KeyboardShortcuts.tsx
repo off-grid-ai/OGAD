@@ -18,10 +18,19 @@ interface Shortcut {
 const PRIMARY_MODIFIER_KEY = isMac() ? '⌘' : 'Ctrl'
 
 const SHORTCUTS: Shortcut[] = [
+  {
+    keys: [PRIMARY_MODIFIER_KEY, 'N'],
+    action: 'New chat',
+    note: `From any page. ${PRIMARY_MODIFIER_KEY} T works too.`
+  }, // lib/useNewChatShortcut.ts
   { keys: [PRIMARY_MODIFIER_KEY, 'K'], action: 'Open command palette' }, // CommandPalette.tsx
   { keys: [PRIMARY_MODIFIER_KEY, '['], action: 'Back' }, // App.tsx
   { keys: [PRIMARY_MODIFIER_KEY, ']'], action: 'Forward' }, // App.tsx
-  { keys: [PRIMARY_MODIFIER_KEY, '+ / - / 0'], action: 'Window zoom' }, // main/index.ts
+  {
+    keys: [PRIMARY_MODIFIER_KEY, '+ / - / 0'],
+    action: 'Text and screen size',
+    note: `Or hold ${PRIMARY_MODIFIER_KEY} and scroll. Also in Settings > UI.`
+  }, // main/window-zoom.ts
   {
     keys: [PRIMARY_MODIFIER_KEY, '⇧', 'C'],
     action: 'Clipboard quick-paste popup',

@@ -1,5 +1,6 @@
 import { appLocationPath, replaceAppLocation } from './lib/app-location'
 import { openModelsTab } from './lib/readiness-actions'
+import { useNewChatShortcut } from './lib/useNewChatShortcut'
 import { FEATURE_NAMES } from '@offgrid/features'
 import { TextMorph } from '@offgrid/operator-ui/operator/motion/text-morph'
 import { ChatDetail } from './components/ChatDetail'
@@ -553,6 +554,7 @@ function AppContent(): React.JSX.Element {
     openGallery?: boolean
     presetId?: string
     draftPrompt?: string
+    fresh?: boolean
   } | null>(null)
   // Navigation is unconditional. Leaving a chat with a task running used to prompt, because the
   // live view was lost on the way out; a running task now follows you in a floating card
@@ -564,6 +566,11 @@ function AppContent(): React.JSX.Element {
     // and the same entitlement check as the sidebar, never on a generic upgrade page.
     commitViewMode((destination as string) === 'god' ? 'explore' : destination)
   }, [])
+  const openNewChat = useCallback(
+    () => navigateTo('memory-chat', () => setChatTarget({ fresh: true })),
+    [navigateTo]
+  )
+  useNewChatShortcut(viewMode === 'memory-chat', openNewChat)
   // God (Pro) mounts through slots: its screen, an always-on root, and its nav item's dot.
   const GodScreen = proReady && isPro ? getSlot(SLOTS.godScreen) : undefined
   const GodRoot = proReady && isPro ? getSlot(SLOTS.godRoot) : undefined
