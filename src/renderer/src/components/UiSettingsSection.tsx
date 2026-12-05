@@ -6,7 +6,13 @@ import { Button } from './ui/button'
 import { IconTip } from './IconTip'
 import { isMac } from '@renderer/lib/device'
 import { ZOOM_MAX_LEVEL, ZOOM_MIN_LEVEL, zoomPercent } from '../../../shared/window-zoom'
-import { animationsOn, setAnimations, setUiAnimations, uiAnimationsOn } from '../ui-animations'
+import {
+  animationsOn,
+  setAnimations,
+  setUiAnimations,
+  uiAnimationsOn,
+  watchSystemAnimations
+} from '../ui-animations'
 import { backgroundDotsOn, setBackgroundDots } from '../ui-background'
 
 const MOD = isMac() ? '⌘' : 'Ctrl'
@@ -67,6 +73,8 @@ export function UiSettingsSection(): React.JSX.Element {
   const [allAnimations, setAllAnimations] = useState(animationsOn)
   const [animations, setHoverAnimations] = useState(uiAnimationsOn)
   const [dots, setDots] = useState(backgroundDotsOn)
+  // Until the person picks, the switch shows what the computer says, live.
+  useEffect(() => watchSystemAnimations(setAllAnimations), [])
   return (
     <>
       <SettingsRow

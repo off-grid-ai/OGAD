@@ -6,6 +6,7 @@ import {
   siteOf,
   toElectronCookie,
   importOutcome,
+  isPartitioned,
   copyHeldFile,
   BrowserFileInUseError,
   type ChromiumCookieRow
@@ -134,6 +135,18 @@ describe('importOutcome', () => {
       skipped: 12,
       sites: 4
     })
+  })
+})
+
+describe('isPartitioned', () => {
+  it('skips a cookie that belongs to one top-level site, so it never overwrites that site’s own', () => {
+    expect(isPartitioned({ top_frame_site_key: 'https://example.com' })).toBe(true)
+  })
+
+  it('imports an unpartitioned cookie, and every cookie of a database with no partition column', () => {
+    expect(isPartitioned({ top_frame_site_key: '' })).toBe(false)
+    expect(isPartitioned({ top_frame_site_key: null })).toBe(false)
+    expect(isPartitioned({})).toBe(false)
   })
 })
 

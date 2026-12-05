@@ -49,6 +49,17 @@ export function animationsOn(): boolean {
   return preference === 'on'
 }
 
+/** While Animations follows the computer, calls `onChange` with the switch's new state each time the
+ *  computer's reduced-motion setting changes. Returns the unsubscribe. */
+export function watchSystemAnimations(onChange: (on: boolean) => void): () => void {
+  const query = window.matchMedia(REDUCE_QUERY)
+  const listener = (event: MediaQueryListEvent): void => {
+    if (motionPreference() === 'system') onChange(!event.matches)
+  }
+  query.addEventListener('change', listener)
+  return () => query.removeEventListener('change', listener)
+}
+
 function sendMotionPreference(preference: MotionPreference): void {
   window.api.setMotionPreference(preference)
 }

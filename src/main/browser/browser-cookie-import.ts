@@ -210,6 +210,17 @@ export interface ChromiumCookieRow {
   is_secure: number
   is_httponly: number
   samesite: number
+  /** Set on a partitioned (CHIPS) cookie: the top-level site it belongs to. Empty or absent otherwise. */
+  top_frame_site_key?: string | null
+}
+
+/**
+ * A partitioned cookie belongs to one top-level site, inside a frame embedded there. Electron's
+ * cookies.set makes only unpartitioned cookies, so importing one would overwrite the site's own
+ * cookie of the same name, a sign-in included. They are skipped: an embed's cookie is never a sign-in.
+ */
+export function isPartitioned(row: Pick<ChromiumCookieRow, 'top_frame_site_key'>): boolean {
+  return Boolean(row.top_frame_site_key)
 }
 
 const SAME_SITE: Record<number, CookiesSetDetails['sameSite']> = {
@@ -349,9 +360,14 @@ function readCookies(file: string): { rows: StoredCookie[]; hostPrefixed: boolea
     try {
       const meta = db.prepare("SELECT value FROM meta WHERE key = 'version'").get() as
         { value: string } | undefined
+      // Older databases have no partition column: every cookie there is unpartitioned.
+      const columns = db.prepare('PRAGMA table_info(cookies)').all() as { name: string }[]
+      const partition = columns.some((column) => column.name === 'top_frame_site_key')
+        ? ', top_frame_site_key'
+        : ''
       const rows = db
         .prepare(
-          'SELECT host_key, name, path, expires_utc, has_expires, is_secure, is_httponly, samesite, value, encrypted_value FROM cookies'
+          `SELECT host_key, name, path, expires_utc, has_expires, is_secure, is_httponly, samesite, value, encrypted_value${partition} FROM cookies`
         )
         .all() as StoredCookie[]
       return { rows, hostPrefixed: Number(meta?.value ?? 0) >= HOST_PREFIX_DB_VERSION }
@@ -403,6 +419,10 @@ export async function importBrowserCookies(
     for (const row of rows) {
       const site = siteOf(row.host_key)
       if (wanted && !wanted.has(site)) continue
+      if (isPartitioned(row)) {
+        skipped++
+        continue
+      }
       const encrypted = Buffer.from(row.encrypted_value)
       const value =
         encrypted.length > 0 ? decryptCookieValue(encrypted, keys, hostPrefixed) : row.value
