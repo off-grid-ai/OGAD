@@ -12,7 +12,8 @@
       "win-cudart": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
       "win-vulkan": "773341304d3cec928b746586ecc2d7d08a8a03e12dbaef13bc01b5353b1de87e",
       "win-cpu": "617e10f8d9ad0029660fa2507c330e2141f98fb29c8712af6f4e4af7a2b3785f"
-    }
+    },
+    "minApp": "0.0.62"
   },
   "prism": {
     "repo": "PrismML-Eng/llama.cpp",
@@ -24,7 +25,8 @@
       "win-cuda": "b8fc8ed66a77b946792c03d388df1f935acd292d59c8568468ea38d1f457b499",
       "win-vulkan": "9c9799c56a5290079fe0b40be79278eb54ba2c07392a33e1f67dd3df6f3ffcfc",
       "win-cpu": "0d130c303efab5a3703695357ba92946024f97df91701616c56879fe7f50c022"
-    }
+    },
+    "minApp": "0.0.62"
   },
   "sd": {
     "repo": "leejet/stable-diffusion.cpp",
