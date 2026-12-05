@@ -8,8 +8,8 @@ import { getRegisteredSettingsSections } from '../../bootstrap/sectionRegistry'
 // pro has filled.
 //
 // Free build: each slot with placeholder copy renders a dimmed ProPlaceholder; a
-// slot with `placeholder: null` (e.g. "Your Pro plan") renders nothing until pro
-// registers it. Pro build: core renders the registered section component in the
+// slot with `placeholder: null` renders nothing until pro registers it, unless core draws its own
+// card there (`freeCard`, e.g. "Your Pro plan"). Pro build: core renders the registered section component in the
 // slot's position.
 
 export interface ProSettingsSlot {
@@ -21,6 +21,8 @@ export interface ProSettingsSlot {
   placeholder: { title: string; description: string } | null
   /** Copy shown to an entitled user when a section is unavailable on this platform. */
   comingSoonDescription?: string
+  /** Core draws its own working card here until Pro registers the section. */
+  freeCard?: boolean
 }
 
 // Array order IS the render order in the Settings screen (between "Setup & health"
@@ -82,8 +84,9 @@ export const PRO_SETTINGS_SLOTS: ProSettingsSlot[] = [
         'Preferences distilled from the suggestions you dismiss, fed back to your assistant so it gets sharper over time.'
     }
   },
-  // "Your Pro plan" has no free teaser — only shown once pro registers it.
-  { id: 'pro-plan', delay: 0.3, placeholder: null }
+  // "Your Pro plan": before Pro is on, Settings shows Get Pro and the license-key entry here
+  // (ProPlanUnlock), so a buyer always finds where the key goes.
+  { id: 'pro-plan', delay: 0.3, placeholder: null, freeCard: true }
 ]
 
 /** The Settings destinations that land on a card. A slot with no free placeholder draws nothing
@@ -93,9 +96,9 @@ export function drawnSettingsDestinations<T extends { subroute: string }>(
 ): T[] {
   const registered = new Set(getRegisteredSettingsSections().map(({ id }) => id))
   const drawsNothing = new Set(
-    PRO_SETTINGS_SLOTS.filter((slot) => !slot.placeholder && !registered.has(slot.id)).map(
-      ({ id }) => id
-    )
+    PRO_SETTINGS_SLOTS.filter(
+      (slot) => !slot.placeholder && !slot.freeCard && !registered.has(slot.id)
+    ).map(({ id }) => id)
   )
   return destinations.filter(({ subroute }) => !drawsNothing.has(subroute))
 }

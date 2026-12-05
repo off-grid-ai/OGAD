@@ -29,7 +29,11 @@ beforeEach(() => {
     removeEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) =>
       listeners.delete(listener)
   }))
-  ;(window as unknown as { api: unknown }).api = { setMotionPreference: vi.fn() }
+  ;(window as unknown as { api: unknown }).api = {
+    setMotionPreference: vi.fn(),
+    // The main process's saved zoom level, which the Size row reads.
+    zoom: { get: async () => 0, onChange: () => () => {} }
+  }
 })
 
 afterEach(cleanup)

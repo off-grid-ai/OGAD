@@ -24,11 +24,12 @@ import { StrictMode, type FC } from 'react'
 import { MotionConfig } from 'motion/react'
 import { CSPProvider } from '@base-ui/react/csp-provider'
 import { createRoot } from 'react-dom/client'
-import { AliveProvider, LivingField } from '@offgrid/operator-ui/operator/alive'
+import { AliveProvider } from '@offgrid/operator-ui/operator/alive'
 import App from './App'
 import { TooltipProvider } from './components/ui/tooltip'
 import { AppLanguageRoot } from './components/AppLanguageRoot'
 import { AIRequestLogs } from './components/AIRequestLogs'
+import { AppBackground } from './components/AppBackground'
 
 // The quick-paste popup is a Pro feature; its component lives in the pro package.
 // The Vite alias resolves `@offgrid/pro/renderer` to a stub in free builds (which
@@ -111,7 +112,7 @@ void applyAppLanguage()
                 <>
                   {/* The breathing background lives in the main window only; the floating
                 overlays above stay transparent. */}
-                  <LivingField />
+                  <AppBackground />
                   <TooltipProvider delayDuration={300}>
                     <AppLanguageRoot>
                       <App />

@@ -205,6 +205,37 @@ export function LicenseActivation(): React.ReactElement {
   )
 }
 
+/**
+ * Settings > Your Pro plan before Pro is on: the same Get Pro and license-key entry the upgrade
+ * screen has, so a buyer finds where the key goes without opening a locked feature first. Once Pro
+ * activates, the Pro package's own plan section takes this slot.
+ */
+export function ProPlanUnlock(): React.ReactElement {
+  return (
+    <div className="flex max-w-md flex-col gap-3">
+      <LicenceNotice />
+      <Button
+        className="self-start"
+        onClick={() => {
+          flow.step('pro_upgrade', 'paywall_viewed')
+          openExternal(withUtm(PRO_PAY_URL, 'settings-pro-plan'))
+        }}
+      >
+        Get Pro <ArrowSquareOut weight="bold" className="h-4 w-4" />
+      </Button>
+      <p className="text-xs text-neutral-500">
+        One-time purchase. Runs on your device, with no subscription, no cloud and no account.
+      </p>
+      {__OFFGRID_PRO__ ? (
+        <>
+          <div className="border-t border-neutral-800" />
+          <LicenseActivation />
+        </>
+      ) : null}
+    </div>
+  )
+}
+
 // Shown in the free build when a Pro tab is opened. Pro is launching soon — this
 // writes up what the feature will do and points to early access (free waitlist)
 // or paying now (lifetime free + first access). People who've already paid are

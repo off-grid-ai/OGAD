@@ -28,7 +28,11 @@ export function modelSetupErrorMessage(error: string): string {
   }
   if (/cancel(?:led|ed)/i.test(error)) return 'Download canceled.'
   if (/^(The setup plan changed\.|Select at least one model)/.test(error)) return error
-  if (/\b(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND)\b|fetch failed|network|HTTP \d{3}/i.test(error)) {
+  if (/is no longer on Hugging Face|only shares .+ with signed-in accounts/.test(error))
+    return error
+  if (
+    /\b(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND)\b|fetch failed|network|HTTP \d{3}/i.test(error)
+  ) {
     return 'The download failed. Check your connection, then retry.'
   }
   return 'Could not set up the model. Try again. Technical details are in the app log.'
