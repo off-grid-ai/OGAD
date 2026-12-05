@@ -21,6 +21,7 @@ export type UtmSurface =
   | 'upgrade-mobile'
   | 'upgrade-website'
   | 'onboarding-guide'
+  | 'settings-pro-plan'
 
 /** `url` with the desktop UTM tags in its query, before any `#fragment`. */
 export function withUtm(url: string, surface: UtmSurface): string {
