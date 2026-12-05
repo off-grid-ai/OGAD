@@ -1,5 +1,11 @@
 import type { RuntimeBackend } from '../shared/runtime-backends'
 import { UI_MOTION_CHANNEL, type MotionPreference } from '../shared/ui-motion'
+import {
+  ZOOM_CHANGED_CHANNEL,
+  ZOOM_GET_CHANNEL,
+  ZOOM_STEP_CHANNEL,
+  type ZoomStep
+} from '../shared/window-zoom'
 import type { PerformancePackStatus } from '../shared/performance-pack'
 import type { EngineUpdateStatus } from '../shared/engine-updates'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
@@ -102,6 +108,16 @@ const offGridApi = {
   // Settings > UI > Animations: main gives every app window this prefers-reduced-motion.
   setMotionPreference: (preference: MotionPreference): void =>
     ipcRenderer.send(UI_MOTION_CHANNEL, preference),
+  // Settings > UI > Size: the one saved zoom level every app window shows.
+  zoom: {
+    get: (): Promise<number> => ipcRenderer.invoke(ZOOM_GET_CHANNEL),
+    step: (step: ZoomStep): Promise<number> => ipcRenderer.invoke(ZOOM_STEP_CHANNEL, step),
+    onChange: (listener: (level: number) => void): (() => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, level: number): void => listener(level)
+      ipcRenderer.on(ZOOM_CHANGED_CHANNEL, handler)
+      return () => ipcRenderer.removeListener(ZOOM_CHANGED_CHANNEL, handler)
+    }
+  },
   // Opt-in analytics. Main validates every report and sends nothing without consent.
   analytics: {
     consent: initialAnalyticsConsent(),
@@ -943,7 +959,10 @@ const offGridApi = {
     ipcRenderer.invoke('vision:remote-server:set', update),
   testRemoteVisionServer: (update: RemoteVisionServerUpdate) =>
     ipcRenderer.invoke('vision:remote-server:test', update),
-  probeRemoteImageInput: (update: RemoteVisionServerUpdate, modelId: string): Promise<boolean | null> =>
+  probeRemoteImageInput: (
+    update: RemoteVisionServerUpdate,
+    modelId: string
+  ): Promise<boolean | null> =>
     ipcRenderer.invoke('vision:remote-server:probe-images', update, modelId),
   removeRemoteVisionServer: (serverId: string) =>
     ipcRenderer.invoke('vision:remote-server:remove', serverId),
