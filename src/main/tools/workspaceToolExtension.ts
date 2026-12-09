@@ -21,6 +21,7 @@ import {
   describeCommand,
   diffLines,
   folderToOffer,
+  allowsEverything,
   foldersForChat,
   formatDiff,
   isProtectedWrite,
@@ -128,7 +129,10 @@ export class WorkspaceToolExtension implements ToolExtension {
 
   /** A chat with a shared folder always gets the file tools, whatever routing ranks first. */
   pinnedTools(turn: { conversationId?: string }): readonly string[] {
-    return chatFolders(turn.conversationId).length ? WORKSPACE_TOOL_NAMES : []
+    return chatFolders(turn.conversationId).length ||
+      allowsEverything(getWorkspaceSettings(), turn.conversationId)
+      ? WORKSPACE_TOOL_NAMES
+      : []
   }
 
   private folders(settings: WorkspaceSettings, ctx?: ToolContext): string[] {
@@ -146,7 +150,9 @@ export class WorkspaceToolExtension implements ToolExtension {
     let settings = getWorkspaceSettings()
     let folders = this.folders(settings, ctx)
     const base = folders[0] ?? homedir()
+    const allowAll = allowsEverything(settings, ctx?.conversationId)
     if (!raw?.trim()) {
+      if (!folders.length && allowAll) return { ok: true, path: homedir(), folder: homedir() }
       if (!folders.length) return { ok: false, result: NO_FOLDERS }
       return { ok: true, path: folders[0]!, folder: folders[0]! }
     }
@@ -163,6 +169,8 @@ export class WorkspaceToolExtension implements ToolExtension {
         result: `${shown(real)} is in a folder the user keeps private (Settings > Files and terminal > Never look in). Do not try to reach it another way.`
       }
     }
+    // Allow everything: any path but the never-look-in folders, with no folder ask.
+    if (!verdict.ok && allowAll) verdict = { ok: true, path: real, folder: path.dirname(real) }
     if (!verdict.ok) {
       if (!ctx?.askUser) {
         return {
@@ -339,7 +347,8 @@ export class WorkspaceToolExtension implements ToolExtension {
     const decision = decideFile('write', [plan.file], {
       mode: settings.mode,
       rules: settings.fileRules,
-      within: (f, p) => isWithin(path, f, p, CASE_INSENSITIVE)
+      within: (f, p) => isWithin(path, f, p, CASE_INSENSITIVE),
+      allowAll: allowsEverything(settings, ctx?.conversationId)
     })
     const verb = plan.created ? 'Create' : 'Edit'
     const intent = `${verb} ${shown(plan.file)}`
@@ -445,7 +454,8 @@ export class WorkspaceToolExtension implements ToolExtension {
     const decision = decideFile(fileOp, targets, {
       mode: settings.mode,
       rules: settings.fileRules,
-      within: (f, p) => isWithin(path, f, p, CASE_INSENSITIVE)
+      within: (f, p) => isWithin(path, f, p, CASE_INSENSITIVE),
+      allowAll: allowsEverything(settings, ctx?.conversationId)
     })
     const ruleFolder =
       destFolder ??
@@ -517,7 +527,9 @@ export class WorkspaceToolExtension implements ToolExtension {
     const settings = getWorkspaceSettings()
     const folders = this.folders(settings, ctx)
     const status = await sandboxStatus()
-    const sandboxed = settings.sandbox && status.available
+    // Allow everything: no sandbox and the network on, as if the user ran it themself.
+    const allowAll = allowsEverything(settings, ctx?.conversationId)
+    const sandboxed = settings.sandbox && status.available && !allowAll
     let analysis = analyzeCommand(command)
     if (analysis.interactive) {
       return {
@@ -539,7 +551,8 @@ export class WorkspaceToolExtension implements ToolExtension {
       rules: settings.commandRules,
       sandboxed,
       networkAllowed: settings.networkForCommands,
-      pathsInScope: inScope(analysis)
+      pathsInScope: inScope(analysis),
+      allowAll
     })
     let answer: WorkspaceAnswer | null = null
     const gate = await this.gate(decision, ctx, async () => {
@@ -564,11 +577,18 @@ export class WorkspaceToolExtension implements ToolExtension {
     if (gate === 'always' && decision.kind === 'ask' && decision.offerRule)
       addCommandRule(decision.offerRule)
     // An approved command that needs the network gets it for this run.
-    const network = settings.networkForCommands || (analysis.network && gate !== 'run-free')
+    const network =
+      allowAll || settings.networkForCommands || (analysis.network && gate !== 'run-free')
     const outcome = await this.propose(
       COMMAND_ACTION,
       `Run ${command}`,
-      { command, cwd, folders, network, sandbox: settings.sandbox } satisfies CommandActionArgs,
+      {
+        command,
+        cwd,
+        folders,
+        network,
+        sandbox: settings.sandbox && !allowAll
+      } satisfies CommandActionArgs,
       ctx,
       gate === 'park'
     )
