@@ -1,0 +1,182 @@
+[
+ {
+  "id": "desktop-english",
+  "name": "English voice saved",
+  "group": "Spoken replies",
+  "what": "The person's saved voice: Heart, English (US). A French reply no longer uses it: the app reads the reply's language and speaks it with a French voice. Live check: a French reply with Heart saved came back in French (Whisper heard French, p=0.99, word for word).",
+  "file": "desktop/screens/english.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T17:30:00Z",
+    "file": "desktop/screens/english.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "calls": [
+   {
+    "id": "first-reply-download",
+    "kind": "product",
+    "title": "A new language downloads its voice on the first reply",
+    "text": "A new language downloads its voice on the first reply",
+    "what": "When a reply comes in a language whose Piper voice is not on disk yet, Speak downloads it (about 63 MB) and then plays. Kokoro languages (English, French, Spanish, Italian, Portuguese, Hindi) need no download beyond Kokoro itself.",
+    "risk": "The first Russian or Dutch reply takes a few seconds longer, and uses data once, without asking.",
+    "rec": "Keep it: the person pressed Speak, and asking first only adds a step. The picker shows the download as it runs.",
+    "recommended": "Download on first reply",
+    "files": [
+     "desktop/src/main/tts-piper.ts",
+     "desktop/src/main/tts.ts"
+    ],
+    "options": [
+     "Download on first reply",
+     "Ask before downloading"
+    ]
+   },
+   {
+    "id": "mobile-too",
+    "kind": "scope",
+    "title": "Mobile: same voice-follows-reply rule?",
+    "text": "Mobile: same voice-follows-reply rule?",
+    "what": "The rule (voiceForReply) and the Piper catalogue live in shared/speech, ready for mobile. Mobile is frozen (5 Dec), so I did not touch it. Mobile's ExecuTorch Kokoro already has non-English voices; it does not yet pick them by reply language.",
+    "risk": "On the phone a French reply is still read by the saved English voice.",
+    "rec": "After the freeze: wire voiceForReply into mobile's speak path. Small change; the logic is shared.",
+    "recommended": "After the freeze",
+    "files": [
+     "shared/packages/speech/src/reply-language.ts",
+     "mobile/pro/audio/hooks/useTTS.ts"
+    ],
+    "options": [
+     "After the freeze",
+     "Do it now"
+    ]
+   },
+   {
+    "id": "ja-zh",
+    "kind": "scope",
+    "title": "Japanese and Mandarin need their own reader",
+    "text": "Japanese and Mandarin need their own reader",
+    "what": "Kokoro has Japanese and Mandarin voices, but eSpeak cannot read kanji and gets Mandarin half wrong (tested: Whisper heard about half the sentence). Kokoro was trained on its own ja/zh readers (misaki). The one clean-licence Piper Mandarin voice needs pinyin too.",
+    "risk": "Japanese and Mandarin replies stay with the saved voice for now.",
+    "rec": "Build a ja reader (kuromoji + kana table) and a zh pinyin reader as the next step: about a day, offline, every OS.",
+    "recommended": "Next step",
+    "files": [
+     "desktop/src/main/tts-espeak.ts"
+    ],
+    "options": [
+     "Next step",
+     "Not now"
+    ]
+   },
+   {
+    "id": "remote-tts",
+    "kind": "product",
+    "title": "Alban's FastKokoro server: re-test it once",
+    "text": "Alban's FastKokoro server: re-test it once",
+    "what": "Speak does use a remote server's voice model (/v1/audio/speech). Kokoro-FastAPI lists only ids (kokoro, tts-1), which were filed as chat models, so voice never had one. Now they are read as voice. A server saved earlier keeps its old list until it is tested again in Settings \u2192 Remote. 'unknown model' from /v1/models/activate: that endpoint needs the remote id from GET /v1/models (remote:<server>:<model>), not 'kokoro'.",
+    "risk": "Without a re-test his saved server still lists Kokoro as chat.",
+    "rec": "Tell him in the reply: press Test on the server, then pick it for Voice. Built-in French needs none of this.",
+    "recommended": "Say it in the reply",
+    "files": [
+     "desktop/src/main/vision/remote-vision-server.ts",
+     "desktop/src/shared/remote-vision-server.ts"
+    ],
+    "options": [
+     "Say it in the reply",
+     "Refresh saved servers at launch"
+    ]
+   },
+   {
+    "id": "store-version",
+    "kind": "product",
+    "title": "Store says 0.0.63, the app says 0.0.61",
+    "text": "Store says 0.0.63, the app says 0.0.61",
+    "what": "The Microsoft Store number comes from the MSIX, which the release workflow stamps with the release run number (windows-build.yml, store_build). The app shows its own package.json version from the release payload inside. The two can differ by design; his Store package wraps a 0.0.61 payload, or the Store update had not landed.",
+    "risk": "Customers read it as an old build.",
+    "rec": "Stamp the app's own version into the MSIX for stable releases, so both match. Small workflow change.",
+    "recommended": "Match them on stable",
+    "files": [
+     "desktop/.github/workflows/windows-build.yml"
+    ],
+    "options": [
+     "Match them on stable",
+     "Leave as is"
+    ]
+   },
+   {
+    "id": "windows-check",
+    "kind": "release",
+    "title": "Hand-check on Windows before the beta",
+    "text": "Hand-check on Windows before the beta",
+    "what": "Verified live on Linux (dev app) and by Whisper. Windows is where the customer is: eSpeak (WASM) and Piper (onnxruntime CPU) are pure cross-platform, but the packaged path (asar) is not proven there yet.",
+    "risk": "A packaging gap would only show in the Store build.",
+    "rec": "Run the packaged build on the Windows VM: French reply, one Piper language, before any release.",
+    "recommended": "Check on Windows VM",
+    "files": [
+     "desktop/src/main/tts-espeak.ts",
+     "desktop/electron-builder.yml"
+    ],
+    "options": [
+     "Check on Windows VM",
+     "Ship to beta and check there"
+    ]
+   }
+  ],
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-languages",
+  "name": "30 languages, A to Z",
+  "group": "Spoken replies",
+  "what": "Kokoro now speaks French, Spanish, Italian, Portuguese and Hindi on every OS (Windows only had English). Piper adds about twenty more. Sorted by name, with short labels.",
+  "file": "desktop/screens/languages.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T17:30:00Z",
+    "file": "desktop/screens/languages.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-french",
+  "name": "French picked",
+  "group": "Spoken replies",
+  "what": "Siwis, French, ready. The test button says a French sentence ('Voici la voix d'Off Grid AI\u2026'), not the English one. Whisper heard it as French, p=0.996.",
+  "file": "desktop/screens/french.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T17:30:00Z",
+    "file": "desktop/screens/french.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-russian",
+  "name": "Russian (Piper) picked",
+  "group": "Spoken replies",
+  "what": "Dmitri, a Piper voice. First Russian reply: 7.1 s including the 63 MB download; the next one 90 ms. Whisper heard Russian, p=0.99.",
+  "file": "desktop/screens/russian.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T17:30:00Z",
+    "file": "desktop/screens/russian.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ }
+]

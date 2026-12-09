@@ -1,0 +1,343 @@
+{
+ "title": "Spoken replies in 30 languages",
+ "verdict": "",
+ "lenses": [
+  {
+   "name": "Tech",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Design",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Product",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Business",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Quality",
+   "verdict": "GO",
+   "line": ""
+  }
+ ],
+ "map": [],
+ "collides": [
+  "Agents",
+  "Model library"
+ ],
+ "platforms": [
+  {
+   "name": "Linux",
+   "shown": true
+  }
+ ],
+ "missing": [
+  {
+   "name": "Text to speech \u00b7 Linux",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Text to speech \u00b7 Mac",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Text to speech \u00b7 Windows",
+   "why": "not shot yet"
+  }
+ ],
+ "noScreen": [],
+ "proven": [],
+ "graph": {
+  "concepts": [
+   {
+    "key": "tts",
+    "name": "Text to speech",
+    "does": "Voice replies from a local voice model",
+    "files": 49,
+    "tests": 47,
+    "rows": [
+     "#20 TTS model downloads",
+     "#29 Active modal models survive relaunch",
+     "#88 Replay playback uses media server",
+     "#106 Mic and TTS stop cleanly",
+     "#129 Runtime residency toggles persist",
+     "#11 Download a TTS (voice) model",
+     "#90 Sidecars co-reside with a heavy",
+     "#91 TTS co-resident in a voice turn",
+     "#109 Stale TTS pressure cleared on delete",
+     "#110 Delete mid-playback does not kill audio",
+     "#154 Speak a reply",
+     "#155 TTS text is markdown-stripped",
+     "#189 TTS download respects the concurrency cap",
+     "#202 Voice note playback is audible",
+     "#203 TTS autoplays the reply"
+    ]
+   }
+  ],
+  "places": [
+   {
+    "key": "desktop",
+    "name": "Desktop",
+    "path": "desktop",
+    "n": 7,
+    "live": null
+   },
+   {
+    "key": "desktop-pro",
+    "name": "Desktop Pro",
+    "path": "desktop/pro",
+    "n": 2,
+    "live": null
+   },
+   {
+    "key": "mobile",
+    "name": "Mobile",
+    "path": "mobile",
+    "n": 1,
+    "live": null
+   },
+   {
+    "key": "mobile-pro",
+    "name": "Mobile Pro",
+    "path": "mobile/pro",
+    "n": 35,
+    "live": null
+   },
+   {
+    "key": "extension",
+    "name": "Extension",
+    "path": "extension",
+    "n": 1,
+    "live": null
+   },
+   {
+    "key": "website",
+    "name": "Website",
+    "path": "website",
+    "n": 3,
+    "live": null
+   }
+  ],
+  "edges": [
+   {
+    "c": "tts",
+    "s": "desktop",
+    "n": 7,
+    "layers": {
+     "logic": 5,
+     "view": 2
+    },
+    "tests": 12,
+    "files": [
+     "desktop/src/main/tts-ipc.ts",
+     "desktop/src/main/tts-logic.ts",
+     "desktop/src/main/tts-onnx-worker.ts",
+     "desktop/src/main/tts-onnx.ts",
+     "desktop/src/main/tts.ts",
+     "desktop/src/renderer/src/lib/pass-playback.ts",
+     "desktop/src/renderer/src/lib/voice-playback-bus.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "tts",
+    "s": "desktop-pro",
+    "n": 2,
+    "layers": {
+     "view": 2
+    },
+    "tests": 2,
+    "files": [
+     "desktop/pro/renderer/components/browser/tasks/TaskVisualPlayback.tsx",
+     "desktop/pro/renderer/components/browser/tasks/task-visual-playback.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "tts",
+    "s": "mobile",
+    "n": 1,
+    "layers": {
+     "logic": 1
+    },
+    "tests": 33,
+    "files": [
+     "mobile/src/services/remoteVoicePlayback.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "tts",
+    "s": "mobile-pro",
+    "n": 35,
+    "layers": {
+     "logic": 26,
+     "view": 9
+    },
+    "tests": 0,
+    "files": [
+     "mobile/pro/audio/constants/kokoroModels.ts",
+     "mobile/pro/audio/constants/ttsModels.ts",
+     "mobile/pro/audio/engine/tts/engines/kokoro/KokoroBridgeHandle.ts",
+     "mobile/pro/audio/engine/tts/engines/kokoro/KokoroBridgeReadiness.ts",
+     "mobile/pro/audio/engine/tts/engines/kokoro/KokoroEngine.ts",
+     "mobile/pro/audio/engine/tts/engines/kokoro/index.ts",
+     "mobile/pro/audio/engine/tts/engines/kokoro/voices.ts",
+     "mobile/pro/audio/engine/tts/engines/outetts/OuteTTSEngine.ts",
+     "mobile/pro/audio/engine/tts/engines/outetts/index.ts",
+     "mobile/pro/audio/engine/tts/engines/outetts/models.ts",
+     "mobile/pro/audio/engine/tts/engines/qwen3/Qwen3TTSEngine.ts",
+     "mobile/pro/audio/engine/tts/engines/qwen3/index.ts",
+     "mobile/pro/audio/engine/tts/engines/qwen3/models.ts",
+     "mobile/pro/audio/hooks/useTTS.ts",
+     "mobile/pro/audio/playbackMachine.ts",
+     "mobile/pro/audio/services/ttsService.ts",
+     "mobile/pro/audio/streamPlaybackClock.ts",
+     "mobile/pro/audio/streamingSpeech.ts",
+     "mobile/pro/audio/ttsDownloadActions.ts",
+     "mobile/pro/audio/ttsDownloadProvider.ts",
+     "mobile/pro/audio/ttsEngineSubscription.ts",
+     "mobile/pro/audio/ttsLog.ts",
+     "mobile/pro/audio/ttsPlayback.ts",
+     "mobile/pro/audio/ttsSettings.ts",
+     "mobile/pro/audio/ttsStore.ts",
+     "mobile/pro/audio/ttsVoiceSwitch.ts",
+     "mobile/pro/audio/engine/tts/engines/kokoro/KokoroTTSBridge.tsx",
+     "mobile/pro/audio/ui/AudioMessageBubble/PlaybackControls.tsx",
+     "mobile/pro/audio/ui/TTSButton.tsx",
+     "mobile/pro/audio/ui/TTSLanguageSelect.tsx",
+     "mobile/pro/audio/ui/TTSSection.tsx",
+     "mobile/pro/audio/ui/TTSSummary.tsx",
+     "mobile/pro/audio/ui/useTTSLanguageVoices.ts",
+     "mobile/pro/audio/ui/useTTSModelAvailability.ts",
+     "mobile/pro/ui/task-card/TaskSessionPlayback.tsx"
+    ],
+    "more": 0
+   },
+   {
+    "c": "tts",
+    "s": "extension",
+    "n": 1,
+    "layers": {
+     "view": 1
+    },
+    "tests": 0,
+    "files": [
+     "browser-extension/src/sidepanel/task-card/SessionPlayback.tsx"
+    ],
+    "more": 0
+   },
+   {
+    "c": "tts",
+    "s": "website",
+    "n": 3,
+    "layers": {
+     "copy": 3
+    },
+    "tests": 0,
+    "files": [
+     "website/articles/how-to-run-qwen3-tts-on-your-mac-in-2026-offline-voice.md",
+     "website/articles/how-to-run-text-to-speech-locally-on-your-desktop-in-2026-kokoro-offline-voice.md",
+     "website/articles/the-all-in-one-local-voice-ai-built-in-tts-stt-and-audio-mode-on-device.md"
+    ],
+    "more": 0
+   }
+  ],
+  "platforms": [
+   {
+    "name": "Linux",
+    "n": 4,
+    "by": {
+     "tts": []
+    },
+    "first": "desktop-english"
+   }
+  ],
+  "pedges": [
+   {
+    "s": "desktop",
+    "p": "Linux"
+   },
+   {
+    "s": "desktop-pro",
+    "p": "Linux"
+   }
+  ],
+  "collides": [
+   {
+    "a": "tts",
+    "b": "agents",
+    "name": "Agents",
+    "n": 3,
+    "files": [
+     "mobile/pro/audio/hooks/useTTS.ts",
+     "mobile/pro/audio/ui/useTTSLanguageVoices.ts",
+     "mobile/pro/audio/ui/useTTSModelAvailability.ts"
+    ]
+   },
+   {
+    "a": "tts",
+    "b": "models",
+    "name": "Model library",
+    "n": 2,
+    "files": [
+     "mobile/pro/audio/ttsDownloadActions.ts",
+     "mobile/pro/audio/ttsDownloadProvider.ts"
+    ]
+   }
+  ],
+  "inside": [],
+  "calls": [
+   {
+    "id": "first-reply-download",
+    "title": "A new language downloads its voice on the first reply",
+    "kind": "product",
+    "s": "desktop",
+    "screen": "desktop-english"
+   },
+   {
+    "id": "mobile-too",
+    "title": "Mobile: same voice-follows-reply rule?",
+    "kind": "scope",
+    "s": "desktop",
+    "screen": "desktop-english"
+   },
+   {
+    "id": "ja-zh",
+    "title": "Japanese and Mandarin need their own reader",
+    "kind": "scope",
+    "s": "desktop",
+    "screen": "desktop-english"
+   },
+   {
+    "id": "remote-tts",
+    "title": "Alban's FastKokoro server: re-test it once",
+    "kind": "product",
+    "s": "desktop",
+    "screen": "desktop-english"
+   },
+   {
+    "id": "store-version",
+    "title": "Store says 0.0.63, the app says 0.0.61",
+    "kind": "product",
+    "s": "desktop",
+    "screen": "desktop-english"
+   },
+   {
+    "id": "windows-check",
+    "title": "Hand-check on Windows before the beta",
+    "kind": "release",
+    "s": "desktop",
+    "screen": "desktop-english"
+   }
+  ]
+ }
+}
