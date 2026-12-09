@@ -3,7 +3,7 @@
 // no sandbox here yet, so every command there asks (Settings says so).
 
 import { execFile } from 'node:child_process'
-import { existsSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -113,11 +113,47 @@ function cacheFolders(): string[] {
   ].map((p) => path.join(home, p))
 }
 
-/** Inside a granted folder, the git files that make git run a command later (hooks, and
- *  config keys like core.hooksPath or core.fsmonitor): read-only in the sandbox. */
+/** Repositories in a granted folder: the folder itself and any up to three levels down
+ *  (`/work/repo`), skipping dependency and build folders. */
+function gitDirs(folder: string, depth = 3): string[] {
+  const found: string[] = []
+  const walk = (dir: string, level: number): void => {
+    let names: string[]
+    try {
+      names = readdirSync(dir)
+    } catch {
+      return
+    }
+    if (names.includes('.git')) found.push(path.join(dir, '.git'))
+    if (level >= depth) return
+    for (const name of names) {
+      if (name === '.git' || name === 'node_modules' || name.startsWith('.')) continue
+      const child = path.join(dir, name)
+      try {
+        if (statSync(child).isDirectory()) walk(child, level + 1)
+      } catch {
+        // gone or unreadable
+      }
+    }
+  }
+  walk(folder, 0)
+  return found
+}
+
+/** In each repository of a granted folder, the git files that make git run a command later
+ *  (hooks, and config keys like core.hooksPath or core.fsmonitor): read-only in the sandbox. A
+ *  missing hooks folder is made empty first, so a command cannot create it with a hook in it. */
 function gitRunFiles(folders: readonly string[]): string[] {
   return folders.flatMap((f) =>
-    [path.join(f, '.git', 'hooks'), path.join(f, '.git', 'config')].filter((p) => existsSync(p))
+    gitDirs(f).flatMap((git) => {
+      const hooks = path.join(git, 'hooks')
+      try {
+        if (statSync(git).isDirectory() && !existsSync(hooks)) mkdirSync(hooks)
+      } catch {
+        // a .git file (worktree) or read-only: nothing to make
+      }
+      return [hooks, path.join(git, 'config')].filter((p) => existsSync(p))
+    })
   )
 }
 
@@ -155,6 +191,8 @@ function seatbeltProfile(
     `(allow file-write* ${allow} (subpath "/private/tmp") (subpath "/private/var/folders") (literal "/dev/null") (literal "/dev/zero") (regex #"^/dev/tty") (regex #"^/dev/fd/"))`,
     // Later rules win: git's run-later files stay read-only, never-look-in folders unreadable.
     ...readOnly.map((p) => `(deny file-write* (subpath ${quote(p)}))`),
+    // Any repository, however deep or made during the run: its hooks and config stay as they are.
+    '(deny file-write* (regex #"/\\.git/(hooks|config)(/|$)"))',
     ...hidden.map((p) => `(deny file-read* file-write* (subpath ${quote(p)}))`),
     // `open` and LaunchServices start apps outside the sandbox.
     '(deny process-exec (literal "/usr/bin/open"))',
@@ -162,6 +200,48 @@ function seatbeltProfile(
     network ? '' : '(deny network-outbound (remote ip "*:*"))'
   ]
   return rules.join('\n')
+}
+
+/**
+ * For Allow everything: no limits at all, except that the never-look-in folders stay hidden.
+ * Null when there is nothing to hide or no sandbox to hide it with.
+ */
+export function hideBlockedOnly(
+  status: SandboxStatus,
+  shellFile: string,
+  shellArgs: string[],
+  blocked: readonly string[]
+): SandboxPlan | null {
+  if (!status.available) return null
+  const hidden = real(blocked).filter((p) => {
+    try {
+      return statSync(p).isDirectory()
+    } catch {
+      return false
+    }
+  })
+  if (!hidden.length) return null
+  if (status.kind === 'seatbelt') {
+    const quote = (p: string): string => `"${p.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+    const profile = [
+      '(version 1)',
+      '(allow default)',
+      ...hidden.map((p) => `(deny file-read* file-write* (subpath ${quote(p)}))`)
+    ].join('\n')
+    return { file: '/usr/bin/sandbox-exec', args: ['-p', profile, shellFile, ...shellArgs] }
+  }
+  if (status.kind === 'bubblewrap') {
+    const args = ['--bind', '/', '/', '--dev-bind', '/dev', '/dev', '--proc', '/proc']
+    for (const p of hidden) args.push('--tmpfs', p)
+    args.push(shellFile, ...shellArgs)
+    return {
+      file:
+        ['/usr/bin/bwrap', '/bin/bwrap', '/usr/local/bin/bwrap'].find((p) => existsSync(p)) ??
+        'bwrap',
+      args
+    }
+  }
+  return null
 }
 
 /**

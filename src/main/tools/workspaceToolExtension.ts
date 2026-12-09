@@ -55,7 +55,8 @@ import {
   resolveReal,
   searchText,
   shown,
-  statOrNull
+  statOrNull,
+  textHash
 } from '../workspace/fs-ops'
 import { workspaceDataFolder } from '../workspace/changes'
 import { onRunOutput, shellName, stopRun, waitForRun } from '../workspace/runner'
@@ -81,6 +82,8 @@ export interface WorkspaceActionsPort {
 
 const MAX_WRITE_CHARS = 2 * 1024 * 1024
 const OUTCOME_WAIT_MS = 15 * 60 * 1000
+const STOPPED: ToolResult = { text: 'Stopped by the user before this ran.', status: 'failed' }
+
 const NO_FOLDERS =
   'No folders are shared with Off Grid AI yet. Call the tool with the path the user means (for example ~/Downloads); they will be asked to allow it.'
 
@@ -234,6 +237,8 @@ export class WorkspaceToolExtension implements ToolExtension {
     args: Record<string, unknown>,
     ctx?: ToolContext
   ): Promise<string | ToolResult> {
+    // The user pressed Stop: a later call in the same batch does not start.
+    if (ctx?.signal?.aborted) return STOPPED
     try {
       switch (name) {
         case 'list_folder':
@@ -265,7 +270,7 @@ export class WorkspaceToolExtension implements ToolExtension {
     const target = await this.resolve(str(args.path), ctx)
     if (!target.ok) return target.result
     const depth = Math.min(3, Math.max(1, Number(args.depth) || 1))
-    return listFolder(target.path, depth)
+    return listFolder(target.path, depth, this.isBlocked(getWorkspaceSettings()))
   }
 
   private async roots(
@@ -386,7 +391,8 @@ export class WorkspaceToolExtension implements ToolExtension {
         op: 'write',
         file: plan.file,
         after: plan.after,
-        created: plan.created
+        created: plan.created,
+        expected: textHash(plan.created ? null : plan.before)
       } satisfies FileActionArgs,
       ctx,
       gate === 'park'
@@ -425,7 +431,13 @@ export class WorkspaceToolExtension implements ToolExtension {
       destination = d.path
       destFolder = d.folder
     }
-    const plan = await planManage(operation, sources, destination, str(args.newName))
+    const plan = await planManage(
+      operation,
+      sources,
+      destination,
+      str(args.newName),
+      blockedFolders(getWorkspaceSettings())
+    )
     if ('error' in plan) return { text: `Error: ${plan.error}`, status: 'failed' }
     const count = plan.items.length
     const things =
@@ -574,11 +586,13 @@ export class WorkspaceToolExtension implements ToolExtension {
     })
     if (gate === 'deny') return declined(`running ${command}`)
     const edited = (answer as WorkspaceAnswer | null)?.command
-    if (edited && edited !== command) {
+    const changed = !!edited && edited !== command
+    if (changed) {
       command = edited
       analysis = analyzeCommand(command)
     }
-    if (gate === 'always' && decision.kind === 'ask' && decision.offerRule)
+    // The rule offered was worked out for the command as asked: an edited command saves none.
+    if (gate === 'always' && !changed && decision.kind === 'ask' && decision.offerRule)
       addCommandRule(decision.offerRule)
     // An approved command that needs the network gets it for this run.
     const network =
@@ -605,7 +619,9 @@ export class WorkspaceToolExtension implements ToolExtension {
       ctx?.onLiveOutput?.({ kind: 'run_output', runId, chunk })
     )
     const onAbort = (): void => void stopRun(runId)
-    ctx?.signal?.addEventListener('abort', onAbort, { once: true })
+    // Stopped while the command was starting: the listener below would never fire.
+    if (ctx?.signal?.aborted) onAbort()
+    else ctx?.signal?.addEventListener('abort', onAbort, { once: true })
     const result = await finished
     off()
     ctx?.signal?.removeEventListener('abort', onAbort)
@@ -645,11 +661,13 @@ export class WorkspaceToolExtension implements ToolExtension {
     ctx: ToolContext | undefined,
     ask: () => Promise<WorkspaceAnswer>
   ): Promise<'run-free' | 'run' | 'always' | 'deny' | 'park'> {
+    if (ctx?.signal?.aborted) return 'deny'
     if (ctx?.actionSource === 'routine') return 'park'
     if (decision.kind === 'run') return 'run-free'
     if (!ctx?.askUser) return 'park'
     const answer = await ask()
-    if (answer.choice === 'deny') return 'deny'
+    // Stop while the question was open: nothing runs, whatever was answered.
+    if (answer.choice === 'deny' || ctx.signal?.aborted) return 'deny'
     return answer.choice === 'always' ? 'always' : 'run'
   }
 

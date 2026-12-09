@@ -6,7 +6,7 @@
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { asksForInput } from '@offgrid/workspace'
-import { sandboxStatus, wrapInSandbox } from './sandbox'
+import { hideBlockedOnly, sandboxStatus, wrapInSandbox } from './sandbox'
 import { blockedFolders } from './settings'
 
 export interface RunResult {
@@ -36,6 +36,9 @@ interface Run {
   sandboxed: boolean
   listeners: Set<(chunk: string) => void>
   done: Promise<RunResult>
+  /** The shell may exit while something it started still runs and holds the output open: the
+   *  run is over only when its output closes. */
+  closed: boolean
 }
 
 const HEAD = 64 * 1024
@@ -135,8 +138,8 @@ function fullOutput(run: Run): string {
     : run.head + run.tail
 }
 
-function killTree(child: ChildProcess): void {
-  if (!child.pid || child.exitCode !== null) return
+function killTree(child: ChildProcess, isClosed: () => boolean): void {
+  if (!child.pid || isClosed()) return
   if (process.platform === 'win32') {
     execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], () => undefined)
     return
@@ -147,7 +150,7 @@ function killTree(child: ChildProcess): void {
     child.kill('SIGTERM')
   }
   setTimeout(() => {
-    if (child.exitCode === null && child.pid) {
+    if (!isClosed() && child.pid) {
       try {
         process.kill(-child.pid, 'SIGKILL')
       } catch {
@@ -172,6 +175,8 @@ export async function startRun(
 ): Promise<{ runId: string; sandboxed: boolean }> {
   const shell = shellFor(command)
   const status = await sandboxStatus()
+  // Without the sandbox (Allow everything) the never-look-in folders are still hidden where the
+  // OS sandbox can do that; nothing else is limited.
   const plan = options.sandbox
     ? wrapInSandbox(
         status,
@@ -181,7 +186,7 @@ export async function startRun(
         options.network,
         blockedFolders()
       )
-    : null
+    : hideBlockedOnly(status, shell.file, shell.args, blockedFolders())
   const env = await commandEnv()
   const child = spawn(plan?.file ?? shell.file, plan?.args ?? shell.args, {
     cwd: options.cwd,
@@ -203,10 +208,12 @@ export async function startRun(
     startedAt: Date.now(),
     stopped: false,
     neededInput: false,
-    sandboxed: !!plan,
+    sandboxed: options.sandbox && !!plan,
     listeners: new Set(),
-    done: new Promise((r) => (resolveDone = r))
+    done: new Promise((r) => (resolveDone = r)),
+    closed: false
   }
+  const isClosed = (): boolean => run.closed
   runs.set(id, run)
   let recent = ''
   let inputTimer: NodeJS.Timeout | null = null
@@ -221,13 +228,14 @@ export async function startRun(
       inputTimer = setTimeout(() => {
         run.neededInput = true
         run.stopped = true
-        killTree(child)
+        killTree(child, isClosed)
       }, 2000)
     }
   }
   child.stdout.on('data', onData)
   child.stderr.on('data', onData)
   const finish = (exitCode: number | null, signal: string | null): void => {
+    run.closed = true
     if (inputTimer) clearTimeout(inputTimer)
     resolveDone({
       runId: id,
@@ -264,12 +272,12 @@ export function waitForRun(runId: string): Promise<RunResult> | undefined {
 /** Stop a run and everything it started. True when there was a live run to stop. */
 export function stopRun(runId: string): boolean {
   const run = runs.get(runId)
-  if (!run || run.child.exitCode !== null) return false
+  if (!run || run.closed) return false
   run.stopped = true
-  killTree(run.child)
+  killTree(run.child, () => run.closed)
   return true
 }
 
 export function liveRunIds(): string[] {
-  return [...runs.values()].filter((r) => r.child.exitCode === null).map((r) => r.id)
+  return [...runs.values()].filter((r) => !r.closed).map((r) => r.id)
 }
