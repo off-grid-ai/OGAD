@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { translate } from '@offgrid/i18n'
 import { Button } from './ui/button'
-import { openModelSettingsPanel, type ModelSettingsPanelTab } from '@renderer/lib/model-settings-panel'
+import {
+  openModelSettingsPanel,
+  type ModelSettingsPanelTab
+} from '@renderer/lib/model-settings-panel'
 import { FEATURE_NAMES } from '@offgrid/features'
 import { motion } from 'motion/react'
 import { ProgressiveBlur } from './ui/progressive-blur'
@@ -33,6 +36,7 @@ import { BackupRestoreSection } from './BackupRestoreSection'
 import { SettingsPermissionsPanel } from './PermissionsPanel'
 import { RemoteVisionSettingsTab } from './RemoteVisionSettingsTab'
 import { AIRequestLogs } from './AIRequestLogs'
+import { WorkspaceSettingsSection } from './files-terminal/WorkspaceSettingsSection'
 export { ModelPipelineSection } from './ProcessingControls'
 
 const SETTINGS_SECTION_TITLES: Record<string, string> = {
@@ -44,6 +48,7 @@ const SETTINGS_SECTION_TITLES: Record<string, string> = {
   capture: 'Capture & processing',
   features: 'Vault and Scribe',
   'computer-use': 'Computer use',
+  'files-terminal': 'Files and terminal',
   remote: 'Remote model server',
   'ai-activity': 'AI activity',
   'god-twin': FEATURE_NAMES.assistant,
@@ -253,7 +258,12 @@ export function Settings({
             >
               <div className="flex flex-wrap gap-2">
                 {MODEL_SETTINGS_TABS.map(([tab, label]) => (
-                  <Button key={tab} variant="outline" size="sm" onClick={() => openModelSettingsPanel(tab)}>
+                  <Button
+                    key={tab}
+                    variant="outline"
+                    size="sm"
+                    onClick={() => openModelSettingsPanel(tab)}
+                  >
                     {label}
                   </Button>
                 ))}
@@ -278,6 +288,14 @@ export function Settings({
                 </div>
               )}
               <ProcessingControls />
+            </SettingsCard>
+
+            <SettingsCard
+              title="Files and terminal"
+              summary="The folders Off Grid AI can use, when it asks first, and the command sandbox."
+              delay={0.15}
+            >
+              <WorkspaceSettingsSection />
             </SettingsCard>
 
             <SettingsCard
