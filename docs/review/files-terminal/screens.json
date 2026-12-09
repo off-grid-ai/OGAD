@@ -16,6 +16,38 @@
   "step": "chip"
  },
  {
+  "id": "allow-all-menu",
+  "step": "allow-all-menu",
+  "name": "Allow everything in this chat",
+  "group": "Composer",
+  "what": "A fourth choice in the chip menu, for one chat only. When on, the chip turns red and says Allow everything. One click turns it off.",
+  "file": "screens/allow-all-menu.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:20:00Z",
+    "file": "screens/allow-all-menu.jpg"
+   }
+  ]
+ },
+ {
+  "id": "allow-all-run",
+  "step": "allow-all-run",
+  "name": "Allow everything: nothing asks",
+  "group": "Composer",
+  "what": "In that chat a command in an unshared folder ran with the internet and no sandbox, with no card. The row says (no sandbox). Never-look-in folders (.ssh, .aws, Keychains) stay closed to the file tools.",
+  "file": "screens/allow-all-run.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:20:00Z",
+    "file": "screens/allow-all-run.jpg"
+   }
+  ]
+ },
+ {
   "id": "edit-ask",
   "name": "Edit ask with diff",
   "group": "Changes",
