@@ -3,7 +3,13 @@
 
 import { shell } from 'electron'
 import { createHash } from 'node:crypto'
-import { promises as fs, realpathSync, type Dirent, type Stats } from 'node:fs'
+import {
+  constants as fsConstants,
+  promises as fs,
+  realpathSync,
+  type Dirent,
+  type Stats
+} from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import {
@@ -464,8 +470,14 @@ async function moveNoReplace(from: string, to: string): Promise<void> {
       const code = (error as NodeJS.ErrnoException).code
       if (code === 'EEXIST') throw taken()
       if (code !== 'EPERM' && code !== 'ENOTSUP' && code !== 'EOPNOTSUPP') throw error
-      if (await statOrNull(to)) throw taken()
-      return fs.rename(from, to)
+      // No hard links here (FAT drives): copy with "fail if it exists", then remove the original.
+      try {
+        await fs.copyFile(from, to, fsConstants.COPYFILE_EXCL)
+        await fs.utimes(to, stat.atime, stat.mtime)
+      } catch (copyError) {
+        if ((copyError as NodeJS.ErrnoException).code === 'EEXIST') throw taken()
+        throw copyError
+      }
     }
     await fs.unlink(from)
     return
