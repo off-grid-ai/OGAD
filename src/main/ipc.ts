@@ -1553,11 +1553,13 @@ export function setupIPC(): void {
         /* window gone */
       }
     }
-    // A reload drops the cards on screen, so a question still waiting is answered "no" then;
-    // otherwise the turn would wait forever for a click no card can give.
+    // A reload, a closed window or a crashed page drops the cards on screen, so a question still
+    // waiting is answered "no" then; otherwise the turn waits forever for a click no card can give.
     const askAbort = new AbortController()
     const dropAsks = (): void => askAbort.abort()
     sender.once('did-navigate', dropAsks)
+    sender.once('destroyed', dropAsks)
+    sender.once('render-process-gone', dropAsks)
     const askUser = makeAskUser(
       sendWorkspace,
       AbortSignal.any([controller.signal, askAbort.signal])
@@ -1652,6 +1654,8 @@ export function setupIPC(): void {
       return modelName ? { ...result, metrics: { ...result.metrics, modelName } } : result
     } finally {
       sender.removeListener('did-navigate', dropAsks)
+      sender.removeListener('destroyed', dropAsks)
+      sender.removeListener('render-process-gone', dropAsks)
       streamControllers.delete(streamId)
       if (!continuesAsMedia) {
         endChatStream(streamId, controller.signal.aborted ? 'discarded' : 'record_pending')
