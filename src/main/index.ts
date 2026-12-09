@@ -420,6 +420,13 @@ async function applyHeadlessSpeedSettings(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
+  // Engines a crashed or force-quit run left behind still hold GPU memory (a stale 35B chat
+  // engine is 30+ GB); reclaim them before this run starts its own.
+  try {
+    ;(await import('./kill-orphan-port')).reapOrphanedAppEngines()
+  } catch (error) {
+    console.warn('[orphan] engine sweep failed', error)
+  }
   // A Team-mode gateway keeps the machine awake while it serves clients.
   setGatewayPowerBlocker(powerSaveBlocker)
   // The NVIDIA driver version decides which CUDA engines may run; read it off the startup path.
