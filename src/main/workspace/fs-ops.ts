@@ -207,7 +207,10 @@ export async function searchText(
   // JavaScript's regular expressions backtrack, and this runs on the main process: a pattern with a
   // repeated group that itself repeats or alternates ("(a+)+", "(a|a)*") is refused, and each line
   // is cut to 1,000 characters before a regular expression sees it.
-  if (options.regex && /\((?:[^()\\]|\\.)*(?:[+*}]|\|)(?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d*,)/.test(query))
+  if (
+    options.regex &&
+    /\((?:[^()\\]|\\.)*(?:[+*}]|\|)(?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d*,)/.test(query)
+  )
     return 'Error: that regular expression repeats a group that itself repeats or has alternatives; write it without the nested repeat.'
   const lineCap = options.regex ? 1000 : Infinity
   let re: RegExp
@@ -440,6 +443,47 @@ export async function planManage(
   return { operation, items }
 }
 
+/**
+ * Move without ever replacing what is at `to`, even if it appears after the last check: a file is
+ * hard-linked to its new name (refused if the name is taken) and then unlinked; a folder claims
+ * its new name as an empty folder first, which rename() only replaces while it is still empty.
+ * Where hard links or that rename are not supported (FAT drives, Windows), a plain rename after
+ * the existence check is the fallback.
+ */
+async function moveNoReplace(from: string, to: string): Promise<void> {
+  const stat = await fs.lstat(from)
+  const taken = (): Error => new Error(`${shown(to)} appeared meanwhile; nothing is overwritten.`)
+  if (!stat.isDirectory()) {
+    try {
+      await fs.link(from, to)
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'EEXIST') throw taken()
+      if (code !== 'EPERM' && code !== 'ENOTSUP' && code !== 'EOPNOTSUPP') throw error
+      if (await statOrNull(to)) throw taken()
+      return fs.rename(from, to)
+    }
+    await fs.unlink(from)
+    return
+  }
+  try {
+    await fs.mkdir(to)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw taken()
+    throw error
+  }
+  try {
+    await fs.rename(from, to)
+  } catch (error) {
+    await fs.rmdir(to).catch(() => undefined) // ours, and only while still empty
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ENOTEMPTY' || code === 'EEXIST') throw taken()
+    if (code !== 'EPERM' && code !== 'EACCES') throw error
+    if (await statOrNull(to)) throw taken()
+    await fs.rename(from, to)
+  }
+}
+
 export async function runManage(
   plan: ManagePlan,
   destination: string | undefined,
@@ -475,10 +519,12 @@ export async function runManage(
       if (await statOrNull(item.to!))
         throw new Error(`${shown(item.to!)} appeared meanwhile; nothing is overwritten.`)
       try {
-        await fs.rename(item.from, item.to!)
+        await moveNoReplace(item.from, item.to!)
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw error
-        // Another disk: copy, then put the original in the Trash.
+        // Another disk: copy, then put the original in the Trash. The copy is recorded before it
+        // starts, so a copy cut short is taken away again.
+        recorder.created(item.to!)
         await fs.cp(item.from, item.to!, {
           recursive: true,
           errorOnExist: true,
@@ -486,6 +532,7 @@ export async function runManage(
           preserveTimestamps: true
         })
         await shell.trashItem(item.from)
+        recorder.settled(item.to!)
       }
       recorder.moved(item.from, item.to!)
     }

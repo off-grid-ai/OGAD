@@ -82,6 +82,12 @@ export class ChangeRecorder {
     this.steps.push({ kind: 'remove', path: target })
   }
 
+  /** A cross-disk copy finished and became a move: drop its "take the copy away" step. */
+  settled(target: string): void {
+    const at = this.steps.findLastIndex((s) => s.kind === 'remove' && s.path === target)
+    if (at >= 0) this.steps.splice(at, 1)
+  }
+
   moved(from: string, to: string): void {
     this.steps.push({ kind: 'move', from, to })
   }
@@ -99,9 +105,20 @@ export class ChangeRecorder {
   }
 
   /** Reverse what was done so far: a batch that failed part way leaves nothing half done. */
-  async rollback(): Promise<void> {
-    await undoSteps(this.steps, async () => undefined)
+  /** Reverse what was done so far. When that fails part way, what is left is kept as an Undo
+   *  record (its id is returned) so nothing is lost and Undo can finish it. */
+  async rollback(): Promise<string | null> {
+    let left: ReverseStep[] = this.steps
+    try {
+      await undoSteps(this.steps, async (remaining) => {
+        left = remaining
+      })
+    } catch {
+      await save({ kind: 'files', id: this.id, at: Date.now(), steps: left })
+      return this.id
+    }
     await fs.rm(changeDir(this.id), { recursive: true, force: true })
+    return null
   }
 
   get undoable(): boolean {
@@ -116,9 +133,14 @@ export class ChangeRecorder {
 
 async function fileHash(p: string): Promise<string | null> {
   try {
-    return createHash('sha256').update(await fs.readFile(p)).digest('hex')
-  } catch {
-    return null
+    return createHash('sha256')
+      .update(await fs.readFile(p))
+      .digest('hex')
+  } catch (error) {
+    // Only a file that is gone counts as "nothing there". One that can't be read might hold
+    // later edits, so Undo stops rather than overwrite it.
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw new Error(`${p} could not be read, so it was not undone. Your file is kept.`)
   }
 }
 
@@ -147,7 +169,17 @@ async function undoSteps(
       if (await exists(step.from))
         throw new Error(`${step.from} exists again, so it was not moved back.`)
       await fs.mkdir(path.dirname(step.from), { recursive: true })
-      await fs.rename(step.to, step.from)
+      await fs.rename(step.to, step.from).catch(async (error: NodeJS.ErrnoException) => {
+        if (error.code !== 'EXDEV') throw error
+        // Moved across disks: copy it back, then the copy there goes to the Trash.
+        await fs.cp(step.to, step.from, {
+          recursive: true,
+          errorOnExist: true,
+          force: false,
+          preserveTimestamps: true
+        })
+        await shell.trashItem(step.to)
+      })
     } else {
       await fs.rmdir(step.path).catch(() => undefined) // only when still empty
     }
