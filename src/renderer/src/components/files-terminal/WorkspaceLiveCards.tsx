@@ -50,8 +50,16 @@ function AskCard({
   const primary = useRef<HTMLButtonElement>(null)
   const pending = !answered
 
+  // Focus the answer only when nothing is being typed: a card arriving mid-sentence must never
+  // turn the next Enter in the chat box into an approval.
   useEffect(() => {
-    if (pending && !editing) primary.current?.focus({ preventScroll: true })
+    if (!pending || editing) return
+    const active = document.activeElement
+    const typing =
+      active instanceof HTMLInputElement ||
+      active instanceof HTMLTextAreaElement ||
+      (active instanceof HTMLElement && active.isContentEditable)
+    if (!typing) primary.current?.focus({ preventScroll: true })
   }, [pending, editing])
 
   const yes = (): void =>
