@@ -198,6 +198,13 @@ export async function findFiles(
   return `Found ${found.length} file${found.length === 1 ? '' : 's'}:\n${rows.join('\n')}${capped}`
 }
 
+/** A group holding a quantifier or an alternation, itself quantified: the shape that backtracks
+ *  exponentially. Group prefixes ("(?:", "(?=", "(?<name>") are read as plain "(" first. */
+export function nestedRepeat(pattern: string): boolean {
+  const plain = pattern.replace(/\(\?(?:<[=!]|<[^>]*>|[:=!])/g, '(')
+  return /\((?:[^()\\]|\\.)*(?:[+*?}]|\|)(?:[^()\\]|\\.)*\)\s*(?:[+*?]|\{\d)/.test(plain)
+}
+
 export async function searchText(
   roots: readonly string[],
   query: string,
@@ -205,12 +212,9 @@ export async function searchText(
   isBlocked: (p: string) => boolean
 ): Promise<string> {
   // JavaScript's regular expressions backtrack, and this runs on the main process: a pattern with a
-  // repeated group that itself repeats or alternates ("(a+)+", "(a|a)*") is refused, and each line
-  // is cut to 1,000 characters before a regular expression sees it.
-  if (
-    options.regex &&
-    /\((?:[^()\\]|\\.)*(?:[+*}]|\|)(?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d*,)/.test(query)
-  )
+  // repeated group that itself repeats, is optional or alternates ("(a+)+", "(a?){30}", "(a|a)*")
+  // is refused, and each line is cut to 1,000 characters before a regular expression sees it.
+  if (options.regex && nestedRepeat(query))
     return 'Error: that regular expression repeats a group that itself repeats or has alternatives; write it without the nested repeat.'
   const lineCap = options.regex ? 1000 : Infinity
   let re: RegExp
