@@ -39,6 +39,8 @@ interface Run {
   /** The shell may exit while something it started still runs and holds the output open: the
    *  run is over only when its output closes. */
   closed: boolean
+  /** Ends the run now, even if a leftover child still holds its output open. */
+  end?: () => void
 }
 
 const HEAD = 64 * 1024
@@ -250,6 +252,7 @@ export async function startRun(
   child.stdout.on('data', onData)
   child.stderr.on('data', onData)
   const finish = (exitCode: number | null, signal: string | null): void => {
+    if (run.closed) return
     run.closed = true
     if (inputTimer) clearTimeout(inputTimer)
     resolveDone({
@@ -270,6 +273,11 @@ export async function startRun(
     finish(null, null)
   })
   child.once('close', (code, signal) => finish(code, signal))
+  run.end = () => {
+    child.stdout.destroy()
+    child.stderr.destroy()
+    finish(child.exitCode, child.signalCode ?? 'SIGKILL')
+  }
   return { runId: id, sandboxed: run.sandboxed }
 }
 
@@ -285,11 +293,16 @@ export function waitForRun(runId: string): Promise<RunResult> | undefined {
 }
 
 /** Stop a run and everything it started. True when there was a live run to stop. */
+const STOP_GRACE_MS = 5000
+
 export function stopRun(runId: string): boolean {
   const run = runs.get(runId)
   if (!run || run.closed) return false
   run.stopped = true
   killTree(run.child, () => run.closed)
+  // Stop always ends the run: if something it started (out of reach on Windows once its shell
+  // has exited) still holds the output open, the run is closed without waiting for it.
+  setTimeout(() => run.end?.(), STOP_GRACE_MS).unref()
   return true
 }
 
