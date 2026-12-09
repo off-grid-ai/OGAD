@@ -95,9 +95,12 @@ function apply(streamId: string, event: WorkspaceLive): void {
 }
 
 function ensureSubscribed(): void {
+  // At import the bridge may not be there yet (tests install it later); the first hook subscribes then.
   if (subscribed || typeof window === 'undefined') return
+  const api = (window as { api?: Partial<Window['api']> }).api
+  if (!api?.onRagStream) return
   subscribed = true
-  window.api.onRagStream((data) => {
+  api.onRagStream((data) => {
     if (data.type === 'workspace' && data.workspace) apply(data.streamId, data.workspace)
   })
 }
