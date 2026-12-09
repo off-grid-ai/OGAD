@@ -1083,6 +1083,17 @@ const offGridApi = {
     return unsubscribe('transcription:fallback', subscription)
   },
   prepareTtsVoice: (voice: string) => ipcRenderer.invoke('tts:prepare-voice', voice),
+  /** A reply was in a language whose voice is not downloaded yet; it was spoken in the usual one. */
+  onTtsVoiceOffer: (
+    callback: (offer: { id: string; label: string; languageLabel: string; bytes: number }) => void
+  ) => {
+    const listener = (
+      _event: unknown,
+      offer: { id: string; label: string; languageLabel: string; bytes: number }
+    ): void => callback(offer)
+    ipcRenderer.on('tts:voice-offer', listener)
+    return unsubscribe('tts:voice-offer', listener)
+  },
   onTtsVoiceProgress: (
     callback: (data: {
       voiceId?: string

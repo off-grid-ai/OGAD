@@ -17,6 +17,7 @@ import {
   speechChunks,
   spokenText,
   voiceForReply,
+  piperVoice,
   PIPER_VOICE_CATALOG,
   type RuntimeSpeechVoice
 } from '@offgrid/speech'
@@ -35,6 +36,7 @@ import type { ManagedRuntime } from './runtime-manager'
 import { modalityQueue, SPEECH_JOB } from './modality-queue/queue'
 import { chooseVoice, DEFAULT_VOICE, kokoroEspeakVoice, onnxSpeaksLanguage } from './tts-logic'
 import { OnnxSpeechRuntime } from './tts-onnx'
+import { piperVoiceOnDisk } from './tts-piper'
 import { executorchSpeechBinary, executorchSpeechInstalled } from './runtime-availability'
 import { MEDIA_WORKER_IDLE_MS, mayStartMediaWorker } from '@offgrid/models'
 import { measuredAvailableMB } from './runtime-manager'
@@ -239,21 +241,40 @@ export async function listVoiceCatalog(
   return [...voices, ...piper]
 }
 
+/** A voice that speaks a reply's language but is not downloaded yet: offered, never fetched unasked. */
+export interface VoiceOffer {
+  readonly id: string
+  readonly label: string
+  readonly languageLabel: string
+  readonly bytes: number
+}
+
 /**
  * The local voice for a reply: one that speaks the reply's language, the person's pick (else the app
- * language's voice) when it does. A reply in a language this machine cannot voice keeps the pick.
+ * language's voice) when it does. A voice that would need a download is not fetched unasked (Mac,
+ * 9 Dec 2026): the reply keeps the usual voice and the missing one comes back as `offer`.
  */
 export async function replyVoice(
   text: string,
   picked: string | undefined,
   appLanguage: string
-): Promise<string | undefined> {
-  return voiceForReply(
-    await listVoiceCatalog(undefined, { local: true }),
-    text,
-    picked,
-    appLanguage
+): Promise<{ voice?: string; offer?: VoiceOffer }> {
+  const voices = await listVoiceCatalog(undefined, { local: true })
+  const voice = voiceForReply(voices, text, picked, appLanguage)
+  const usual = voiceForReply(voices, '', picked, appLanguage)
+  const piper = voice && voice !== usual ? piperVoice(voice) : undefined
+  if (
+    !piper ||
+    piperVoiceOnDisk(piper.id, { modelsDir: modelsDir(), readDirectories: modelReadDirectories() })
   )
+    return { voice }
+  const languageLabel =
+    voices.find(({ id }) => id === piper.id)?.languageLabel ??
+    speechLanguageLabel(piper.language, piper.languageLabel)
+  return {
+    voice: usual,
+    offer: { id: piper.id, label: piper.label, languageLabel, bytes: piper.bytes }
+  }
 }
 
 export async function listVoices(

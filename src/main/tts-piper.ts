@@ -50,6 +50,19 @@ async function download(
   return md5.digest('hex')
 }
 
+/** A complete copy of the voice's model and config in any models folder. */
+function voiceOnDisk(voice: PiperVoice, dirs: PiperDirectories): string | undefined {
+  return [dirs.modelsDir, ...dirs.readDirectories]
+    .map((root) => voicePath(root, voice))
+    .find((model) => existsSync(model) && existsSync(`${model}.json`))
+}
+
+/** Whether the Piper voice `id` can speak now, without a download. */
+export function piperVoiceOnDisk(id: string, dirs: PiperDirectories): boolean {
+  const voice = piperVoice(id)
+  return voice ? voiceOnDisk(voice, dirs) !== undefined : false
+}
+
 /** The voice's model and config on disk: a complete copy in any models folder, else downloaded into
  *  `modelsDir` and checked against the repository's md5 before it is kept. */
 async function voiceFiles(
@@ -57,10 +70,8 @@ async function voiceFiles(
   dirs: PiperDirectories,
   onProgress?: PiperProgress
 ): Promise<{ model: string; config: string }> {
-  for (const root of [dirs.modelsDir, ...dirs.readDirectories]) {
-    const model = voicePath(root, voice)
-    if (existsSync(model) && existsSync(`${model}.json`)) return { model, config: `${model}.json` }
-  }
+  const found = voiceOnDisk(voice, dirs)
+  if (found) return { model: found, config: `${found}.json` }
   const model = voicePath(dirs.modelsDir, voice)
   await mkdir(path.dirname(model), { recursive: true })
   const url = `${PIPER_VOICE_REPOSITORY}${voice.file.split('/').map(encodeURIComponent).join('/')}`

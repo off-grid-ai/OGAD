@@ -6,6 +6,9 @@ import { sampleProgressRate, type ProgressRateSample } from '@offgrid/ui'
  * optional voice; this owner resolves the persisted fallback and delegates synthesis to the active
  * TTS service. Keeping that composition out of the general IPC registry makes it independently
  * testable without duplicating voice-selection rules in a caller. */
+/** Voices already offered for download this run: a declined offer does not come back per reply. */
+const offeredVoices = new Set<string>()
+
 export function setupTtsIpc(): void {
   const progressSender = (event: Electron.IpcMainInvokeEvent) => {
     let sample: ProgressRateSample | undefined
@@ -68,14 +71,21 @@ export function setupTtsIpc(): void {
     if (!remote) {
       try {
         // A voice that speaks the reply's language: the person's pick when it does, else the app
-        // language's voice, else the first voice of that language.
-        chosenVoice = await replyVoice(
+        // language's voice, else the first voice of that language. One not downloaded yet is
+        // offered once a run, never fetched unasked.
+        const choice = await replyVoice(
           text,
           voice || getSetting<string>('ttsVoice', '') || undefined,
           getSetting<string>('appLanguage', 'en')
         )
-      } catch {
-        /* synthesize owns the default voice when settings are unavailable */
+        chosenVoice = choice.voice
+        if (choice.offer && !offeredVoices.has(choice.offer.id) && !event.sender.isDestroyed()) {
+          offeredVoices.add(choice.offer.id)
+          event.sender.send('tts:voice-offer', choice.offer)
+        }
+      } catch (error) {
+        // synthesize owns the default voice when the reply's voice cannot be worked out.
+        console.warn('[tts] reply voice failed', error)
       }
     }
     return synthesize(text, chosenVoice, progressSender(event), {
