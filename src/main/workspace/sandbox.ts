@@ -1,0 +1,175 @@
+// The OS sandbox for commands: writes only inside granted folders, temp and tool caches; the
+// network only when allowed. macOS uses Seatbelt (sandbox-exec), Linux bubblewrap. Windows has
+// no sandbox here yet, so every command there asks (Settings says so).
+
+import { execFile } from 'node:child_process'
+import { existsSync, realpathSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import path from 'node:path'
+
+export type SandboxKind = 'seatbelt' | 'bubblewrap' | 'none'
+
+export interface SandboxStatus {
+  kind: SandboxKind
+  available: boolean
+  /** One plain line for Settings. */
+  detail: string
+}
+
+let cached: Promise<SandboxStatus> | null = null
+
+function probe(file: string, args: string[]): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile(file, args, { timeout: 5000 }, (error) => resolve(!error))
+  })
+}
+
+/** Checked once: is the platform's sandbox present and allowed to start? */
+export function sandboxStatus(): Promise<SandboxStatus> {
+  cached ??= (async (): Promise<SandboxStatus> => {
+    if (process.platform === 'darwin') {
+      const ok =
+        existsSync('/usr/bin/sandbox-exec') &&
+        (await probe('/usr/bin/sandbox-exec', [
+          '-p',
+          '(version 1)(allow default)',
+          '/usr/bin/true'
+        ]))
+      return ok
+        ? {
+            kind: 'seatbelt',
+            available: true,
+            detail: 'Writes limited to your folders (macOS Seatbelt)'
+          }
+        : {
+            kind: 'seatbelt',
+            available: false,
+            detail: 'macOS Seatbelt did not start, so every command asks'
+          }
+    }
+    if (process.platform === 'linux') {
+      const bwrap = ['/usr/bin/bwrap', '/bin/bwrap', '/usr/local/bin/bwrap'].find((p) =>
+        existsSync(p)
+      )
+      if (!bwrap) {
+        return {
+          kind: 'bubblewrap',
+          available: false,
+          detail: 'Install bubblewrap (bwrap) to sandbox commands. Until then every command asks'
+        }
+      }
+      const ok = await probe(bwrap, [
+        '--ro-bind',
+        '/',
+        '/',
+        '--dev',
+        '/dev',
+        '--proc',
+        '/proc',
+        '/bin/true'
+      ])
+      return ok
+        ? {
+            kind: 'bubblewrap',
+            available: true,
+            detail: 'Writes limited to your folders (bubblewrap)'
+          }
+        : {
+            kind: 'bubblewrap',
+            available: false,
+            detail: 'bubblewrap is blocked on this system, so every command asks'
+          }
+    }
+    return {
+      kind: 'none',
+      available: false,
+      detail: 'No command sandbox on Windows yet, so every command asks'
+    }
+  })()
+  return cached
+}
+
+/** Tool caches a build or install writes to, outside the project. */
+function cacheFolders(): string[] {
+  const home = homedir()
+  return [
+    '.npm',
+    '.cache',
+    '.yarn',
+    '.pnpm-store',
+    '.local/share/pnpm',
+    '.bun',
+    '.cargo',
+    '.rustup',
+    'go/pkg',
+    '.gradle',
+    '.m2',
+    '.nuget',
+    'Library/Caches',
+    '.node-gyp',
+    '.deno'
+  ].map((p) => path.join(home, p))
+}
+
+export interface SandboxPlan {
+  file: string
+  args: string[]
+}
+
+function seatbeltProfile(writable: string[], network: boolean): string {
+  const quote = (p: string): string => `"${p.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+  const allow = writable.map((p) => `(subpath ${quote(p)})`).join(' ')
+  return [
+    '(version 1)',
+    '(allow default)',
+    '(deny file-write*)',
+    `(allow file-write* ${allow} (subpath "/private/tmp") (subpath "/private/var/folders") (literal "/dev/null") (literal "/dev/zero") (regex #"^/dev/tty") (regex #"^/dev/fd/"))`,
+    network ? '' : '(deny network-outbound (remote ip "*:*"))'
+  ].join('\n')
+}
+
+/**
+ * Wrap `shell -c command` in the sandbox. `folders` are the granted folders (real paths).
+ * Returns null when no sandbox applies; the caller then runs the command as is.
+ */
+export function wrapInSandbox(
+  status: SandboxStatus,
+  shellFile: string,
+  shellArgs: string[],
+  folders: readonly string[],
+  network: boolean
+): SandboxPlan | null {
+  if (!status.available) return null
+  // Real paths: bubblewrap cannot bind onto a symlink (~/.gradle -> /data/... on some machines),
+  // and Seatbelt matches the resolved path. A link inside the sandbox still resolves into them.
+  const writable = [
+    ...new Set(
+      [...folders, tmpdir(), ...cacheFolders()].flatMap((p) => {
+        try {
+          return [realpathSync(p)]
+        } catch {
+          return []
+        }
+      })
+    )
+  ]
+  if (status.kind === 'seatbelt') {
+    return {
+      file: '/usr/bin/sandbox-exec',
+      args: ['-p', seatbeltProfile(writable, network), shellFile, ...shellArgs]
+    }
+  }
+  if (status.kind === 'bubblewrap') {
+    const args = ['--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--die-with-parent']
+    for (const p of writable) args.push('--bind-try', p, p)
+    if (!network) args.push('--unshare-net')
+    args.push(shellFile, ...shellArgs)
+    return {
+      file:
+        ['/usr/bin/bwrap', '/bin/bwrap', '/usr/local/bin/bwrap'].find((p) => existsSync(p)) ??
+        'bwrap',
+      args
+    }
+  }
+  return null
+}

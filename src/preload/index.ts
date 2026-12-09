@@ -150,6 +150,26 @@ const offGridApi = {
       return unsubscribe('license:changed', sub)
     }
   },
+  // Files and terminal: folders, permission mode, inline approval answers, Stop and Undo.
+  workspace: {
+    getSettings: () => ipcRenderer.invoke('workspace:get-settings'),
+    setSettings: (value: unknown) => ipcRenderer.invoke('workspace:set-settings', value),
+    sandboxStatus: () => ipcRenderer.invoke('workspace:sandbox-status'),
+    addFolder: (conversationId?: string) =>
+      ipcRenderer.invoke('workspace:add-folder', conversationId),
+    grantFolder: (folder: string, conversationId?: string) =>
+      ipcRenderer.invoke('workspace:grant-folder', folder, conversationId),
+    revokeFolder: (folder: string, conversationId?: string) =>
+      ipcRenderer.invoke('workspace:revoke-folder', folder, conversationId),
+    answer: (id: string, answer: unknown) => ipcRenderer.invoke('workspace:answer', id, answer),
+    stopRun: (runId: string) => ipcRenderer.invoke('workspace:stop-run', runId),
+    undo: (changeId: string) => ipcRenderer.invoke('workspace:undo', changeId),
+    onSettingsChanged: (cb: (settings: unknown) => void) => {
+      const sub = (_e: unknown, settings: unknown): void => cb(settings)
+      ipcRenderer.on('workspace:settings-changed', sub)
+      return unsubscribe('workspace:settings-changed', sub)
+    }
+  },
   // Approval UX v2: the inline gate card + outcome/undo feed (core surface).
   actions: {
     resolveGate: (actionId: string, decision: unknown) =>
@@ -397,22 +417,26 @@ const offGridApi = {
   onRagStream: (
     callback: (data: {
       streamId: string
-      type: 'content' | 'reasoning' | 'step' | 'tool_result' | 'image_request' | 'done'
+      type:
+        'content' | 'reasoning' | 'step' | 'tool_result' | 'image_request' | 'workspace' | 'done'
       text?: string
       step?: unknown
       call?: { name: string; result: string; status: 'completed' | 'failed' | 'pending' }
       request?: { prompt: string; enhancePrompt?: boolean }
+      workspace?: unknown
     }) => void
   ) => {
     const sub = (
       _: unknown,
       data: {
         streamId: string
-        type: 'content' | 'reasoning' | 'step' | 'tool_result' | 'image_request' | 'done'
+        type:
+          'content' | 'reasoning' | 'step' | 'tool_result' | 'image_request' | 'workspace' | 'done'
         text?: string
         step?: unknown
         call?: { name: string; result: string; status: 'completed' | 'failed' | 'pending' }
         request?: { prompt: string; enhancePrompt?: boolean }
+        workspace?: unknown
       }
     ): void => callback(data)
     ipcRenderer.on('rag:stream', sub)
@@ -943,7 +967,10 @@ const offGridApi = {
     ipcRenderer.invoke('vision:remote-server:set', update),
   testRemoteVisionServer: (update: RemoteVisionServerUpdate) =>
     ipcRenderer.invoke('vision:remote-server:test', update),
-  probeRemoteImageInput: (update: RemoteVisionServerUpdate, modelId: string): Promise<boolean | null> =>
+  probeRemoteImageInput: (
+    update: RemoteVisionServerUpdate,
+    modelId: string
+  ): Promise<boolean | null> =>
     ipcRenderer.invoke('vision:remote-server:probe-images', update, modelId),
   removeRemoteVisionServer: (serverId: string) =>
     ipcRenderer.invoke('vision:remote-server:remove', serverId),

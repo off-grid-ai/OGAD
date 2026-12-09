@@ -96,6 +96,7 @@
     "@offgrid/sync": "file:../shared/packages/sync",
     "@offgrid/ui": "file:../shared/packages/ui",
     "@offgrid/use": "file:../shared/packages/use",
+    "@offgrid/workspace": "file:../shared/packages/workspace",
     "@offgrid/writing": "file:../shared/packages/writing",
     "@playwright/mcp": "^0.0.83",
     "@tiptap/core": "^3.32.2",

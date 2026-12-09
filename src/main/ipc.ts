@@ -1542,6 +1542,26 @@ export function setupIPC(): void {
     bindChatStream(streamId, opts.conversationId, opts.thinking ? 'thinking' : 'waiting')
     let continuesAsMedia = false
     let toolStarted = false
+    // Files and terminal: inline approval cards and a command's live output, on this stream.
+    const { makeAskUser } = await import('./workspace/ask')
+    const sendWorkspace = (
+      workspace: import('../shared/workspace-contract').WorkspaceLive
+    ): void => {
+      try {
+        sender.send('rag:stream', { streamId, type: 'workspace', workspace })
+      } catch {
+        /* window gone */
+      }
+    }
+    // A reload drops the cards on screen, so a question still waiting is answered "no" then;
+    // otherwise the turn would wait forever for a click no card can give.
+    const askAbort = new AbortController()
+    const dropAsks = (): void => askAbort.abort()
+    sender.once('did-navigate', dropAsks)
+    const askUser = makeAskUser(
+      sendWorkspace,
+      AbortSignal.any([controller.signal, askAbort.signal])
+    )
     try {
       const { result, modelName } = await modalityQueue.run(CHAT_JOB, () =>
         runChatWithFallback(
@@ -1551,6 +1571,8 @@ export function setupIPC(): void {
               ...attempt,
               thinking: opts.thinking,
               signal: controller.signal,
+              askUser,
+              onLiveOutput: sendWorkspace,
               onDelta: (text, kind) => {
                 noteChatStreamDelta(streamId, text, kind)
                 try {
@@ -1629,6 +1651,7 @@ export function setupIPC(): void {
       }
       return modelName ? { ...result, metrics: { ...result.metrics, modelName } } : result
     } finally {
+      sender.removeListener('did-navigate', dropAsks)
       streamControllers.delete(streamId)
       if (!continuesAsMedia) {
         endChatStream(streamId, controller.signal.aborted ? 'discarded' : 'record_pending')

@@ -701,6 +701,15 @@ app.whenReady().then(async () => {
         )
     },
     {
+      name: 'workspace.ipc',
+      deadlineMs: 10_000,
+      lateEffect: 'guard',
+      run: ({ commit }) =>
+        import('./workspace/ipc').then((module) =>
+          commit('workspace.ipc.handlers', module.registerWorkspaceIpc)
+        )
+    },
+    {
       name: 'browser.view.ipc',
       deadlineMs: 10_000,
       lateEffect: 'guard',

@@ -83,6 +83,38 @@ interface RendererAPIOverrides {
   // Host OS (process.platform), bridged at preload time. Used by lib/device.ts
   // to name the machine ('Mac' on darwin, else 'device').
   platform?: string
+  /** Files and terminal: folders, permission mode, inline answers, Stop and Undo. */
+  workspace?: {
+    getSettings: () => Promise<import('@offgrid/workspace').WorkspaceSettings>
+    setSettings: (
+      value: import('@offgrid/workspace').WorkspaceSettings
+    ) => Promise<import('@offgrid/workspace').WorkspaceSettings>
+    sandboxStatus: () => Promise<{
+      kind: 'seatbelt' | 'bubblewrap' | 'none'
+      available: boolean
+      detail: string
+    }>
+    addFolder: (
+      conversationId?: string
+    ) => Promise<import('@offgrid/workspace').WorkspaceSettings | null>
+    grantFolder: (
+      folder: string,
+      conversationId?: string
+    ) => Promise<import('@offgrid/workspace').WorkspaceSettings>
+    revokeFolder: (
+      folder: string,
+      conversationId?: string
+    ) => Promise<import('@offgrid/workspace').WorkspaceSettings>
+    answer: (
+      id: string,
+      answer: import('../../shared/workspace-contract').WorkspaceAnswer
+    ) => Promise<boolean>
+    stopRun: (runId: string) => Promise<boolean>
+    undo: (changeId: string) => Promise<{ ok: boolean; detail?: string }>
+    onSettingsChanged: (
+      cb: (settings: import('@offgrid/workspace').WorkspaceSettings) => void
+    ) => () => void
+  }
   /** Approval UX v2: the inline gate card + outcome/undo feed. */
   actions?: {
     resolveGate: (actionId: string, decision: unknown) => Promise<boolean>
@@ -309,11 +341,13 @@ interface RendererAPIOverrides {
   onRagStream: (
     callback: (data: {
       streamId: string
-      type: 'content' | 'reasoning' | 'step' | 'tool_result' | 'image_request' | 'done'
+      type:
+        'content' | 'reasoning' | 'step' | 'tool_result' | 'image_request' | 'workspace' | 'done'
       text?: string
       step?: unknown
       call?: { name: string; result: string; status: 'completed' | 'failed' | 'pending' }
       request?: { prompt: string; enhancePrompt?: boolean }
+      workspace?: import('../../shared/workspace-contract').WorkspaceLive
     }) => void
   ) => () => void
   getActiveRagStreams?: () => Promise<
@@ -366,7 +400,11 @@ interface RendererAPIOverrides {
     context?: unknown
   ) => Promise<{ id: number; uuid: string } | null>
   /** Show the version `direction` steps from shown message `uuid`. */
-  selectRagMessageVersion: (conversationId: string, uuid: string, direction: number) => Promise<boolean>
+  selectRagMessageVersion: (
+    conversationId: string,
+    uuid: string,
+    direction: number
+  ) => Promise<boolean>
   updateRagConversationTitle: (id: string, title: string) => Promise<RagConversation>
   deleteRagConversation: (id: string) => Promise<void>
 
