@@ -15,7 +15,9 @@ export const FILE_ACTION = 'file' as const
 export const COMMAND_ACTION = 'command' as const
 
 export type FileActionArgs =
-  | { op: 'write'; file: string; after: string; created: boolean }
+  // `expected`: the file's fingerprint when approved (null: it did not exist). Older queued
+  // records have none and write as before.
+  | { op: 'write'; file: string; after: string; created: boolean; expected?: string | null }
   | { op: ManageOperation; items: ManagePlan['items']; destination?: string }
 
 export interface CommandActionArgs {
@@ -34,13 +36,30 @@ export function runIdFromRecord(record: ActionRecord): string | null {
 
 async function executeFile(args: FileActionArgs): Promise<ExecuteResult> {
   const recorder = new ChangeRecorder()
-  if (args.op === 'write') {
-    await runWrite(
-      { file: args.file, before: '', after: args.after, created: args.created },
-      recorder
+  try {
+    if (args.op === 'write') {
+      await runWrite(
+        { file: args.file, before: '', after: args.after, created: args.created },
+        recorder,
+        args.expected
+      )
+    } else {
+      await runManage({ operation: args.op, items: args.items }, args.destination, recorder)
+    }
+  } catch (error) {
+    // Some items may already be done (the first of three moves): put them back, so a failed
+    // change leaves the files as they were.
+    const rolledBack = await recorder.rollback().then(
+      () => true,
+      () => false
     )
-  } else {
-    await runManage({ operation: args.op, items: args.items }, args.destination, recorder)
+    const detail = (error as Error).message
+    return {
+      ok: false,
+      detail: rolledBack
+        ? `${detail} Anything already done was put back.`
+        : `${detail} Some items may already have changed.`
+    }
   }
   if (!recorder.undoable) return { ok: true, detail: 'done' }
   return { ok: true, detail: 'done', effectId: await recorder.commit() }

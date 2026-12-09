@@ -4,13 +4,14 @@
 // Records live in app data for seven days.
 
 import { app, shell } from 'electron'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 
+// `after`: the written file's fingerprint, so Undo never replaces edits made since.
 type ReverseStep =
-  | { kind: 'restore'; path: string; backup: string }
-  | { kind: 'remove'; path: string }
+  | { kind: 'restore'; path: string; backup: string; after?: string }
+  | { kind: 'remove'; path: string; after?: string }
   | { kind: 'move'; from: string; to: string }
   | { kind: 'rmdir'; path: string }
 
@@ -89,6 +90,20 @@ export class ChangeRecorder {
     this.steps.push({ kind: 'rmdir', path: folder })
   }
 
+  /** After writing `file`: what it holds now, checked again before Undo puts the old one back. */
+  wrote(file: string, hash: string): void {
+    const step = [...this.steps]
+      .reverse()
+      .find((s) => (s.kind === 'restore' || s.kind === 'remove') && s.path === file)
+    if (step && (step.kind === 'restore' || step.kind === 'remove')) step.after = hash
+  }
+
+  /** Reverse what was done so far: a batch that failed part way leaves nothing half done. */
+  async rollback(): Promise<void> {
+    await undoSteps(this.steps, async () => undefined)
+    await fs.rm(changeDir(this.id), { recursive: true, force: true })
+  }
+
   get undoable(): boolean {
     return this.steps.length > 0
   }
@@ -99,8 +114,30 @@ export class ChangeRecorder {
   }
 }
 
-async function undoFiles(change: FileChange): Promise<void> {
-  for (const step of [...change.steps].reverse()) {
+async function fileHash(p: string): Promise<string | null> {
+  try {
+    return createHash('sha256').update(await fs.readFile(p)).digest('hex')
+  } catch {
+    return null
+  }
+}
+
+/** Undo `steps` last first. After each one, `progress` gets what is left, so a retry after a
+ *  failure resumes there instead of redoing what is already back. */
+async function undoSteps(
+  steps: ReverseStep[],
+  progress: (left: ReverseStep[]) => Promise<void>
+): Promise<void> {
+  const left = [...steps]
+  while (left.length) {
+    const step = left.at(-1)!
+    if ((step.kind === 'restore' || step.kind === 'remove') && step.after) {
+      const now = await fileHash(step.path)
+      if (now !== null && now !== step.after)
+        throw new Error(
+          `${step.path} was changed after the assistant wrote it, so it was not undone. Your edits are kept.`
+        )
+    }
     if (step.kind === 'restore') {
       await fs.mkdir(path.dirname(step.path), { recursive: true })
       await fs.copyFile(step.backup, step.path)
@@ -114,7 +151,13 @@ async function undoFiles(change: FileChange): Promise<void> {
     } else {
       await fs.rmdir(step.path).catch(() => undefined) // only when still empty
     }
+    left.pop()
+    await progress(left)
   }
+}
+
+async function undoFiles(change: FileChange): Promise<void> {
+  await undoSteps(change.steps, (left) => save({ ...change, steps: left }))
 }
 
 /** Undo one recorded change. Files created by it go to the Trash, never deleted for good. */
