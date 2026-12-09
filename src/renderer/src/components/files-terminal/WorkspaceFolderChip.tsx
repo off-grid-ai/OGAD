@@ -1,7 +1,14 @@
 // The composer's folder chip: which folders the assistant can use in this chat, at a glance, and
 // one click to add or remove one or change when it asks. Folders shared with every chat show too.
 
-import { Check, FolderSimple, FolderSimplePlus, GearSix, X } from '@phosphor-icons/react'
+import {
+  Check,
+  FolderSimple,
+  FolderSimplePlus,
+  GearSix,
+  ShieldWarning,
+  X
+} from '@phosphor-icons/react'
 import type { PermissionMode } from '@offgrid/workspace'
 import { MODE_LABELS, useWorkspaceSettings } from '../../lib/workspace-settings'
 import { Button } from '../ui/button'
@@ -38,6 +45,16 @@ export function WorkspaceFolderChip({
         : `${baseName(all[0]!)} +${all.length - 1}`
   const api = window.api.workspace
   const setMode = (mode: PermissionMode): void => void api.setSettings({ ...settings, mode })
+  // Allow everything is per chat, so one risky chat never loosens the others.
+  const allowAll = !!conversationId && settings.allowAllChats.includes(conversationId)
+  const toggleAllowAll = (): void => {
+    if (!conversationId) return
+    const allowAllChats = allowAll
+      ? settings.allowAllChats.filter((id) => id !== conversationId)
+      : [...settings.allowAllChats, conversationId]
+    void api.setSettings({ ...settings, allowAllChats })
+  }
+  const Icon = allowAll ? ShieldWarning : FolderSimple
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -46,14 +63,17 @@ export function WorkspaceFolderChip({
           variant="outline"
           size="sm"
           aria-label={
-            all.length
-              ? `Folders Off Grid AI can use: ${all.map(baseName).join(', ')}`
-              : 'Share a folder with Off Grid AI'
+            allowAll
+              ? 'Allow everything is on in this chat: nothing asks'
+              : all.length
+                ? `Folders Off Grid AI can use: ${all.map(baseName).join(', ')}`
+                : 'Share a folder with Off Grid AI'
           }
-          className={`h-8 max-w-[12rem] gap-1.5 rounded-full ${all.length ? 'border-primary/60 text-primary' : 'text-muted-foreground'}`}
+          title={allowAll ? 'Allow everything is on: nothing asks in this chat' : undefined}
+          className={`h-8 max-w-[12rem] gap-1.5 rounded-full transition-colors ${allowAll ? 'border-destructive/70 bg-destructive/10 text-destructive' : all.length ? 'border-primary/60 text-primary' : 'text-muted-foreground'}`}
         >
-          <FolderSimple className="size-3.5 shrink-0" />
-          <span className="truncate">{label}</span>
+          <Icon className="size-3.5 shrink-0" />
+          <span className="truncate">{allowAll ? 'Allow everything' : label}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72">
@@ -122,6 +142,20 @@ export function WorkspaceFolderChip({
             </span>
           </DropdownMenuItem>
         ))}
+        {conversationId ? (
+          <DropdownMenuItem
+            onSelect={toggleAllowAll}
+            className={`items-start ${allowAll ? 'text-destructive focus:text-destructive' : ''}`}
+          >
+            <Check className={`mt-0.5 ${allowAll ? 'text-destructive' : 'invisible'}`} />
+            <span className="min-w-0">
+              <span className="block">Allow everything in this chat</span>
+              <span className="block text-xs text-muted-foreground">
+                Nothing asks. Any folder, deletes, and commands without the sandbox, online.
+              </span>
+            </span>
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onOpenSettings}>
           <GearSix /> Files and terminal settings
