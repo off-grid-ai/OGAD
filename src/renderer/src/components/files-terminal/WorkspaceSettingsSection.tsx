@@ -50,14 +50,15 @@ function AddText({
   label
 }: Readonly<{
   placeholder: string
-  onAdd: (value: string) => void
+  /** Resolves true once saved: the text stays in the box until then, so a failed save can be retried. */
+  onAdd: (value: string) => Promise<boolean>
   label: string
 }>): React.JSX.Element {
   const [value, setValue] = useState('')
   const submit = (): void => {
-    if (!value.trim()) return
-    onAdd(value.trim())
-    setValue('')
+    const text = value.trim()
+    if (!text) return
+    void onAdd(text).then((saved) => saved && setValue((now) => (now.trim() === text ? '' : now)))
   }
   return (
     <form
@@ -113,6 +114,30 @@ export function WorkspaceSettingsSection(): React.JSX.Element | null {
       setSaveFailed(true)
       void api.getSettings().then(setLocal)
     })
+  }
+  // Lists change one item at a time in main, so two windows adding at once both keep theirs.
+  const editList = (
+    key: 'blocked' | 'commandRules' | 'fileRules',
+    op: 'add' | 'remove',
+    value: unknown
+  ): Promise<boolean> => {
+    const same = (item: unknown): boolean => JSON.stringify(item) === JSON.stringify(value)
+    const list = settings[key] as unknown[]
+    const next =
+      op === 'add' ? (list.some(same) ? list : [...list, value]) : list.filter((i) => !same(i))
+    setLocal({ ...settings, [key]: next } as WorkspaceSettings)
+    setSaveFailed(false)
+    return api.editList(key, op, value).then(
+      (saved) => {
+        setLocal(saved)
+        return true
+      },
+      () => {
+        setSaveFailed(true)
+        void api.getSettings().then(setLocal)
+        return false
+      }
+    )
   }
   const chatOnly = Object.values(settings.chatFolders).reduce((n, list) => n + list.length, 0)
 
@@ -210,12 +235,7 @@ export function WorkspaceSettingsSection(): React.JSX.Element | null {
               <Chip
                 key={rule}
                 label={`Ask again before ${rule}`}
-                onRemove={() =>
-                  save({
-                    ...settings,
-                    commandRules: settings.commandRules.filter((r) => r !== rule)
-                  })
-                }
+                onRemove={() => void editList('commandRules', 'remove', rule)}
               >
                 {rule}
               </Chip>
@@ -224,10 +244,7 @@ export function WorkspaceSettingsSection(): React.JSX.Element | null {
           <AddText
             placeholder="npm test"
             label="Add a command"
-            onAdd={(rule) =>
-              !settings.commandRules.includes(rule) &&
-              save({ ...settings, commandRules: [...settings.commandRules, rule] })
-            }
+            onAdd={(rule) => editList('commandRules', 'add', rule)}
           />
         </SettingsRow>
 
@@ -238,9 +255,7 @@ export function WorkspaceSettingsSection(): React.JSX.Element | null {
                 <Chip
                   key={`${rule.op}:${rule.folder}`}
                   label="Ask again"
-                  onRemove={() =>
-                    save({ ...settings, fileRules: settings.fileRules.filter((r) => r !== rule) })
-                  }
+                  onRemove={() => void editList('fileRules', 'remove', rule)}
                 >
                   {OP_LABELS[rule.op] ?? rule.op} · {rule.folder}
                 </Chip>
@@ -285,9 +300,7 @@ export function WorkspaceSettingsSection(): React.JSX.Element | null {
               <Chip
                 key={folder}
                 label={`Allow ${folder}`}
-                onRemove={() =>
-                  save({ ...settings, blocked: settings.blocked.filter((f) => f !== folder) })
-                }
+                onRemove={() => void editList('blocked', 'remove', folder)}
               >
                 {folder}
               </Chip>
@@ -296,10 +309,7 @@ export function WorkspaceSettingsSection(): React.JSX.Element | null {
           <AddText
             placeholder="~/Documents/Taxes"
             label="Add a folder to never look in"
-            onAdd={(folder) =>
-              !settings.blocked.includes(folder) &&
-              save({ ...settings, blocked: [...settings.blocked, folder] })
-            }
+            onAdd={(folder) => editList('blocked', 'add', folder)}
           />
         </SettingsRow>
       </div>

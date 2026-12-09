@@ -90,6 +90,12 @@ interface RendererAPIOverrides {
     setSettings: (
       patch: Partial<import('@offgrid/workspace').WorkspaceSettings>
     ) => Promise<import('@offgrid/workspace').WorkspaceSettings>
+    /** Add to or take from a settings list, merged in main against what is saved. */
+    editList: (
+      key: 'blocked' | 'commandRules' | 'fileRules',
+      op: 'add' | 'remove',
+      value: unknown
+    ) => Promise<import('@offgrid/workspace').WorkspaceSettings>
     setAllowAll: (
       conversationId: string,
       on: boolean

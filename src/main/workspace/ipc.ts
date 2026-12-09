@@ -14,6 +14,7 @@ import {
   getWorkspaceSettings,
   grantFolder,
   onWorkspaceSettings,
+  editWorkspaceList,
   patchWorkspaceSettings,
   revokeFolder,
   setAllowAllChat
@@ -37,6 +38,12 @@ export function registerWorkspaceIpc(): void {
   ipcMain.handle('workspace:get-settings', () => getWorkspaceSettings())
   ipcMain.handle('workspace:set-settings', (_event, patch: unknown) =>
     patchWorkspaceSettings(patch)
+  )
+  ipcMain.handle('workspace:edit-list', (_event, key: unknown, op: unknown, value: unknown) =>
+    (key === 'blocked' || key === 'commandRules' || key === 'fileRules') &&
+    (op === 'add' || op === 'remove')
+      ? editWorkspaceList(key, op, value)
+      : getWorkspaceSettings()
   )
   ipcMain.handle('workspace:set-allow-all', (_event, conversationId: unknown, on: unknown) =>
     typeof conversationId === 'string' && conversationId

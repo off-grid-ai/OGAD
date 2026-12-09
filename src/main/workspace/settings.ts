@@ -44,6 +44,24 @@ export function patchWorkspaceSettings(patch: unknown): WorkspaceSettings {
   return update((s) => ({ ...s, ...changes }) as WorkspaceSettings)
 }
 
+export type WorkspaceListKey = 'blocked' | 'commandRules' | 'fileRules'
+
+/** Add an item to a settings list, or take one out, against the list as saved now: two windows
+ *  adding different items both keep theirs. */
+export function editWorkspaceList(
+  key: WorkspaceListKey,
+  op: 'add' | 'remove',
+  value: unknown
+): WorkspaceSettings {
+  const same = (item: unknown): boolean => JSON.stringify(item) === JSON.stringify(value)
+  return update((s) => {
+    const list = s[key] as unknown[]
+    const next =
+      op === 'add' ? (list.some(same) ? list : [...list, value]) : list.filter((i) => !same(i))
+    return { ...s, [key]: next } as WorkspaceSettings
+  })
+}
+
 /** Turn Allow everything on or off for one chat, against the saved list. */
 export function setAllowAllChat(conversationId: string, on: boolean): WorkspaceSettings {
   return update((s) => ({

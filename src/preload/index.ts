@@ -155,6 +155,8 @@ const offGridApi = {
     getSettings: () => ipcRenderer.invoke('workspace:get-settings'),
     // Only the settings that changed; main merges them onto what is saved.
     setSettings: (patch: unknown) => ipcRenderer.invoke('workspace:set-settings', patch),
+    editList: (key: string, op: 'add' | 'remove', value: unknown) =>
+      ipcRenderer.invoke('workspace:edit-list', key, op, value),
     setAllowAll: (conversationId: string, on: boolean) =>
       ipcRenderer.invoke('workspace:set-allow-all', conversationId, on),
     sandboxStatus: () => ipcRenderer.invoke('workspace:sandbox-status'),
