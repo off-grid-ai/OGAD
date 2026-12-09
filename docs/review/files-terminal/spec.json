@@ -44,7 +44,8 @@
     "desktop/src/main/workspace/rail.ts"
    ],
    "surface": "desktop",
-   "text": "What Undo on a command should restore"
+   "text": "What Undo on a command should restore",
+   "result": "Done: commands no longer take a folder snapshot, and their Undo and undo note are gone. File Undo stays."
   },
   {
    "id": "docker-socket",
@@ -65,7 +66,8 @@
     "desktop/src/main/workspace/sandbox.ts"
    ],
    "surface": "desktop",
-   "text": "Docker can reach outside the sandbox"
+   "text": "Docker can reach outside the sandbox",
+   "result": "Done: docker, podman, systemd-run, systemctl, launchctl, crontab, at, osascript and open always ask, in every mode, and never offer Always. Saved rules for them are dropped."
   },
   {
    "id": "mac-pass",
@@ -84,7 +86,8 @@
     "desktop/src/main/workspace/sandbox.ts"
    ],
    "surface": "desktop",
-   "text": "Not yet run on a Mac"
+   "text": "Not yet run on a Mac",
+   "result": "Seatbelt checked on the Mac with the real code: starts, writes only in the folder, ~/.ssh unreadable, .git/hooks read-only, no network, open blocked. The five flows in the Mac dev app wait for your go (it opens a window on your Mac)."
   },
   {
    "id": "pinned-tools",
@@ -104,7 +107,8 @@
     "desktop/src/main/tools/workspaceToolExtension.ts"
    ],
    "surface": "desktop",
-   "text": "A chat with a folder always gets the file tools"
+   "text": "A chat with a folder always gets the file tools",
+   "result": "Kept as is."
   }
  ]
 }

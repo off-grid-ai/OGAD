@@ -135,6 +135,7 @@
     "risk": "In Auto in folders mode, a docker command could start a container with your whole disk mounted and no question.",
     "rec": "Make docker, podman and systemd-run always ask, whatever the mode or rules.",
     "recommended": "Always ask for these",
+    "standing": "Standing rule: Always ask for these. Anything that can act outside the sandbox asks every time, in every mode; no Always rule.",
     "files": [
      "shared/packages/workspace/src/command-risk.ts",
      "desktop/src/main/workspace/sandbox.ts"
@@ -149,10 +150,28 @@
   "checks": "OGAD \u00b7 CI not run"
  },
  {
+  "id": "desktop-cmd-docker",
+  "name": "Command that can leave the sandbox",
+  "group": "Commands",
+  "what": "docker, podman, services (systemctl, launchctl), scheduled jobs (crontab, at) and AppleScript always ask, in every mode, with no Always button. No undo note: commands have no Undo now.",
+  "file": "desktop/screens/cmd-docker.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T15:15:00Z",
+    "file": "desktop/screens/cmd-docker.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
   "id": "desktop-cmd-result",
   "name": "Command result",
   "group": "Commands",
-  "what": "The row says the command and exit code; open it for the full output from the sandbox (here npm's own \"Missing script\" error). The green \"Done - verified\" bar at the bottom is gone now: file and command results show only on their row.",
+  "what": "The row says the command and exit code; open it for the full output from the sandbox. Commands have no Undo now (this shot was taken before, so it still shows one).",
   "file": "desktop/screens/cmd-result.jpg",
   "versions": [
    {
@@ -249,6 +268,7 @@
     "risk": "If the Seatbelt profile fails to start on a Mac, every command there fails instead of running.",
     "rec": "Run the same five flows (read, edit + Undo, command, folder ask, settings) in the Mac dev app before merge, and add the shots here.",
     "recommended": "Test on Mac before merge",
+    "standing": "Standing rule: Test on Mac before merge. Code that changed for a platform is run on that platform before merge.",
     "files": [
      "desktop/src/main/workspace/sandbox.ts"
     ],

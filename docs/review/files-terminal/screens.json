@@ -90,10 +90,25 @@
   ]
  },
  {
+  "id": "cmd-docker",
+  "name": "Command that can leave the sandbox",
+  "group": "Commands",
+  "what": "docker, podman, services (systemctl, launchctl), scheduled jobs (crontab, at) and AppleScript always ask, in every mode, with no Always button. No undo note: commands have no Undo now.",
+  "file": "screens/cmd-docker.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T15:15:00Z",
+    "file": "screens/cmd-docker.jpg"
+   }
+  ]
+ },
+ {
   "id": "cmd-result",
   "name": "Command result",
   "group": "Commands",
-  "what": "The row says the command and exit code; open it for the full output from the sandbox (here npm's own \"Missing script\" error). The green \"Done - verified\" bar at the bottom is gone now: file and command results show only on their row.",
+  "what": "The row says the command and exit code; open it for the full output from the sandbox. Commands have no Undo now (this shot was taken before, so it still shows one).",
   "file": "screens/cmd-result.jpg",
   "versions": [
    {
