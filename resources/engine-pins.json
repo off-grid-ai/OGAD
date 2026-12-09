@@ -2,29 +2,29 @@
   "schemaVersion": 1,
   "llama": {
     "repo": "ggml-org/llama.cpp",
-    "ref": "b12973",
+    "ref": "b13043",
     "sha256": {
-      "linux-cuda": "82b3f9079add7d141315bb194bd8b2e875b8c00f1960f9e16227be2a38733f36",
-      "linux-cudart": "3e17b4e70e317ae2074fa100e1483526e9666b557eea2b7ec156a0f5d231738b",
-      "linux-vulkan": "aadbc4fdc0ea7fea4ed613768fa225f8fe2742b6d85c3cfb8363a8748b2297fa",
-      "linux-cpu": "ab43171d0d7abe93d89c5eb87f4e0979ed1f576a151e60ffda3562d6fd347b04",
-      "win-cuda": "a66111df88e53aef4cfb17309be34b5f368b8a072168efbf8764b49a7dff7aa2",
+      "linux-cuda": "1644353374d02c7a9550fb2686e549baf1fa6eeb1f0c8103e1781091b2eab699",
+      "linux-cudart": "3cb9b12ca3fc29d2f3bcbbde5937c6cd9ad544af1f63c99e397ac76d487e30ec",
+      "linux-vulkan": "4345cc6eb7cfb0876c3270a38610a909e25d4ad70f1f1080a384516212a0d182",
+      "linux-cpu": "97afa2b9ca26cbec258f5dccd9f1dc05a0d3ec2b498fef13df67a8ab12a16831",
+      "win-cuda": "a43b0335fbd77dcd1849db01d797c85069dd355114be7fc679371eab8f955cd3",
       "win-cudart": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
-      "win-vulkan": "773341304d3cec928b746586ecc2d7d08a8a03e12dbaef13bc01b5353b1de87e",
-      "win-cpu": "617e10f8d9ad0029660fa2507c330e2141f98fb29c8712af6f4e4af7a2b3785f"
+      "win-vulkan": "d5a066fc096a97da4e26a37050bdcdaa18404f596dc59d147a771db0be13fc87",
+      "win-cpu": "cda6bd83045242f4d1490bc7ff7bf44720db61e71175d23a67c7a86cc5d57886"
     },
     "minApp": "0.0.62"
   },
   "prism": {
     "repo": "PrismML-Eng/llama.cpp",
-    "ref": "prism-b12232-f702476",
+    "ref": "prism-b12335-2a9effa",
     "sha256": {
-      "linux-cuda": "5aeef1a6c543765a488920a771c4cde0931b95f4cb52dfa9aa3c7e0e106d329f",
-      "linux-vulkan": "c65f0134336b8c60cf18998cfd5ac0dd863340e756bcf9ed255c3e463d64f263",
-      "linux-cpu": "c768a086d35baebcd836c68d4eeecf12c5221b6c6123aeed3c8d9b15e9dedbea",
-      "win-cuda": "b8fc8ed66a77b946792c03d388df1f935acd292d59c8568468ea38d1f457b499",
-      "win-vulkan": "9c9799c56a5290079fe0b40be79278eb54ba2c07392a33e1f67dd3df6f3ffcfc",
-      "win-cpu": "0d130c303efab5a3703695357ba92946024f97df91701616c56879fe7f50c022"
+      "linux-cuda": "112a934ac4e381aabce56d2a3e1dbec1c98cf9ce6f1b1a24a7fb1297af29cfe8",
+      "linux-vulkan": "d541a4f4657e4a75e55186400448ac1f69d2a0b653e2bf1ef13cd411fa1abb4b",
+      "linux-cpu": "69f290439cd48e3cc567f96cc23d3c780a51f7bc3b4288db515cb8a6a9f7ef40",
+      "win-cuda": "c1ee4f4cbb47e1a55566318da066047bd0a89083587bdb825be3d44190eff8f0",
+      "win-vulkan": "a1cadd65120539a1b592536f13902a2c1a7f0bd4534562ed2a4c3c8a5860553a",
+      "win-cpu": "8898044e71548bb74e2168351461e55335127dcba45b92f235a403eefb18b3c1"
     },
     "minApp": "0.0.62"
   },
@@ -90,12 +90,12 @@
   },
   "nvidia": {
     "linux": {
-      "nvidia-cuda-runtime": "13.5.37",
-      "nvidia-cublas": "13.10.1.6",
-      "nvidia-curand": "10.4.5.25",
+      "nvidia-cuda-runtime": "13.5.76",
+      "nvidia-cublas": "13.11.0.59",
+      "nvidia-curand": "10.4.5.76",
       "nvidia-cudnn-cu13": "9.29.0.40",
-      "nvidia-cufft": "12.5.0.14",
-      "nvidia-cuda-nvrtc": "13.5.37"
+      "nvidia-cufft": "12.5.0.65",
+      "nvidia-cuda-nvrtc": "13.5.79"
     },
     "win": {
       "nvidia-cublas-cu12": {
@@ -123,12 +123,12 @@
   "archives": {
     "release": "native-deps-2026-09",
     "mac-native": {
-      "name": "ogad-mac-native-20261204-r53.tar.gz",
-      "sha256": "aecb340eecb09e3e769710070eba8e38bdcd6bb77a9c75009f7da0a62fba11b8"
+      "name": "ogad-mac-native-20261208-r57.tar.gz",
+      "sha256": "8b05f5d54e9cf779baf049a8a2c087a9fb084200ad2243e16673d72818ce0a5d"
     },
     "linux-native": {
-      "name": "ogad-linux-native-x64-20261204-r53.tar.gz",
-      "sha256": "10a8273d571db3b4576b039b29473acec05c33f205331a04c84a5b72a5ff75cf"
+      "name": "ogad-linux-native-x64-20261208-r57.tar.gz",
+      "sha256": "f2b005cca3f554cafbd09639ff78abb3599c3a8ef6a53d2e1f3992670b0f4ed9"
     },
     "linux-sd-cuda": {
       "name": "ogad-sd-master-1127-79dc7ca-linux-x64-cuda12.8-multiarch-20261124-r43.tar.gz",
