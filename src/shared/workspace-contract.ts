@@ -20,8 +20,6 @@ export type WorkspaceAsk =
       reasons: string[]
       /** The prefix "Always allow" saves; null when none may be offered. */
       offerRule: string | null
-      /** A snapshot will let its changes be undone. */
-      undoable: boolean
       network: boolean
     }
   | {

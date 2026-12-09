@@ -56,7 +56,7 @@ import {
   shown,
   statOrNull
 } from '../workspace/fs-ops'
-import { canSnapshot, workspaceDataFolder } from '../workspace/changes'
+import { workspaceDataFolder } from '../workspace/changes'
 import { onRunOutput, shellName, stopRun, waitForRun } from '../workspace/runner'
 import { sandboxStatus } from '../workspace/sandbox'
 import {
@@ -551,7 +551,6 @@ export class WorkspaceToolExtension implements ToolExtension {
         description: describeCommand(analysis),
         reasons: decision.kind === 'ask' ? decision.reasons : [],
         offerRule: decision.kind === 'ask' ? decision.offerRule : null,
-        undoable: await canSnapshot(cwd),
         network: analysis.network
       })
       return answer
@@ -602,7 +601,6 @@ export class WorkspaceToolExtension implements ToolExtension {
       `$ ${command}`,
       `Folder: ${shown(cwd)}${result.sandboxed ? '' : ' (no sandbox)'} · ${seconds}s`,
       `Exit: ${exit}`,
-      outcome.record.effectId ? `Change: ${outcome.record.effectId}` : '',
       trimOutput(result.output) || '(no output)'
     ]
     if (result.neededInput) {

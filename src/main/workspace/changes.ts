@@ -1,11 +1,10 @@
-// Every change the assistant makes can be undone. File tools record how to reverse what they
-// did (restore the old copy, remove what was created, move back what was moved) before doing
-// it. A command in a folder small enough gets a snapshot in a private git store first, so its
-// changes can be rolled back too. Records live in app data for seven days.
+// Every file change the assistant makes can be undone exactly: file tools record how to reverse
+// what they did (restore the old copy, remove what was created, move back what was moved) before
+// doing it. Commands have no Undo: a folder rollback would also throw away work done since.
+// Records live in app data for seven days.
 
 import { app, shell } from 'electron'
-import { execFile } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 
@@ -22,20 +21,10 @@ interface FileChange {
   steps: ReverseStep[]
 }
 
-interface SnapshotChange {
-  kind: 'snapshot'
-  id: string
-  at: number
-  folder: string
-  gitDir: string
-  commit: string
-}
-
-type Change = FileChange | SnapshotChange
+type Change = FileChange
 
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000
 const MAX_BACKUP_BYTES = 200 * 1024 * 1024
-const MAX_SNAPSHOT_FILES = 20_000
 
 function root(): string {
   return path.join(app.getPath('userData'), 'workspace')
@@ -110,84 +99,6 @@ export class ChangeRecorder {
   }
 }
 
-function git(args: string[], env: NodeJS.ProcessEnv): Promise<string> {
-  return new Promise((resolve, reject) => {
-    execFile(
-      'git',
-      args,
-      { env, maxBuffer: 32 * 1024 * 1024, timeout: 120_000 },
-      (error, stdout) => (error ? reject(error) : resolve(stdout))
-    )
-  })
-}
-
-async function countFiles(folder: string, limit: number): Promise<number> {
-  let count = 0
-  const stack = [folder]
-  while (stack.length) {
-    const dir = stack.pop()!
-    let entries: import('node:fs').Dirent[]
-    try {
-      entries = await fs.readdir(dir, { withFileTypes: true })
-    } catch {
-      continue
-    }
-    for (const e of entries) {
-      if (e.name === '.git' || e.name === 'node_modules') continue
-      if (e.isDirectory()) stack.push(path.join(dir, e.name))
-      else if (++count > limit) return count
-    }
-  }
-  return count
-}
-
-/** Whether a command in `folder` can be undone: small enough to snapshot, with git installed. */
-export async function canSnapshot(folder: string): Promise<boolean> {
-  if ((await countFiles(folder, MAX_SNAPSHOT_FILES)) > MAX_SNAPSHOT_FILES) return false
-  return new Promise((resolve) => execFile('git', ['--version'], (error) => resolve(!error)))
-}
-
-/**
- * Snapshot `folder` before a command runs, in a private git store (never the folder's own repo).
- * Null when the folder is too big, or git is not installed: the command's changes then cannot be
- * undone, and the approval card says so.
- */
-export async function snapshotFolder(folder: string): Promise<string | null> {
-  if ((await countFiles(folder, MAX_SNAPSHOT_FILES)) > MAX_SNAPSHOT_FILES) return null
-  const gitDir = path.join(
-    root(),
-    'shadow',
-    createHash('sha256').update(folder).digest('hex').slice(0, 16)
-  )
-  const env = {
-    ...process.env,
-    GIT_DIR: gitDir,
-    GIT_WORK_TREE: folder,
-    GIT_AUTHOR_NAME: 'Off Grid AI',
-    GIT_AUTHOR_EMAIL: 'undo@localhost',
-    GIT_COMMITTER_NAME: 'Off Grid AI',
-    GIT_COMMITTER_EMAIL: 'undo@localhost'
-  }
-  try {
-    if (!(await exists(gitDir))) {
-      await fs.mkdir(gitDir, { recursive: true })
-      await git(['init', '--quiet'], env)
-      await git(['config', 'core.autocrlf', 'false'], env)
-    }
-    await git(
-      ['add', '--all', '--force', '--', '.', ':(exclude)node_modules', ':(exclude)**/node_modules'],
-      env
-    )
-    await git(['commit', '--quiet', '--allow-empty', '--no-verify', '-m', 'before command'], env)
-    const commit = (await git(['rev-parse', 'HEAD'], env)).trim()
-    const id = randomUUID()
-    await save({ kind: 'snapshot', id, at: Date.now(), folder, gitDir, commit })
-    return id
-  } catch {
-    return null
-  }
-}
-
 async function undoFiles(change: FileChange): Promise<void> {
   for (const step of [...change.steps].reverse()) {
     if (step.kind === 'restore') {
@@ -206,32 +117,15 @@ async function undoFiles(change: FileChange): Promise<void> {
   }
 }
 
-async function undoSnapshot(change: SnapshotChange): Promise<void> {
-  const env = { ...process.env, GIT_DIR: change.gitDir, GIT_WORK_TREE: change.folder }
-  await git(
-    ['add', '--all', '--force', '--', '.', ':(exclude)node_modules', ':(exclude)**/node_modules'],
-    env
-  )
-  const added = (
-    await git(['diff', '--cached', '--name-only', '--diff-filter=A', change.commit], env)
-  )
-    .split('\n')
-    .filter(Boolean)
-  await git(['checkout', change.commit, '--', '.'], env)
-  for (const rel of added) {
-    const p = path.join(change.folder, rel)
-    if (await exists(p)) await shell.trashItem(p)
-  }
-  await git(['reset', '--quiet', change.commit], env)
-}
-
 /** Undo one recorded change. Files created by it go to the Trash, never deleted for good. */
 export async function undoChange(id: string): Promise<{ ok: boolean; detail?: string }> {
   const change = await load(id)
   if (!change) return { ok: false, detail: 'This change can no longer be undone.' }
   try {
-    if (change.kind === 'files') await undoFiles(change)
-    else await undoSnapshot(change)
+    // Older command records (folder snapshots) are no longer undone.
+    if ((change as { kind: string }).kind !== 'files')
+      return { ok: false, detail: 'Commands cannot be undone.' }
+    await undoFiles(change)
     await fs.rm(changeDir(id), { recursive: true, force: true })
     return { ok: true }
   } catch (error) {

@@ -179,9 +179,6 @@ function AskCard({
               </p>
             ))
           : null}
-        {ask.kind === 'command' && !ask.undoable ? (
-          <p>Changes this command makes can&apos;t be undone from here.</p>
-        ) : null}
         {ask.kind === 'manage' ? <p>{ask.reassurance}</p> : null}
         {ask.kind === 'folder' ? <p>It can list and open files there. Changes still ask.</p> : null}
       </div>

@@ -7,7 +7,7 @@
 
 import type { ActionRecord, ExecuteResult, HandlerRegistry } from '@offgrid/use'
 import type { ManageOperation } from '@offgrid/workspace'
-import { ChangeRecorder, snapshotFolder, undoChange } from './changes'
+import { ChangeRecorder, undoChange } from './changes'
 import { runManage, runWrite, type ManagePlan } from './fs-ops'
 import { startRun } from './runner'
 
@@ -47,14 +47,13 @@ async function executeFile(args: FileActionArgs): Promise<ExecuteResult> {
 }
 
 async function executeCommand(args: CommandActionArgs): Promise<ExecuteResult> {
-  const snapshot = await snapshotFolder(args.cwd)
   const { runId } = await startRun(args.command, {
     cwd: args.cwd,
     folders: args.folders,
     network: args.network,
     sandbox: args.sandbox
   })
-  return { ok: true, detail: `run:${runId}`, ...(snapshot ? { effectId: snapshot } : {}) }
+  return { ok: true, detail: `run:${runId}` }
 }
 
 export async function executeWorkspaceAction(action: ActionRecord): Promise<ExecuteResult> {
@@ -86,8 +85,8 @@ export function registerWorkspaceRail(registry: HandlerRegistry): void {
     rail: 'workspace',
     defaultRisk: 'mutate',
     verification: 'none_fuzzy',
-    // Only the snapshot and the start happen inside the engine.
-    attemptTimeoutMs: 5 * 60 * 1000,
-    undo
+    // Only the start happens inside the engine; the run is followed outside it. No undo:
+    // rolling a folder back would also throw away work done since.
+    attemptTimeoutMs: 5 * 60 * 1000
   })
 }
