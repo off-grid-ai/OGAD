@@ -13,6 +13,7 @@
     "file": "desktop/screens/chip.jpg"
    }
   ],
+  "step": "chip",
   "platform": "Linux",
   "surface": "desktop",
   "calls": [
@@ -51,6 +52,7 @@
     "file": "desktop/screens/edit-ask.jpg"
    }
   ],
+  "step": "edit-ask",
   "platform": "Linux",
   "surface": "desktop",
   "checks": "OGAD \u00b7 CI not run"
@@ -69,6 +71,7 @@
     "file": "desktop/screens/edit-saved.jpg"
    }
   ],
+  "step": "edit-saved",
   "platform": "Linux",
   "surface": "desktop",
   "checks": "OGAD \u00b7 CI not run"
@@ -87,6 +90,7 @@
     "file": "desktop/screens/edit-done.jpg"
    }
   ],
+  "step": "edit-done",
   "platform": "Linux",
   "surface": "desktop",
   "checks": "OGAD \u00b7 CI not run"
@@ -105,6 +109,7 @@
     "file": "desktop/screens/edit-undo.jpg"
    }
   ],
+  "step": "edit-undo",
   "platform": "Linux",
   "surface": "desktop",
   "checks": "OGAD \u00b7 CI not run"
@@ -123,6 +128,7 @@
     "file": "desktop/screens/cmd-ask.jpg"
    }
   ],
+  "step": "cmd-ask",
   "platform": "Linux",
   "surface": "desktop",
   "calls": [
@@ -163,6 +169,7 @@
     "file": "desktop/screens/cmd-docker.jpg"
    }
   ],
+  "step": "cmd-docker",
   "platform": "Linux",
   "surface": "desktop",
   "checks": "OGAD \u00b7 CI not run"
@@ -181,6 +188,7 @@
     "file": "desktop/screens/cmd-result.jpg"
    }
   ],
+  "step": "cmd-result",
   "platform": "Linux",
   "surface": "desktop",
   "calls": [
@@ -220,6 +228,7 @@
     "file": "desktop/screens/folder-ask.jpg"
    }
   ],
+  "step": "folder-ask",
   "platform": "Linux",
   "surface": "desktop",
   "checks": "OGAD \u00b7 CI not run"
@@ -238,6 +247,7 @@
     "file": "desktop/screens/folder-answer.jpg"
    }
   ],
+  "step": "folder-answer",
   "platform": "Linux",
   "surface": "desktop",
   "checks": "OGAD \u00b7 CI not run"
@@ -256,6 +266,7 @@
     "file": "desktop/screens/settings.jpg"
    }
   ],
+  "step": "settings",
   "platform": "Linux",
   "surface": "desktop",
   "calls": [
@@ -278,6 +289,158 @@
     ]
    }
   ],
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-folder-ask",
+  "step": "folder-ask",
+  "name": "Folder ask",
+  "group": "Folders",
+  "what": "Asking about a file outside any shared folder offers that folder: for this chat, always, or no.",
+  "file": "desktop/screens/mac-folder-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "desktop/screens/mac-folder-ask.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-folder-answer",
+  "step": "folder-answer",
+  "name": "Answer after the grant",
+  "group": "Folders",
+  "what": "After \"For this chat\" it reads the file and answers (12 March); the chip now names ft-mac-demo.",
+  "file": "desktop/screens/mac-folder-answer.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "desktop/screens/mac-folder-answer.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-edit-ask",
+  "step": "edit-ask",
+  "name": "Edit ask with diff",
+  "group": "Edits",
+  "what": "The edit shows its diff before anything is written: Save, Always allow edits here, or Don't.",
+  "file": "desktop/screens/mac-edit-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "desktop/screens/mac-edit-ask.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-edit-done",
+  "step": "edit-done",
+  "name": "Edit saved",
+  "group": "Edits",
+  "what": "Saved: the file on disk now says Priya.",
+  "file": "desktop/screens/mac-edit-done.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "desktop/screens/mac-edit-done.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-edit-undo",
+  "step": "edit-undo",
+  "name": "Edit undone",
+  "group": "Edits",
+  "what": "Undo put Sam back; the file on disk matches.",
+  "file": "desktop/screens/mac-edit-undo.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "desktop/screens/mac-edit-undo.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-cmd-ask",
+  "step": "cmd-ask",
+  "name": "Command ask",
+  "group": "Commands",
+  "what": "npm test asks first. No undo note: commands have no Undo now.",
+  "file": "desktop/screens/mac-cmd-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "desktop/screens/mac-cmd-ask.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-cmd-result",
+  "step": "cmd-result",
+  "name": "Command result",
+  "group": "Commands",
+  "what": "Ran inside the macOS Seatbelt sandbox, exit 0, output in the row. No Undo on commands.",
+  "file": "desktop/screens/mac-cmd-result.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "desktop/screens/mac-cmd-result.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-settings",
+  "step": "settings",
+  "name": "Settings card",
+  "group": "Settings",
+  "what": "Files and terminal settings on the Mac: sandbox shows \"macOS Seatbelt\".",
+  "file": "desktop/screens/mac-settings.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "desktop/screens/mac-settings.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
   "checks": "OGAD \u00b7 CI not run"
  }
 ]

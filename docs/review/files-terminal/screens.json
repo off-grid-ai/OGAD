@@ -12,7 +12,8 @@
     "at": "2026-12-09T14:20:00Z",
     "file": "screens/chip.jpg"
    }
-  ]
+  ],
+  "step": "chip"
  },
  {
   "id": "edit-ask",
@@ -27,7 +28,8 @@
     "at": "2026-12-09T14:20:00Z",
     "file": "screens/edit-ask.jpg"
    }
-  ]
+  ],
+  "step": "edit-ask"
  },
  {
   "id": "edit-saved",
@@ -42,7 +44,8 @@
     "at": "2026-12-09T14:20:00Z",
     "file": "screens/edit-saved.jpg"
    }
-  ]
+  ],
+  "step": "edit-saved"
  },
  {
   "id": "edit-done",
@@ -57,7 +60,8 @@
     "at": "2026-12-09T14:20:00Z",
     "file": "screens/edit-done.jpg"
    }
-  ]
+  ],
+  "step": "edit-done"
  },
  {
   "id": "edit-undo",
@@ -72,7 +76,8 @@
     "at": "2026-12-09T14:20:00Z",
     "file": "screens/edit-undo.jpg"
    }
-  ]
+  ],
+  "step": "edit-undo"
  },
  {
   "id": "cmd-ask",
@@ -87,7 +92,8 @@
     "at": "2026-12-09T14:20:00Z",
     "file": "screens/cmd-ask.jpg"
    }
-  ]
+  ],
+  "step": "cmd-ask"
  },
  {
   "id": "cmd-docker",
@@ -102,7 +108,8 @@
     "at": "2026-12-09T15:15:00Z",
     "file": "screens/cmd-docker.jpg"
    }
-  ]
+  ],
+  "step": "cmd-docker"
  },
  {
   "id": "cmd-result",
@@ -117,7 +124,8 @@
     "at": "2026-12-09T14:20:00Z",
     "file": "screens/cmd-result.jpg"
    }
-  ]
+  ],
+  "step": "cmd-result"
  },
  {
   "id": "folder-ask",
@@ -132,7 +140,8 @@
     "at": "2026-12-09T14:20:00Z",
     "file": "screens/folder-ask.jpg"
    }
-  ]
+  ],
+  "step": "folder-ask"
  },
  {
   "id": "folder-answer",
@@ -147,7 +156,8 @@
     "at": "2026-12-09T14:20:00Z",
     "file": "screens/folder-answer.jpg"
    }
-  ]
+  ],
+  "step": "folder-answer"
  },
  {
   "id": "settings",
@@ -162,6 +172,7 @@
     "at": "2026-12-09T14:20:00Z",
     "file": "screens/settings.jpg"
    }
-  ]
+  ],
+  "step": "settings"
  }
 ]

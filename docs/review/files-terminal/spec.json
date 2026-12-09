@@ -14,11 +14,20 @@
    "features": [
     "files"
    ]
+  },
+  {
+   "dir": "desktop/docs/review/files-terminal-mac",
+   "surface": "desktop",
+   "platform": "Mac",
+   "features": [
+    "files"
+   ]
   }
  ],
  "require": {
   "files": [
-   "Linux"
+   "Linux",
+   "Mac"
   ]
  },
  "cleared": [
@@ -87,7 +96,7 @@
    ],
    "surface": "desktop",
    "text": "Not yet run on a Mac",
-   "result": "Seatbelt checked on the Mac with the real code: starts, writes only in the folder, ~/.ssh unreadable, .git/hooks read-only, no network, open blocked. The five flows in the Mac dev app wait for your go (it opens a window on your Mac)."
+   "result": "Done: the five flows ran in the Mac dev app (folder ask, read, edit with Save and Undo, sandboxed command, Settings). Shots are on the page under Mac."
   },
   {
    "id": "pinned-tools",

@@ -32,20 +32,15 @@
  "collides": [],
  "platforms": [
   {
-   "name": "Linux",
+   "name": "Mac",
    "shown": true
   },
   {
-   "name": "Mac",
-   "shown": false
+   "name": "Linux",
+   "shown": true
   }
  ],
- "missing": [
-  {
-   "name": "Files and terminal \u00b7 Mac",
-   "why": "not shot yet"
-  }
- ],
+ "missing": [],
  "noScreen": [],
  "proven": [
   "Checked, not a copy: desktop/src/main/workspace/settings.ts is the storage port (database, real paths); every rule comes from shared settings.ts"
@@ -160,6 +155,14 @@
   ],
   "platforms": [
    {
+    "name": "Mac",
+    "n": 8,
+    "by": {
+     "files": []
+    },
+    "first": "desktop-mac-folder-ask"
+   },
+   {
     "name": "Linux",
     "n": 11,
     "by": {
@@ -169,6 +172,14 @@
    }
   ],
   "pedges": [
+   {
+    "s": "shared",
+    "p": "Mac"
+   },
+   {
+    "s": "desktop",
+    "p": "Mac"
+   },
    {
     "s": "desktop",
     "p": "Linux"
