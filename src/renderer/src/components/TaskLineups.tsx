@@ -142,6 +142,23 @@ export function TaskLineups(props: {
             {lineup.slots.length ? (
               <AnimatedGroup preset="slide" className="grid gap-3">
                 {lineup.slots.map((slot) => {
+                  // A model served by its own endpoint: name the server; nothing here picks,
+                  // fetches or unloads it.
+                  if (slot.endpoint) {
+                    return (
+                      <ActiveModelSlot
+                        key={`${slot.role}-${slot.label}`}
+                        ariaLabel={`${lineup.taskLabel} ${slot.label}`}
+                        label={slot.label}
+                        does={slot.does}
+                        active={{
+                          name: slot.modelName,
+                          remote: slot.remote,
+                          detail: slot.endpoint.replace(/^https?:\/\//, '').replace(/\/v1$/, '')
+                        }}
+                      />
+                    )
+                  }
                   const role = slot.role === 'decision' ? 'decision' : 'grounding'
                   const onDevice = !slot.remote && props.installed.includes(slot.modelId)
                   const missing = !slot.remote && !props.installed.includes(slot.modelId)
