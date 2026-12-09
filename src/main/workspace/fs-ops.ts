@@ -2,6 +2,7 @@
 // the real run of every change. No policy here; the tool extension decides what may run.
 
 import { shell } from 'electron'
+import { createHash } from 'node:crypto'
 import { promises as fs, realpathSync, type Dirent, type Stats } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
@@ -10,6 +11,7 @@ import {
   applyEdits,
   displayPath,
   expandHome,
+  isWithin,
   matchGlob,
   type ManageOperation,
   type TextEdit
@@ -69,7 +71,11 @@ export async function statOrNull(p: string): Promise<Stats | null> {
   }
 }
 
-export async function listFolder(dir: string, depth: number): Promise<string> {
+export async function listFolder(
+  dir: string,
+  depth: number,
+  isBlocked: (p: string) => boolean
+): Promise<string> {
   const lines: string[] = []
   let total = 0
   const limit = 300
@@ -88,6 +94,11 @@ export async function listFolder(dir: string, depth: number): Promise<string> {
       total++
       if (lines.length >= limit) continue
       const p = path.join(d, e.name)
+      // A never-look-in folder inside a shared one is not shown, nor anything in it.
+      if (isBlocked(p)) {
+        total--
+        continue
+      }
       if (e.isDirectory()) {
         lines.push(`${indent}${e.name}/`)
         if (level < depth && !SKIPPED_FOLDERS.includes(e.name))
@@ -113,11 +124,28 @@ interface WalkOptions {
   isBlocked: (p: string) => boolean
 }
 
+/** Where `p` really is now, when that is still inside `root` and not a never-look-in folder. A
+ *  folder or file swapped for a symlink after it was listed is caught here, before it is opened. */
+async function stillInside(
+  p: string,
+  root: string,
+  isBlocked: (p: string) => boolean
+): Promise<boolean> {
+  try {
+    const real = await fs.realpath(p)
+    return isWithin(path, root, real, CASE_INSENSITIVE) && !isBlocked(real)
+  } catch {
+    return false
+  }
+}
+
 async function walkFiles(rootDir: string, options: WalkOptions): Promise<void> {
+  const rootReal = await fs.realpath(rootDir).catch(() => rootDir)
   const stack = [rootDir]
   let visited = 0
   while (stack.length) {
     const dir = stack.pop()!
+    if (!(await stillInside(dir, rootReal, options.isBlocked))) continue
     let entries: Dirent[]
     try {
       entries = await fs.readdir(dir, { withFileTypes: true })
@@ -132,6 +160,7 @@ async function walkFiles(rootDir: string, options: WalkOptions): Promise<void> {
         if (!options.includeSkipped && SKIPPED_FOLDERS.includes(e.name)) continue
         stack.push(p)
       } else if (e.isFile()) {
+        if (!(await stillInside(p, rootReal, options.isBlocked))) continue
         if ((await options.onFile(p, path.relative(rootDir, p), e)) === false) return
       }
     }
@@ -175,6 +204,12 @@ export async function searchText(
   options: { regex?: boolean; filePattern?: string },
   isBlocked: (p: string) => boolean
 ): Promise<string> {
+  // JavaScript's regular expressions backtrack, and this runs on the main process: a pattern with a
+  // repeated group that itself repeats or alternates ("(a+)+", "(a|a)*") is refused, and each line
+  // is cut to 1,000 characters before a regular expression sees it.
+  if (options.regex && /\((?:[^()\\]|\\.)*(?:[+*}]|\|)(?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d*,)/.test(query))
+    return 'Error: that regular expression repeats a group that itself repeats or has alternatives; write it without the nested repeat.'
+  const lineCap = options.regex ? 1000 : Infinity
   let re: RegExp
   try {
     re = options.regex
@@ -200,7 +235,7 @@ export async function searchText(
     let inFile = 0
     const lines = text.split('\n')
     for (let i = 0; i < lines.length && inFile < 20; i++) {
-      if (re.test(lines[i]!)) {
+      if (re.test(lines[i]!.length > lineCap ? lines[i]!.slice(0, lineCap) : lines[i]!)) {
         if (inFile === 0) files++
         inFile++
         hits.push(`${shown(file)}:${i + 1}: ${lines[i]!.trim().slice(0, 300)}`)
@@ -271,6 +306,20 @@ export async function readFile(
   return `${shown(file)} (${lines.length} lines)\n${out}${more}`
 }
 
+/** A fingerprint of a file's text, or null when the file does not exist. */
+export function textHash(text: string | null): string | null {
+  return text === null ? null : createHash('sha256').update(text, 'utf8').digest('hex')
+}
+
+/** The fingerprint of the file as it is now. */
+export async function currentHash(file: string): Promise<string | null> {
+  try {
+    return textHash(await fs.readFile(file, 'utf8'))
+  } catch {
+    return null
+  }
+}
+
 export interface WritePlan {
   file: string
   before: string
@@ -306,7 +355,17 @@ export async function planWrite(
   return { file, before, after: content, created: !st }
 }
 
-export async function runWrite(plan: WritePlan, recorder: ChangeRecorder): Promise<void> {
+/** Write an approved plan. `expected` is the file's fingerprint when it was approved: a file
+ *  changed since (by the user, while the question was open or queued) is never written over. */
+export async function runWrite(
+  plan: WritePlan,
+  recorder: ChangeRecorder,
+  expected?: string | null
+): Promise<void> {
+  if (expected !== undefined && (await currentHash(plan.file)) !== expected)
+    throw new Error(
+      `${shown(plan.file)} changed after this was approved, so nothing was written. Read it again and redo the edit.`
+    )
   await recorder.beforeWrite(plan.file)
   const dir = path.dirname(plan.file)
   if (!(await statOrNull(dir))) {
@@ -314,6 +373,7 @@ export async function runWrite(plan: WritePlan, recorder: ChangeRecorder): Promi
     recorder.madeFolder(dir)
   }
   await fs.writeFile(plan.file, plan.after, 'utf8')
+  recorder.wrote(plan.file, textHash(plan.after)!)
 }
 
 export interface ManagePlan {
@@ -327,9 +387,21 @@ export async function planManage(
   operation: ManageOperation,
   sources: readonly string[],
   destination: string | undefined,
-  newName: string | undefined
+  newName: string | undefined,
+  blocked: readonly string[] = []
 ): Promise<ManagePlan | { error: string }> {
   const items: ManagePlan['items'] = []
+  // Copying or moving a folder that holds a never-look-in folder would carry the private files
+  // somewhere they can be read.
+  if (operation === 'copy' || operation === 'move' || operation === 'rename') {
+    for (const p of sources) {
+      const inside = blocked.find((b) => isWithin(path, p, b, CASE_INSENSITIVE))
+      if (inside)
+        return {
+          error: `${shown(p)} holds ${shown(inside)}, a folder the user keeps private, so it is not ${operation === 'copy' ? 'copied' : 'moved'}.`
+        }
+    }
+  }
   if (operation === 'mkdir') {
     for (const p of sources) {
       if (await statOrNull(p)) return { error: `${shown(p)} already exists.` }
@@ -354,8 +426,13 @@ export async function planManage(
   const destStat = await statOrNull(destination)
   if (destStat && !destStat.isDirectory())
     return { error: `${shown(destination)} is a file, not a folder.` }
+  const taken = new Set<string>()
   for (const from of sources) {
     const to = path.join(destination, path.basename(from))
+    const key = CASE_INSENSITIVE ? to.toLowerCase() : to
+    if (taken.has(key))
+      return { error: `Two of these are named ${path.basename(from)}; nothing is overwritten.` }
+    taken.add(key)
     if (await statOrNull(to))
       return { error: `${shown(to)} already exists; nothing is overwritten.` }
     items.push({ from, to })
@@ -383,14 +460,20 @@ export async function runManage(
     } else if (plan.operation === 'trash') {
       await shell.trashItem(item.from)
     } else if (plan.operation === 'copy') {
+      // Recorded first, so a copy that fails half way is cleaned up with the rest.
+      if (await statOrNull(item.to!))
+        throw new Error(`${shown(item.to!)} appeared meanwhile; nothing is overwritten.`)
+      recorder.created(item.to!)
       await fs.cp(item.from, item.to!, {
         recursive: true,
         errorOnExist: true,
         force: false,
         preserveTimestamps: true
       })
-      recorder.created(item.to!)
     } else {
+      // rename() replaces a file already at the destination: check it is still free.
+      if (await statOrNull(item.to!))
+        throw new Error(`${shown(item.to!)} appeared meanwhile; nothing is overwritten.`)
       try {
         await fs.rename(item.from, item.to!)
       } catch (error) {
