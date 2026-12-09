@@ -1,0 +1,263 @@
+[
+ {
+  "id": "desktop-chip",
+  "name": "Folders chip and menu",
+  "group": "Composer",
+  "what": "The composer chip names the folders this chat can use. Its menu lists them (every chat / this chat, with remove), adds a folder, switches when it asks first, and opens settings.",
+  "file": "desktop/screens/chip.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/chip.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "calls": [
+   {
+    "id": "pinned-tools",
+    "kind": "Tech",
+    "title": "A chat with a folder always gets the file tools",
+    "text": "A chat with a folder always gets the file tools",
+    "what": "New optional seam on tool extensions: pinnedTools(turn). Files and terminal uses it so a chat with a shared folder is always offered its 7 tools; before, tool routing dropped them and sent file requests to Computer Use.",
+    "risk": "Those 7 tools take room in the tool budget on every turn of such a chat, so another rarely used tool may be left out that turn.",
+    "rec": "Keep it. It only applies to chats where you shared a folder, and it is what made file requests reliable.",
+    "recommended": "Keep",
+    "files": [
+     "desktop/src/main/tools.ts",
+     "desktop/src/main/tools/workspaceToolExtension.ts"
+    ],
+    "options": [
+     "Keep",
+     "Pin only after a file word in the message"
+    ]
+   }
+  ],
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-edit-ask",
+  "name": "Edit ask with diff",
+  "group": "Changes",
+  "what": "Before a change it shows the exact diff. Save (Enter), Always allow edits here, or Don't (Esc). Captured mid fade-in. The diff now numbers lines from the new file (the repeated 5 is fixed).",
+  "file": "desktop/screens/edit-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/edit-ask.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-edit-saved",
+  "name": "Edit saved",
+  "group": "Changes",
+  "what": "Save answers at once: the card says Allowed, the file changes, the turn carries on.",
+  "file": "desktop/screens/edit-saved.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/edit-saved.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-edit-done",
+  "name": "Result with Undo",
+  "group": "Changes",
+  "what": "After the turn the row keeps the diff and an Undo button, rebuilt from the saved result so it survives a reload.",
+  "file": "desktop/screens/edit-done.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/edit-done.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-edit-undo",
+  "name": "Undo done",
+  "group": "Changes",
+  "what": "Undo puts the file back; the button reads Undone.",
+  "file": "desktop/screens/edit-undo.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/edit-undo.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-cmd-ask",
+  "name": "Command ask",
+  "group": "Commands",
+  "what": "A command shows where it runs and the exact command, editable. Run once (Enter), Always allow npm test, Edit, Don't (Esc).",
+  "file": "desktop/screens/cmd-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/cmd-ask.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "calls": [
+   {
+    "id": "docker-socket",
+    "kind": "Tech",
+    "title": "Docker can reach outside the sandbox",
+    "text": "Docker can reach outside the sandbox",
+    "what": "The sandbox now hides the session's sockets (D-Bus, systemd --user) and never-look-in folders. The Docker socket (/var/run/docker.sock) is still reachable, and `docker exec` counts as an ordinary change.",
+    "risk": "In Auto in folders mode, a docker command could start a container with your whole disk mounted and no question.",
+    "rec": "Make docker, podman and systemd-run always ask, whatever the mode or rules.",
+    "recommended": "Always ask for these",
+    "files": [
+     "shared/packages/workspace/src/command-risk.ts",
+     "desktop/src/main/workspace/sandbox.ts"
+    ],
+    "options": [
+     "Always ask for these",
+     "Hide the Docker socket too",
+     "Leave as is"
+    ]
+   }
+  ],
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-cmd-result",
+  "name": "Command result",
+  "group": "Commands",
+  "what": "The row says the command and exit code; open it for the full output from the sandbox (here npm's own \"Missing script\" error). The green \"Done - verified\" bar at the bottom is gone now: file and command results show only on their row.",
+  "file": "desktop/screens/cmd-result.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/cmd-result.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "calls": [
+   {
+    "id": "cmd-undo",
+    "kind": "Product",
+    "title": "What Undo on a command should restore",
+    "text": "What Undo on a command should restore",
+    "what": "Before a command runs, the folder is snapshotted. Undo restores the whole folder to that snapshot and moves files added since to the Trash.",
+    "risk": "Undo a format run after two hours of hand edits: those edits are overwritten, and new files go to the Trash.",
+    "rec": "Take a second snapshot when the command ends and undo only the files the command changed; refuse when one of them was edited since.",
+    "recommended": "Undo only what it changed",
+    "files": [
+     "desktop/src/main/workspace/changes.ts",
+     "desktop/src/main/workspace/rail.ts"
+    ],
+    "options": [
+     "Undo only what it changed",
+     "Keep whole-folder restore",
+     "No Undo for commands"
+    ]
+   }
+  ],
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-folder-ask",
+  "name": "Folder ask",
+  "group": "Folders",
+  "what": "A path outside the shared folders asks once, offering only that folder: For this chat (Enter), Always, No (Esc).",
+  "file": "desktop/screens/folder-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/folder-ask.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-folder-answer",
+  "name": "Answer after folder grant",
+  "group": "Folders",
+  "what": "After For this chat it reads the file and answers; the chip now shows ft-demo +1.",
+  "file": "desktop/screens/folder-answer.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/folder-answer.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-settings",
+  "name": "Files and terminal settings",
+  "group": "Settings",
+  "what": "Folders for every chat, when it asks first, commands that run without asking, sandbox (bubblewrap here), internet for commands, and the never-look-in list.",
+  "file": "desktop/screens/settings.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/settings.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "calls": [
+   {
+    "id": "mac-pass",
+    "kind": "Release",
+    "title": "Not yet run on a Mac",
+    "text": "Not yet run on a Mac",
+    "what": "Everything here was run on Linux (bubblewrap). The Mac sandbox profile (Seatbelt) changed today too: never-look-in folders unreadable, git hooks and config read-only, `open` and LaunchServices blocked.",
+    "risk": "If the Seatbelt profile fails to start on a Mac, every command there fails instead of running.",
+    "rec": "Run the same five flows (read, edit + Undo, command, folder ask, settings) in the Mac dev app before merge, and add the shots here.",
+    "recommended": "Test on Mac before merge",
+    "files": [
+     "desktop/src/main/workspace/sandbox.ts"
+    ],
+    "options": [
+     "Test on Mac before merge",
+     "Ship Linux first"
+    ]
+   }
+  ],
+  "checks": "OGAD \u00b7 CI not run"
+ }
+]

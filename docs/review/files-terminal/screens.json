@@ -1,0 +1,152 @@
+[
+ {
+  "id": "chip",
+  "name": "Folders chip and menu",
+  "group": "Composer",
+  "what": "The composer chip names the folders this chat can use. Its menu lists them (every chat / this chat, with remove), adds a folder, switches when it asks first, and opens settings.",
+  "file": "screens/chip.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/chip.jpg"
+   }
+  ]
+ },
+ {
+  "id": "edit-ask",
+  "name": "Edit ask with diff",
+  "group": "Changes",
+  "what": "Before a change it shows the exact diff. Save (Enter), Always allow edits here, or Don't (Esc). Captured mid fade-in. The diff now numbers lines from the new file (the repeated 5 is fixed).",
+  "file": "screens/edit-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/edit-ask.jpg"
+   }
+  ]
+ },
+ {
+  "id": "edit-saved",
+  "name": "Edit saved",
+  "group": "Changes",
+  "what": "Save answers at once: the card says Allowed, the file changes, the turn carries on.",
+  "file": "screens/edit-saved.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/edit-saved.jpg"
+   }
+  ]
+ },
+ {
+  "id": "edit-done",
+  "name": "Result with Undo",
+  "group": "Changes",
+  "what": "After the turn the row keeps the diff and an Undo button, rebuilt from the saved result so it survives a reload.",
+  "file": "screens/edit-done.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/edit-done.jpg"
+   }
+  ]
+ },
+ {
+  "id": "edit-undo",
+  "name": "Undo done",
+  "group": "Changes",
+  "what": "Undo puts the file back; the button reads Undone.",
+  "file": "screens/edit-undo.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/edit-undo.jpg"
+   }
+  ]
+ },
+ {
+  "id": "cmd-ask",
+  "name": "Command ask",
+  "group": "Commands",
+  "what": "A command shows where it runs and the exact command, editable. Run once (Enter), Always allow npm test, Edit, Don't (Esc).",
+  "file": "screens/cmd-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/cmd-ask.jpg"
+   }
+  ]
+ },
+ {
+  "id": "cmd-result",
+  "name": "Command result",
+  "group": "Commands",
+  "what": "The row says the command and exit code; open it for the full output from the sandbox (here npm's own \"Missing script\" error). The green \"Done - verified\" bar at the bottom is gone now: file and command results show only on their row.",
+  "file": "screens/cmd-result.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/cmd-result.jpg"
+   }
+  ]
+ },
+ {
+  "id": "folder-ask",
+  "name": "Folder ask",
+  "group": "Folders",
+  "what": "A path outside the shared folders asks once, offering only that folder: For this chat (Enter), Always, No (Esc).",
+  "file": "screens/folder-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/folder-ask.jpg"
+   }
+  ]
+ },
+ {
+  "id": "folder-answer",
+  "name": "Answer after folder grant",
+  "group": "Folders",
+  "what": "After For this chat it reads the file and answers; the chip now shows ft-demo +1.",
+  "file": "screens/folder-answer.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/folder-answer.jpg"
+   }
+  ]
+ },
+ {
+  "id": "settings",
+  "name": "Files and terminal settings",
+  "group": "Settings",
+  "what": "Folders for every chat, when it asks first, commands that run without asking, sandbox (bubblewrap here), internet for commands, and the never-look-in list.",
+  "file": "screens/settings.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/settings.jpg"
+   }
+  ]
+ }
+]
