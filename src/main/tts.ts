@@ -16,7 +16,7 @@ import {
   joinPcmWavs,
   speechChunks,
   spokenText,
-  voiceForAppLanguage,
+  voiceForReply,
   type RuntimeSpeechVoice
 } from '@offgrid/speech'
 import fs from 'fs'
@@ -32,7 +32,7 @@ import { modelsDir, requireModelStorage, resourceDirs } from './runtime-env'
 import { modelReadDirectories, resolveIndexedModelPackage } from './model-paths'
 import type { ManagedRuntime } from './runtime-manager'
 import { modalityQueue, SPEECH_JOB } from './modality-queue/queue'
-import { chooseVoice, DEFAULT_VOICE } from './tts-logic'
+import { chooseVoice, DEFAULT_VOICE, kokoroEspeakVoice, onnxSpeaksLanguage } from './tts-logic'
 import { OnnxSpeechRuntime } from './tts-onnx'
 import { executorchSpeechBinary, executorchSpeechInstalled } from './runtime-availability'
 import { MEDIA_WORKER_IDLE_MS, mayStartMediaWorker } from '@offgrid/models'
@@ -43,11 +43,19 @@ const LANGUAGE_TAGS: Readonly<Record<string, string>> = {
   'en-gb': 'en-GB'
 }
 const SUPPORTED_VOICES = new Set(speechCapabilities.voices.map(({ id }) => id))
+/** Voices the ONNX Kokoro engine speaks on every OS: English, plus the languages eSpeak NG
+ *  phonemizes for it (French, Spanish, Italian, Portuguese, Hindi). The rest need ExecuTorch. */
 const ONNX_VOICES = new Set(
   speechCapabilities.voices
-    .filter(({ language }) => language === 'en-us' || language === 'en-gb')
+    .filter(({ language }) => onnxSpeaksLanguage(language))
     .map(({ id }) => id)
 )
+
+/** The eSpeak NG voice a non-English ONNX voice is phonemized with; undefined for English. */
+function espeakVoiceFor(voice: string): string | undefined {
+  const language = speechCapabilities.voices.find(({ id }) => id === voice)?.language
+  return language ? kokoroEspeakVoice(language) : undefined
+}
 /** The Kokoro voice helper process; index.ts restarts it on wake and after a CUDA check. */
 export const ttsOnnxRuntime = new OnnxSpeechRuntime()
 const onnxSpeech = ttsOnnxRuntime
@@ -200,8 +208,8 @@ export async function listVoiceCatalog(
   const remote = options.local ? null : getActiveRemoteVisionServerForModality('voice')
   // Every remote provider owns its speakers; the remote model, not this machine, decides them.
   if (remote) return listRemoteVoices(remote)
-  // Every voice but the English Kokoro ones speaks through the ExecuTorch runtime; without it,
-  // offering them only leads to a download that cannot play.
+  // Voices the ONNX engine cannot speak need the ExecuTorch runtime; without it, offering them
+  // only leads to a download that cannot play.
   const executorch = executorchSpeechInstalled()
   const voices = speechCapabilities.voices
     .filter(({ id }) => executorch || ONNX_VOICES.has(id))
@@ -216,11 +224,20 @@ export async function listVoiceCatalog(
 }
 
 /**
- * The voice for the app language, for a person who has not picked one: the first local voice that speaks
- * it (English, or a language this machine cannot voice, keeps the default).
+ * The local voice for a reply: one that speaks the reply's language, the person's pick (else the app
+ * language's voice) when it does. A reply in a language this machine cannot voice keeps the pick.
  */
-export async function appLanguageVoice(appLanguage: string): Promise<string | undefined> {
-  return voiceForAppLanguage(await listVoiceCatalog(undefined, { local: true }), appLanguage)?.id
+export async function replyVoice(
+  text: string,
+  picked: string | undefined,
+  appLanguage: string
+): Promise<string | undefined> {
+  return voiceForReply(
+    await listVoiceCatalog(undefined, { local: true }),
+    text,
+    picked,
+    appLanguage
+  )
 }
 
 export async function listVoices(
@@ -325,6 +342,7 @@ async function synthesizeOnnxPasses(input: {
       device = await engine.synthesize({
         text,
         voice: input.voice,
+        espeakVoice: espeakVoiceFor(input.voice),
         outputPath: passPath,
         onProgress: input.onProgress
       })

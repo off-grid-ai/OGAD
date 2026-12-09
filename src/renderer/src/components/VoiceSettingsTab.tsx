@@ -13,6 +13,7 @@ import {
   runtimeVoicesForLanguage,
   secondsLabel,
   voiceForAppLanguage,
+  voiceSampleText,
   type RuntimeSpeechVoice,
   type VoiceTurnMode
 } from '@offgrid/speech'
@@ -318,7 +319,7 @@ function VoiceSettingsTabBody(): React.JSX.Element {
     setTestState('generating')
     try {
       const result = await window.api.speak(
-        'This is the Off Grid AI voice.',
+        voiceSampleText(remoteVoice ? undefined : language),
         voices.length ? voice : undefined
       )
       if (!result.dataUrl) throw new Error('No audio returned')
@@ -485,7 +486,7 @@ function VoiceSettingsTabBody(): React.JSX.Element {
             hint={
               remoteVoice
                 ? 'Choose the language for spoken replies.'
-                : 'Choose the language for spoken replies. Audio files download once on first use.'
+                : 'Each reply is spoken in its own language; your voice reads the replies in its language.'
             }
           >
             <SettingsSelect
