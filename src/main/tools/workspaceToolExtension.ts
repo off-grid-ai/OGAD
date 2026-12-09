@@ -7,6 +7,7 @@
 import { app } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
+import { readFile as fsReadFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
   READ_ONLY_TOOLS,
@@ -354,6 +355,16 @@ export class WorkspaceToolExtension implements ToolExtension {
       })
     )
     if (gate === 'deny') return declined(intent)
+    // The card may have waited a while: a file changed meanwhile is not overwritten with an
+    // edit worked out from the old text.
+    if (
+      decision.kind === 'ask' &&
+      (await fileText(plan.file)) !== (plan.created ? null : plan.before)
+    )
+      return {
+        text: `${shown(plan.file)} changed while the question was open, so nothing was written. Read it again and redo the edit.`,
+        status: 'failed'
+      }
     if (gate === 'always') addFileRule({ op: 'write', folder: target.folder })
     const outcome = await this.propose(
       FILE_ACTION,
@@ -684,4 +695,13 @@ export function registerWorkspaceTools(
   actions: () => WorkspaceActionsPort
 ): void {
   register(new WorkspaceToolExtension(actions))
+}
+
+/** The file's text now, or null when it does not exist. */
+async function fileText(file: string): Promise<string | null> {
+  try {
+    return await fsReadFile(file, 'utf8')
+  } catch {
+    return null
+  }
 }
