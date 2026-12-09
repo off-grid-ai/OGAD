@@ -254,7 +254,7 @@
   "platforms": [
    {
     "name": "Linux",
-    "n": 4,
+    "n": 5,
     "by": {
      "tts": []
     },
@@ -300,41 +300,6 @@
     "id": "first-reply-download",
     "title": "A new language downloads its voice on the first reply",
     "kind": "product",
-    "s": "desktop",
-    "screen": "desktop-english"
-   },
-   {
-    "id": "mobile-too",
-    "title": "Mobile: same voice-follows-reply rule?",
-    "kind": "scope",
-    "s": "desktop",
-    "screen": "desktop-english"
-   },
-   {
-    "id": "ja-zh",
-    "title": "Japanese and Mandarin need their own reader",
-    "kind": "scope",
-    "s": "desktop",
-    "screen": "desktop-english"
-   },
-   {
-    "id": "remote-tts",
-    "title": "Alban's FastKokoro server: re-test it once",
-    "kind": "product",
-    "s": "desktop",
-    "screen": "desktop-english"
-   },
-   {
-    "id": "store-version",
-    "title": "Store says 0.0.63, the app says 0.0.61",
-    "kind": "product",
-    "s": "desktop",
-    "screen": "desktop-english"
-   },
-   {
-    "id": "windows-check",
-    "title": "Hand-check on Windows before the beta",
-    "kind": "release",
     "s": "desktop",
     "screen": "desktop-english"
    }

@@ -58,5 +58,20 @@
     "file": "screens/russian.jpg"
    }
   ]
+ },
+ {
+  "id": "voice-offer",
+  "name": "Ask before downloading a voice",
+  "group": "Spoken replies",
+  "what": "Mac's call: a reply in a language whose voice is not downloaded yet is spoken in the usual voice, and this asks first. Download fetches the voice (md5-checked); the next reply in that language uses it. Offered once per run. Live check: Polish reply, offer shown, nothing downloaded until the click.",
+  "file": "screens/voice-offer.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T18:20:00Z",
+    "file": "screens/voice-offer.jpg"
+   }
+  ]
  }
 ]
