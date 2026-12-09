@@ -153,7 +153,10 @@ const offGridApi = {
   // Files and terminal: folders, permission mode, inline approval answers, Stop and Undo.
   workspace: {
     getSettings: () => ipcRenderer.invoke('workspace:get-settings'),
-    setSettings: (value: unknown) => ipcRenderer.invoke('workspace:set-settings', value),
+    // Only the settings that changed; main merges them onto what is saved.
+    setSettings: (patch: unknown) => ipcRenderer.invoke('workspace:set-settings', patch),
+    setAllowAll: (conversationId: string, on: boolean) =>
+      ipcRenderer.invoke('workspace:set-allow-all', conversationId, on),
     sandboxStatus: () => ipcRenderer.invoke('workspace:sandbox-status'),
     addFolder: (conversationId?: string) =>
       ipcRenderer.invoke('workspace:add-folder', conversationId),

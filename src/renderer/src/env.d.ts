@@ -86,8 +86,13 @@ interface RendererAPIOverrides {
   /** Files and terminal: folders, permission mode, inline answers, Stop and Undo. */
   workspace?: {
     getSettings: () => Promise<import('@offgrid/workspace').WorkspaceSettings>
+    /** Only the settings that changed; main merges them onto what is saved. */
     setSettings: (
-      value: import('@offgrid/workspace').WorkspaceSettings
+      patch: Partial<import('@offgrid/workspace').WorkspaceSettings>
+    ) => Promise<import('@offgrid/workspace').WorkspaceSettings>
+    setAllowAll: (
+      conversationId: string,
+      on: boolean
     ) => Promise<import('@offgrid/workspace').WorkspaceSettings>
     sandboxStatus: () => Promise<{
       kind: 'seatbelt' | 'bubblewrap' | 'none'

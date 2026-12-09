@@ -14,8 +14,9 @@ import {
   getWorkspaceSettings,
   grantFolder,
   onWorkspaceSettings,
+  patchWorkspaceSettings,
   revokeFolder,
-  setWorkspaceSettings
+  setAllowAllChat
 } from './settings'
 
 function broadcast(settings: WorkspaceSettings): void {
@@ -34,7 +35,14 @@ export function registerWorkspaceIpc(): void {
   void pruneChanges()
 
   ipcMain.handle('workspace:get-settings', () => getWorkspaceSettings())
-  ipcMain.handle('workspace:set-settings', (_event, value: unknown) => setWorkspaceSettings(value))
+  ipcMain.handle('workspace:set-settings', (_event, patch: unknown) =>
+    patchWorkspaceSettings(patch)
+  )
+  ipcMain.handle('workspace:set-allow-all', (_event, conversationId: unknown, on: unknown) =>
+    typeof conversationId === 'string' && conversationId
+      ? setAllowAllChat(conversationId, on === true)
+      : getWorkspaceSettings()
+  )
   ipcMain.handle('workspace:sandbox-status', () => sandboxStatus())
 
   /** Pick a folder with the system dialog and grant it (to one chat, or every chat). */

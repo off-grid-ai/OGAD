@@ -91,19 +91,38 @@ function AddText({
 export function WorkspaceSettingsSection(): React.JSX.Element | null {
   const [settings, setLocal] = useWorkspaceSettings()
   const [sandbox, setSandbox] = useState<{ available: boolean; detail: string } | null>(null)
+  const [saveFailed, setSaveFailed] = useState(false)
   useEffect(() => {
-    void window.api.workspace?.sandboxStatus().then(setSandbox)
+    window.api.workspace
+      ?.sandboxStatus()
+      .then(setSandbox)
+      .catch(() => undefined)
   }, [])
   if (!settings || !window.api.workspace) return null
   const api = window.api.workspace
+  // Send only what changed. A save that fails puts back what main really has, and says so.
   const save = (next: WorkspaceSettings): void => {
+    const patch = Object.fromEntries(
+      Object.entries(next).filter(
+        ([key, value]) => value !== settings[key as keyof WorkspaceSettings]
+      )
+    )
     setLocal(next)
-    void api.setSettings(next).then(setLocal)
+    setSaveFailed(false)
+    api.setSettings(patch).then(setLocal, () => {
+      setSaveFailed(true)
+      void api.getSettings().then(setLocal)
+    })
   }
   const chatOnly = Object.values(settings.chatFolders).reduce((n, list) => n + list.length, 0)
 
   return (
     <div className="grid gap-x-10 gap-y-2 md:grid-cols-2">
+      {saveFailed ? (
+        <p role="alert" className="text-xs text-destructive md:col-span-2">
+          That change was not saved. The settings below are what is saved; try again.
+        </p>
+      ) : null}
       <div className="divide-y divide-border/60">
         <SettingsRow
           label="Folders for every chat"

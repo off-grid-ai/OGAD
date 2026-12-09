@@ -20,7 +20,11 @@ export function useWorkspaceSettings(): [WorkspaceSettings | null, (s: Workspace
   const [settings, setSettings] = useState<WorkspaceSettings | null>(null)
   useEffect(() => {
     let live = true
-    void window.api.workspace?.getSettings().then((s) => live && setSettings(s))
+    // No answer (main not ready, or a test bridge without files and terminal) leaves the controls hidden.
+    window.api.workspace
+      ?.getSettings()
+      .then((s) => live && setSettings(s))
+      .catch(() => undefined)
     const off = window.api.workspace?.onSettingsChanged((s) => setSettings(s))
     return () => {
       live = false

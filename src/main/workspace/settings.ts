@@ -37,6 +37,23 @@ export function setWorkspaceSettings(value: unknown): WorkspaceSettings {
   return normalized
 }
 
+/** Save only the settings a window changed, merged onto what is saved now: two windows saving
+ *  different settings at once never undo each other. */
+export function patchWorkspaceSettings(patch: unknown): WorkspaceSettings {
+  const changes = patch && typeof patch === 'object' ? (patch as Record<string, unknown>) : {}
+  return update((s) => ({ ...s, ...changes }) as WorkspaceSettings)
+}
+
+/** Turn Allow everything on or off for one chat, against the saved list. */
+export function setAllowAllChat(conversationId: string, on: boolean): WorkspaceSettings {
+  return update((s) => ({
+    ...s,
+    allowAllChats: on
+      ? [...new Set([...s.allowAllChats, conversationId])]
+      : s.allowAllChats.filter((id) => id !== conversationId)
+  }))
+}
+
 function update(change: (s: WorkspaceSettings) => WorkspaceSettings): WorkspaceSettings {
   return setWorkspaceSettings(change(getWorkspaceSettings()))
 }

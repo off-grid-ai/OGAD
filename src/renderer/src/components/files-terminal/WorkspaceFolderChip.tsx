@@ -44,15 +44,12 @@ export function WorkspaceFolderChip({
         ? baseName(all[0]!)
         : `${baseName(all[0]!)} +${all.length - 1}`
   const api = window.api.workspace
-  const setMode = (mode: PermissionMode): void => void api.setSettings({ ...settings, mode })
+  const setMode = (mode: PermissionMode): void => void api.setSettings({ mode })
   // Allow everything is per chat, so one risky chat never loosens the others.
   const allowAll = !!conversationId && settings.allowAllChats.includes(conversationId)
   const toggleAllowAll = (): void => {
     if (!conversationId) return
-    const allowAllChats = allowAll
-      ? settings.allowAllChats.filter((id) => id !== conversationId)
-      : [...settings.allowAllChats, conversationId]
-    void api.setSettings({ ...settings, allowAllChats })
+    void api.setAllowAll(conversationId, !allowAll)
   }
   const Icon = allowAll ? ShieldWarning : FolderSimple
   return (
