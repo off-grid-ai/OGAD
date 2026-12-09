@@ -166,6 +166,19 @@ export interface StartOptions {
   folders: readonly string[]
   network: boolean
   sandbox: boolean
+  /** Stop pressed while the launch is being prepared: cancelLaunch(key) keeps it from starting. */
+  launchKey?: string
+}
+
+const cancelledLaunches = new Set<string>()
+
+/** Stop arrived before the command started: its launch, if still being prepared, is abandoned. */
+export function cancelLaunch(key: string): void {
+  cancelledLaunches.add(key)
+}
+
+export function forgetLaunch(key: string): void {
+  cancelledLaunches.delete(key)
 }
 
 /** Start a command. Returns at once; follow it with onRunOutput and waitForRun. */
@@ -188,6 +201,8 @@ export async function startRun(
       )
     : hideBlockedOnly(status, shell.file, shell.args, blockedFolders())
   const env = await commandEnv()
+  if (options.launchKey && cancelledLaunches.has(options.launchKey))
+    throw new Error('Stopped by the user before this ran.')
   const child = spawn(plan?.file ?? shell.file, plan?.args ?? shell.args, {
     cwd: options.cwd,
     env,

@@ -26,6 +26,7 @@ export interface CommandActionArgs {
   folders: string[]
   network: boolean
   sandbox: boolean
+  launchKey?: string
 }
 
 /** `run:<id>` in the attempt detail carries the live run to the chat that follows it. */
@@ -49,17 +50,15 @@ async function executeFile(args: FileActionArgs): Promise<ExecuteResult> {
   } catch (error) {
     // Some items may already be done (the first of three moves): put them back, so a failed
     // change leaves the files as they were.
-    const rolledBack = await recorder.rollback().then(
-      () => true,
-      () => false
-    )
+    const kept = await recorder.rollback()
     const detail = (error as Error).message
-    return {
-      ok: false,
-      detail: rolledBack
-        ? `${detail} Anything already done was put back.`
-        : `${detail} Some items may already have changed.`
-    }
+    return kept
+      ? {
+          ok: false,
+          detail: `${detail} Some items could not be put back; Undo can finish it.\nChange: ${kept}`,
+          effectId: kept
+        }
+      : { ok: false, detail: `${detail} Anything already done was put back.` }
   }
   if (!recorder.undoable) return { ok: true, detail: 'done' }
   return { ok: true, detail: 'done', effectId: await recorder.commit() }
@@ -70,7 +69,8 @@ async function executeCommand(args: CommandActionArgs): Promise<ExecuteResult> {
     cwd: args.cwd,
     folders: args.folders,
     network: args.network,
-    sandbox: args.sandbox
+    sandbox: args.sandbox,
+    ...(args.launchKey ? { launchKey: args.launchKey } : {})
   })
   return { ok: true, detail: `run:${runId}` }
 }

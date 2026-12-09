@@ -59,7 +59,14 @@ import {
   textHash
 } from '../workspace/fs-ops'
 import { workspaceDataFolder } from '../workspace/changes'
-import { onRunOutput, shellName, stopRun, waitForRun } from '../workspace/runner'
+import {
+  cancelLaunch,
+  forgetLaunch,
+  onRunOutput,
+  shellName,
+  stopRun,
+  waitForRun
+} from '../workspace/runner'
 import { sandboxStatus } from '../workspace/sandbox'
 import {
   COMMAND_ACTION,
@@ -384,6 +391,8 @@ export class WorkspaceToolExtension implements ToolExtension {
         status: 'failed'
       }
     if (gate === 'always') addFileRule({ op: 'write', folder: target.folder })
+    // Stop may have come while the file was read again.
+    if (ctx?.signal?.aborted) return STOPPED
     const outcome = await this.propose(
       FILE_ACTION,
       intent,
@@ -498,6 +507,7 @@ export class WorkspaceToolExtension implements ToolExtension {
     )
     if (gate === 'deny') return declined(title)
     if (gate === 'always' && offerAlways) addFileRule({ op: fileOp, folder: offerAlways.folder })
+    if (ctx?.signal?.aborted) return STOPPED
     const outcome = await this.propose(
       FILE_ACTION,
       title,
@@ -597,6 +607,11 @@ export class WorkspaceToolExtension implements ToolExtension {
     // An approved command that needs the network gets it for this run.
     const network =
       allowAll || settings.networkForCommands || (analysis.network && gate !== 'run-free')
+    if (ctx?.signal?.aborted) return STOPPED
+    // Stop during the launch itself (the shell's environment is still being read) cancels it.
+    const launchKey = randomUUID()
+    const cancel = (): void => cancelLaunch(launchKey)
+    ctx?.signal?.addEventListener('abort', cancel, { once: true })
     const outcome = await this.propose(
       COMMAND_ACTION,
       `Run ${command}`,
@@ -605,11 +620,15 @@ export class WorkspaceToolExtension implements ToolExtension {
         cwd,
         folders,
         network,
-        sandbox: settings.sandbox && !allowAll
+        sandbox: settings.sandbox && !allowAll,
+        launchKey
       } satisfies CommandActionArgs,
       ctx,
       gate === 'park'
-    )
+    ).finally(() => {
+      ctx?.signal?.removeEventListener('abort', cancel)
+      forgetLaunch(launchKey)
+    })
     if ('result' in outcome) return outcome.result
     const runId = runIdFromRecord(outcome.record)
     const finished = runId ? waitForRun(runId) : undefined
