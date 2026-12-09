@@ -12,6 +12,8 @@ import { onnxLadder } from './backend-facts'
 export interface OnnxSynthesisInput {
   text: string
   voice: string
+  /** The eSpeak NG voice for a non-English voice ('fr'); absent for English. */
+  espeakVoice?: string
   outputPath: string
   speed?: number
   onProgress?: (progress: DownloadProgress) => void
@@ -20,6 +22,7 @@ export interface OnnxSynthesisInput {
 interface TtsWorkerMessage {
   type: 'prepare' | 'synthesize'
   voice: string
+  espeakVoice?: string
   text?: string
   outputPath?: string
   speed?: number
@@ -138,6 +141,7 @@ export class OnnxSpeechRuntime {
       {
         type: 'synthesize',
         voice: input.voice,
+        espeakVoice: input.espeakVoice,
         text: input.text,
         outputPath: input.outputPath,
         speed: input.speed

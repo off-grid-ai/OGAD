@@ -7,6 +7,7 @@ import { resolveTransformersPackage } from './model-paths'
 import { loadWithOnnxFallback } from './onnx-device'
 import type { OnnxDevice } from '@offgrid/models'
 import { connectHelper, type HelperPort } from './onnx-host/helper-port'
+import { espeakKokoroPhonemes } from './tts-espeak'
 
 const MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX'
 
@@ -29,6 +30,8 @@ export interface TtsWorkerRequest {
   voice: string
   outputPath?: string
   speed?: number
+  /** The eSpeak NG voice that phonemizes a non-English voice ('fr'); absent for English. */
+  espeakVoice?: string
 }
 
 export interface TtsWorkerResponse {
@@ -176,6 +179,19 @@ async function runtime(id: number): Promise<{ runtime: KokoroRuntime; device: De
   return loading
 }
 
+/** English through kokoro-js's own phonemizer; every other language through eSpeak NG, then the
+ *  same model and the voice's own style (kokoro-js bundles every v1.0 voice). */
+async function generate(
+  kokoro: KokoroRuntime,
+  request: TtsWorkerRequest
+): ReturnType<KokoroRuntime['generate']> {
+  const options = { voice: request.voice as never, speed: request.speed ?? 1 }
+  if (!request.espeakVoice) return kokoro.generate(request.text ?? '', options)
+  const phonemes = await espeakKokoroPhonemes(request.text ?? '', request.espeakVoice)
+  const { input_ids } = kokoro.tokenizer(phonemes, { truncation: true })
+  return kokoro.generate_from_ids(input_ids, options)
+}
+
 async function synthesizeWithFallback(request: TtsWorkerRequest): Promise<DeviceType> {
   if (!request.text || !request.outputPath) throw new Error('Speech request is incomplete.')
   const failures: string[] = []
@@ -183,10 +199,7 @@ async function synthesizeWithFallback(request: TtsWorkerRequest): Promise<Device
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const selected = await runtime(request.id)
     try {
-      const audio = await selected.runtime.generate(request.text, {
-        voice: request.voice as never,
-        speed: request.speed ?? 1
-      })
+      const audio = await generate(selected.runtime, request)
       if (!hasAudibleSamples(audio.data)) throw new Error('Speech engine returned silent audio.')
       // Chromium's RDP audio path can advance through float WAV data without
       // sending audible samples. PCM16 works with the RDP sink and browsers.

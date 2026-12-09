@@ -69,3 +69,128 @@ export function parseRuntimeVoiceCatalog(output: string): RuntimeSpeechVoice[] {
   }
 }
 import type { RuntimeSpeechVoice } from '@offgrid/speech'
+
+/**
+ * The eSpeak NG voice each non-English Kokoro language is phonemized with: the G2P Kokoro v1.0 was
+ * trained on (hexgrad/misaki `EspeakG2P`, lang codes f/e/i/p/h). English stays on kokoro-js's own
+ * phonemizer. Japanese and Mandarin need their own G2P (misaki ja/zh), so they are not here.
+ */
+const ESPEAK_VOICE_BY_LANGUAGE: Readonly<Record<string, string>> = {
+  fr: 'fr',
+  es: 'es',
+  it: 'it',
+  pt: 'pt-br',
+  hi: 'hi'
+}
+
+/** The eSpeak NG voice for a Kokoro catalogue language ('fr', 'pt', ...); undefined for English
+ *  and for languages the ONNX engine cannot phonemize. */
+export function kokoroEspeakVoice(language: string): string | undefined {
+  return ESPEAK_VOICE_BY_LANGUAGE[language.toLowerCase().split('-')[0] ?? '']
+}
+
+/** True when the ONNX Kokoro engine (every OS) speaks this catalogue language. */
+export function onnxSpeaksLanguage(language: string): boolean {
+  const code = language.toLowerCase()
+  return code === 'en-us' || code === 'en-gb' || kokoroEspeakVoice(code) !== undefined
+}
+
+/** eSpeak's multi-letter phonemes → Kokoro's single symbols (misaki `EspeakG2P.e2m`). */
+const ESPEAK_TO_KOKORO: Readonly<Record<string, string>> = {
+  aɪ: 'I',
+  aʊ: 'W',
+  dz: 'ʣ',
+  dʒ: 'ʤ',
+  eɪ: 'A',
+  oʊ: 'O',
+  əʊ: 'Q',
+  ss: 'S',
+  ts: 'ʦ',
+  tʃ: 'ʧ',
+  ɔɪ: 'Y'
+}
+
+/**
+ * One clause of eSpeak IPA, phonemes separated by `_` (`b_ɔ̃_ʒ_ˈu_ʁ`), as Kokoro reads it
+ * (`bɔ̃ʒˈuʁ`): multi-letter phonemes become Kokoro's symbols, eSpeak's language flags, hyphens and line breaks go.
+ */
+export function kokoroPhonemes(espeakIpa: string): string {
+  return (
+    espeakIpa
+      // Language-switch flags (`(en)` around a borrowed word): misaki's `remove-flags`.
+      .replace(/\([a-z-]+\)/g, '')
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((word) =>
+        word
+          .split('_')
+          .map((phoneme) => {
+            const [, stress = '', sound = ''] = /^([ˈˌ]*)(.*)$/u.exec(phoneme) ?? []
+            return stress + (ESPEAK_TO_KOKORO[sound] ?? sound)
+          })
+          .join('')
+          .replace(/-/g, '')
+      )
+      .filter(Boolean)
+      .join(' ')
+  )
+}
+
+/** Punctuation Kokoro reads as pauses and intonation; eSpeak drops it, so it is kept aside. */
+const KOKORO_PUNCTUATION = /[.,!?;:…—–"«»“”()¡¿]+/u
+
+/** Punctuation that opens what follows it (« ¿ ¡ “ and an opening parenthesis). */
+const OPENING_PUNCTUATION = /[«¿¡“(]+$/u
+
+/** Kokoro's vocabulary has no parentheses or en dashes: misaki reads them as « » and —. */
+const kokoroPunctuation = (marks: string): string =>
+  marks.replace(/\(/g, '«').replace(/\)/g, '»').replace(/–/g, '—')
+
+export interface PhonemeSegment {
+  /** Punctuation that opens these words (`¿`, `«`). */
+  readonly lead: string
+  readonly words: string
+  /** Punctuation after these words (`,`, `?`, `...`). */
+  readonly punctuation: string
+}
+
+/**
+ * Text cut into word runs with the punctuation around each, so a phonemizer that drops punctuation
+ * (eSpeak) can phonemize the words and Kokoro still hears the commas, questions and full stops.
+ */
+export function phonemeSegments(text: string): PhonemeSegment[] {
+  const segments: PhonemeSegment[] = []
+  const pattern = new RegExp(
+    `([^${KOKORO_PUNCTUATION.source.slice(1, -2)}]*)(${KOKORO_PUNCTUATION.source})?`,
+    'gu'
+  )
+  let lead = ''
+  for (const [, words = '', marks = ''] of text.matchAll(pattern)) {
+    if (!words.trim() && !marks) continue
+    if (!words.trim()) {
+      // Marks with no words before them open the next run (a reply that starts with « or ¿).
+      lead += marks
+      continue
+    }
+    const opening = OPENING_PUNCTUATION.exec(marks)?.[0] ?? ''
+    segments.push({
+      lead: kokoroPunctuation(lead),
+      words: words.trim(),
+      punctuation: kokoroPunctuation(marks.slice(0, marks.length - opening.length))
+    })
+    lead = opening
+  }
+  return segments
+}
+
+/** Join phonemized segments the way misaki does: punctuation attached to its words, one space. */
+export function joinPhonemeSegments(
+  segments: readonly { lead: string; phonemes: string; punctuation: string }[]
+): string {
+  return segments
+    .map(({ lead, phonemes, punctuation }) => `${lead}${phonemes}${punctuation}`)
+    .filter(Boolean)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
