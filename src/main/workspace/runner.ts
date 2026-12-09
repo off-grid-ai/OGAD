@@ -7,6 +7,7 @@ import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { asksForInput } from '@offgrid/workspace'
 import { sandboxStatus, wrapInSandbox } from './sandbox'
+import { blockedFolders } from './settings'
 
 export interface RunResult {
   runId: string
@@ -172,7 +173,14 @@ export async function startRun(
   const shell = shellFor(command)
   const status = await sandboxStatus()
   const plan = options.sandbox
-    ? wrapInSandbox(status, shell.file, shell.args, options.folders, options.network)
+    ? wrapInSandbox(
+        status,
+        shell.file,
+        shell.args,
+        options.folders,
+        options.network,
+        blockedFolders()
+      )
     : null
   const env = await commandEnv()
   const child = spawn(plan?.file ?? shell.file, plan?.args ?? shell.args, {

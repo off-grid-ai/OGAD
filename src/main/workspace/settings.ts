@@ -108,8 +108,20 @@ export function chatFolders(conversationId?: string): string[] {
   return foldersForChat(getWorkspaceSettings(), conversationId)
 }
 
-/** Blocked folders as absolute paths. */
+/** Blocked folders as absolute paths, each with its real path too: the paths checked against
+ *  them are resolved, so a symlinked home (/var/home) or a stow-managed ~/.ssh still matches. */
 export function blockedFolders(settings: WorkspaceSettings = getWorkspaceSettings()): string[] {
   const home = homedir()
-  return settings.blocked.map((b) => (path.isAbsolute(b) ? b : path.join(home, b)))
+  return [
+    ...new Set(
+      settings.blocked.flatMap((b) => {
+        const abs = path.isAbsolute(b) ? b : path.join(home, b)
+        try {
+          return [abs, realpathSync(abs)]
+        } catch {
+          return [abs]
+        }
+      })
+    )
+  ]
 }
