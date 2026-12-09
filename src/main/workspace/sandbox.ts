@@ -3,7 +3,7 @@
 // no sandbox here yet, so every command there asks (Settings says so).
 
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -115,9 +115,15 @@ function cacheFolders(): string[] {
 
 /** Repositories in a granted folder: the folder itself and any up to three levels down
  *  (`/work/repo`), skipping dependency and build folders. */
-function gitDirs(folder: string, depth = 3): string[] {
+// Deep enough for monorepos and vendored repositories; the visit cap keeps a huge folder fast.
+const GIT_SCAN_DEPTH = 8
+const GIT_SCAN_DIRS = 20_000
+
+function gitDirs(folder: string, depth = GIT_SCAN_DEPTH): string[] {
   const found: string[] = []
+  let visited = 0
   const walk = (dir: string, level: number): void => {
+    if (++visited > GIT_SCAN_DIRS) return
     let names: string[]
     try {
       names = readdirSync(dir)
@@ -127,7 +133,8 @@ function gitDirs(folder: string, depth = 3): string[] {
     if (names.includes('.git')) found.push(path.join(dir, '.git'))
     if (level >= depth) return
     for (const name of names) {
-      if (name === '.git' || name === 'node_modules' || name.startsWith('.')) continue
+      // Hidden folders are scanned too (a repository can sit in .config/nvim).
+      if (name === '.git' || name === 'node_modules') continue
       const child = path.join(dir, name)
       try {
         if (statSync(child).isDirectory()) walk(child, level + 1)
@@ -148,7 +155,11 @@ function gitRunFiles(folders: readonly string[]): string[] {
     gitDirs(f).flatMap((git) => {
       const hooks = path.join(git, 'hooks')
       try {
-        if (statSync(git).isDirectory() && !existsSync(hooks)) mkdirSync(hooks)
+        if (statSync(git).isDirectory()) {
+          if (!existsSync(hooks)) mkdirSync(hooks)
+          // A missing config could be created by the command: an empty one is read-only instead.
+          writeFileSync(path.join(git, 'config'), '', { flag: 'wx' })
+        }
       } catch {
         // a .git file (worktree) or read-only: nothing to make
       }
