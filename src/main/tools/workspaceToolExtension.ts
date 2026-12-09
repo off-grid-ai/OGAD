@@ -124,7 +124,11 @@ export class WorkspaceToolExtension implements ToolExtension {
   }
 
   systemHint(turn?: { conversationId?: string }): string {
-    return workspaceSystemHint(chatFolders(turn?.conversationId).map(shown), shellName())
+    return workspaceSystemHint(
+      chatFolders(turn?.conversationId).map(shown),
+      shellName(),
+      allowsEverything(getWorkspaceSettings(), turn?.conversationId)
+    )
   }
 
   /** A chat with a shared folder always gets the file tools, whatever routing ranks first. */
