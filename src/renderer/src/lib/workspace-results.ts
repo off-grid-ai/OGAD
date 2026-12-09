@@ -22,5 +22,9 @@ export function workspaceRowSummary(name: string, result: string, failed: boolea
           : `${command} · exit ${exit}`
   }
   if (failed && !first) return 'This step failed. Open it for details.'
+  // A read's text is the file itself: the row shows only our "<path> (N lines)" header, never content
+  // (a PDF's text or an older read_file result has no header).
+  if (name === 'read_file' && !/ \(\d+ lines\)$/.test(first))
+    return failed ? 'The file could not be read.' : 'Read the selected file.'
   return first.length > 140 ? `${first.slice(0, 137)}…` : first
 }
