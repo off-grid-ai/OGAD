@@ -17,6 +17,7 @@ import {
   speechChunks,
   spokenText,
   voiceForReply,
+  PIPER_VOICE_CATALOG,
   type RuntimeSpeechVoice
 } from '@offgrid/speech'
 import fs from 'fs'
@@ -42,14 +43,19 @@ const LANGUAGE_TAGS: Readonly<Record<string, string>> = {
   'en-us': 'en-US',
   'en-gb': 'en-GB'
 }
-const SUPPORTED_VOICES = new Set(speechCapabilities.voices.map(({ id }) => id))
+const SUPPORTED_VOICES = new Set([
+  ...speechCapabilities.voices.map(({ id }) => id),
+  ...PIPER_VOICE_CATALOG.map(({ id }) => id)
+])
 /** Voices the ONNX Kokoro engine speaks on every OS: English, plus the languages eSpeak NG
  *  phonemizes for it (French, Spanish, Italian, Portuguese, Hindi). The rest need ExecuTorch. */
-const ONNX_VOICES = new Set(
-  speechCapabilities.voices
+const ONNX_VOICES = new Set([
+  ...speechCapabilities.voices
     .filter(({ language }) => onnxSpeaksLanguage(language))
-    .map(({ id }) => id)
-)
+    .map(({ id }) => id),
+  // Piper voices run in the same helper: the languages Kokoro does not speak.
+  ...PIPER_VOICE_CATALOG.map(({ id }) => id)
+])
 
 /** The eSpeak NG voice a non-English ONNX voice is phonemized with; undefined for English. */
 function espeakVoiceFor(voice: string): string | undefined {
@@ -219,8 +225,18 @@ export async function listVoiceCatalog(
       language: LANGUAGE_TAGS[language] ?? language,
       languageLabel: speechLanguageLabel(LANGUAGE_TAGS[language] ?? language)
     }))
+  // A language a Kokoro voice already speaks here keeps Kokoro; Piper adds the others.
+  const spoken = new Set(voices.map(({ language }) => language.toLowerCase()))
+  const piper = PIPER_VOICE_CATALOG.filter(
+    ({ language }) => !spoken.has(language.toLowerCase())
+  ).map(({ id, label, language, languageLabel }) => ({
+    id,
+    label,
+    language,
+    languageLabel: speechLanguageLabel(language, languageLabel)
+  }))
   onProgress?.(100)
-  return voices
+  return [...voices, ...piper]
 }
 
 /**

@@ -9,7 +9,11 @@ export const DEFAULT_VOICE = 'af_heart'
  *  and not a model id; else the default. Guards against feeding the engine an
  *  invalid voice when a model was picked in the UI. */
 export function chooseVoice(voice: string | undefined, sel: string | null | undefined): string {
-  return voice || (sel && /^[a-z]{2}_[a-z]+$/i.test(sel) ? sel : null) || DEFAULT_VOICE
+  return (
+    voice ||
+    (sel && (/^[a-z]{2}_[a-z]+$/i.test(sel) || /^piper:[\w-]+$/u.test(sel)) ? sel : null) ||
+    DEFAULT_VOICE
+  )
 }
 
 /** onnxruntime's harmless teardown crash — not a real failure if output exists. */
@@ -193,4 +197,32 @@ export function joinPhonemeSegments(
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+/** eSpeak's `_`-separated IPA as Piper reads it: the phonemes as eSpeak wrote them (Piper voices were
+ *  trained on them unchanged), without language flags, hyphens or line breaks. */
+export function piperPhonemes(espeakIpa: string): string {
+  return espeakIpa
+    .replace(/\([a-z-]+\)/g, '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.replace(/[_-]/g, ''))
+    .filter(Boolean)
+    .join(' ')
+}
+
+/** Piper's model input (piper `phonemes_to_ids`): `^`, the pad, every phoneme code point (NFD)
+ *  followed by the pad, then `$`. Code points the voice does not know are skipped. */
+export function piperPhonemeIds(
+  phonemes: string,
+  idMap: Readonly<Record<string, readonly number[]>>
+): number[] {
+  const pad = idMap._ ?? [0]
+  const ids = [...(idMap['^'] ?? []), ...pad]
+  for (const phoneme of phonemes.normalize('NFD')) {
+    const mapped = idMap[phoneme]
+    if (mapped) ids.push(...mapped, ...pad)
+  }
+  ids.push(...(idMap.$ ?? []))
+  return ids
 }

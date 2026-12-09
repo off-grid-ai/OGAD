@@ -17,3 +17,12 @@ describe('espeakKokoroPhonemes', () => {
     await expect(espeakKokoroPhonemes('Bonjour', 'xx-nope')).rejects.toThrow(/no xx-nope voice/)
   })
 })
+
+describe('espeakPiperPhonemes', () => {
+  it('gives Piper the German phonemes eSpeak writes, punctuation kept', async () => {
+    const { espeakPiperPhonemes } = await import('../tts-espeak')
+    expect(await espeakPiperPhonemes('Guten Tag, wie geht es?', 'de')).toBe(
+      'ɡˈuːtən tˈɑːk, viː ɡˈeːt ɛs?'
+    )
+  })
+})
