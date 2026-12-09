@@ -60,8 +60,10 @@ export function parakeetRuntimeInstalled(): boolean {
   return parakeetBinary() !== null
 }
 
-/** The ExecuTorch speech runtime that speaks every non-English voice. */
+/** The ExecuTorch speech runtime that speaks every non-English voice. It is built for the Mac
+ *  only: elsewhere a checkout's Mac binary would claim voices it cannot run, so ONNX and Piper speak. */
 export function executorchSpeechBinary(): string | null {
+  if (process.platform !== 'darwin') return null
   const candidates = [
     ...resourceDirs().map((root) => path.join(root, 'bin', 'executorch-speech')),
     path.resolve(process.cwd(), '../executorch-speech/native/bin/executorch-speech')
