@@ -49,6 +49,10 @@ function AskCard({
   const [draft, setDraft] = useState(ask.kind === 'command' ? ask.command : '')
   const primary = useRef<HTMLButtonElement>(null)
   const pending = !answered
+  // An emptied command can't be run, and an edited one can't be saved as the rule offered for the
+  // command as asked: Always allow shows only for the command unchanged.
+  const emptyCommand = ask.kind === 'command' && !draft.trim()
+  const editedCommand = ask.kind === 'command' && draft.trim() !== ask.command
 
   // Focus the answer only when nothing is being typed: a card arriving mid-sentence must never
   // turn the next Enter in the chat box into an approval.
@@ -62,7 +66,8 @@ function AskCard({
     if (!typing) primary.current?.focus({ preventScroll: true })
   }, [pending, editing])
 
-  const yes = (): void =>
+  const yes = (): void => {
+    if (emptyCommand) return
     answer(
       streamId,
       ask,
@@ -75,6 +80,7 @@ function AskCard({
               : {})
           }
     )
+  }
   const no = (): void => answer(streamId, ask, { choice: 'deny' })
 
   const onKeyDown = (event: React.KeyboardEvent): void => {
@@ -189,6 +195,7 @@ function AskCard({
               ref={primary}
               size="sm"
               onClick={yes}
+              disabled={emptyCommand}
               className="shadow-[0_0_18px_color-mix(in_srgb,var(--primary)_25%,transparent)]"
             >
               {ask.kind === 'folder'
@@ -211,7 +218,7 @@ function AskCard({
                 Always
               </Button>
             ) : null}
-            {ask.kind === 'command' && ask.offerRule ? (
+            {ask.kind === 'command' && ask.offerRule && !editedCommand ? (
               <Button
                 size="sm"
                 variant="outline"

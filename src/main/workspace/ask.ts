@@ -39,6 +39,8 @@ export function parseAnswer(value: unknown): WorkspaceAnswer | null {
   const v = value as { choice?: unknown; command?: unknown }
   if (v.choice !== 'run' && v.choice !== 'always' && v.choice !== 'chat' && v.choice !== 'deny')
     return null
+  // An emptied command approves nothing: never fall back to the one the user cleared.
+  if (typeof v.command === 'string' && !v.command.trim()) return { choice: 'deny' }
   return {
     choice: v.choice,
     ...(typeof v.command === 'string' && v.command.trim() ? { command: v.command } : {})
