@@ -10,6 +10,7 @@
  *
  * Requires a build first: `npm run build` (the test:e2e script does this).
  */
+import { ISOLATED_GATEWAY_PORT, ISOLATED_PORT_OFFSET, LLAMA_SERVER_PORT } from '../src/shared/ports'
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { launchOffGrid } from './helpers/launch'
 import os from 'os'
@@ -143,7 +144,7 @@ test('system:health IPC returns the component list', async () => {
     .poll(
       async () => {
         try {
-          const response = await fetch('http://127.0.0.1:7878/health')
+          const response = await fetch(`http://127.0.0.1:${ISOLATED_GATEWAY_PORT}/health`)
           if (!response.ok) return false
           gateway = await response.json()
           return true
@@ -164,7 +165,7 @@ test('system:health IPC returns the component list', async () => {
   expect(health.activeModel).toBeNull()
   expect(byId.get('gateway')?.status).toBe('ready')
   expect(byId.get('chat')?.status).toBe('not_installed')
-  const llamaReachable = await fetch('http://127.0.0.1:8439/health')
+  const llamaReachable = await fetch(`http://127.0.0.1:${LLAMA_SERVER_PORT + ISOLATED_PORT_OFFSET}/health`)
     .then((response) => response.ok)
     .catch(() => false)
   expect(llamaReachable).toBe(false)
@@ -200,7 +201,7 @@ test('gateway /v1/models serves active local models with modality metadata', asy
     .poll(
       async () => {
         try {
-          const response = await fetch('http://127.0.0.1:7878/v1/models')
+          const response = await fetch(`http://127.0.0.1:${ISOLATED_GATEWAY_PORT}/v1/models`)
           if (!response.ok) return false
           catalog = await response.json()
           return catalog.data?.some((model) => model.id === 'e2e-active-model') ?? false

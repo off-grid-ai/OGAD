@@ -15,7 +15,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { GATEWAY_PORT } from '../src/shared/ports'
+import { ISOLATED_GATEWAY_PORT } from '../src/shared/ports'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid } from './helpers/launch'
 import { assertEnginePortsFree } from './helpers/ports'
@@ -43,7 +43,7 @@ const call = (
     const request = http.request(
       {
         host: '127.0.0.1',
-        port: GATEWAY_PORT,
+        port: ISOLATED_GATEWAY_PORT,
         method,
         path: route,
         headers: body ? { 'content-type': 'application/json', ...headers } : headers
@@ -164,7 +164,7 @@ test.describe('Gateway access', () => {
     const settingsWrite = JSON.stringify({ residency: {} })
     const website = { origin: 'https://evil.example' }
     const extension = { origin: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop' }
-    const app = { origin: `http://127.0.0.1:${GATEWAY_PORT}` }
+    const app = { origin: `http://127.0.0.1:${ISOLATED_GATEWAY_PORT}` }
 
     // A web page: inference stays open with the 0.0.54 wildcard, tools and settings do not.
     const websiteModels = await call('GET', '/v1/models', website)

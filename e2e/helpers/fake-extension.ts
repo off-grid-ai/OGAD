@@ -34,7 +34,7 @@ import {
   SOCKET_PATH,
   type SealedChannel
 } from '../../src/main/extension-bridge/bridge-socket-protocol'
-import { GATEWAY_PORT } from '../../src/shared/ports'
+import { ISOLATED_GATEWAY_PORT } from '../../src/shared/ports'
 
 export const EXTENSION_ORIGIN = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop'
 
@@ -92,7 +92,7 @@ export const pairedBrowser = async (
   app: ElectronApplication,
   name = 'E2E Browser',
   /** The app's gateway port, when the spec gave it its own through OFFGRID_GATEWAY_PORT. */
-  port = GATEWAY_PORT
+  port = ISOLATED_GATEWAY_PORT
 ): Promise<FakeExtension> => {
   const browser = new FakeExtension(name, port)
   await answerPairingDialog(app, await browser.pairingCode())
@@ -119,7 +119,7 @@ export class FakeExtension {
   private readonly base: string
   private readonly port: number
 
-  constructor(name = 'E2E Browser', port = GATEWAY_PORT) {
+  constructor(name = 'E2E Browser', port = ISOLATED_GATEWAY_PORT) {
     this.name = name
     this.port = port
     this.base = `http://127.0.0.1:${port}`

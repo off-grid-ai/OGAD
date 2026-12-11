@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { GATEWAY_PORT } from '../src/shared/ports'
+import { ISOLATED_GATEWAY_PORT } from '../src/shared/ports'
 import { ggufFile } from './helpers/gguf'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid } from './helpers/launch'
@@ -30,7 +30,7 @@ const ask = (model: string): Promise<string> =>
     const request = http.request(
       {
         host: '127.0.0.1',
-        port: GATEWAY_PORT,
+        port: ISOLATED_GATEWAY_PORT,
         path: '/v1/chat/completions',
         method: 'POST',
         headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }
