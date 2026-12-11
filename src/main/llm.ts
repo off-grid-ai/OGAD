@@ -81,7 +81,7 @@ import {
   readGgufMtpSupport
 } from './models/gguf-metadata'
 import { dflashFileName, primaryFileName, type CatalogEntry } from './models/catalog-logic'
-import { pickFreePort, isPortFree, preferredPort } from './free-port'
+import { pickFreePort, isPortFree, preferredPort, onIsolatedProfile } from './free-port'
 import { ModelServerError, postCompletionOnce } from './llm/http-post'
 import { modalityQueue } from './modality-queue/queue'
 import { engineSpawnEnv } from './llm/spawn-env'
@@ -287,7 +287,12 @@ export class LLMService {
   // less-trafficked port so the model server reliably binds. OFFGRID_LLAMA_PORT gives a dev or test
   // instance its own preferred port, so it never reaps or races the installed app's engine on 8439;
   // a packaged app keeps 8439.
-  private port = preferredPort(LLAMA_SERVER_PORT, process.env.OFFGRID_LLAMA_PORT, isPackagedHost())
+  private port = preferredPort(
+    LLAMA_SERVER_PORT,
+    process.env.OFFGRID_LLAMA_PORT,
+    isPackagedHost(),
+    onIsolatedProfile()
+  )
   // Single-flight init guard: concurrent chat() calls (e.g. the capture
   // extractor firing rapidly) must share ONE spawn, not each launch a server.
   private initPromise: Promise<void> | null = null

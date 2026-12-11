@@ -5,6 +5,7 @@
 // tested); the socket probe is injected so selection is testable without real sockets.
 
 import net from 'node:net'
+import { ISOLATED_PORT_OFFSET } from '../shared/ports'
 
 /** Ordered ports to try: `preferred`, then +1, +2, … Pure. Clamped to the valid TCP range. */
 export function portCandidates(preferred: number, maxTries = 20): number[] {
@@ -33,14 +34,25 @@ export function isPortFree(port: number, host = '127.0.0.1'): Promise<boolean> {
 }
 
 /** The port a service prefers. `override` (an env var) moves it only in an unpackaged build, so dev
- *  and e2e lanes running side by side can each take their own; a packaged app keeps `fixed`. Pure. */
+ *  and e2e lanes running side by side can each take their own; a packaged app keeps `fixed`.
+ *  An unpackaged build on a throwaway profile (OFFGRID_USER_DATA) with no override starts
+ *  ISOLATED_PORT_OFFSET above `fixed`: `fixed` belongs to the person's own app, and a test copy
+ *  holding it answers the browser extension and phones in its place. Pure. */
 export function preferredPort(
   fixed: number,
   override: string | undefined,
-  packaged: boolean
+  packaged: boolean,
+  isolatedProfile = false
 ): number {
+  if (packaged) return fixed
   const port = Number(override)
-  return !packaged && Number.isInteger(port) && port > 0 && port <= 65535 ? port : fixed
+  if (Number.isInteger(port) && port > 0 && port <= 65535) return port
+  return isolatedProfile ? fixed + ISOLATED_PORT_OFFSET : fixed
+}
+
+/** True when this run uses a throwaway profile instead of the person's own. */
+export function onIsolatedProfile(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env.OFFGRID_USER_DATA)
 }
 
 /** True if `port` is free on every one of `hosts`. A server listening on every interface (0.0.0.0)
