@@ -16,7 +16,9 @@ import {
   joinPcmWavs,
   speechChunks,
   spokenText,
-  voiceForAppLanguage,
+  voiceForReply,
+  piperVoice,
+  PIPER_VOICE_CATALOG,
   type RuntimeSpeechVoice
 } from '@offgrid/speech'
 import fs from 'fs'
@@ -32,8 +34,9 @@ import { modelsDir, requireModelStorage, resourceDirs } from './runtime-env'
 import { modelReadDirectories, resolveIndexedModelPackage } from './model-paths'
 import type { ManagedRuntime } from './runtime-manager'
 import { modalityQueue, SPEECH_JOB } from './modality-queue/queue'
-import { chooseVoice, DEFAULT_VOICE } from './tts-logic'
+import { chooseVoice, DEFAULT_VOICE, kokoroEspeakVoice, onnxSpeaksLanguage } from './tts-logic'
 import { OnnxSpeechRuntime } from './tts-onnx'
+import { piperVoiceOnDisk } from './tts-piper'
 import { executorchSpeechBinary, executorchSpeechInstalled } from './runtime-availability'
 import { MEDIA_WORKER_IDLE_MS, mayStartMediaWorker } from '@offgrid/models'
 import { measuredAvailableMB } from './runtime-manager'
@@ -42,12 +45,25 @@ const LANGUAGE_TAGS: Readonly<Record<string, string>> = {
   'en-us': 'en-US',
   'en-gb': 'en-GB'
 }
-const SUPPORTED_VOICES = new Set(speechCapabilities.voices.map(({ id }) => id))
-const ONNX_VOICES = new Set(
-  speechCapabilities.voices
-    .filter(({ language }) => language === 'en-us' || language === 'en-gb')
-    .map(({ id }) => id)
-)
+const SUPPORTED_VOICES = new Set([
+  ...speechCapabilities.voices.map(({ id }) => id),
+  ...PIPER_VOICE_CATALOG.map(({ id }) => id)
+])
+/** Voices the ONNX Kokoro engine speaks on every OS: English, plus the languages eSpeak NG
+ *  phonemizes for it (French, Spanish, Italian, Portuguese, Hindi). The rest need ExecuTorch. */
+const ONNX_VOICES = new Set([
+  ...speechCapabilities.voices
+    .filter(({ language }) => onnxSpeaksLanguage(language))
+    .map(({ id }) => id),
+  // Piper voices run in the same helper: the languages Kokoro does not speak.
+  ...PIPER_VOICE_CATALOG.map(({ id }) => id)
+])
+
+/** The eSpeak NG voice a non-English ONNX voice is phonemized with; undefined for English. */
+function espeakVoiceFor(voice: string): string | undefined {
+  const language = speechCapabilities.voices.find(({ id }) => id === voice)?.language
+  return language ? kokoroEspeakVoice(language) : undefined
+}
 /** The Kokoro voice helper process; index.ts restarts it on wake and after a CUDA check. */
 export const ttsOnnxRuntime = new OnnxSpeechRuntime()
 const onnxSpeech = ttsOnnxRuntime
@@ -200,8 +216,8 @@ export async function listVoiceCatalog(
   const remote = options.local ? null : getActiveRemoteVisionServerForModality('voice')
   // Every remote provider owns its speakers; the remote model, not this machine, decides them.
   if (remote) return listRemoteVoices(remote)
-  // Every voice but the English Kokoro ones speaks through the ExecuTorch runtime; without it,
-  // offering them only leads to a download that cannot play.
+  // Voices the ONNX engine cannot speak need the ExecuTorch runtime; without it, offering them
+  // only leads to a download that cannot play.
   const executorch = executorchSpeechInstalled()
   const voices = speechCapabilities.voices
     .filter(({ id }) => executorch || ONNX_VOICES.has(id))
@@ -211,16 +227,54 @@ export async function listVoiceCatalog(
       language: LANGUAGE_TAGS[language] ?? language,
       languageLabel: speechLanguageLabel(LANGUAGE_TAGS[language] ?? language)
     }))
+  // A language a Kokoro voice already speaks here keeps Kokoro; Piper adds the others.
+  const spoken = new Set(voices.map(({ language }) => language.toLowerCase()))
+  const piper = PIPER_VOICE_CATALOG.filter(
+    ({ language }) => !spoken.has(language.toLowerCase())
+  ).map(({ id, label, language, languageLabel }) => ({
+    id,
+    label,
+    language,
+    languageLabel: speechLanguageLabel(language, languageLabel)
+  }))
   onProgress?.(100)
-  return voices
+  return [...voices, ...piper]
+}
+
+/** A voice that speaks a reply's language but is not downloaded yet: offered, never fetched unasked. */
+export interface VoiceOffer {
+  readonly id: string
+  readonly label: string
+  readonly languageLabel: string
+  readonly bytes: number
 }
 
 /**
- * The voice for the app language, for a person who has not picked one: the first local voice that speaks
- * it (English, or a language this machine cannot voice, keeps the default).
+ * The local voice for a reply: one that speaks the reply's language, the person's pick (else the app
+ * language's voice) when it does. A voice that would need a download is not fetched unasked (Mac,
+ * 9 Dec 2026): the reply keeps the usual voice and the missing one comes back as `offer`.
  */
-export async function appLanguageVoice(appLanguage: string): Promise<string | undefined> {
-  return voiceForAppLanguage(await listVoiceCatalog(undefined, { local: true }), appLanguage)?.id
+export async function replyVoice(
+  text: string,
+  picked: string | undefined,
+  appLanguage: string
+): Promise<{ voice?: string; offer?: VoiceOffer }> {
+  const voices = await listVoiceCatalog(undefined, { local: true })
+  const voice = voiceForReply(voices, text, picked, appLanguage)
+  const usual = voiceForReply(voices, '', picked, appLanguage)
+  const piper = voice && voice !== usual ? piperVoice(voice) : undefined
+  if (
+    !piper ||
+    piperVoiceOnDisk(piper.id, { modelsDir: modelsDir(), readDirectories: modelReadDirectories() })
+  )
+    return { voice }
+  const languageLabel =
+    voices.find(({ id }) => id === piper.id)?.languageLabel ??
+    speechLanguageLabel(piper.language, piper.languageLabel)
+  return {
+    voice: usual,
+    offer: { id: piper.id, label: piper.label, languageLabel, bytes: piper.bytes }
+  }
 }
 
 export async function listVoices(
@@ -325,6 +379,7 @@ async function synthesizeOnnxPasses(input: {
       device = await engine.synthesize({
         text,
         voice: input.voice,
+        espeakVoice: espeakVoiceFor(input.voice),
         outputPath: passPath,
         onProgress: input.onProgress
       })

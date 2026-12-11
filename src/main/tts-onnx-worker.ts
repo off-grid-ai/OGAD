@@ -7,6 +7,9 @@ import { resolveTransformersPackage } from './model-paths'
 import { loadWithOnnxFallback } from './onnx-device'
 import type { OnnxDevice } from '@offgrid/models'
 import { connectHelper, type HelperPort } from './onnx-host/helper-port'
+import { espeakKokoroPhonemes } from './tts-espeak'
+import { isPiperVoice } from '@offgrid/speech'
+import { preparePiper, synthesizePiper, type PiperDirectories } from './tts-piper'
 
 const MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX'
 
@@ -29,6 +32,8 @@ export interface TtsWorkerRequest {
   voice: string
   outputPath?: string
   speed?: number
+  /** The eSpeak NG voice that phonemizes a non-English voice ('fr'); absent for English. */
+  espeakVoice?: string
 }
 
 export interface TtsWorkerResponse {
@@ -176,6 +181,19 @@ async function runtime(id: number): Promise<{ runtime: KokoroRuntime; device: De
   return loading
 }
 
+/** English through kokoro-js's own phonemizer; every other language through eSpeak NG, then the
+ *  same model and the voice's own style (kokoro-js bundles every v1.0 voice). */
+async function generate(
+  kokoro: KokoroRuntime,
+  request: TtsWorkerRequest
+): ReturnType<KokoroRuntime['generate']> {
+  const options = { voice: request.voice as never, speed: request.speed ?? 1 }
+  if (!request.espeakVoice) return kokoro.generate(request.text ?? '', options)
+  const phonemes = await espeakKokoroPhonemes(request.text ?? '', request.espeakVoice)
+  const { input_ids } = kokoro.tokenizer(phonemes, { truncation: true })
+  return kokoro.generate_from_ids(input_ids, options)
+}
+
 async function synthesizeWithFallback(request: TtsWorkerRequest): Promise<DeviceType> {
   if (!request.text || !request.outputPath) throw new Error('Speech request is incomplete.')
   const failures: string[] = []
@@ -183,10 +201,7 @@ async function synthesizeWithFallback(request: TtsWorkerRequest): Promise<Device
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const selected = await runtime(request.id)
     try {
-      const audio = await selected.runtime.generate(request.text, {
-        voice: request.voice as never,
-        speed: request.speed ?? 1
-      })
+      const audio = await generate(selected.runtime, request)
       if (!hasAudibleSamples(audio.data)) throw new Error('Speech engine returned silent audio.')
       // Chromium's RDP audio path can advance through float WAV data without
       // sending audible samples. PCM16 works with the RDP sink and browsers.
@@ -204,11 +219,52 @@ async function synthesizeWithFallback(request: TtsWorkerRequest): Promise<Device
   throw new Error(`No speech backend produced audio. ${failures.join(' | ')}`)
 }
 
+function piperDirectories(): PiperDirectories {
+  return { modelsDir, readDirectories: modelReadDirectories }
+}
+
+/** A Piper voice's download, reported as the Kokoro one is. */
+function piperProgress(id: number): (downloadedBytes: number, totalBytes: number) => void {
+  return (downloadedBytes, totalBytes) => {
+    const percentage = Math.floor((downloadedBytes / totalBytes) * 100)
+    if (lastProgress.get(id) === percentage) return
+    lastProgress.set(id, percentage)
+    port.post({
+      id,
+      type: 'progress',
+      downloadedBytes,
+      totalBytes,
+      percentage,
+      currentAsset: 'piper-voice'
+    } satisfies TtsWorkerResponse)
+  }
+}
+
+/** A Piper voice (CPU: a 60 MB model that speaks faster than real time without a GPU). */
+async function handlePiper(request: TtsWorkerRequest): Promise<string> {
+  if (request.type === 'prepare') {
+    await preparePiper(request.voice, piperDirectories(), piperProgress(request.id))
+    return 'cpu'
+  }
+  if (!request.text || !request.outputPath) throw new Error('Speech request is incomplete.')
+  const audio = await synthesizePiper(
+    request.voice,
+    request.text,
+    request.speed ?? 1,
+    piperDirectories(),
+    piperProgress(request.id)
+  )
+  if (!hasAudibleSamples(audio.samples)) throw new Error('Speech engine returned silent audio.')
+  await writeFile(request.outputPath, pcm16Wav(audio.samples, audio.sampleRate))
+  return 'cpu'
+}
+
 function handle(request: TtsWorkerRequest): void {
   void (async () => {
     try {
-      const device =
-        request.type === 'synthesize'
+      const device = isPiperVoice(request.voice)
+        ? await handlePiper(request)
+        : request.type === 'synthesize'
           ? await synthesizeWithFallback(request)
           : (await runtime(request.id)).device
       port.post({

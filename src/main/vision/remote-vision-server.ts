@@ -25,7 +25,11 @@ import {
   type RemoteVisionServerSettings,
   type RemoteVisionServerUpdate
 } from '../../shared/remote-vision-server'
-import { isRemoteChatModel, parseRemoteVisionModelId } from '../../shared/remote-vision-server'
+import {
+  isRemoteChatModel,
+  parseRemoteVisionModelId,
+  remoteModalityFromName
+} from '../../shared/remote-vision-server'
 
 const LEGACY_API_KEY_SECRET = 'remote-vision-server:api-key'
 const CONFIG_VERSION = 3
@@ -601,7 +605,12 @@ export async function testRemoteVisionServer(
                         ? 'transcription'
                         : update.provider !== 'openrouter' && outputs.includes('audio')
                           ? 'voice'
-                          : 'text'
+                          : // A plain /v1/models gives ids only: `kokoro`, `tts-1`, `whisper-1`.
+                            (typeof kind !== 'string' &&
+                              inputs.length === 0 &&
+                              capabilities.length === 0 &&
+                              remoteModalityFromName(id)) ||
+                            'text'
       return [
         {
           id,

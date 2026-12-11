@@ -1,0 +1,112 @@
+[
+ {
+  "id": "desktop-english",
+  "name": "English voice saved",
+  "group": "Spoken replies",
+  "what": "The person's saved voice: Heart, English (US). A French reply no longer uses it: the app reads the reply's language and speaks it with a French voice. Live check: a French reply with Heart saved came back in French (Whisper heard French, p=0.99, word for word).",
+  "file": "desktop/screens/english.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T17:30:00Z",
+    "file": "desktop/screens/english.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "calls": [
+   {
+    "id": "first-reply-download",
+    "kind": "product",
+    "title": "A new language downloads its voice on the first reply",
+    "text": "A new language downloads its voice on the first reply",
+    "what": "When a reply comes in a language whose Piper voice is not on disk yet, Speak downloads it (about 63 MB) and then plays. Kokoro languages (English, French, Spanish, Italian, Portuguese, Hindi) need no download beyond Kokoro itself.",
+    "risk": "The first Russian or Dutch reply takes a few seconds longer, and uses data once, without asking.",
+    "rec": "Keep it: the person pressed Speak, and asking first only adds a step. The picker shows the download as it runs.",
+    "recommended": "Download on first reply",
+    "files": [
+     "desktop/src/main/tts-piper.ts",
+     "desktop/src/main/tts.ts"
+    ],
+    "options": [
+     "Download on first reply",
+     "Ask before downloading"
+    ]
+   }
+  ],
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-languages",
+  "name": "30 languages, A to Z",
+  "group": "Spoken replies",
+  "what": "Kokoro now speaks French, Spanish, Italian, Portuguese and Hindi on every OS (Windows only had English). Piper adds about twenty more. Sorted by name, with short labels.",
+  "file": "desktop/screens/languages.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T17:30:00Z",
+    "file": "desktop/screens/languages.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-french",
+  "name": "French picked",
+  "group": "Spoken replies",
+  "what": "Siwis, French, ready. The test button says a French sentence ('Voici la voix d'Off Grid AI\u2026'), not the English one. Whisper heard it as French, p=0.996.",
+  "file": "desktop/screens/french.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T17:30:00Z",
+    "file": "desktop/screens/french.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-russian",
+  "name": "Russian (Piper) picked",
+  "group": "Spoken replies",
+  "what": "Dmitri, a Piper voice. First Russian reply: 7.1 s including the 63 MB download; the next one 90 ms. Whisper heard Russian, p=0.99.",
+  "file": "desktop/screens/russian.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T17:30:00Z",
+    "file": "desktop/screens/russian.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-voice-offer",
+  "name": "Ask before downloading a voice",
+  "group": "Spoken replies",
+  "what": "Mac's call: a reply in a language whose voice is not downloaded yet is spoken in the usual voice, and this asks first. Download fetches the voice (md5-checked); the next reply in that language uses it. Offered once per run. Live check: Polish reply, offer shown, nothing downloaded until the click.",
+  "file": "desktop/screens/voice-offer.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T18:20:00Z",
+    "file": "desktop/screens/voice-offer.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ }
+]
