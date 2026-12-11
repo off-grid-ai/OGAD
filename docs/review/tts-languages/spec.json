@@ -1,0 +1,45 @@
+{
+ "title": "Spoken replies in 30 languages",
+ "features": [],
+ "concepts": [
+  "tts"
+ ],
+ "reviews": [
+  {
+   "dir": "desktop/docs/review/tts-languages",
+   "surface": "desktop",
+   "platform": "Linux"
+  }
+ ],
+ "require": {
+  "tts": [
+   "Linux",
+   "Mac",
+   "Windows"
+  ]
+ },
+ "cleared": [],
+ "calls": [
+  {
+   "id": "first-reply-download",
+   "screen": "russian",
+   "kind": "product",
+   "title": "A new language downloads its voice on the first reply",
+   "what": "When a reply comes in a language whose Piper voice is not on disk yet, Speak downloads it (about 63 MB) and then plays. Kokoro languages (English, French, Spanish, Italian, Portuguese, Hindi) need no download beyond Kokoro itself.",
+   "risk": "The first Russian or Dutch reply takes a few seconds longer, and uses data once, without asking.",
+   "rec": "Keep it: the person pressed Speak, and asking first only adds a step. The picker shows the download as it runs.",
+   "recommended": "Download on first reply",
+   "options": [
+    "Download on first reply",
+    "Ask before downloading"
+   ],
+   "files": [
+    "desktop/src/main/tts-piper.ts",
+    "desktop/src/main/tts.ts"
+   ],
+   "surface": "desktop",
+   "text": "A new language downloads its voice on the first reply",
+   "decided": "Ask before downloading"
+  }
+ ]
+}

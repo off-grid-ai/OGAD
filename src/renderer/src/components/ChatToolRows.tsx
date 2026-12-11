@@ -31,6 +31,8 @@ import { RetryTaskButton } from './tasks/RetryTaskButton'
 import { taskReferenceFromResult, visibleToolText } from '@offgrid/failures'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip'
+import { WorkspaceToolDetail } from './files-terminal/WorkspaceToolDetail'
+import { WORKSPACE_TOOLS, workspaceRowSummary } from '../lib/workspace-results'
 
 type DisplayTool =
   | Pick<ProjectedSyncedTool, 'name' | 'arguments' | 'result' | 'status' | 'durationMs' | 'error'>
@@ -314,7 +316,11 @@ const TOOL_LABELS: Record<string, string> = {
   list_directory: 'Listed folder',
   read_folder: 'Read folder',
   read_file: 'Read file',
-  write_file: 'Created output',
+  write_file: 'Wrote file',
+  find_files: 'Found files',
+  search_text: 'Searched files',
+  manage_files: 'Changed files',
+  run_command: 'Ran a command',
   create_file: 'Created output',
   save_file: 'Saved output',
   action_approval: 'Requested approval',
@@ -386,6 +392,10 @@ function shortResult(tool: DisplayTool, status = workStatus(tool), taskSummary?:
   if (status === 'running') return 'In progress.'
   if (status === 'needs attention') return 'Waiting for your attention.'
   const key = normalizedToolKey(tool.name)
+  // Files and terminal say what happened in their own first line ("Edited ~/x (+1 −1)").
+  if (WORKSPACE_TOOLS.has(key) && visibleToolText(tool.result).trim()) {
+    return workspaceRowSummary(key, visibleToolText(tool.result), status === 'failed')
+  }
   if (key === 'read_file') {
     return status === 'failed' ? 'The file could not be read.' : 'Read the selected file.'
   }
@@ -631,6 +641,8 @@ export function ChatToolRows({
       <div className="max-h-[400px] overflow-y-auto text-sm">{memorySources?.content}</div>
     ) : passages.length ? (
       <SearchPassageList passages={passages} />
+    ) : WORKSPACE_TOOLS.has(normalizedToolKey(tool.name)) && result.trim() ? (
+      <WorkspaceToolDetail name={normalizedToolKey(tool.name)} result={result} />
     ) : (
       <AutoHeight className="space-y-2 leading-relaxed text-muted-foreground">
         {details ? <FoldedResult content={details} /> : null}

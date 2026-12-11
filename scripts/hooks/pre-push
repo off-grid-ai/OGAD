@@ -6,13 +6,28 @@ ZERO_OID="0000000000000000000000000000000000000000"
 
 new_branch_base() {
   local_oid=$1
-  for candidate in "${OFFGRID_PUSH_BASE:-}" origin/release/computer_use origin/main; do
-    [ -z "$candidate" ] && continue
-    if git rev-parse --verify --quiet "$candidate^{commit}" >/dev/null; then
-      git merge-base "$local_oid" "$candidate"
-      return
+  if [ -n "${OFFGRID_PUSH_BASE:-}" ] && git rev-parse --verify --quiet "$OFFGRID_PUSH_BASE^{commit}" >/dev/null; then
+    git merge-base "$local_oid" "$OFFGRID_PUSH_BASE"
+    return
+  fi
+  # Diff from the closest base: the one with the fewest commits between it and the
+  # pushed tip. Taking the first that exists let a stale release branch turn a
+  # 48-file branch into 1,400 files and run nearly the whole suite on every push.
+  best=""
+  best_count=""
+  for candidate in origin/main origin/release/computer_use; do
+    git rev-parse --verify --quiet "$candidate^{commit}" >/dev/null || continue
+    mb=$(git merge-base "$local_oid" "$candidate") || continue
+    count=$(git rev-list --count "$mb..$local_oid")
+    if [ -z "$best_count" ] || [ "$count" -lt "$best_count" ]; then
+      best=$mb
+      best_count=$count
     fi
   done
+  if [ -n "$best" ]; then
+    printf '%s\n' "$best"
+    return
+  fi
   git rev-list --max-parents=0 "$local_oid" | tail -1
 }
 

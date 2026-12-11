@@ -1,5 +1,11 @@
 import type { RuntimeBackend } from '../shared/runtime-backends'
 import { UI_MOTION_CHANNEL, type MotionPreference } from '../shared/ui-motion'
+import {
+  ZOOM_CHANGED_CHANNEL,
+  ZOOM_GET_CHANNEL,
+  ZOOM_STEP_CHANNEL,
+  type ZoomStep
+} from '../shared/window-zoom'
 import type { PerformancePackStatus } from '../shared/performance-pack'
 import type { EngineUpdateStatus } from '../shared/engine-updates'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
@@ -102,6 +108,16 @@ const offGridApi = {
   // Settings > UI > Animations: main gives every app window this prefers-reduced-motion.
   setMotionPreference: (preference: MotionPreference): void =>
     ipcRenderer.send(UI_MOTION_CHANNEL, preference),
+  // Settings > UI > Size: the one saved zoom level every app window shows.
+  zoom: {
+    get: (): Promise<number> => ipcRenderer.invoke(ZOOM_GET_CHANNEL),
+    step: (step: ZoomStep): Promise<number> => ipcRenderer.invoke(ZOOM_STEP_CHANNEL, step),
+    onChange: (listener: (level: number) => void): (() => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, level: number): void => listener(level)
+      ipcRenderer.on(ZOOM_CHANGED_CHANNEL, handler)
+      return () => ipcRenderer.removeListener(ZOOM_CHANGED_CHANNEL, handler)
+    }
+  },
   // Opt-in analytics. Main validates every report and sends nothing without consent.
   analytics: {
     consent: initialAnalyticsConsent(),
@@ -148,6 +164,31 @@ const offGridApi = {
       const sub = (_e: unknown, info: unknown): void => cb(info)
       ipcRenderer.on('license:changed', sub)
       return unsubscribe('license:changed', sub)
+    }
+  },
+  // Files and terminal: folders, permission mode, inline approval answers, Stop and Undo.
+  workspace: {
+    getSettings: () => ipcRenderer.invoke('workspace:get-settings'),
+    // Only the settings that changed; main merges them onto what is saved.
+    setSettings: (patch: unknown) => ipcRenderer.invoke('workspace:set-settings', patch),
+    editList: (key: string, op: 'add' | 'remove', value: unknown) =>
+      ipcRenderer.invoke('workspace:edit-list', key, op, value),
+    setAllowAll: (conversationId: string, on: boolean) =>
+      ipcRenderer.invoke('workspace:set-allow-all', conversationId, on),
+    sandboxStatus: () => ipcRenderer.invoke('workspace:sandbox-status'),
+    addFolder: (conversationId?: string) =>
+      ipcRenderer.invoke('workspace:add-folder', conversationId),
+    grantFolder: (folder: string, conversationId?: string) =>
+      ipcRenderer.invoke('workspace:grant-folder', folder, conversationId),
+    revokeFolder: (folder: string, conversationId?: string) =>
+      ipcRenderer.invoke('workspace:revoke-folder', folder, conversationId),
+    answer: (id: string, answer: unknown) => ipcRenderer.invoke('workspace:answer', id, answer),
+    stopRun: (runId: string) => ipcRenderer.invoke('workspace:stop-run', runId),
+    undo: (changeId: string) => ipcRenderer.invoke('workspace:undo', changeId),
+    onSettingsChanged: (cb: (settings: unknown) => void) => {
+      const sub = (_e: unknown, settings: unknown): void => cb(settings)
+      ipcRenderer.on('workspace:settings-changed', sub)
+      return unsubscribe('workspace:settings-changed', sub)
     }
   },
   // Approval UX v2: the inline gate card + outcome/undo feed (core surface).
@@ -397,22 +438,26 @@ const offGridApi = {
   onRagStream: (
     callback: (data: {
       streamId: string
-      type: 'content' | 'reasoning' | 'step' | 'tool_result' | 'image_request' | 'done'
+      type:
+        'content' | 'reasoning' | 'step' | 'tool_result' | 'image_request' | 'workspace' | 'done'
       text?: string
       step?: unknown
       call?: { name: string; result: string; status: 'completed' | 'failed' | 'pending' }
       request?: { prompt: string; enhancePrompt?: boolean }
+      workspace?: unknown
     }) => void
   ) => {
     const sub = (
       _: unknown,
       data: {
         streamId: string
-        type: 'content' | 'reasoning' | 'step' | 'tool_result' | 'image_request' | 'done'
+        type:
+          'content' | 'reasoning' | 'step' | 'tool_result' | 'image_request' | 'workspace' | 'done'
         text?: string
         step?: unknown
         call?: { name: string; result: string; status: 'completed' | 'failed' | 'pending' }
         request?: { prompt: string; enhancePrompt?: boolean }
+        workspace?: unknown
       }
     ): void => callback(data)
     ipcRenderer.on('rag:stream', sub)
@@ -943,7 +988,10 @@ const offGridApi = {
     ipcRenderer.invoke('vision:remote-server:set', update),
   testRemoteVisionServer: (update: RemoteVisionServerUpdate) =>
     ipcRenderer.invoke('vision:remote-server:test', update),
-  probeRemoteImageInput: (update: RemoteVisionServerUpdate, modelId: string): Promise<boolean | null> =>
+  probeRemoteImageInput: (
+    update: RemoteVisionServerUpdate,
+    modelId: string
+  ): Promise<boolean | null> =>
     ipcRenderer.invoke('vision:remote-server:probe-images', update, modelId),
   removeRemoteVisionServer: (serverId: string) =>
     ipcRenderer.invoke('vision:remote-server:remove', serverId),
@@ -1064,6 +1112,17 @@ const offGridApi = {
     return unsubscribe('transcription:fallback', subscription)
   },
   prepareTtsVoice: (voice: string) => ipcRenderer.invoke('tts:prepare-voice', voice),
+  /** A reply was in a language whose voice is not downloaded yet; it was spoken in the usual one. */
+  onTtsVoiceOffer: (
+    callback: (offer: { id: string; label: string; languageLabel: string; bytes: number }) => void
+  ) => {
+    const listener = (
+      _event: unknown,
+      offer: { id: string; label: string; languageLabel: string; bytes: number }
+    ): void => callback(offer)
+    ipcRenderer.on('tts:voice-offer', listener)
+    return unsubscribe('tts:voice-offer', listener)
+  },
   onTtsVoiceProgress: (
     callback: (data: {
       voiceId?: string

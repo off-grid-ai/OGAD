@@ -181,13 +181,22 @@ export function ActiveModelSlot(props: {
 
   const headingActions =
     props.actions || (active && (unload || select)) ? (
-      <span className="flex items-center gap-2 text-xs text-neutral-500">
+      // The heading shares one line with the label: long detail (a GPU's full name) truncates
+      // here instead of squeezing the label into a column.
+      <span className="flex max-w-44 min-w-0 items-center justify-end gap-2 text-xs text-neutral-500">
         {props.actions}
         {select && active ? (
           <>
             {remoteMark}
             {active.capabilities}
-            {active.detail}
+            {active.detail ? (
+              <span
+                className="min-w-0 truncate"
+                title={typeof active.detail === 'string' ? active.detail : undefined}
+              >
+                {active.detail}
+              </span>
+            ) : null}
             {nextAction ?? status}
           </>
         ) : null}
@@ -197,7 +206,10 @@ export function ActiveModelSlot(props: {
 
   return (
     <section aria-label={props.ariaLabel}>
-      <Section label={props.label} actions={headingActions}>
+      <Section
+        label={<span className="whitespace-nowrap">{props.label}</span>}
+        actions={headingActions}
+      >
         {props.does ? (
           <p className="mb-2 text-xs leading-snug text-neutral-500">{props.does}</p>
         ) : null}

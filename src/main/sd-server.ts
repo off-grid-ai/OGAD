@@ -196,6 +196,22 @@ export function parseJobResult(job: unknown): JobOutcome {
   return { done: false, ok: false, progress, ...(preview ? { preview } : {}) }
 }
 
+/** The engine reports a failed step with its source position ("line 47, column 21: prompt
+ *  encoding failed"). A text encoder or diffusion step that produces nothing is, in practice, an
+ *  allocation that failed because graphics memory is full (seen with two large chat engines
+ *  resident). Say that, and what to do; keep the engine's words for anything else. Pure. */
+export function describeSdJobFailure(error: string | undefined): string {
+  const message = (error ?? '').replace(/^line \d+, column \d+:\s*/i, '').trim()
+  if (
+    /prompt encoding failed|diffusion output shape|out of (?:device )?memory|OutOfDeviceMemory|failed to allocate/i.test(
+      message
+    )
+  ) {
+    return 'The image engine ran out of graphics memory. Unload other models and try again.'
+  }
+  return message || 'Image generation failed.'
+}
+
 /** Turn a REJECTED fetch to the resident sd-server into an ACTIONABLE message. A bare
  *  "fetch failed" (connection refused) means the server stopped accepting connections
  *  mid-job — it crashed, usually under memory pressure (image weights + the chat model on
@@ -476,7 +492,7 @@ class SdServerService {
         const progress = onProgress ? stepProgress(outcome, total, lastPreviewUrl) : null
         if (progress) onProgress?.(progress)
         if (!outcome.done) continue
-        if (!outcome.ok) throw new Error(outcome.error ?? 'image generation failed.')
+        if (!outcome.ok) throw new Error(describeSdJobFailure(outcome.error))
         const png = Buffer.from(outcome.pngBase64!, 'base64')
         // Prefer the server-reported seed (for a reproducible -1 request); fall
         // back to the requested seed.

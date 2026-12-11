@@ -1,6 +1,12 @@
 import { spawnSync } from 'node:child_process'
 import net from 'node:net'
-import { GATEWAY_HOST, GATEWAY_PORT, LLAMA_SERVER_PORT, MEDIA_PORT } from '../../src/shared/ports'
+import {
+  GATEWAY_HOST,
+  ISOLATED_GATEWAY_PORT,
+  ISOLATED_PORT_OFFSET,
+  LLAMA_SERVER_PORT,
+  MEDIA_PORT
+} from '../../src/shared/ports'
 
 /**
  * Precondition guard for specs that assert against the FIXED engine ports.
@@ -25,9 +31,9 @@ import { GATEWAY_HOST, GATEWAY_PORT, LLAMA_SERVER_PORT, MEDIA_PORT } from '../..
  */
 
 const ENGINE_PORTS: { port: number; what: string }[] = [
-  { port: GATEWAY_PORT, what: 'gateway' },
+  { port: ISOLATED_GATEWAY_PORT, what: 'gateway' },
   { port: MEDIA_PORT, what: 'media server' },
-  { port: LLAMA_SERVER_PORT, what: 'llama-server' }
+  { port: LLAMA_SERVER_PORT + ISOLATED_PORT_OFFSET, what: 'llama-server' }
 ]
 
 /**

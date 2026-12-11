@@ -9,6 +9,7 @@
 import { execSync } from 'child_process'
 import { existsSync } from 'fs'
 import path from 'path'
+import { binRoots, dataDir } from './runtime-env'
 
 /** Absolute path to a system tool, preferring fixed unwriteable locations over a PATH
  *  lookup: a poisoned PATH must not let an attacker substitute the process-killing tools
@@ -65,11 +66,62 @@ function parentPid(pid: number): number | null {
   }
 }
 
+/** A process that adopts orphans rather than owning them. On Linux desktops a dead app's children
+ *  are re-parented to the user's `systemd --user` (a subreaper), not PID 1, so "the parent is
+ *  alive" does not mean "something still owns this engine". */
+function isOrphanAdopter(pid: number): boolean {
+  if (pid <= 1) return true
+  if (process.platform === 'win32') return false
+  try {
+    const name = execSync(`"${sysTool('ps')}" -p ${pid} -o comm=`, { encoding: 'utf-8' }).trim()
+    return /^(?:systemd|init|launchd)$/.test(path.basename(name))
+  } catch {
+    return false
+  }
+}
+
 function isOwnedByAnotherLiveProcess(pid: number): boolean {
   const ownerPid = parentPid(pid)
   if (ownerPid === null) return true
-  if (ownerPid <= 1 || ownerPid === process.pid) return false
+  if (ownerPid === process.pid || isOrphanAdopter(ownerPid)) return false
   return processIsAlive(ownerPid)
+}
+
+/** Kill every orphaned engine of ours, whatever port it holds. A crashed or force-quit app leaves
+ *  its llama/sd/whisper servers running; one that had fallen back to another port (say 8440) is
+ *  never found by the per-port reap and holds its GPU memory until reboot. `ours` receives the
+ *  full command line and must match only binaries this app ships or installed. Engines owned by
+ *  a live process (another running Off Grid AI) are left alone. macOS and Linux; on Windows an
+ *  orphan's parent is gone, so the per-port reap already reclaims it. */
+export function reapOrphanEngines(ours: (command: string) => boolean): number {
+  if (process.platform === 'win32') return 0
+  let killed = 0
+  let rows: string[] = []
+  try {
+    rows = execSync(`"${sysTool('ps')}" -A -o pid= -o ppid= -o command=`, {
+      encoding: 'utf-8',
+      maxBuffer: 16 * 1024 * 1024
+    }).split('\n')
+  } catch {
+    return 0
+  }
+  for (const row of rows) {
+    const match = /^\s*(\d+)\s+(\d+)\s+(.+)$/.exec(row)
+    if (!match) continue
+    const pid = Number(match[1])
+    const ppid = Number(match[2])
+    const command = match[3] ?? ''
+    if (pid === process.pid || !ours(command)) continue
+    if (ppid === process.pid || !isOrphanAdopter(ppid)) continue
+    try {
+      process.kill(pid, 'SIGKILL')
+      killed++
+      console.log(`[orphan] killed orphaned engine ${pid}: ${command.slice(0, 120)}`)
+    } catch {
+      /* gone */
+    }
+  }
+  return killed
 }
 
 /** Parse `netstat -ano -p tcp` output for the PIDs LISTENING on `port`. Handles both
@@ -176,6 +228,19 @@ export function reapOrphanProcessesOnPort(
     /* nothing on the port */
   }
   return { killed, liveOwners: [...liveOwners] }
+}
+
+const ENGINE_BINARY = /[\\/](?:llama-server|sd-server|whisper-server)(?:\.exe)?(?:\s|$)/
+
+/** The startup sweep: orphaned llama/sd/whisper servers started from this app's engine folders
+ *  (updated engines in the profile, the performance pack, the bundled ones). */
+export function reapOrphanedAppEngines(): number {
+  const roots = [path.join(dataDir(), 'engines'), ...binRoots()].map(
+    (root) => path.resolve(root) + path.sep
+  )
+  return reapOrphanEngines(
+    (command) => ENGINE_BINARY.test(command) && roots.some((root) => command.startsWith(root))
+  )
 }
 
 /** Backward-compatible count-only surface for resident runtimes that only need stale cleanup. */

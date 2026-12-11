@@ -57,7 +57,7 @@ beforeEach(() => {
 })
 afterEach(async () => {
   await flushDiagnosticLog()
-  configureRuntime({ dataDir: undefined, modelsDir: undefined })
+  configureRuntime({ dataDir: undefined, modelsDir: undefined, resourceDirs: undefined })
   fs.rmSync(profile, { recursive: true, force: true })
 })
 
@@ -262,6 +262,14 @@ describe('models left in their previous folder', () => {
     }
     const contents = JSON.stringify(index)
     asset(oldRoot, '.cache/executorch-speech/index.json', contents)
+    // The build's own voice runtime: a stand-in this OS can run, so the test does not lean on
+    // whichever build sits in a sibling checkout.
+    const resources = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-voice-runtime-'))
+    fs.mkdirSync(path.join(resources, 'bin'))
+    fs.writeFileSync(path.join(resources, 'bin', 'executorch-speech'), '#!/bin/sh\nexit 0\n', {
+      mode: 0o755
+    })
+    configureRuntime({ resourceDirs: [resources] })
     fs.rmdirSync(newRoot)
     await expect(prepareVoiceAssets(voice.id)).resolves.toBeUndefined()
     expect(fs.existsSync(newRoot)).toBe(false)

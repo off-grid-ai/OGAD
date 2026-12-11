@@ -21,8 +21,40 @@
       "kind": "SSOT",
       "why": "One Vault screen per platform is by design (React on desktop, React Native on the phone); the Vault logic lives once in @offgrid/sync.",
       "at": "2026-11-30"
+    },
+    {
+      "match": "pinnedTools",
+      "why": "A chat with a shared folder always offers the file tools; Mac kept it.",
+      "at": "2026-12-09"
     }
   ],
-  "standing": [],
+  "standing": [
+    {
+      "kind": "Tech",
+      "match": "outside the sandbox",
+      "choice": "Always ask for these",
+      "why": "Anything that can act outside the sandbox asks every time, in every mode; no Always rule.",
+      "at": "2026-12-09"
+    },
+    {
+      "kind": "Release",
+      "match": "Not yet run on",
+      "choice": "Test on Mac before merge",
+      "why": "Code that changed for a platform is run on that platform before merge.",
+      "at": "2026-12-09"
+    },
+    {
+      "kind": "call",
+      "choice": "Raise a call only for a product decision Mac must make. Facts (why a version differs), next steps I can decide (test on Windows, Japanese later), and anything frozen go in the summary, not the calls.",
+      "why": "TTS languages review, 9 Dec 2026: of six calls only one (ask before downloading a voice) needed Mac.",
+      "at": "2026-12-09"
+    },
+    {
+      "kind": "download",
+      "choice": "Ask before downloading a new model or voice the app picked on its own; the person's own pick downloads.",
+      "why": "Mac chose 'Ask before downloading' for a reply's new-language voice, 9 Dec 2026.",
+      "at": "2026-12-09"
+    }
+  ],
   "patterns": []
 }

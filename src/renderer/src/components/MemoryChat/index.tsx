@@ -6,6 +6,7 @@ import { openFailureStep } from '@/lib/failure-step'
 import { explainFailure } from '@offgrid/failures'
 import { FEATURE_NAMES } from '@offgrid/features'
 import { reportChatInput } from '@renderer/lib/usage-tracker'
+import { isNewChatShortcut } from '@renderer/lib/useNewChatShortcut'
 import { restoredStreamMessage, withRestoredStream } from '@renderer/lib/chat-stream-restore'
 import { stopChatRun } from '@renderer/lib/chat-stop'
 import { observeOwnedRun, type RunEvent } from '@renderer/lib/chat-run-owner'
@@ -61,6 +62,7 @@ import {
   type IncomingSharedFile
 } from '@renderer/lib/sync-hooks'
 import { ChatThinkingBlock } from '../ChatThinkingBlock'
+import { WorkspaceFolderChip } from '../files-terminal/WorkspaceFolderChip'
 import { ChatToolRows } from '../ChatToolRows'
 import { ArtifactCanvas, parseArtifact, type Artifact } from '../ArtifactCanvas'
 import {
@@ -1909,10 +1911,10 @@ export function MemoryChat({
     setApprovalSetup(null)
   }, [setConvMessages])
 
-  // ⌘T on macOS, Ctrl+T on Windows and Linux: a new chat, like a new browser tab.
+  // ⌘N or ⌘T on macOS, Ctrl+N or Ctrl+T on Windows and Linux: a new chat, like a new browser tab.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 't') return
+      if (!isNewChatShortcut(e)) return
       // In the split view only the pane you are typing in starts the new chat.
       const focusedPane =
         document.activeElement?.closest('[data-chat-pane]')?.getAttribute('data-chat-pane') ??
@@ -4148,6 +4150,8 @@ export function MemoryChat({
     console.log('MemoryChat effect: RAG stream subscription')
     let disposed = false
     const off = window.api.onRagStream((incoming) => {
+      // Files and terminal cards and live output have their own store (workspace-live-store).
+      if (incoming.type === 'workspace') return
       // An early image request belongs to the comic turn waiting for it, not to the stream view.
       if (incoming.type === 'image_request') {
         if (incoming.request)
@@ -6485,6 +6489,16 @@ export function MemoryChat({
                                   : 'Reasoning off — direct answers (faster)'}
                               </TooltipContent>
                             </Tooltip>
+                            <WorkspaceFolderChip
+                              conversationId={activeConversationId}
+                              onOpenSettings={() =>
+                                window.dispatchEvent(
+                                  new CustomEvent('og:navigate', {
+                                    detail: { view: 'settings', section: 'files-terminal' }
+                                  })
+                                )
+                              }
+                            />
                             <VoiceModeControl
                               active={voiceMode}
                               onToggle={() => setVoiceMode((current) => !current)}

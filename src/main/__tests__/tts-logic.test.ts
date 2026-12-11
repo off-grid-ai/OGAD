@@ -5,6 +5,13 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
+  joinPhonemeSegments,
+  kokoroEspeakVoice,
+  kokoroPhonemes,
+  onnxSpeaksLanguage,
+  phonemeSegments,
+  piperPhonemeIds,
+  piperPhonemes,
   chooseVoice,
   isTeardownNoise,
   parseRuntimeVoiceCatalog,
@@ -112,5 +119,57 @@ describe('parseRuntimeVoiceCatalog — runtime language source', () => {
 
   it('returns an empty catalogue for malformed output', () => {
     expect(parseRuntimeVoiceCatalog('not json')).toEqual([])
+  })
+})
+
+describe('non-English Kokoro voices on the ONNX engine', () => {
+  it('speaks English and the eSpeak languages everywhere; the rest need ExecuTorch', () => {
+    for (const language of ['en-us', 'en-gb', 'fr', 'es', 'it', 'pt', 'hi'])
+      expect(onnxSpeaksLanguage(language)).toBe(true)
+    for (const language of ['de', 'pl', 'ja', 'zh'])
+      expect(onnxSpeaksLanguage(language)).toBe(false)
+    expect(kokoroEspeakVoice('fr')).toBe('fr')
+    expect(kokoroEspeakVoice('pt')).toBe('pt-br')
+    expect(kokoroEspeakVoice('en-us')).toBeUndefined()
+  })
+
+  it("turns eSpeak's phonemes into Kokoro's symbols, without flags or hyphens", () => {
+    expect(kokoroPhonemes('b_ɔ̃_ʒ_ˈu_ʁ\nʒ_ə- s_y_ˌi')).toBe('bɔ̃ʒˈuʁ ʒə syˌi')
+    expect(kokoroPhonemes('tʃ_ˈa_o b_ˈeɪ_ŋ d_ʒ_a')).toBe('ʧˈao bˈAŋ dʒa')
+    expect(kokoroPhonemes('(en)_l_ə__(hi) n_ˈɔː')).toBe('lə nˈɔː')
+  })
+
+  it('keeps the punctuation eSpeak drops, opening marks before their words', () => {
+    expect(phonemeSegments('¿Cómo estás? «Bien», dijo (él).')).toEqual([
+      { lead: '¿', words: 'Cómo estás', punctuation: '?' },
+      { lead: '«', words: 'Bien', punctuation: '»,' },
+      { lead: '', words: 'dijo', punctuation: '' },
+      { lead: '«', words: 'él', punctuation: '».' }
+    ])
+    expect(
+      joinPhonemeSegments([
+        { lead: '', phonemes: 'bɔ̃ʒˈuʁ', punctuation: ',' },
+        { lead: '¿', phonemes: 'kˈomo', punctuation: '?' }
+      ])
+    ).toBe('bɔ̃ʒˈuʁ, ¿kˈomo?')
+  })
+})
+
+describe('Piper voices', () => {
+  it('reads eSpeak phonemes unchanged, without separators, flags or hyphens', () => {
+    expect(piperPhonemes('ɡ_ˈuː_t_ə_n t_ˈaː_k\n(en)_d_ʒ_ə-(de)')).toBe('ɡˈuːtən tˈaːk dʒə')
+  })
+
+  it('builds the model input as Piper does: ^, pad, each code point and pad, $', () => {
+    const idMap = { _: [0], '^': [1], $: [2], ' ': [3], a: [4], ˈ: [5], ',': [6] }
+    expect(piperPhonemeIds('ˈa a,', idMap)).toEqual([1, 0, 5, 0, 4, 0, 3, 0, 4, 0, 6, 0, 2])
+    // A code point the voice does not know is skipped, not sent as a wrong id.
+    expect(piperPhonemeIds('aɬ', idMap)).toEqual([1, 0, 4, 0, 2])
+  })
+
+  it('keeps a saved Piper voice as the voice to speak with', () => {
+    expect(chooseVoice(undefined, 'piper:de_DE-thorsten-medium')).toBe(
+      'piper:de_DE-thorsten-medium'
+    )
   })
 })

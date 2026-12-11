@@ -41,6 +41,7 @@ import { COMPUTER_USE_SETTINGS_KEY } from '../shared/computer-use-settings'
 import { setWebUseSettings } from './web-use-settings'
 import { registerWebSearchIpc } from './web-search-settings'
 import { WEB_USE_SETTINGS_KEY } from '../shared/web-use-settings'
+import { GATEWAY_ON_NETWORK_SETTING } from '../shared/ports'
 import {
   getResidency,
   setResidencyMode,
@@ -665,7 +666,15 @@ export function setupIPC(): void {
   // Settings → Language → "Check spelling": the switch shows what the window session does now.
   ipcMain.handle('spellcheck:enabled', async () => (await applySpellcheck()).enabled)
 
-  ipcMain.handle('settings:save', (_, key: string, value: unknown) => {
+  ipcMain.handle('settings:save', async (_, key: string, value: unknown) => {
+    // The gateway owns this one: it saves the switch and binds again so the change holds now.
+    if (key === GATEWAY_ON_NETWORK_SETTING) {
+      if (typeof value !== 'boolean') return false
+      const { setGatewayOnNetwork } = await import('./gateway-network')
+      await setGatewayOnNetwork(value)
+      countInteraction('settings_changed', `gateway_on_network=${value}`)
+      return true
+    }
     if (key === COMPUTER_USE_SETTINGS_KEY) setComputerUseSettings(value)
     else if (key === WEB_USE_SETTINGS_KEY) setWebUseSettings(value)
     // Consent goes through its owner, which starts or discards the client. The renderer may set
@@ -1542,6 +1551,28 @@ export function setupIPC(): void {
     bindChatStream(streamId, opts.conversationId, opts.thinking ? 'thinking' : 'waiting')
     let continuesAsMedia = false
     let toolStarted = false
+    // Files and terminal: inline approval cards and a command's live output, on this stream.
+    const { makeAskUser } = await import('./workspace/ask')
+    const sendWorkspace = (
+      workspace: import('../shared/workspace-contract').WorkspaceLive
+    ): void => {
+      try {
+        sender.send('rag:stream', { streamId, type: 'workspace', workspace })
+      } catch {
+        /* window gone */
+      }
+    }
+    // A reload, a closed window or a crashed page drops the cards on screen, so a question still
+    // waiting is answered "no" then; otherwise the turn waits forever for a click no card can give.
+    const askAbort = new AbortController()
+    const dropAsks = (): void => askAbort.abort()
+    sender.once('did-navigate', dropAsks)
+    sender.once('destroyed', dropAsks)
+    sender.once('render-process-gone', dropAsks)
+    const askUser = makeAskUser(
+      sendWorkspace,
+      AbortSignal.any([controller.signal, askAbort.signal])
+    )
     try {
       const { result, modelName } = await modalityQueue.run(CHAT_JOB, () =>
         runChatWithFallback(
@@ -1551,6 +1582,8 @@ export function setupIPC(): void {
               ...attempt,
               thinking: opts.thinking,
               signal: controller.signal,
+              askUser,
+              onLiveOutput: sendWorkspace,
               onDelta: (text, kind) => {
                 noteChatStreamDelta(streamId, text, kind)
                 try {
@@ -1629,6 +1662,9 @@ export function setupIPC(): void {
       }
       return modelName ? { ...result, metrics: { ...result.metrics, modelName } } : result
     } finally {
+      sender.removeListener('did-navigate', dropAsks)
+      sender.removeListener('destroyed', dropAsks)
+      sender.removeListener('render-process-gone', dropAsks)
       streamControllers.delete(streamId)
       if (!continuesAsMedia) {
         endChatStream(streamId, controller.signal.aborted ? 'discarded' : 'record_pending')

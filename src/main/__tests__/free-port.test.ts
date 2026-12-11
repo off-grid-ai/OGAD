@@ -6,8 +6,10 @@ import {
   isPortFree,
   isPortFreeOnAll,
   pickFreePort,
-  preferredPort
+  preferredPort,
+  onIsolatedProfile
 } from '../free-port'
+import { GATEWAY_PORT, ISOLATED_GATEWAY_PORT } from '../../shared/ports'
 
 describe('portCandidates — gradual +1 increments', () => {
   it('starts at the preferred port and steps up by 1', () => {
@@ -102,5 +104,26 @@ describe('preferredPort — an env override moves a dev or test build, never an 
     for (const value of [undefined, '', 'abc', '0', '70000', '78.5']) {
       expect(preferredPort(7878, value, false)).toBe(7878)
     }
+  })
+})
+
+describe('preferredPort — a throwaway profile never takes the person\'s own port', () => {
+  it('moves an unpackaged run on a throwaway profile off the fixed gateway port', () => {
+    expect(preferredPort(GATEWAY_PORT, undefined, false, true)).toBe(ISOLATED_GATEWAY_PORT)
+    expect(ISOLATED_GATEWAY_PORT).not.toBe(GATEWAY_PORT)
+  })
+  it('lets an explicit override win on a throwaway profile', () => {
+    expect(preferredPort(GATEWAY_PORT, '7889', false, true)).toBe(7889)
+  })
+  it('keeps the fixed port for the installed app, whatever profile it uses', () => {
+    expect(preferredPort(GATEWAY_PORT, undefined, true, true)).toBe(GATEWAY_PORT)
+  })
+  it('keeps the fixed port for a dev run on its own dev profile', () => {
+    expect(preferredPort(GATEWAY_PORT, undefined, false, false)).toBe(GATEWAY_PORT)
+  })
+  it('reads a throwaway profile from OFFGRID_USER_DATA', () => {
+    expect(onIsolatedProfile({ OFFGRID_USER_DATA: '/tmp/profile' })).toBe(true)
+    expect(onIsolatedProfile({ OFFGRID_USER_DATA: '' })).toBe(false)
+    expect(onIsolatedProfile({})).toBe(false)
   })
 })

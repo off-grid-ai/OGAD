@@ -1,0 +1,130 @@
+[
+ {
+  "id": "mac-folder-ask",
+  "step": "folder-ask",
+  "name": "Folder ask",
+  "group": "Folders",
+  "what": "Asking about a file outside any shared folder offers that folder: for this chat, always, or no.",
+  "file": "screens/mac-folder-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "screens/mac-folder-ask.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-folder-answer",
+  "step": "folder-answer",
+  "name": "Answer after the grant",
+  "group": "Folders",
+  "what": "After \"For this chat\" it reads the file and answers (12 March); the chip now names ft-mac-demo.",
+  "file": "screens/mac-folder-answer.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "screens/mac-folder-answer.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-edit-ask",
+  "step": "edit-ask",
+  "name": "Edit ask with diff",
+  "group": "Edits",
+  "what": "The edit shows its diff before anything is written: Save, Always allow edits here, or Don't.",
+  "file": "screens/mac-edit-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "screens/mac-edit-ask.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-edit-done",
+  "step": "edit-done",
+  "name": "Edit saved",
+  "group": "Edits",
+  "what": "Saved: the file on disk now says Priya.",
+  "file": "screens/mac-edit-done.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "screens/mac-edit-done.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-edit-undo",
+  "step": "edit-undo",
+  "name": "Edit undone",
+  "group": "Edits",
+  "what": "Undo put Sam back; the file on disk matches.",
+  "file": "screens/mac-edit-undo.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "screens/mac-edit-undo.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-cmd-ask",
+  "step": "cmd-ask",
+  "name": "Command ask",
+  "group": "Commands",
+  "what": "npm test asks first. No undo note: commands have no Undo now.",
+  "file": "screens/mac-cmd-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "screens/mac-cmd-ask.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-cmd-result",
+  "step": "cmd-result",
+  "name": "Command result",
+  "group": "Commands",
+  "what": "Ran inside the macOS Seatbelt sandbox, exit 0, output in the row. No Undo on commands.",
+  "file": "screens/mac-cmd-result.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "screens/mac-cmd-result.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-settings",
+  "step": "settings",
+  "name": "Settings card",
+  "group": "Settings",
+  "what": "Files and terminal settings on the Mac: sandbox shows \"macOS Seatbelt\".",
+  "file": "screens/mac-settings.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "screens/mac-settings.jpg"
+   }
+  ]
+ }
+]

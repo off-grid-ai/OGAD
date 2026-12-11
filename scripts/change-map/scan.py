@@ -47,6 +47,7 @@ CONCEPTS = {
   'share':     ('Share loop', 'infra', r'(share-?card|media-?share)'),
   'rating':    ('Review prompt', 'infra', r'(share-?prompt|in-app-review|rating-(ask|prompt)|good-reply-run)'),
   'language':  ('App language', 'infra', r'((^|[/-])i18n([/-]|$)|locale-store|app-language|language-screen|apply-language|language-root|language-return)'),
+  'files':     ('Files and terminal', 'infra', r'(packages/workspace/|src/main/workspace/|components/files-terminal/|workspace-(contract|live-store)|workspacetoolextension|tool-origin)'),
   'onboarding': ('First run: what you want, which ones, how it works', 'infra', r'^(?!articles/).*((?<!mcp-)onboarding|auto-setup|packages/features/src)'),
 }
 
@@ -59,6 +60,7 @@ NARROW = {'share': (['mobile'], 'the mark says "on my phone"; desktop and the ex
           'rating': (['mobile'], 'store review prompts exist only in the phone stores'),
           'models': (['desktop', 'mobile'], 'the extension runs on the computer app\'s models'),
           'websearch': (['desktop', 'mobile'], 'the extension searches through the computer app\'s tools'),
+          'files': (['desktop'], 'phones are sandboxed and the extension has no file system; only the computer app reaches files and a shell'),
           'browser': (['desktop'], 'the built-in browser is the computer app\'s own Chromium; phones and the extension use the system browser')}
 
 def expected(k, kind, feats):

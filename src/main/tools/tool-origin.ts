@@ -1,3 +1,4 @@
+import { isWorkspaceTool } from '@offgrid/workspace'
 import { findNativeToolSpec } from './nativeActionToolExtension-logic'
 
 /** What the origin rule reads from a tool extension (tools.ts ToolExtension). */
@@ -56,6 +57,8 @@ export function isToolAllowedForOrigin(
   if (['computer_use', 'web_search', 'brave_search', 'read_url'].includes(String(name))) {
     return false
   }
+  // Page text must never steer the assistant into the person's files or terminal.
+  if (typeof name === 'string' && isWorkspaceTool(name)) return false
   const spec = typeof name === 'string' ? findNativeToolSpec(name) : undefined
   if (spec) {
     return spec.risk === 'read' || options.acting === true

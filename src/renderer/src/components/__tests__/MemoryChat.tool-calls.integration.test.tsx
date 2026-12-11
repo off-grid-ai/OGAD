@@ -296,7 +296,7 @@ describe('<MemoryChat/> tool calls — persistent + inline', () => {
       'Generated image',
       'Requested approval',
       'Computer Use',
-      'Created output'
+      'Wrote file'
     ].map((label) => screen.getByText(label))
     for (let index = 1; index < labels.length; index += 1) {
       expect(
