@@ -41,6 +41,7 @@ import { COMPUTER_USE_SETTINGS_KEY } from '../shared/computer-use-settings'
 import { setWebUseSettings } from './web-use-settings'
 import { registerWebSearchIpc } from './web-search-settings'
 import { WEB_USE_SETTINGS_KEY } from '../shared/web-use-settings'
+import { GATEWAY_ON_NETWORK_SETTING } from '../shared/ports'
 import {
   getResidency,
   setResidencyMode,
@@ -665,7 +666,15 @@ export function setupIPC(): void {
   // Settings → Language → "Check spelling": the switch shows what the window session does now.
   ipcMain.handle('spellcheck:enabled', async () => (await applySpellcheck()).enabled)
 
-  ipcMain.handle('settings:save', (_, key: string, value: unknown) => {
+  ipcMain.handle('settings:save', async (_, key: string, value: unknown) => {
+    // The gateway owns this one: it saves the switch and binds again so the change holds now.
+    if (key === GATEWAY_ON_NETWORK_SETTING) {
+      if (typeof value !== 'boolean') return false
+      const { setGatewayOnNetwork } = await import('./gateway-network')
+      await setGatewayOnNetwork(value)
+      countInteraction('settings_changed', `gateway_on_network=${value}`)
+      return true
+    }
     if (key === COMPUTER_USE_SETTINGS_KEY) setComputerUseSettings(value)
     else if (key === WEB_USE_SETTINGS_KEY) setWebUseSettings(value)
     // Consent goes through its owner, which starts or discards the client. The renderer may set

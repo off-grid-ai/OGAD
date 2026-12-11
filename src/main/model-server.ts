@@ -431,8 +431,7 @@ async function liveGatewayModalities(imageAvailable: boolean): Promise<GatewayMo
       !!whisperModel() ||
       (!!transcription && installed.includes(transcription)),
     speech:
-      !!getActiveRemoteVisionServerForModality('voice') ||
-      (!!speech && installed.includes(speech)),
+      !!getActiveRemoteVisionServerForModality('voice') || (!!speech && installed.includes(speech)),
     video: videoGenerationStatus({ localOnly: true }).available,
     image: imageAvailable
   })
@@ -1141,40 +1140,40 @@ async function handleSpecialistChat(
       const team = teamMode()
       const { isKevModel } = await import('./models-manager')
       const decide = async (): Promise<unknown> => {
-          try {
-            await decisionRuntime.start(model.id)
-            if (controller.signal.aborted) throw new Error('Decision request cancelled.')
-            if (decisionRuntime.activeModelId !== model.id)
-              throw new Error('The requested decision model is not ready.')
-            const decision = await decisionRuntime.decide(
-              input.context,
-              input.question,
-              input.options,
-              controller.signal,
-              team
-            )
-            const result = {
-              id: `chatcmpl-${rid}`,
-              object: 'chat.completion',
-              created: Math.floor(Date.now() / 1000),
-              model: model.id,
-              choices: [
-                {
-                  index: 0,
-                  message: { role: 'assistant', content: JSON.stringify(decision) },
-                  finish_reason: 'stop'
-                }
-              ]
-            }
-            activity.finish(result)
-            return result
-          } catch (error) {
-            activity.finish(undefined, error)
-            throw error
-          } finally {
-            res.off('close', abort)
+        try {
+          await decisionRuntime.start(model.id)
+          if (controller.signal.aborted) throw new Error('Decision request cancelled.')
+          if (decisionRuntime.activeModelId !== model.id)
+            throw new Error('The requested decision model is not ready.')
+          const decision = await decisionRuntime.decide(
+            input.context,
+            input.question,
+            input.options,
+            controller.signal,
+            team
+          )
+          const result = {
+            id: `chatcmpl-${rid}`,
+            object: 'chat.completion',
+            created: Math.floor(Date.now() / 1000),
+            model: model.id,
+            choices: [
+              {
+                index: 0,
+                message: { role: 'assistant', content: JSON.stringify(decision) },
+                finish_reason: 'stop'
+              }
+            ]
           }
+          activity.finish(result)
+          return result
+        } catch (error) {
+          activity.finish(undefined, error)
+          throw error
+        } finally {
+          res.off('close', abort)
         }
+      }
       await serve(
         res,
         rid,
@@ -1220,15 +1219,15 @@ async function handleSpecialistChat(
       const team = teamMode()
       if (isAsync(req, body)) {
         const ground = async (): Promise<unknown> => {
-            try {
-              const result = await callLlamaJson(body, Date.now() + 45_000, port, team)
-              activity.finish(result)
-              return result
-            } catch (error) {
-              activity.finish(undefined, error)
-              throw error
-            }
+          try {
+            const result = await callLlamaJson(body, Date.now() + 45_000, port, team)
+            activity.finish(result)
+            return result
+          } catch (error) {
+            activity.finish(undefined, error)
+            throw error
           }
+        }
         await serve(
           res,
           rid,
@@ -1324,96 +1323,125 @@ async function handleChat(
         }
       }
     : CHAT_JOB
-  await modalityQueue.run(job, async () => {
-    const requested = requestedModel
-    if (!parseRemoteVisionModelId(requested)) {
-      const { getCatalog, listInstalled, loadLocalChatModelForRequest, displayModelName } = await import('./models-manager')
-      const installed = await listInstalled()
-      const catalog = (await getCatalog()).models as { id: string; kind: string; remoteServerId?: string }[]
-      const selected = !!requested && catalog.some((model) => model.id === requested && !model.remoteServerId &&
-        (model.kind === 'text' || model.kind === 'vision') && installed.includes(model.id))
-      // A name the catalog does not know ("active", or whatever an OpenAI client sends) is answered by
-      // this Mac's chat model, as llama-server ignores it. It must load that model as an unnamed request
-      // does: after an image job evicted it, forwarding to the stopped server retried for 45s and failed.
-      const unknownName = !!requested && !catalog.some((model) => model.id === requested)
-      if (selected && llm.activeModelInfo()?.id !== requested) {
-        early?.status('loading', { model: displayModelName(requested) ?? requested })
-        const result = await loadLocalChatModelForRequest(requested)
-        if (!result.success) { json(res, 400, errBody(result.error ?? 'Model could not be selected.')); return }
-      }
-      // A request that names no model takes this Mac's chat model, loaded if it is not yet.
-      if ((selected || !requested || unknownName) && llm.modelsExist()) {
-        const active = llm.activeModelInfo()?.id
-        if (!llm.isReady() && active) early?.status('loading', { model: displayModelName(active) ?? active })
-        await llm.init()
-      }
-    }
-  try {
-    let changed = await inlineChatImages(body)
-    // Gemma 4 (and others) reject system messages that aren't at position 0.
-    // Consolidate them before forwarding so any client's ordering works.
-    if (sanitizeChatMessages(body)) changed = true
-    // A client says WHETHER it wants thinking; this server decides HOW, because the second half
-    // of the answer (reasoning_format) is a property of the model server running here, not of the
-    // request. Without this a phone could ask for thinking and get a reply with nothing in it.
-    if (applyThinkingPayload(body, llm.currentThinkingDialect)) changed = true
-    if (changed) forward = Buffer.from(JSON.stringify(body))
-  } catch {
-    // Image fetch failed — forward the original valid request unchanged so the
-    // model process can return its own stable input error.
-  }
-
-  // A paired Mobile sends the stable remote inventory id advertised by Desktop.
-  // Route that id through the configured remote server instead of llama-server.
-  if (!res.headersSent) res.setHeader('X-Request-Id', rid)
-  const activity = new AIRequestHandle({
-    modality: 'text',
-    source: 'API chat',
-    model: typeof body.model === 'string' ? body.model : undefined,
-    request: body
-  })
-  activity.update({ effectiveRequest: body, backend: llm.activeAccelerator() ?? 'Unknown' })
-  if (proxyToSelectedRemote(res, body, activity)) return
-
-  // Async chat: run a non-streaming completion in the background and poll for it.
-  if (isAsync(req, body)) {
-    const inlined = body
-    let completion: Promise<unknown> | undefined
-    await serve(
-      res,
-      rid,
-      'chat',
-      '/v1/chat/completions',
-      true,
-      () => completion = (async () => {
-        try {
-          const result = await callLlamaJson(inlined, Date.now() + 45_000)
-          activity.finish(result)
-          return result
-        } catch (error) {
-          activity.finish(undefined, error)
-          throw error
+  await modalityQueue
+    .run(job, async () => {
+      const requested = requestedModel
+      if (!parseRemoteVisionModelId(requested)) {
+        const { getCatalog, listInstalled, loadLocalChatModelForRequest, displayModelName } =
+          await import('./models-manager')
+        const installed = await listInstalled()
+        const catalog = (await getCatalog()).models as {
+          id: string
+          kind: string
+          remoteServerId?: string
+        }[]
+        const selected =
+          !!requested &&
+          catalog.some(
+            (model) =>
+              model.id === requested &&
+              !model.remoteServerId &&
+              (model.kind === 'text' || model.kind === 'vision') &&
+              installed.includes(model.id)
+          )
+        // A name the catalog does not know ("active", or whatever an OpenAI client sends) is answered by
+        // this Mac's chat model, as llama-server ignores it. It must load that model as an unnamed request
+        // does: after an image job evicted it, forwarding to the stopped server retried for 45s and failed.
+        const unknownName = !!requested && !catalog.some((model) => model.id === requested)
+        if (selected && llm.activeModelInfo()?.id !== requested) {
+          early?.status('loading', { model: displayModelName(requested) ?? requested })
+          const result = await loadLocalChatModelForRequest(requested)
+          if (!result.success) {
+            json(res, 400, errBody(result.error ?? 'Model could not be selected.'))
+            return
+          }
         }
-      })(),
-      () => {}
-    )
-    await completion?.catch(() => {})
-    return
-  }
+        // A request that names no model takes this Mac's chat model, loaded if it is not yet.
+        if ((selected || !requested || unknownName) && llm.modelsExist()) {
+          const active = llm.activeModelInfo()?.id
+          if (!llm.isReady() && active)
+            early?.status('loading', { model: displayModelName(active) ?? active })
+          await llm.init()
+        }
+      }
+      try {
+        let changed = await inlineChatImages(body)
+        // Gemma 4 (and others) reject system messages that aren't at position 0.
+        // Consolidate them before forwarding so any client's ordering works.
+        if (sanitizeChatMessages(body)) changed = true
+        // A client says WHETHER it wants thinking; this server decides HOW, because the second half
+        // of the answer (reasoning_format) is a property of the model server running here, not of the
+        // request. Without this a phone could ask for thinking and get a reply with nothing in it.
+        if (applyThinkingPayload(body, llm.currentThinkingDialect)) changed = true
+        if (changed) forward = Buffer.from(JSON.stringify(body))
+      } catch {
+        // Image fetch failed — forward the original valid request unchanged so the
+        // model process can return its own stable input error.
+      }
 
-  // Sync: stream straight through. Retry for up to 45s if llama-server is mid-reload
-  // (e.g. just after an image generation freed and is respawning it, ~16s).
-  await new Promise<void>((resolve) => {
-    res.once('close', resolve)
-    res.once('finish', resolve)
-    proxyToLlama(req, res, forward, Date.now() + 45_000, activity, undefined, false, undefined, early)
-  })
-  }).catch((error) => {
-    if (!res.writableEnded && !res.destroyed) {
-      const failure = errMeta(error)
-      json(res, failure.status, errBody(failure.message, failure.type))
-    }
-  })
+      // A paired Mobile sends the stable remote inventory id advertised by Desktop.
+      // Route that id through the configured remote server instead of llama-server.
+      if (!res.headersSent) res.setHeader('X-Request-Id', rid)
+      const activity = new AIRequestHandle({
+        modality: 'text',
+        source: 'API chat',
+        model: typeof body.model === 'string' ? body.model : undefined,
+        request: body
+      })
+      activity.update({ effectiveRequest: body, backend: llm.activeAccelerator() ?? 'Unknown' })
+      if (proxyToSelectedRemote(res, body, activity)) return
+
+      // Async chat: run a non-streaming completion in the background and poll for it.
+      if (isAsync(req, body)) {
+        const inlined = body
+        let completion: Promise<unknown> | undefined
+        await serve(
+          res,
+          rid,
+          'chat',
+          '/v1/chat/completions',
+          true,
+          () =>
+            (completion = (async () => {
+              try {
+                const result = await callLlamaJson(inlined, Date.now() + 45_000)
+                activity.finish(result)
+                return result
+              } catch (error) {
+                activity.finish(undefined, error)
+                throw error
+              }
+            })()),
+          () => {}
+        )
+        await completion?.catch(() => {})
+        return
+      }
+
+      // Sync: stream straight through. Retry for up to 45s if llama-server is mid-reload
+      // (e.g. just after an image generation freed and is respawning it, ~16s).
+      await new Promise<void>((resolve) => {
+        res.once('close', resolve)
+        res.once('finish', resolve)
+        proxyToLlama(
+          req,
+          res,
+          forward,
+          Date.now() + 45_000,
+          activity,
+          undefined,
+          false,
+          undefined,
+          early
+        )
+      })
+    })
+    .catch((error) => {
+      if (!res.writableEnded && !res.destroyed) {
+        const failure = errMeta(error)
+        json(res, failure.status, errBody(failure.message, failure.type))
+      }
+    })
 }
 
 // ─── Kept-loaded models ──────────────────────────────────────────────────────
@@ -1497,7 +1525,11 @@ async function localChatModelIds(): Promise<Set<string>> {
   if (chatModelIdsCache && Date.now() - chatModelIdsCache.at < 10_000) return chatModelIdsCache.ids
   const { getCatalog, listInstalled } = await import('./models-manager')
   const installed = new Set(await listInstalled())
-  const catalog = (await getCatalog()).models as { id: string; kind: string; remoteServerId?: string }[]
+  const catalog = (await getCatalog()).models as {
+    id: string
+    kind: string
+    remoteServerId?: string
+  }[]
   const ids = new Set(
     catalog
       .filter(
@@ -1772,7 +1804,11 @@ async function handleTeamCompletion(
 ): Promise<void> {
   const release = await admitTeamRequest(teamLimiter('chat'), res, 0, 'caller')
   if (!release) return
-  const activity = new AIRequestHandle({ modality: 'text', source: 'API completion', request: body })
+  const activity = new AIRequestHandle({
+    modality: 'text',
+    source: 'API completion',
+    request: body
+  })
   activity.update({ backend: llm.activeAccelerator() ?? 'Unknown' })
   proxyToLlama(req, res, bytes, Date.now() + 45_000, activity, undefined, true, release)
 }
@@ -1969,9 +2005,15 @@ async function handleModelsList(
           })
         ]
       : []
-  const { desktopCatalog, listInstalled, getCatalog, getActiveModel } = await import('./models-manager')
+  const { desktopCatalog, listInstalled, getCatalog, getActiveModel } =
+    await import('./models-manager')
   const installed = await listInstalled()
-  const catalog = (await getCatalog()).models as { id: string; name: string; kind: string; remoteServerId?: string }[]
+  const catalog = (await getCatalog()).models as {
+    id: string
+    name: string
+    kind: string
+    remoteServerId?: string
+  }[]
   if (activeRemote) {
     // This Mac's own models stay listed after the remote one: a request naming one loads it here.
     text = [
@@ -2557,7 +2599,7 @@ export async function startModelServer(
     const availablePort = await pickFreePort(port, (candidate) =>
       isPortFreeOnAll(candidate, [GATEWAY_BIND_HOST, GATEWAY_HOST])
     )
-    if (availablePort === null) throw new Error(`No free gateway port on ${GATEWAY_BIND_HOST}.`)
+    if (availablePort === null) throw new Error(`No free gateway port on ${gatewayBindHost()}.`)
     boundGatewayPort = availablePort
   } catch (error) {
     startingGateway = false
@@ -2579,450 +2621,469 @@ export async function startModelServer(
   void applyKeepLoaded().catch((error) => console.error('[keep-loaded] start failed:', error))
 
   // Each request runs in its own scope, so the records it starts can name its API key.
-  server = http.createServer((req, res) => void withGatewayRequestScope(async () => {
-    const origin = req.headers.origin
-    if (origin !== undefined) {
-      // Packaged renderers use file://; dev uses electron-vite. Other origins, including the
-      // opaque 'null' a sandboxed frame on any website sends, get the inference routes only.
-      const trustedOrigins = trustedGatewayOrigins(boundGatewayPort)
-      const trustedIndex = trustedOrigins.indexOf(origin)
-      const trusted = trustedIndex >= 0
-      if (
-        !trusted &&
-        protectedGatewayRoute(req.method, req.url, req.headers['access-control-request-method'])
-      ) {
-        json(res, 403, errBody('Origin is not allowed.', 'forbidden'))
-        return
-      }
-      // Trusted origins get their own origin back; any other origin gets the wildcard 0.0.54 sent,
-      // which opens the inference routes without reflecting an arbitrary origin.
-      res.setHeader('Access-Control-Allow-Origin', trusted ? trustedOrigins[trustedIndex]! : '*')
-      res.setHeader('Vary', 'Origin')
-      res.setHeader('Access-Control-Allow-Private-Network', 'true')
-    }
-    res.setHeader('Access-Control-Allow-Headers', '*, Authorization')
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS')
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204)
-      res.end()
-      return
-    }
-
-    const url = (req.url || '/').split('?')[0]! // split() always yields >= 1 element
-    const method = req.method || 'GET'
-
-    // Check before reading bodies, starting work, serving results, or forwarding aliases.
-    // MCP and paired extension traffic use their existing, separate credentials.
-    const publicRoute =
-      ['/', '/health', '/docs', '/openapi.json', '/mcp'].includes(url) ||
-      url.startsWith('/v1/extension/')
-    if (!publicRoute) {
-      try {
-        if (!authorizeGateway(req)) {
-          res.setHeader('WWW-Authenticate', 'Bearer realm="Off Grid AI API"')
-          json(res, 401, errBody('A valid API key is required.', 'authentication_error'))
+  server = http.createServer(
+    (req, res) =>
+      void withGatewayRequestScope(async () => {
+        const origin = req.headers.origin
+        if (origin !== undefined) {
+          // Packaged renderers use file://; dev uses electron-vite. Other origins, including the
+          // opaque 'null' a sandboxed frame on any website sends, get the inference routes only.
+          const trustedOrigins = trustedGatewayOrigins(boundGatewayPort)
+          const trustedIndex = trustedOrigins.indexOf(origin)
+          const trusted = trustedIndex >= 0
+          if (
+            !trusted &&
+            protectedGatewayRoute(req.method, req.url, req.headers['access-control-request-method'])
+          ) {
+            json(res, 403, errBody('Origin is not allowed.', 'forbidden'))
+            return
+          }
+          // Trusted origins get their own origin back; any other origin gets the wildcard 0.0.54 sent,
+          // which opens the inference routes without reflecting an arbitrary origin.
+          res.setHeader(
+            'Access-Control-Allow-Origin',
+            trusted ? trustedOrigins[trustedIndex]! : '*'
+          )
+          res.setHeader('Vary', 'Origin')
+          res.setHeader('Access-Control-Allow-Private-Network', 'true')
+        }
+        res.setHeader('Access-Control-Allow-Headers', '*, Authorization')
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS')
+        if (req.method === 'OPTIONS') {
+          res.writeHead(204)
+          res.end()
           return
         }
-      } catch (error) {
-        const locked = error instanceof Error && error.message === GATEWAY_KEYS_LOCKED
-        json(
-          res,
-          503,
-          errBody(
-            locked ? 'API key storage is locked.' : 'API key storage is unavailable.',
-            'server_error'
-          )
-        )
-        return
-      }
-    }
 
-    // Every request gets a stable id — returned as X-Request-Id and reused as the
-    // poll id for async work, so any request can be tracked/polled by the same id.
-    const rid = randomUUID()
-    res.setHeader('X-Request-Id', rid)
-    const requestStarted = Date.now()
-    writeDiagnosticLog('gateway', 'request.started', { requestId: rid, method, path: url })
-    res.once('finish', () => {
-      writeDiagnosticLog(
-        'gateway',
-        'request.completed',
-        {
-          requestId: rid,
-          method,
-          path: url,
-          status: res.statusCode,
-          durationMs: Date.now() - requestStarted
-        },
-        res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info'
-      )
-    })
-    res.once('close', () => {
-      if (res.writableEnded) return
-      writeDiagnosticLog(
-        'gateway',
-        'request.disconnected',
-        { requestId: rid, method, path: url, durationMs: Date.now() - requestStarted },
-        'warn'
-      )
-    })
+        const url = (req.url || '/').split('?')[0]! // split() always yields >= 1 element
+        const method = req.method || 'GET'
 
-    if (
-      await dispatchGatewayRoute({
-        req,
-        res,
-        url,
-        method,
-        rid,
-        query: new URLSearchParams((req.url || '').split('?')[1] ?? ''),
-        readJson: () => readJson(req),
-        readForm: async () =>
-          parseMultipart(await readBody(req, MAX_UPLOAD), req.headers['content-type'] || ''),
-        json: (status, body) => json(res, status, body)
-      })
-    )
-      return
-    const proFeature = proGatewayFeature(url)
-    if (proFeature) {
-      json(res, 402, errBody(`${proFeature} needs Off Grid AI Pro.`, 'pro_required'))
-      return
-    }
-
-    // RESTful polling: GET the request resource. Canonical /v1/requests/{id}, or
-    // the per-collection resource (e.g. /v1/images/{id}, /v1/audio/speech/{id}).
-    if (method === 'GET') {
-      const { id, isPollCollection } = matchPollRoute(url)
-      if (url.startsWith('/v1/requests/') && id) return handlePoll(res, id)
-      if (id && isPollCollection && requests.has(id)) return handlePoll(res, id)
-    }
-    if (method === 'DELETE' && url.startsWith('/v1/requests/')) {
-      const { prefix, id } = matchPollRoute(url)
-      if (prefix === '/v1/requests' && id) return handleCancel(res, id)
-    }
-
-    if (url === '/' || url === '/health') {
-      const img = imageGenStatus()
-      const modalities = await liveGatewayModalities(img.available)
-      json(res, 200, {
-        name: 'Off Grid AI — local model gateway',
-        openai_compatible: true,
-        base_url: `http://${GATEWAY_HOST}:${boundGatewayPort}/v1`,
-        docs: `http://${GATEWAY_HOST}:${boundGatewayPort}/docs`,
-        mcp: `http://${GATEWAY_HOST}:${boundGatewayPort}/mcp`,
-        modalities,
-        video_api: 'offgrid-video-v1',
-        video_models: videoGenerationStatus({ localOnly: true }).models,
-        image_models: img.models,
-        image_reason: img.available ? undefined : img.reason,
-        [GATEWAY_HEALTH_COMPUTER_ID]: gatewayComputerId
-      })
-      return
-    }
-
-    // The browser extension's private, paired, end-to-end sealed link (extension-bridge/).
-    if (url.startsWith('/v1/extension/')) return void handleExtensionBridge(req, res, url, method)
-
-    if (url === '/openapi.json') {
-      const img = imageGenStatus()
-      const modalities = await liveGatewayModalities(img.available)
-      json(res, 200, openApiSpec(boundGatewayPort, modalities, img.models))
-      return
-    }
-
-    if (url === '/docs') {
-      // Browsers get the interactive Scalar playground; curl/SDKs get plain text.
-      const wantsHtml = (req.headers.accept || '').includes('text/html')
-      if (wantsHtml) {
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
-        res.end(docsHtml(boundGatewayPort))
-      } else {
-        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
-        res.end(docsText(boundGatewayPort))
-      }
-      return
-    }
-
-    // The bare base URL (no resource) — friendly pointer instead of a confusing
-    // 404 from llama-server (which is what hitting GET /v1 directly would give).
-    if (url === '/v1' || url === '/v1/') {
-      json(res, 200, {
-        message: 'Off Grid AI local gateway. OpenAI-compatible API.',
-        endpoints: [
-          'POST /v1/chat/completions',
-          'POST /v1/embeddings',
-          'GET  /v1/models',
-          'POST /v1/audio/transcriptions',
-          'POST /v1/audio/speech',
-          'GET  /v1/audio/voices',
-          'POST /v1/images',
-          'POST /v1/images/generations',
-          'POST /v1/images/edits',
-          'POST /v1/videos',
-          'GET /v1/videos/models',
-          'GET /v1/videos/:id',
-          'GET /v1/videos/:id/content',
-          'DELETE /v1/videos/:id',
-          'POST /v1/stories',
-          'GET /v1/stories/:id',
-          'GET /v1/stories/:id/content',
-          'POST /v1/stories/:id/cancel'
-        ],
-        docs: `http://${GATEWAY_HOST}:${boundGatewayPort}/docs`
-      })
-      return
-    }
-
-    // MCP server — on-device models as MCP tools (Streamable HTTP, stateless).
-    // POST carries JSON-RPC; the SDK transport needs the parsed body.
-    if (url === '/mcp') {
-      if (method === 'POST') {
-        void readBody(req, MAX_UPLOAD)
-          .then((buf) => {
-            let parsed: unknown = undefined
-            try {
-              parsed = buf.length ? JSON.parse(buf.toString('utf8')) : undefined
-            } catch {
-              /* let the transport reject malformed JSON */
+        // Check before reading bodies, starting work, serving results, or forwarding aliases.
+        // MCP and paired extension traffic use their existing, separate credentials.
+        const publicRoute =
+          ['/', '/health', '/docs', '/openapi.json', '/mcp'].includes(url) ||
+          url.startsWith('/v1/extension/')
+        if (!publicRoute) {
+          try {
+            if (!authorizeGateway(req)) {
+              res.setHeader('WWW-Authenticate', 'Bearer realm="Off Grid AI API"')
+              json(res, 401, errBody('A valid API key is required.', 'authentication_error'))
+              return
             }
-            return handleMcpRequest(req, res, parsed)
-          })
-          .catch((e) =>
-            json(res, 500, errBody(e instanceof Error ? e.message : 'mcp error', 'server_error'))
+          } catch (error) {
+            const locked = error instanceof Error && error.message === GATEWAY_KEYS_LOCKED
+            json(
+              res,
+              503,
+              errBody(
+                locked ? 'API key storage is locked.' : 'API key storage is unavailable.',
+                'server_error'
+              )
+            )
+            return
+          }
+        }
+
+        // Every request gets a stable id — returned as X-Request-Id and reused as the
+        // poll id for async work, so any request can be tracked/polled by the same id.
+        const rid = randomUUID()
+        res.setHeader('X-Request-Id', rid)
+        const requestStarted = Date.now()
+        writeDiagnosticLog('gateway', 'request.started', { requestId: rid, method, path: url })
+        res.once('finish', () => {
+          writeDiagnosticLog(
+            'gateway',
+            'request.completed',
+            {
+              requestId: rid,
+              method,
+              path: url,
+              status: res.statusCode,
+              durationMs: Date.now() - requestStarted
+            },
+            res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info'
           )
-        return
-      }
-      // GET/DELETE in stateless mode have no session to attach to.
-      json(
-        res,
-        405,
-        errBody('MCP endpoint accepts POST (stateless Streamable HTTP).', 'method_not_allowed')
-      )
-      return
-    }
-
-    if (url === '/v1/requests' && method === 'GET') {
-      json(res, 200, {
-        object: 'list',
-        data: [...requests.values()].map((r) => ({
-          request_id: r.id,
-          kind: r.kind,
-          status: r.status,
-          poll_url: `${r.collection}/${r.id}`
-        }))
-      })
-      return
-    }
-
-    // Runtime LLM settings (ctx size, KV-cache, flash-attn, GPU layers, threads,
-    // batch, sampling) — read + update remotely so a control plane (the console,
-    // via the gateway) can configure this node. setSettings persists and respawns
-    // llama-server when launch-time args change.
-    if (url === '/v1/settings' && method === 'GET') return json(res, 200, llm.getSettings())
-    if (url === '/v1/settings' && method === 'POST') {
-      // Mutating launch-time LLM args triggers a llama-server respawn. The listener is
-      // on every interface so a phone can reach the models, which makes this check the
-      // ONLY thing standing between the LAN and a respawn - not defense in depth.
-      if (!isLocalCaller(req)) {
-        json(res, 403, errBody('Settings mutations are restricted to localhost.', 'forbidden'))
-        return
-      }
-      return void (async () => {
-        const patch = (await readJson(req)) as LlmSettings
-        await llm.setSettings(patch)
-        json(res, 200, { success: true, settings: llm.getSettings() })
-      })().catch((e) =>
-        json(res, 500, {
-          error: { message: e instanceof Error ? e.message : 'The settings could not be saved.' }
         })
-      )
-    }
+        res.once('close', () => {
+          if (res.writableEnded) return
+          writeDiagnosticLog(
+            'gateway',
+            'request.disconnected',
+            { requestId: rid, method, path: url, durationMs: Date.now() - requestStarted },
+            'warn'
+          )
+        })
 
-    if (url === '/v1/embeddings' && method === 'POST') return void handleEmbeddings(req, res, rid)
-    if (url === '/v1/audio/transcriptions' && method === 'POST')
-      return void handleTranscription(req, res, rid)
-    if (url === '/v1/audio/speech' && method === 'POST') return void handleSpeech(req, res, rid)
-    if (url === '/v1/audio/voices' && method === 'GET') {
-      void tts
-        .listVoices()
-        .then((voices) => json(res, 200, { voices }))
-        .catch((e) =>
+        if (
+          await dispatchGatewayRoute({
+            req,
+            res,
+            url,
+            method,
+            rid,
+            query: new URLSearchParams((req.url || '').split('?')[1] ?? ''),
+            readJson: () => readJson(req),
+            readForm: async () =>
+              parseMultipart(await readBody(req, MAX_UPLOAD), req.headers['content-type'] || ''),
+            json: (status, body) => json(res, status, body)
+          })
+        )
+          return
+        const proFeature = proGatewayFeature(url)
+        if (proFeature) {
+          json(res, 402, errBody(`${proFeature} needs Off Grid AI Pro.`, 'pro_required'))
+          return
+        }
+
+        // RESTful polling: GET the request resource. Canonical /v1/requests/{id}, or
+        // the per-collection resource (e.g. /v1/images/{id}, /v1/audio/speech/{id}).
+        if (method === 'GET') {
+          const { id, isPollCollection } = matchPollRoute(url)
+          if (url.startsWith('/v1/requests/') && id) return handlePoll(res, id)
+          if (id && isPollCollection && requests.has(id)) return handlePoll(res, id)
+        }
+        if (method === 'DELETE' && url.startsWith('/v1/requests/')) {
+          const { prefix, id } = matchPollRoute(url)
+          if (prefix === '/v1/requests' && id) return handleCancel(res, id)
+        }
+
+        if (url === '/' || url === '/health') {
+          const img = imageGenStatus()
+          const modalities = await liveGatewayModalities(img.available)
+          json(res, 200, {
+            name: 'Off Grid AI — local model gateway',
+            openai_compatible: true,
+            base_url: `http://${GATEWAY_HOST}:${boundGatewayPort}/v1`,
+            docs: `http://${GATEWAY_HOST}:${boundGatewayPort}/docs`,
+            mcp: `http://${GATEWAY_HOST}:${boundGatewayPort}/mcp`,
+            modalities,
+            video_api: 'offgrid-video-v1',
+            video_models: videoGenerationStatus({ localOnly: true }).models,
+            image_models: img.models,
+            image_reason: img.available ? undefined : img.reason,
+            [GATEWAY_HEALTH_COMPUTER_ID]: gatewayComputerId
+          })
+          return
+        }
+
+        // The browser extension's private, paired, end-to-end sealed link (extension-bridge/).
+        if (url.startsWith('/v1/extension/'))
+          return void handleExtensionBridge(req, res, url, method)
+
+        if (url === '/openapi.json') {
+          const img = imageGenStatus()
+          const modalities = await liveGatewayModalities(img.available)
+          json(res, 200, openApiSpec(boundGatewayPort, modalities, img.models))
+          return
+        }
+
+        if (url === '/docs') {
+          // Browsers get the interactive Scalar playground; curl/SDKs get plain text.
+          const wantsHtml = (req.headers.accept || '').includes('text/html')
+          if (wantsHtml) {
+            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+            res.end(docsHtml(boundGatewayPort))
+          } else {
+            res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
+            res.end(docsText(boundGatewayPort))
+          }
+          return
+        }
+
+        // The bare base URL (no resource) — friendly pointer instead of a confusing
+        // 404 from llama-server (which is what hitting GET /v1 directly would give).
+        if (url === '/v1' || url === '/v1/') {
+          json(res, 200, {
+            message: 'Off Grid AI local gateway. OpenAI-compatible API.',
+            endpoints: [
+              'POST /v1/chat/completions',
+              'POST /v1/embeddings',
+              'GET  /v1/models',
+              'POST /v1/audio/transcriptions',
+              'POST /v1/audio/speech',
+              'GET  /v1/audio/voices',
+              'POST /v1/images',
+              'POST /v1/images/generations',
+              'POST /v1/images/edits',
+              'POST /v1/videos',
+              'GET /v1/videos/models',
+              'GET /v1/videos/:id',
+              'GET /v1/videos/:id/content',
+              'DELETE /v1/videos/:id',
+              'POST /v1/stories',
+              'GET /v1/stories/:id',
+              'GET /v1/stories/:id/content',
+              'POST /v1/stories/:id/cancel'
+            ],
+            docs: `http://${GATEWAY_HOST}:${boundGatewayPort}/docs`
+          })
+          return
+        }
+
+        // MCP server — on-device models as MCP tools (Streamable HTTP, stateless).
+        // POST carries JSON-RPC; the SDK transport needs the parsed body.
+        if (url === '/mcp') {
+          if (method === 'POST') {
+            void readBody(req, MAX_UPLOAD)
+              .then((buf) => {
+                let parsed: unknown = undefined
+                try {
+                  parsed = buf.length ? JSON.parse(buf.toString('utf8')) : undefined
+                } catch {
+                  /* let the transport reject malformed JSON */
+                }
+                return handleMcpRequest(req, res, parsed)
+              })
+              .catch((e) =>
+                json(
+                  res,
+                  500,
+                  errBody(e instanceof Error ? e.message : 'mcp error', 'server_error')
+                )
+              )
+            return
+          }
+          // GET/DELETE in stateless mode have no session to attach to.
           json(
             res,
-            500,
-            errBody(e instanceof Error ? e.message : 'failed to list voices', 'server_error')
+            405,
+            errBody('MCP endpoint accepts POST (stateless Streamable HTTP).', 'method_not_allowed')
           )
-        )
-      return
-    }
-    if (url === '/v1/images' && method === 'POST') return void handleImagesUnified(req, res, rid)
-    if (url === '/v1/images/generations' && method === 'POST')
-      return void handleImageGeneration(req, res, rid)
-    if (url === '/v1/images/edits' && method === 'POST') return void handleImageEdit(req, res, rid)
-
-    // --- Model management (pull / delete / activate / list) — the full headless
-    // repertoire, so the gateway is self-sufficient without the desktop UI. ---
-    if (url.startsWith('/v1/models/') || (url === '/v1/models' && method !== 'GET')) {
-      void (async () => {
-        try {
-          const mm = await import('./models-manager')
-          if (url === '/v1/models/catalog' && method === 'GET')
-            return json(res, 200, await mm.getCatalog())
-          if (url === '/v1/models/installed' && method === 'GET')
-            return json(res, 200, { installed: await mm.listInstalled() })
-          if (url === '/v1/models/active' && method === 'GET')
-            return json(res, 200, mm.getActiveModalities())
-          // Every model this desktop counts active, as catalog ids (the Models screen's own
-          // answer): a kind can hold more than one, as Computer Use's specialist and decider do.
-          if (url === '/v1/models/active-ids' && method === 'GET')
-            return json(res, 200, { ids: await mm.getActiveModelIds() })
-          // The task models' lineups and roles, as the desktop's Models screen shows them, and the
-          // one way to give a model a role. Additive: no existing route changes.
-          if (url === '/v1/models/task-roles' && method === 'GET') {
-            const { getTaskRolesView } = await import('./vision/vision-task-model-strategy')
-            return json(res, 200, await getTaskRolesView())
-          }
-          if (url === '/v1/models/task-role' && method === 'POST') {
-            // A persistent settings change, on a gateway every interface can reach: this machine
-            // only, as /v1/settings. A paired browser changes roles over its sealed link instead.
-            if (!isLocalCaller(req)) {
-              return json(
-                res,
-                403,
-                errBody('Task role changes are restricted to localhost.', 'forbidden')
-              )
-            }
-            const { setTaskRoleFromRequest } = await import('./task-role-requests')
-            const result = await setTaskRoleFromRequest(
-              (await readJson(req)) as Record<string, unknown>
-            )
-            return json(res, result.success ? 200 : 400, result)
-          }
-          if (url === '/v1/models/pull/status' && method === 'GET') {
-            const id = (req.url || '').split('?')[1]?.match(/(?:^|&)id=([^&]+)/)?.[1]
-            return json(
-              res,
-              200,
-              mm.downloadStatus(decodeURIComponent(id || '')) ?? { status: 'idle' }
-            )
-          }
-          if (url === '/v1/models/pull' && method === 'POST') {
-            const { id, fileName } = await readJson(req)
-            if (!id) return json(res, 400, { error: 'id required' })
-            if (fileName !== undefined && (typeof fileName !== 'string' || !fileName.trim()))
-              return json(res, 400, { error: 'fileName must be a non-empty string' })
-            // The model manager resolves the selected weights and their companion files.
-            // Kick off async; clients poll /v1/models/pull/status?id=.
-            void mm.downloadModel(String(id), undefined, fileName)
-            return json(res, 202, {
-              status: 'started',
-              id,
-              poll: `/v1/models/pull/status?id=${encodeURIComponent(String(id))}`
-            })
-          }
-          if (url === '/v1/models/cancel' && method === 'POST') {
-            const { id } = await readJson(req)
-            return json(res, 200, { cancelled: mm.cancelDownload(String(id)) })
-          }
-          if (url === '/v1/models/activate' && method === 'POST') {
-            const { id, kind } = await readJson(req)
-            if (!id) return json(res, 400, { error: 'id required' })
-            const modelId = String(id)
-            const { activateModelFromRequest } = await import('./model-activation-request')
-            const r = await activateModelFromRequest(
-              modelId,
-              typeof kind === 'string' ? kind : undefined
-            )
-            return json(res, r.success ? 200 : 400, r)
-          }
-          // DELETE /v1/models/{id}  (or POST /v1/models/delete {id})
-          if (method === 'DELETE' && url.startsWith('/v1/models/') && url !== '/v1/models/') {
-            const id = decodeURIComponent(url.slice('/v1/models/'.length))
-            return json(res, 200, await mm.deleteModel(id))
-          }
-          if (url === '/v1/models/delete' && method === 'POST') {
-            const { id } = await readJson(req)
-            if (!id) return json(res, 400, { error: 'id required' })
-            return json(res, 200, await mm.deleteModel(String(id)))
-          }
-          return json(res, 404, { error: 'unknown model endpoint' })
-        } catch (e) {
-          json(res, 500, { error: (e as Error).message })
+          return
         }
-      })()
-      return
-    }
 
-    // Chat (text + image-to-text): buffer so we can inline remote image URLs,
-    // which llama-server can't fetch itself, then forward (response still streams).
-    if (url === '/v1/chat/completions' && method === 'POST') return void handleChat(req, res, rid)
-    if (url === '/v1/gateway/status' && method === 'GET') return json(res, 200, gatewayStatus())
-    // Full local model surface across all modalities (not just the LLM).
-    if (url === '/v1/models' && method === 'GET')
-      return void handleModelsList(
-        res,
-        new URLSearchParams(req.url?.split('?')[1]).get('output_modalities') ?? undefined
-      )
-
-    // Raw completion clients bypass handleChat, but still belong in local AI history.
-    if (url === '/v1/completions' && method === 'POST') {
-      void (async () => {
-        try {
-          const bytes = await readBody(req, MAX_UPLOAD)
-          const body: unknown = JSON.parse(bytes.toString('utf8'))
-          if (teamMode()) return void (await handleTeamCompletion(req, res, bytes, body))
-          const activity = new AIRequestHandle({
-            modality: 'text',
-            source: 'API completion',
-            request: body
+        if (url === '/v1/requests' && method === 'GET') {
+          json(res, 200, {
+            object: 'list',
+            data: [...requests.values()].map((r) => ({
+              request_id: r.id,
+              kind: r.kind,
+              status: r.status,
+              poll_url: `${r.collection}/${r.id}`
+            }))
           })
-          activity.update({ backend: llm.activeAccelerator() ?? 'Unknown' })
-          proxyToLlama(req, res, bytes, 0, activity)
-        } catch {
-          json(res, 400, errBody('Invalid or oversized completion request.'))
+          return
         }
-      })()
-      return
-    }
-    // A kept model's /props (its chat template, so a client knows its thinking controls) comes
-    // from the router that serves it; without this a client asking about it gets the local
-    // llama-server's 502 and drops thinking and its budget.
-    if (url === '/props' && method === 'GET') {
-      const model = new URLSearchParams(req.url?.split('?')[1]).get('model')
-      const port = keepLoadedPort()
-      if (model && port !== null && keepLoadedServes(model)) {
-        req.url = `/props?model=${encodeURIComponent(routerModelName(model))}`
-        return proxyToLlama(req, res, undefined, 0, undefined, port)
-      }
-    }
-    // Rendering a kept model's prompt (a client checking how its template opens thinking) goes to
-    // the router too; the model is named in the body.
-    if (url === '/apply-template' && method === 'POST') {
-      void (async () => {
-        let bytes: Buffer
-        try {
-          bytes = await readBody(req, MAX_UPLOAD)
-        } catch {
-          return json(res, 413, errBody('Request too large.'))
+
+        // Runtime LLM settings (ctx size, KV-cache, flash-attn, GPU layers, threads,
+        // batch, sampling) — read + update remotely so a control plane (the console,
+        // via the gateway) can configure this node. setSettings persists and respawns
+        // llama-server when launch-time args change.
+        if (url === '/v1/settings' && method === 'GET') return json(res, 200, llm.getSettings())
+        if (url === '/v1/settings' && method === 'POST') {
+          // Mutating launch-time LLM args triggers a llama-server respawn. The listener is
+          // on every interface so a phone can reach the models, which makes this check the
+          // ONLY thing standing between the LAN and a respawn - not defense in depth.
+          if (!isLocalCaller(req)) {
+            json(res, 403, errBody('Settings mutations are restricted to localhost.', 'forbidden'))
+            return
+          }
+          return void (async () => {
+            const patch = (await readJson(req)) as LlmSettings
+            await llm.setSettings(patch)
+            json(res, 200, { success: true, settings: llm.getSettings() })
+          })().catch((e) =>
+            json(res, 500, {
+              error: {
+                message: e instanceof Error ? e.message : 'The settings could not be saved.'
+              }
+            })
+          )
         }
-        let model: unknown
-        try {
-          model = (JSON.parse(bytes.toString('utf8')) as { model?: unknown }).model
-        } catch {
-          model = undefined
+
+        if (url === '/v1/embeddings' && method === 'POST')
+          return void handleEmbeddings(req, res, rid)
+        if (url === '/v1/audio/transcriptions' && method === 'POST')
+          return void handleTranscription(req, res, rid)
+        if (url === '/v1/audio/speech' && method === 'POST') return void handleSpeech(req, res, rid)
+        if (url === '/v1/audio/voices' && method === 'GET') {
+          void tts
+            .listVoices()
+            .then((voices) => json(res, 200, { voices }))
+            .catch((e) =>
+              json(
+                res,
+                500,
+                errBody(e instanceof Error ? e.message : 'failed to list voices', 'server_error')
+              )
+            )
+          return
         }
-        const port = keepLoadedPort()
-        if (typeof model === 'string' && port !== null && keepLoadedServes(model)) {
-          const named = JSON.parse(bytes.toString('utf8')) as Record<string, unknown>
-          const routed = Buffer.from(JSON.stringify({ ...named, model: routerModelName(model) }))
-          return proxyToLlama(req, res, routed, 0, undefined, port)
+        if (url === '/v1/images' && method === 'POST')
+          return void handleImagesUnified(req, res, rid)
+        if (url === '/v1/images/generations' && method === 'POST')
+          return void handleImageGeneration(req, res, rid)
+        if (url === '/v1/images/edits' && method === 'POST')
+          return void handleImageEdit(req, res, rid)
+
+        // --- Model management (pull / delete / activate / list) — the full headless
+        // repertoire, so the gateway is self-sufficient without the desktop UI. ---
+        if (url.startsWith('/v1/models/') || (url === '/v1/models' && method !== 'GET')) {
+          void (async () => {
+            try {
+              const mm = await import('./models-manager')
+              if (url === '/v1/models/catalog' && method === 'GET')
+                return json(res, 200, await mm.getCatalog())
+              if (url === '/v1/models/installed' && method === 'GET')
+                return json(res, 200, { installed: await mm.listInstalled() })
+              if (url === '/v1/models/active' && method === 'GET')
+                return json(res, 200, mm.getActiveModalities())
+              // Every model this desktop counts active, as catalog ids (the Models screen's own
+              // answer): a kind can hold more than one, as Computer Use's specialist and decider do.
+              if (url === '/v1/models/active-ids' && method === 'GET')
+                return json(res, 200, { ids: await mm.getActiveModelIds() })
+              // The task models' lineups and roles, as the desktop's Models screen shows them, and the
+              // one way to give a model a role. Additive: no existing route changes.
+              if (url === '/v1/models/task-roles' && method === 'GET') {
+                const { getTaskRolesView } = await import('./vision/vision-task-model-strategy')
+                return json(res, 200, await getTaskRolesView())
+              }
+              if (url === '/v1/models/task-role' && method === 'POST') {
+                // A persistent settings change, on a gateway every interface can reach: this machine
+                // only, as /v1/settings. A paired browser changes roles over its sealed link instead.
+                if (!isLocalCaller(req)) {
+                  return json(
+                    res,
+                    403,
+                    errBody('Task role changes are restricted to localhost.', 'forbidden')
+                  )
+                }
+                const { setTaskRoleFromRequest } = await import('./task-role-requests')
+                const result = await setTaskRoleFromRequest(
+                  (await readJson(req)) as Record<string, unknown>
+                )
+                return json(res, result.success ? 200 : 400, result)
+              }
+              if (url === '/v1/models/pull/status' && method === 'GET') {
+                const id = (req.url || '').split('?')[1]?.match(/(?:^|&)id=([^&]+)/)?.[1]
+                return json(
+                  res,
+                  200,
+                  mm.downloadStatus(decodeURIComponent(id || '')) ?? { status: 'idle' }
+                )
+              }
+              if (url === '/v1/models/pull' && method === 'POST') {
+                const { id, fileName } = await readJson(req)
+                if (!id) return json(res, 400, { error: 'id required' })
+                if (fileName !== undefined && (typeof fileName !== 'string' || !fileName.trim()))
+                  return json(res, 400, { error: 'fileName must be a non-empty string' })
+                // The model manager resolves the selected weights and their companion files.
+                // Kick off async; clients poll /v1/models/pull/status?id=.
+                void mm.downloadModel(String(id), undefined, fileName)
+                return json(res, 202, {
+                  status: 'started',
+                  id,
+                  poll: `/v1/models/pull/status?id=${encodeURIComponent(String(id))}`
+                })
+              }
+              if (url === '/v1/models/cancel' && method === 'POST') {
+                const { id } = await readJson(req)
+                return json(res, 200, { cancelled: mm.cancelDownload(String(id)) })
+              }
+              if (url === '/v1/models/activate' && method === 'POST') {
+                const { id, kind } = await readJson(req)
+                if (!id) return json(res, 400, { error: 'id required' })
+                const modelId = String(id)
+                const { activateModelFromRequest } = await import('./model-activation-request')
+                const r = await activateModelFromRequest(
+                  modelId,
+                  typeof kind === 'string' ? kind : undefined
+                )
+                return json(res, r.success ? 200 : 400, r)
+              }
+              // DELETE /v1/models/{id}  (or POST /v1/models/delete {id})
+              if (method === 'DELETE' && url.startsWith('/v1/models/') && url !== '/v1/models/') {
+                const id = decodeURIComponent(url.slice('/v1/models/'.length))
+                return json(res, 200, await mm.deleteModel(id))
+              }
+              if (url === '/v1/models/delete' && method === 'POST') {
+                const { id } = await readJson(req)
+                if (!id) return json(res, 400, { error: 'id required' })
+                return json(res, 200, await mm.deleteModel(String(id)))
+              }
+              return json(res, 404, { error: 'unknown model endpoint' })
+            } catch (e) {
+              json(res, 500, { error: (e as Error).message })
+            }
+          })()
+          return
         }
-        proxyToLlama(req, res, bytes)
-      })()
-      return
-    }
-    // Non-inference routes pass through without generating activity rows.
-    proxyToLlama(req, res)
-  }))
+
+        // Chat (text + image-to-text): buffer so we can inline remote image URLs,
+        // which llama-server can't fetch itself, then forward (response still streams).
+        if (url === '/v1/chat/completions' && method === 'POST')
+          return void handleChat(req, res, rid)
+        if (url === '/v1/gateway/status' && method === 'GET') return json(res, 200, gatewayStatus())
+        // Full local model surface across all modalities (not just the LLM).
+        if (url === '/v1/models' && method === 'GET')
+          return void handleModelsList(
+            res,
+            new URLSearchParams(req.url?.split('?')[1]).get('output_modalities') ?? undefined
+          )
+
+        // Raw completion clients bypass handleChat, but still belong in local AI history.
+        if (url === '/v1/completions' && method === 'POST') {
+          void (async () => {
+            try {
+              const bytes = await readBody(req, MAX_UPLOAD)
+              const body: unknown = JSON.parse(bytes.toString('utf8'))
+              if (teamMode()) return void (await handleTeamCompletion(req, res, bytes, body))
+              const activity = new AIRequestHandle({
+                modality: 'text',
+                source: 'API completion',
+                request: body
+              })
+              activity.update({ backend: llm.activeAccelerator() ?? 'Unknown' })
+              proxyToLlama(req, res, bytes, 0, activity)
+            } catch {
+              json(res, 400, errBody('Invalid or oversized completion request.'))
+            }
+          })()
+          return
+        }
+        // A kept model's /props (its chat template, so a client knows its thinking controls) comes
+        // from the router that serves it; without this a client asking about it gets the local
+        // llama-server's 502 and drops thinking and its budget.
+        if (url === '/props' && method === 'GET') {
+          const model = new URLSearchParams(req.url?.split('?')[1]).get('model')
+          const port = keepLoadedPort()
+          if (model && port !== null && keepLoadedServes(model)) {
+            req.url = `/props?model=${encodeURIComponent(routerModelName(model))}`
+            return proxyToLlama(req, res, undefined, 0, undefined, port)
+          }
+        }
+        // Rendering a kept model's prompt (a client checking how its template opens thinking) goes to
+        // the router too; the model is named in the body.
+        if (url === '/apply-template' && method === 'POST') {
+          void (async () => {
+            let bytes: Buffer
+            try {
+              bytes = await readBody(req, MAX_UPLOAD)
+            } catch {
+              return json(res, 413, errBody('Request too large.'))
+            }
+            let model: unknown
+            try {
+              model = (JSON.parse(bytes.toString('utf8')) as { model?: unknown }).model
+            } catch {
+              model = undefined
+            }
+            const port = keepLoadedPort()
+            if (typeof model === 'string' && port !== null && keepLoadedServes(model)) {
+              const named = JSON.parse(bytes.toString('utf8')) as Record<string, unknown>
+              const routed = Buffer.from(
+                JSON.stringify({ ...named, model: routerModelName(model) })
+              )
+              return proxyToLlama(req, res, routed, 0, undefined, port)
+            }
+            proxyToLlama(req, res, bytes)
+          })()
+          return
+        }
+        // Non-inference routes pass through without generating activity rows.
+        proxyToLlama(req, res)
+      })
+  )
 
   // Long-running modalities (first-run model downloads, multi-step diffusion,
   // streamed chat) must not be severed by idle/header timeouts. Disable them —
@@ -3060,7 +3121,7 @@ export async function startModelServer(
       }
       listening.once('error', onError)
       listening.once('listening', onListening)
-      listening.listen(boundGatewayPort, GATEWAY_BIND_HOST)
+      listening.listen(boundGatewayPort, gatewayBindHost())
     })
   } catch (e) {
     // Bind failed — drop the dead server and reset so a retry starts clean.
@@ -3070,6 +3131,33 @@ export async function startModelServer(
   } finally {
     startingGateway = false
   }
+}
+
+// Whether other devices may use the gateway. The host hands over the reader of the saved switch
+// (gateway-network.ts); until it does, the gateway keeps its default and lets them in.
+let onNetworkSource: () => boolean = () => true
+
+export function setGatewayNetworkSource(source: () => boolean): void {
+  onNetworkSource = source
+}
+
+/** Where the gateway listens: every interface while other devices may use it, else this computer
+ *  only. Read at each start, so binding again applies a changed switch. */
+export function gatewayBindHost(): string {
+  return onNetworkSource() ? GATEWAY_BIND_HOST : GATEWAY_HOST
+}
+
+/** Close a running gateway and bind it again on the same port, so a changed network switch holds
+ *  at once: every open connection drops, and clients on this computer reconnect to the same URL. */
+export async function rebindModelServer(): Promise<void> {
+  const running = server
+  if (!running) return
+  const port = boundGatewayPort
+  const closed = new Promise<void>((resolve) => running.once('close', () => resolve()))
+  stopModelServer()
+  running.closeAllConnections()
+  await closed
+  await startModelServer(port)
 }
 
 export function stopModelServer(): void {

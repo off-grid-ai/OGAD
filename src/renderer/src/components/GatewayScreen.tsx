@@ -5,6 +5,7 @@ import { GATEWAY_HOST, GATEWAY_PORT } from '@offgrid/core/shared/ports'
 import { CopyButton } from './ui/CopyButton'
 import { GatewayApiKeysSettings } from './GatewayApiKeysSettings'
 import { GatewayKeepLoaded } from './GatewayKeepLoaded'
+import { GatewayNetworkSwitch } from './GatewayNetworkSwitch'
 import { GatewayStatus } from './GatewayStatus'
 import { Segmented } from '@offgrid/operator-ui/operator/segmented'
 import { AnimatedGroup } from '@offgrid/operator-ui/operator/motion/animated-group'
@@ -218,7 +219,7 @@ export function GatewayScreen(): React.ReactElement {
     <PageShell
       className="font-mono"
       title="Gateway"
-      description="One OpenAI-compatible API for every model on this Mac."
+      description="One OpenAI-compatible API for every model on this computer."
       actions={
         <div className="flex items-center gap-2">
           <GatewayStatus />
@@ -274,6 +275,12 @@ export function GatewayScreen(): React.ReactElement {
         </div>
 
         <div className="min-w-0 space-y-8">
+          <Section label="Network">
+            <section aria-label="Network">
+              <GatewayNetworkSwitch />
+            </section>
+          </Section>
+
           <Section label="Clients">
             <section aria-label="Clients">
               <GatewayModeControl />

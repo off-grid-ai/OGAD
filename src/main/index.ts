@@ -429,6 +429,8 @@ app.whenReady().then(async () => {
   }
   // A Team-mode gateway keeps the machine awake while it serves clients.
   setGatewayPowerBlocker(powerSaveBlocker)
+  // The gateway listens on the network or on this computer only, as the Gateway screen's switch says.
+  ;(await import('./gateway-network')).connectGatewayNetworkSetting()
   // The NVIDIA driver version decides which CUDA engines may run; read it off the startup path.
   void import('./nvidia-driver')
     .then(async ({ refreshNvidiaDriverVersion }) => {
