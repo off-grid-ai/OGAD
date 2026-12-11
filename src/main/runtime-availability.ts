@@ -60,15 +60,39 @@ export function parakeetRuntimeInstalled(): boolean {
   return parakeetBinary() !== null
 }
 
-/** The ExecuTorch speech runtime that speaks every non-English voice. It is built for the Mac
- *  only: elsewhere a checkout's Mac binary would claim voices it cannot run, so ONNX and Piper speak. */
+/** Whether `file` is a program this OS can run: its own executable format, or a script. A checkout
+ *  can hold another OS's build (a Mac binary next to a Linux checkout), which must not count. */
+export function runsOnThisOs(file: string, platform: NodeJS.Platform = process.platform): boolean {
+  let head: Buffer
+  try {
+    const fd = fs.openSync(file, 'r')
+    try {
+      head = Buffer.alloc(4)
+      if (fs.readSync(fd, head, 0, 4, 0) < 2) return false
+    } finally {
+      fs.closeSync(fd)
+    }
+  } catch {
+    return false
+  }
+  const magic = head.readUInt32BE(0)
+  if (platform === 'win32') return head[0] === 0x4d && head[1] === 0x5a // MZ
+  if (head[0] === 0x23 && head[1] === 0x21) return true // #! script
+  if (platform === 'darwin') {
+    // Mach-O, 64- and 32-bit in either byte order, and universal (fat) binaries.
+    return [0xfeedfacf, 0xcffaedfe, 0xfeedface, 0xcefaedfe, 0xcafebabe].includes(magic)
+  }
+  return magic === 0x7f454c46 // ELF
+}
+
+/** The ExecuTorch speech runtime that speaks every non-English voice: the build's own, else the
+ *  sibling checkout's in development, whichever is built for this OS. Elsewhere ONNX and Piper speak. */
 export function executorchSpeechBinary(): string | null {
-  if (process.platform !== 'darwin') return null
   const candidates = [
     ...resourceDirs().map((root) => path.join(root, 'bin', 'executorch-speech')),
     path.resolve(process.cwd(), '../executorch-speech/native/bin/executorch-speech')
   ]
-  return candidates.find((candidate) => fs.existsSync(candidate)) ?? null
+  return candidates.find((candidate) => runsOnThisOs(candidate)) ?? null
 }
 
 export function executorchSpeechInstalled(): boolean {
