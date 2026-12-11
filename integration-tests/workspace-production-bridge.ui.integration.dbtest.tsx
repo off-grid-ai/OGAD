@@ -25,6 +25,7 @@ interface IpcEvent {
     id: number
     send: (channel: string, payload: unknown) => void
     once: (channel: string, listener: () => void) => void
+    removeListener: (channel: string, listener: () => void) => void
   }
 }
 
@@ -47,7 +48,8 @@ function emitToRenderer(channel: string, ...args: unknown[]): void {
 const sender: IpcEvent['sender'] = {
   id: 1,
   send: (channel, payload) => emitToRenderer(channel, payload),
-  once: () => undefined
+  once: () => undefined,
+  removeListener: () => undefined
 }
 const event: IpcEvent = { sender }
 

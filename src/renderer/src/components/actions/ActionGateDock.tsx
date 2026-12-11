@@ -79,6 +79,9 @@ export function ActionGateDock({
       if (outcome.outcome === 'edited') {
         return // the re-gated card arrives as its own pending event
       }
+      // Files and terminal show their own result, exit code and Undo on the chat's tool row; a
+      // command counts as done once it starts, so "verified" here would claim too much.
+      if (outcome.record?.type === 'file' || outcome.record?.type === 'command') return
       setOutcomes((current) => [...current.slice(-2), outcome])
     })
     return () => {

@@ -10,6 +10,11 @@
 // reference AND above it by more than a floor for its unit, so noise on tiny numbers cannot fail a
 // run. Every metric here is "lower is better". The result is appended either way, so the trend shows
 // the regression; the exit code says whether there was one.
+//
+// A shared CI runner has bad nights: one metric jumps 50-70% and is back the next night (Notes heap,
+// Settings long tasks and first-run startup each did this in one week of December 2026, with no
+// code change behind them). So a metric fails the run only when it is worse on two runs in a row;
+// the first night it is reported as WORSE and recorded, and a real regression fails the next night.
 import fs from 'node:fs'
 
 const [resultsFile, trendFile] = process.argv.slice(2)
@@ -53,6 +58,8 @@ const median = (values) => {
 }
 
 let regressions = 0
+const worseNow = []
+const worseBefore = new Set(history.at(-1)?.worse ?? [])
 if (!history.length) {
   console.log(`No earlier runs on "${run.machine}": recording this one as the start of the trend.`)
 } else {
@@ -66,10 +73,12 @@ if (!history.length) {
     const reference = median(earlier)
     const metric = key.split('.').pop()
     const worse = value > reference * (1 + tolerance) && value - reference > floorFor(metric)
-    if (worse) regressions++
+    const held = worse && worseBefore.has(key)
+    if (worse) worseNow.push(key)
+    if (held) regressions++
     const change = reference ? `${(((value - reference) / reference) * 100).toFixed(0)}%` : '-'
     console.log(
-      `  ${worse ? 'WORSE' : 'ok   '}   ${key.padEnd(44)} ${String(reference).padStart(10)} -> ${String(value).padStart(10)}  ${change}`
+      `  ${worse ? 'WORSE' : 'ok   '}   ${key.padEnd(44)} ${String(reference).padStart(10)} -> ${String(value).padStart(10)}  ${change}${worse && !held ? '  (first night; fails if it holds on the next run)' : ''}`
     )
   }
 }
@@ -80,13 +89,14 @@ fs.appendFileSync(
     date: run.date,
     commit: process.env.GITHUB_SHA ?? process.env.PERF_COMMIT ?? null,
     machine: run.machine,
-    metrics: flat
+    metrics: flat,
+    worse: worseNow
   }) + '\n'
 )
 
 if (regressions) {
   console.error(
-    `\n${regressions} metric(s) more than ${tolerance * 100}% worse than recent runs. See perf/README.md.`
+    `\n${regressions} metric(s) more than ${tolerance * 100}% worse than recent runs, two runs in a row. See perf/README.md.`
   )
   process.exit(1)
 }

@@ -11,6 +11,7 @@ import { captureUrlForPath, capturePathFromUrl } from '../../../../../shared/ogc
 import { useMediaUrl } from '@renderer/lib/media-url'
 import { ChatThinkingBlock } from '../../ChatThinkingBlock'
 import { ChatToolRows } from '../../ChatToolRows'
+import { WorkspaceLiveCards } from '../../files-terminal/WorkspaceLiveCards'
 import { VoiceBubble } from '../../VoiceBubble'
 import { LoadingDots } from '../../ui/loading-dots'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
@@ -878,6 +879,16 @@ function MessageRowComponent({
         navigation={navigation}
         onBrowseVersion={browseLiveVersion}
       />
+    )
+  }
+  // Files-and-terminal questions and live command output sit under the reply being written,
+  // whichever way the reply is drawn (text or voice).
+  if (currentMessage.role === 'assistant' && currentMessage.streaming) {
+    return (
+      <>
+        {body}
+        <WorkspaceLiveCards streamId={currentMessage.id} />
+      </>
     )
   }
   return body

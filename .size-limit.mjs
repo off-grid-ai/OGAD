@@ -24,9 +24,10 @@ const CATALOG = 'out/renderer/assets/desktop-*.js'
 
 export default [
   { name: 'main: entry', path: 'out/main/index.js', limit: '2770 kB', ...raw },
-  { name: 'main: everything', path: 'out/main/**/*.js', limit: '5150 kB', ...raw },
-  // 59 kB: the voice offer (a reply in a language whose voice is not downloaded yet) added a bridge.
-  { name: 'preload', path: 'out/preload/*.js', limit: '59 kB', ...raw },
+  // 5150 → 5300 kB, 9 Dec 2026: files and terminal (sandbox, file operations, command runner) in main.
+  { name: 'main: everything', path: 'out/main/**/*.js', limit: '5300 kB', ...raw },
+  // 63 kB: the voice offer bridge (59 kB) plus the files and terminal bridge (window.api.workspace, +4 kB).
+  { name: 'preload', path: 'out/preload/*.js', limit: '63 kB', ...raw },
   { name: 'renderer: first load (entry JS)', path: rendererEntry, limit: '17460 kB', ...raw },
   { name: 'renderer: first load (CSS)', path: rendererCss, limit: '970 kB', ...raw },
   // Language catalogs load one at a time (app-language.ts, import.meta.glob), so each has its own

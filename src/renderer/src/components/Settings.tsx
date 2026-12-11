@@ -37,6 +37,7 @@ import { BackupRestoreSection } from './BackupRestoreSection'
 import { SettingsPermissionsPanel } from './PermissionsPanel'
 import { RemoteVisionSettingsTab } from './RemoteVisionSettingsTab'
 import { AIRequestLogs } from './AIRequestLogs'
+import { WorkspaceSettingsSection } from './files-terminal/WorkspaceSettingsSection'
 export { ModelPipelineSection } from './ProcessingControls'
 
 const SETTINGS_SECTION_TITLES: Record<string, string> = {
@@ -48,6 +49,7 @@ const SETTINGS_SECTION_TITLES: Record<string, string> = {
   capture: 'Capture & processing',
   features: 'Vault and Scribe',
   'computer-use': 'Computer use',
+  'files-terminal': 'Files and terminal',
   remote: 'Remote model server',
   'ai-activity': 'AI activity',
   'god-twin': FEATURE_NAMES.assistant,
@@ -287,6 +289,14 @@ export function Settings({
                 </div>
               )}
               <ProcessingControls />
+            </SettingsCard>
+
+            <SettingsCard
+              title="Files and terminal"
+              summary="The folders Off Grid AI can use, when it asks first, and the command sandbox."
+              delay={0.15}
+            >
+              <WorkspaceSettingsSection />
             </SettingsCard>
 
             <SettingsCard

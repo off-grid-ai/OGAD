@@ -1,0 +1,484 @@
+[
+ {
+  "id": "desktop-chip",
+  "name": "Folders chip and menu",
+  "group": "Composer",
+  "what": "The composer chip names the folders this chat can use. Its menu lists them (every chat / this chat, with remove), adds a folder, switches when it asks first, and opens settings.",
+  "file": "desktop/screens/chip.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/chip.jpg"
+   }
+  ],
+  "step": "chip",
+  "platform": "Linux",
+  "surface": "desktop",
+  "calls": [
+   {
+    "id": "pinned-tools",
+    "kind": "Tech",
+    "title": "A chat with a folder always gets the file tools",
+    "text": "A chat with a folder always gets the file tools",
+    "what": "New optional seam on tool extensions: pinnedTools(turn). Files and terminal uses it so a chat with a shared folder is always offered its 7 tools; before, tool routing dropped them and sent file requests to Computer Use.",
+    "risk": "Those 7 tools take room in the tool budget on every turn of such a chat, so another rarely used tool may be left out that turn.",
+    "rec": "Keep it. It only applies to chats where you shared a folder, and it is what made file requests reliable.",
+    "recommended": "Keep",
+    "files": [
+     "desktop/src/main/tools.ts",
+     "desktop/src/main/tools/workspaceToolExtension.ts"
+    ],
+    "options": [
+     "Keep",
+     "Pin only after a file word in the message"
+    ]
+   }
+  ],
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-allow-all-menu",
+  "step": "allow-all-menu",
+  "name": "Allow everything in this chat",
+  "group": "Composer",
+  "what": "A fourth choice in the chip menu, for one chat only. When on, the chip turns red and says Allow everything. One click turns it off.",
+  "file": "desktop/screens/allow-all-menu.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:20:00Z",
+    "file": "desktop/screens/allow-all-menu.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-allow-all-run",
+  "step": "allow-all-run",
+  "name": "Allow everything: nothing asks",
+  "group": "Composer",
+  "what": "In that chat a command in an unshared folder ran with the internet and no sandbox, with no card. The row says (no sandbox). Never-look-in folders (.ssh, .aws, Keychains) stay closed to the file tools.",
+  "file": "desktop/screens/allow-all-run.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:20:00Z",
+    "file": "desktop/screens/allow-all-run.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-edit-ask",
+  "name": "Edit ask with diff",
+  "group": "Changes",
+  "what": "Before a change it shows the exact diff. Save (Enter), Always allow edits here, or Don't (Esc). Captured mid fade-in. The diff now numbers lines from the new file (the repeated 5 is fixed).",
+  "file": "desktop/screens/edit-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/edit-ask.jpg"
+   }
+  ],
+  "step": "edit-ask",
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-edit-saved",
+  "name": "Edit saved",
+  "group": "Changes",
+  "what": "Save answers at once: the card says Allowed, the file changes, the turn carries on.",
+  "file": "desktop/screens/edit-saved.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/edit-saved.jpg"
+   }
+  ],
+  "step": "edit-saved",
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-edit-done",
+  "name": "Result with Undo",
+  "group": "Changes",
+  "what": "After the turn the row keeps the diff and an Undo button, rebuilt from the saved result so it survives a reload.",
+  "file": "desktop/screens/edit-done.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/edit-done.jpg"
+   }
+  ],
+  "step": "edit-done",
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-edit-undo",
+  "name": "Undo done",
+  "group": "Changes",
+  "what": "Undo puts the file back; the button reads Undone.",
+  "file": "desktop/screens/edit-undo.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/edit-undo.jpg"
+   }
+  ],
+  "step": "edit-undo",
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-cmd-ask",
+  "name": "Command ask",
+  "group": "Commands",
+  "what": "A command shows where it runs and the exact command, editable. Run once (Enter), Always allow npm test, Edit, Don't (Esc).",
+  "file": "desktop/screens/cmd-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/cmd-ask.jpg"
+   }
+  ],
+  "step": "cmd-ask",
+  "platform": "Linux",
+  "surface": "desktop",
+  "calls": [
+   {
+    "id": "docker-socket",
+    "kind": "Tech",
+    "title": "Docker can reach outside the sandbox",
+    "text": "Docker can reach outside the sandbox",
+    "what": "The sandbox now hides the session's sockets (D-Bus, systemd --user) and never-look-in folders. The Docker socket (/var/run/docker.sock) is still reachable, and `docker exec` counts as an ordinary change.",
+    "risk": "In Auto in folders mode, a docker command could start a container with your whole disk mounted and no question.",
+    "rec": "Make docker, podman and systemd-run always ask, whatever the mode or rules.",
+    "recommended": "Always ask for these",
+    "standing": "Standing rule: Always ask for these. Anything that can act outside the sandbox asks every time, in every mode; no Always rule.",
+    "files": [
+     "shared/packages/workspace/src/command-risk.ts",
+     "desktop/src/main/workspace/sandbox.ts"
+    ],
+    "options": [
+     "Always ask for these",
+     "Hide the Docker socket too",
+     "Leave as is"
+    ]
+   }
+  ],
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-cmd-docker",
+  "name": "Command that can leave the sandbox",
+  "group": "Commands",
+  "what": "docker, podman, services (systemctl, launchctl), scheduled jobs (crontab, at) and AppleScript always ask, in every mode, with no Always button. No undo note: commands have no Undo now.",
+  "file": "desktop/screens/cmd-docker.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T15:15:00Z",
+    "file": "desktop/screens/cmd-docker.jpg"
+   }
+  ],
+  "step": "cmd-docker",
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-cmd-result",
+  "name": "Command result",
+  "group": "Commands",
+  "what": "The row says the command and exit code; open it for the full output from the sandbox. Commands have no Undo now (this shot was taken before, so it still shows one).",
+  "file": "desktop/screens/cmd-result.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/cmd-result.jpg"
+   }
+  ],
+  "step": "cmd-result",
+  "platform": "Linux",
+  "surface": "desktop",
+  "calls": [
+   {
+    "id": "cmd-undo",
+    "kind": "Product",
+    "title": "What Undo on a command should restore",
+    "text": "What Undo on a command should restore",
+    "what": "Before a command runs, the folder is snapshotted. Undo restores the whole folder to that snapshot and moves files added since to the Trash.",
+    "risk": "Undo a format run after two hours of hand edits: those edits are overwritten, and new files go to the Trash.",
+    "rec": "Take a second snapshot when the command ends and undo only the files the command changed; refuse when one of them was edited since.",
+    "recommended": "Undo only what it changed",
+    "files": [
+     "desktop/src/main/workspace/changes.ts",
+     "desktop/src/main/workspace/rail.ts"
+    ],
+    "options": [
+     "Undo only what it changed",
+     "Keep whole-folder restore",
+     "No Undo for commands"
+    ]
+   }
+  ],
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-folder-ask",
+  "name": "Folder ask",
+  "group": "Folders",
+  "what": "A path outside the shared folders asks once, offering only that folder: For this chat (Enter), Always, No (Esc).",
+  "file": "desktop/screens/folder-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/folder-ask.jpg"
+   }
+  ],
+  "step": "folder-ask",
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-folder-answer",
+  "name": "Answer after folder grant",
+  "group": "Folders",
+  "what": "After For this chat it reads the file and answers; the chip now shows ft-demo +1.",
+  "file": "desktop/screens/folder-answer.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/folder-answer.jpg"
+   }
+  ],
+  "step": "folder-answer",
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-settings",
+  "name": "Files and terminal settings",
+  "group": "Settings",
+  "what": "Folders for every chat, when it asks first, commands that run without asking, sandbox (bubblewrap here), internet for commands, and the never-look-in list.",
+  "file": "desktop/screens/settings.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "desktop/screens/settings.jpg"
+   }
+  ],
+  "step": "settings",
+  "platform": "Linux",
+  "surface": "desktop",
+  "calls": [
+   {
+    "id": "mac-pass",
+    "kind": "Release",
+    "title": "Not yet run on a Mac",
+    "text": "Not yet run on a Mac",
+    "what": "Everything here was run on Linux (bubblewrap). The Mac sandbox profile (Seatbelt) changed today too: never-look-in folders unreadable, git hooks and config read-only, `open` and LaunchServices blocked.",
+    "risk": "If the Seatbelt profile fails to start on a Mac, every command there fails instead of running.",
+    "rec": "Run the same five flows (read, edit + Undo, command, folder ask, settings) in the Mac dev app before merge, and add the shots here.",
+    "recommended": "Test on Mac before merge",
+    "standing": "Standing rule: Test on Mac before merge. Code that changed for a platform is run on that platform before merge.",
+    "files": [
+     "desktop/src/main/workspace/sandbox.ts"
+    ],
+    "options": [
+     "Test on Mac before merge",
+     "Ship Linux first"
+    ]
+   }
+  ],
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-folder-ask",
+  "step": "folder-ask",
+  "name": "Folder ask",
+  "group": "Folders",
+  "what": "Asking about a file outside any shared folder offers that folder: for this chat, always, or no.",
+  "file": "desktop/screens/mac-folder-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "desktop/screens/mac-folder-ask.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-folder-answer",
+  "step": "folder-answer",
+  "name": "Answer after the grant",
+  "group": "Folders",
+  "what": "After \"For this chat\" it reads the file and answers (12 March); the chip now names ft-mac-demo.",
+  "file": "desktop/screens/mac-folder-answer.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "desktop/screens/mac-folder-answer.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-edit-ask",
+  "step": "edit-ask",
+  "name": "Edit ask with diff",
+  "group": "Edits",
+  "what": "The edit shows its diff before anything is written: Save, Always allow edits here, or Don't.",
+  "file": "desktop/screens/mac-edit-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "desktop/screens/mac-edit-ask.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-edit-done",
+  "step": "edit-done",
+  "name": "Edit saved",
+  "group": "Edits",
+  "what": "Saved: the file on disk now says Priya.",
+  "file": "desktop/screens/mac-edit-done.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "desktop/screens/mac-edit-done.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-edit-undo",
+  "step": "edit-undo",
+  "name": "Edit undone",
+  "group": "Edits",
+  "what": "Undo put Sam back; the file on disk matches.",
+  "file": "desktop/screens/mac-edit-undo.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "desktop/screens/mac-edit-undo.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-cmd-ask",
+  "step": "cmd-ask",
+  "name": "Command ask",
+  "group": "Commands",
+  "what": "npm test asks first. No undo note: commands have no Undo now.",
+  "file": "desktop/screens/mac-cmd-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "desktop/screens/mac-cmd-ask.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-cmd-result",
+  "step": "cmd-result",
+  "name": "Command result",
+  "group": "Commands",
+  "what": "Ran inside the macOS Seatbelt sandbox, exit 0, output in the row. No Undo on commands.",
+  "file": "desktop/screens/mac-cmd-result.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "desktop/screens/mac-cmd-result.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-settings",
+  "step": "settings",
+  "name": "Settings card",
+  "group": "Settings",
+  "what": "Files and terminal settings on the Mac: sandbox shows \"macOS Seatbelt\".",
+  "file": "desktop/screens/mac-settings.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:05:00Z",
+    "file": "desktop/screens/mac-settings.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ }
+]

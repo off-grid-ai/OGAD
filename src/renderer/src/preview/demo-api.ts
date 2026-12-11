@@ -3,6 +3,8 @@
 // preview (preview.html) and the app-boundary test harness both use it. It is UI only: nothing loads,
 // nothing is saved, and any call not listed here answers `undefined`.
 
+import { normalizeWorkspaceSettings } from '@offgrid/workspace'
+
 export const DEMO_PROJECTS = Array.from({ length: 12 }, (_, index) => {
   const suffix = index === 0 ? 'Alpha' : index === 1 ? 'Beta' : String(index + 1).padStart(2, '0')
   return {
@@ -91,6 +93,15 @@ export function createDemoApi(overrides: Record<string, unknown> = {}): Record<s
     // Main answers 'rag:active-streams' with a list, empty when nothing is streaming. The generic
     // async default answers undefined, which the chat's reattach cannot iterate.
     getActiveRagStreams: async () => [],
+    // Files and terminal (preload `workspace`): the default settings, no folders shared.
+    workspace: {
+      getSettings: async () => normalizeWorkspaceSettings({}),
+      onSettingsChanged: eventSubscription,
+      sandboxStatus: async () => ({ kind: 'none', available: false, detail: '' }),
+      answer: async () => undefined,
+      stopRun: async () => undefined,
+      undo: async () => ({ ok: true })
+    },
     actions: {
       onGatePending: eventSubscription,
       onOutcome: eventSubscription,
