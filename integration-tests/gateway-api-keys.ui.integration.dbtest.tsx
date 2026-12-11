@@ -43,6 +43,7 @@ import {
   setGatewayApiKeyRequired
 } from '../src/main/model-server'
 import { keepLoadedState } from '../src/main/model-server/keep-loaded'
+import { getSettings } from '../src/main/database'
 let base: string
 beforeAll(async () => {
   const probe = net.createServer()
@@ -179,6 +180,8 @@ it('creates, replaces, and revokes keys from Gateway with one-time disclosure', 
     // The Gateway screen also reads who it serves; this journey runs it for one person.
     getLlmSettings: async () => ({ gatewayMode: 'single' }),
     keepLoadedModels: async () => keepLoadedState(),
+    // The Network switch reads its saved value from the real settings store.
+    getSettings: async () => getSettings(),
     createGatewayApiKey: async (...args: Parameters<typeof createGatewayApiKey>) =>
       createGatewayApiKey(...args),
     revokeGatewayApiKey: async (id: string) => revokeGatewayApiKey(id),
@@ -253,7 +256,8 @@ it('keeps Gateway visible when API key storage is locked on entry', async () => 
   ;(window as unknown as { api: Record<string, unknown> }).api = {
     gatewayApiKeys: async () => gatewayApiKeySettings(),
     getLlmSettings: async () => ({ gatewayMode: 'single' }),
-    keepLoadedModels: async () => keepLoadedState()
+    keepLoadedModels: async () => keepLoadedState(),
+    getSettings: async () => getSettings()
   }
   keychainLocked = true
   try {
