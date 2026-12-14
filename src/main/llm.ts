@@ -18,6 +18,7 @@ import { modelMetadataFile, resolveModelReference } from './model-paths'
 import {
   modelsDir as getModelsDir,
   binRoots,
+  exe,
   isPackaged,
   isPackagedHost,
   requireModelStorage
@@ -87,7 +88,8 @@ import { modalityQueue } from './modality-queue/queue'
 import { engineSpawnEnv } from './llm/spawn-env'
 import { gpuDeviceAvailable, offloadedLayerShare, probedGpuMemoryMB } from './llm/gpu-device-probe'
 import { shouldAutoRecover } from './llm/crash-policy'
-import { engineCandidates, nativeLadder } from './backend-facts'
+import { engineCandidates, nativeLadder, type NativeStep } from './backend-facts'
+import { ogaiEPackDir, ogaiEServerPath } from './ogai-e'
 import { modelStartupQuietLimit, startupStalled } from './llm/startup-timeout'
 import { waitForEngineResumeHealth } from './engine-resume-health'
 import { getBackendPreference } from './backend-preferences'
@@ -1682,25 +1684,30 @@ export class LLMService {
     // Try CUDA on NVIDIA, Vulkan on other GPUs, then the CPU-only engine.
     // macOS has its own Metal engines, so the absent CUDA/Vulkan paths are skipped.
     const roots = binRoots()
-    const serverPaths = await nativeLadder(
-      'llm',
-      undefined,
-      getBackendPreference('llm'),
-      requiresPrism
-    )
+    // An OGAI-E pack runs only on OGAI-E (its weight formats are OGAI-E's own); every other model keeps its ladder.
+    const ogaiEPack = ogaiEPackDir(this.modelPath)
+    const ogaiEServer = ogaiEPack ? ogaiEServerPath(roots, exe) : null
+    const serverPaths: NativeStep[] = ogaiEPack
+      ? ogaiEServer
+        ? [{ path: ogaiEServer, backend: 'cpu', cpuOnly: true }]
+        : []
+      : await nativeLadder('llm', undefined, getBackendPreference('llm'), requiresPrism)
     this.backendFallbackReason =
       serverPaths[0]?.cpuOnly && this.recoveryModel && this.hasDeviceFault()
         ? 'The GPU stopped responding.'
         : undefined
-    const candidates = await engineCandidates('llm', undefined, requiresPrism)
+    const candidates = ogaiEPack ? [] : await engineCandidates('llm', undefined, requiresPrism)
     const firstGpu = candidates.find((candidate) => candidate.backend !== 'cpu')
-    if (serverPaths[0]?.cpuOnly || (firstGpu && serverPaths[0]?.path !== firstGpu.id)) {
+    if (!ogaiEPack && (serverPaths[0]?.cpuOnly || (firstGpu && serverPaths[0]?.path !== firstGpu.id))) {
       const skipped = candidates.find(
         (candidate) => candidate.backend !== 'cpu' && !candidate.usable
       )
       if (skipped?.reason) this.backendFallbackReason = backendReasonText(skipped.reason)
     }
     if (!serverPaths.length) {
+      if (ogaiEPack) {
+        throw new Error('This model is an OGAI-E pack and needs the OGAI-E engine, which is missing from this build.')
+      }
       if (requiresPrism) {
         throw new Error(
           'Bonsai 2 requires the bundled Prism llama.cpp engine, which is missing from this build.'
