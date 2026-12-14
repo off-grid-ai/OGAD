@@ -22,6 +22,19 @@ async function routingModelOnDisk(): Promise<boolean> {
 
 const ROUTING_MODEL_LOADING = Symbol('routing model loading')
 
+/**
+ * A web address in the message: http(s)://..., www...., or a bare domain with a path
+ * (github.com/org/repo). The path is required for a bare domain so "file.txt" or "Node.js"
+ * do not count.
+ */
+const WEB_ADDRESS =
+  /\bhttps?:\/\/\S+|\bwww\.[a-z0-9-]+(?:\.[a-z0-9-]+)+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\/\S*/i
+
+/** Whether the message holds a web address, so read_url can open it. */
+export function containsWebAddress(query: string): boolean {
+  return WEB_ADDRESS.test(query)
+}
+
 /** The semantic ranking, or ROUTING_MODEL_LOADING when MiniLM is still loading after the wait. */
 function withinRoutingWait<T>(
   work: Promise<T>,
@@ -34,6 +47,25 @@ function withinRoutingWait<T>(
     timer = setTimeout(() => resolve(ROUTING_MODEL_LOADING), waitMs)
   })
   return Promise.race([work, loading]).finally(() => clearTimeout(timer))
+}
+
+/**
+ * Tools offered and kept through the budget whatever routing says: one the message names, the
+ * project or memory scope's search, and read_url when the message holds a link. A message with a
+ * link is about that page. "Explain this repository: github.com/..." shares no word with
+ * read_url's description and MiniLM did not rank it, so the model got no tools and guessed the
+ * page from its address.
+ */
+function isExplicitlyRequested(
+  schema: unknown,
+  query: string,
+  scopeToolName: string | null
+): boolean {
+  const name = (schema as { function?: { name?: unknown } }).function?.name
+  if (typeof name !== 'string') return false
+  if (name === scopeToolName) return true
+  if (name === 'read_url' && containsWebAddress(query)) return true
+  return query.toLowerCase().includes(name.toLowerCase())
 }
 
 export async function selectChatToolSchemas(
@@ -131,13 +163,9 @@ export async function selectChatToolSchemas(
     : options.allMemory
       ? 'search_memory'
       : null
-  const explicitlyNamedTools = rawTools.filter((schema) => {
-    const name = (schema as { function?: { name?: unknown } }).function?.name
-    return (
-      typeof name === 'string' &&
-      (name === scopeToolName || query.toLowerCase().includes(name.toLowerCase()))
-    )
-  })
+  const explicitlyNamedTools = rawTools.filter((schema) =>
+    isExplicitlyRequested(schema, query, scopeToolName)
+  )
   if (explicitlyNamedTools.length) {
     const explicitNames = new Set(explicitlyNamedTools)
     relevantTools = [
