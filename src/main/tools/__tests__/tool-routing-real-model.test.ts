@@ -19,6 +19,7 @@ import { enabledToolSchemas } from '../../tools'
 import { contextualToolRoutingText, selectRelevantToolsSemantic } from '../tool-embedding-ranking'
 import { embedTexts } from '../../embeddings-core'
 import { resolveTransformersPackage } from '../../model-paths'
+import { selectChatToolSchemas } from '../chat-tool-selection'
 
 const MODEL = 'Xenova/all-MiniLM-L6-v2'
 const root = process.env.OFFGRID_ROUTING_MODEL_DIR
@@ -58,5 +59,22 @@ describe.skipIf(!onDisk)('tool routing with the real model', () => {
       'read_url'
     )
     expect(await routedTo('Fetch the text of https://example.org')).toContain('read_url')
+  }, 60_000)
+
+  it('offers read_url to a chat message that links a page without asking to read it', async () => {
+    const dir = path.resolve(root!)
+    const embed = async (text: string): Promise<number[]> =>
+      (await embedTexts([text], MODEL, dir, undefined, ['cpu'], [dir]))[0]!
+    const tools = (await enabledToolSchemas([])).map((tool) => tool.schema)
+    // Sent to a remote model on 14 Dec 2026; the model got no tools and guessed the repository.
+    const { tools: offered } = await selectChatToolSchemas(
+      'Hello, how are you doing? Can you explain what is being done in this repository: http://github.com/off-grid-ai/qwen4-phone',
+      tools,
+      [],
+      { contextSize: 4_096, conversationId: 'real-model-link', embed, semanticWaitMs: 30_000 }
+    )
+    expect(offered.map((tool) => (tool as { function: { name: string } }).function.name)).toContain(
+      'read_url'
+    )
   }, 60_000)
 })
