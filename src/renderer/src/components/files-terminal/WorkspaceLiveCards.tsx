@@ -49,6 +49,8 @@ function AskCard({
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(ask.kind === 'command' ? ask.command : '')
   const primary = useRef<HTMLButtonElement>(null)
+  const card = useRef<HTMLDivElement>(null)
+  const editor = useRef<HTMLTextAreaElement>(null)
   const pending = !answered
   // An emptied command can't be run, and an edited one can't be saved as the rule offered for the
   // command as asked: Always allow shows only for the command unchanged.
@@ -84,13 +86,28 @@ function AskCard({
   }
   const no = (): void => answer(streamId, ask, { choice: 'deny' })
 
-  const onKeyDown = (event: React.KeyboardEvent): void => {
-    if (!pending) return
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      no()
-    }
+  // Escape anywhere inside the card says no. Listened for on the card itself, which holds the
+  // buttons and the editor that the key comes from.
+  const onEscape = useRef<() => void>(() => {})
+  onEscape.current = () => {
+    if (pending) no()
   }
+  useEffect(() => {
+    const element = card.current
+    if (!element) return
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      onEscape.current()
+    }
+    element.addEventListener('keydown', onKeyDown)
+    return () => element.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  // Editing the command puts the cursor in it.
+  useEffect(() => {
+    if (editing) editor.current?.focus()
+  }, [editing])
 
   const icon =
     ask.kind === 'command' ? (
@@ -127,9 +144,9 @@ function AskCard({
 
   return (
     <div
+      ref={card}
       role="group"
       aria-label="Waiting for your answer"
-      onKeyDown={onKeyDown}
       className={`w-full max-w-[85%] overflow-hidden rounded-xl border bg-card/80 backdrop-blur transition-[border-color,box-shadow,opacity] duration-150 ${
         pending
           ? 'border-primary/50 shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_12%,transparent)]'
@@ -152,7 +169,7 @@ function AskCard({
                   yes()
                 }
               }}
-              autoFocus
+              ref={editor}
               rows={Math.min(6, draft.split('\n').length + 1)}
               aria-label="Command"
               className="w-full resize-none rounded-lg border border-border bg-background px-2.5 py-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
