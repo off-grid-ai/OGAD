@@ -632,7 +632,7 @@ export class WorkspaceToolExtension implements ToolExtension {
     if ('result' in outcome) return outcome.result
     const runId = runIdFromRecord(outcome.record)
     const finished = runId ? waitForRun(runId) : undefined
-    if (!runId || !finished) return { text: 'Error: the command did not start.', status: 'failed' }
+    if (!runId || finished === undefined) return { text: 'Error: the command did not start.', status: 'failed' }
     ctx?.onLiveOutput?.({ kind: 'run_started', runId, command, shown: shown(cwd), sandboxed })
     const off = onRunOutput(runId, (chunk) =>
       ctx?.onLiveOutput?.({ kind: 'run_output', runId, chunk })
