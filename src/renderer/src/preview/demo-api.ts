@@ -92,15 +92,15 @@ export function createDemoApi(overrides: Record<string, unknown> = {}): Record<s
     proOn: eventSubscription,
     // Main answers 'rag:active-streams' with a list, empty when nothing is streaming. The generic
     // async default answers undefined, which the chat's reattach cannot iterate.
-    getActiveRagStreams: async () => [],
+    getActiveRagStreams: () => Promise.resolve([]),
     // Files and terminal (preload `workspace`): the default settings, no folders shared.
     workspace: {
-      getSettings: async () => normalizeWorkspaceSettings({}),
+      getSettings: () => Promise.resolve(normalizeWorkspaceSettings({})),
       onSettingsChanged: eventSubscription,
-      sandboxStatus: async () => ({ kind: 'none', available: false, detail: '' }),
-      answer: async () => undefined,
-      stopRun: async () => undefined,
-      undo: async () => ({ ok: true })
+      sandboxStatus: () => Promise.resolve({ kind: 'none', available: false, detail: '' }),
+      answer: () => Promise.resolve(undefined),
+      stopRun: () => Promise.resolve(undefined),
+      undo: () => Promise.resolve({ ok: true })
     },
     actions: {
       onGatePending: eventSubscription,
