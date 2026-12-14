@@ -2,11 +2,12 @@ import { spawnSync } from 'node:child_process'
 import net from 'node:net'
 import {
   GATEWAY_HOST,
-  ISOLATED_GATEWAY_PORT,
+  GATEWAY_PORT,
   ISOLATED_PORT_OFFSET,
   LLAMA_SERVER_PORT,
   MEDIA_PORT
 } from '../../src/shared/ports'
+import { targetIsPackaged } from './launch'
 
 /**
  * Precondition guard for specs that assert against the FIXED engine ports.
@@ -30,10 +31,23 @@ import {
  * "passed" without testing anything. A failure that names the owner is one you can act on.
  */
 
-const ENGINE_PORTS: { port: number; what: string }[] = [
-  { port: ISOLATED_GATEWAY_PORT, what: 'gateway' },
+/**
+ * How far the launched app moves its ports. An unpackaged run on a throwaway profile moves them by
+ * ISOLATED_PORT_OFFSET; the packaged app (OFFGRID_E2E_TARGET=packaged) keeps the fixed ports even
+ * on a throwaway profile (see preferredPort in src/main/free-port.ts).
+ */
+const portOffset = (): number => (targetIsPackaged() ? 0 : ISOLATED_PORT_OFFSET)
+
+/** The gateway port of the app the specs launch. */
+export const e2eGatewayPort = (): number => GATEWAY_PORT + portOffset()
+
+/** The llama-server port of the app the specs launch. */
+export const e2eLlamaPort = (): number => LLAMA_SERVER_PORT + portOffset()
+
+const enginePorts = (): { port: number; what: string }[] => [
+  { port: e2eGatewayPort(), what: 'gateway' },
   { port: MEDIA_PORT, what: 'media server' },
-  { port: LLAMA_SERVER_PORT + ISOLATED_PORT_OFFSET, what: 'llama-server' }
+  { port: e2eLlamaPort(), what: 'llama-server' }
 ]
 
 /**
@@ -56,7 +70,7 @@ export const portIsBusy = async (port: number, timeoutMs = 400): Promise<boolean
 /** Which canonical engine ports are already owned, as human-readable labels. */
 export const busyEnginePorts = async (): Promise<string[]> => {
   const checks = await Promise.all(
-    ENGINE_PORTS.map(async ({ port, what }) =>
+    enginePorts().map(async ({ port, what }) =>
       (await portIsBusy(port)) ? `${what} :${port}` : null
     )
   )
@@ -80,7 +94,7 @@ export const portOwner = (port: number): string => {
  */
 export const assertEnginePortsFree = async (): Promise<void> => {
   const owned = await Promise.all(
-    ENGINE_PORTS.map(async ({ port, what }) =>
+    enginePorts().map(async ({ port, what }) =>
       (await portIsBusy(port)) ? `${what} :${port} is held by ${portOwner(port)}` : null
     )
   )

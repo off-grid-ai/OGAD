@@ -9,11 +9,10 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { ISOLATED_GATEWAY_PORT } from '../src/shared/ports'
 import { ggufFile } from './helpers/gguf'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid } from './helpers/launch'
-import { assertEnginePortsFree } from './helpers/ports'
+import { assertEnginePortsFree, e2eGatewayPort } from './helpers/ports'
 import { closeAndWait, gotoScreen, mainWindow } from './helpers/windows'
 
 const SMALL = 'unsloth/Qwen3.5-0.8B-GGUF'
@@ -30,7 +29,7 @@ const ask = (model: string): Promise<string> =>
     const request = http.request(
       {
         host: '127.0.0.1',
-        port: ISOLATED_GATEWAY_PORT,
+        port: e2eGatewayPort(),
         path: '/v1/chat/completions',
         method: 'POST',
         headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }

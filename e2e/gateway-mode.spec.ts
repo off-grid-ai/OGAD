@@ -8,10 +8,9 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { ISOLATED_GATEWAY_PORT } from '../src/shared/ports'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid } from './helpers/launch'
-import { assertEnginePortsFree } from './helpers/ports'
+import { assertEnginePortsFree, e2eGatewayPort } from './helpers/ports'
 import { closeAndWait, gotoScreen, mainWindow } from './helpers/windows'
 
 let app: ElectronApplication | null = null
@@ -22,7 +21,7 @@ let profileDir: string
 const gatewaySettings = (): Promise<{ gatewayMode?: string; gatewayClients?: number | null }> =>
   new Promise((resolve, reject) => {
     const request = http.get(
-      { host: '127.0.0.1', port: ISOLATED_GATEWAY_PORT, path: '/v1/settings' },
+      { host: '127.0.0.1', port: e2eGatewayPort(), path: '/v1/settings' },
       (response) => {
         let raw = ''
         response.on('data', (chunk) => (raw += chunk))
