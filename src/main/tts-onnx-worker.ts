@@ -240,10 +240,21 @@ function piperProgress(id: number): (downloadedBytes: number, totalBytes: number
   }
 }
 
+let piperReported = false
+
+/** Tell the host the voice engine is up once a Piper voice has loaded, as Kokoro does, so Settings
+ *  stops showing "Loading model…". */
+function reportPiperReady(id: number): void {
+  if (piperReported) return
+  piperReported = true
+  port.post({ id, type: 'ready', device: 'cpu' } satisfies TtsWorkerResponse)
+}
+
 /** A Piper voice (CPU: a 60 MB model that speaks faster than real time without a GPU). */
 async function handlePiper(request: TtsWorkerRequest): Promise<string> {
   if (request.type === 'prepare') {
     await preparePiper(request.voice, piperDirectories(), piperProgress(request.id))
+    reportPiperReady(request.id)
     return 'cpu'
   }
   if (!request.text || !request.outputPath) throw new Error('Speech request is incomplete.')
@@ -254,6 +265,7 @@ async function handlePiper(request: TtsWorkerRequest): Promise<string> {
     piperDirectories(),
     piperProgress(request.id)
   )
+  reportPiperReady(request.id)
   if (!hasAudibleSamples(audio.samples)) throw new Error('Speech engine returned silent audio.')
   await writeFile(request.outputPath, pcm16Wav(audio.samples, audio.sampleRate))
   return 'cpu'
