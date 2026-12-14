@@ -106,11 +106,11 @@ export function reapOrphanEngines(ours: (command: string) => boolean): number {
     return 0
   }
   for (const row of rows) {
-    const match = /^\s*(\d+)\s+(\d+)\s+(.+)$/.exec(row)
-    if (!match) continue
-    const pid = Number(match[1])
-    const ppid = Number(match[2])
-    const command = match[3] ?? ''
+    const [pidText = '', ppidText = '', ...rest] = row.trim().split(/\s+/)
+    const pid = Number(pidText)
+    const ppid = Number(ppidText)
+    const command = rest.join(' ')
+    if (!/^\d+$/.test(pidText) || !/^\d+$/.test(ppidText) || !command) continue
     if (pid === process.pid || !ours(command)) continue
     if (ppid === process.pid || !isOrphanAdopter(ppid)) continue
     try {
