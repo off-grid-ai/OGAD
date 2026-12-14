@@ -191,22 +191,49 @@ export function phonemeSegments(text: string): PhonemeSegment[] {
     'gu'
   )
   let lead = ''
-  for (const [, words = '', marks = ''] of text.matchAll(pattern)) {
+  for (const [, guardedWords = '', marks = ''] of guardNumbers(text).matchAll(pattern)) {
+    const words = unguardNumbers(guardedWords)
     if (!words.trim() && !marks) continue
+    const opening = trailingRun(marks, OPENING_PUNCTUATION)
+    const closing = marks.slice(0, marks.length - opening.length)
+    const previous = segments.at(-1)
     if (!words.trim()) {
-      // Marks with no words before them open the next run (a reply that starts with « or ¿).
-      lead += marks
+      // Marks with no words of their own: closing ones end the run before them ("Bonjour! ?"),
+      // opening ones open the next run (a reply that starts with « or ¿).
+      if (previous) {
+        segments[segments.length - 1] = {
+          ...previous,
+          punctuation: previous.punctuation + kokoroPunctuation(closing)
+        }
+        lead += opening
+      } else {
+        lead += marks
+      }
       continue
     }
-    const opening = trailingRun(marks, OPENING_PUNCTUATION)
     segments.push({
       lead: kokoroPunctuation(lead),
       words: words.trim(),
-      punctuation: kokoroPunctuation(marks.slice(0, marks.length - opening.length))
+      punctuation: kokoroPunctuation(closing)
     })
     lead = opening
   }
   return segments
+}
+
+// A comma or full stop between digits is part of the number ("3,14", "1.000"): eSpeak reads it as
+// the decimal or grouping separator only when the number reaches it whole.
+const NUMBER_COMMA = '\uE000'
+const NUMBER_STOP = '\uE001'
+
+function guardNumbers(text: string): string {
+  return text.replace(/(\d)([.,])(?=\d)/g, (_, digit: string, mark: string) =>
+    digit + (mark === ',' ? NUMBER_COMMA : NUMBER_STOP)
+  )
+}
+
+function unguardNumbers(text: string): string {
+  return text.replaceAll(NUMBER_COMMA, ',').replaceAll(NUMBER_STOP, '.')
 }
 
 /** Join phonemized segments the way misaki does: punctuation attached to its words, one space. */

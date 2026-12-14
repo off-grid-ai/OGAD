@@ -146,6 +146,15 @@ describe('non-English Kokoro voices on the ONNX engine', () => {
       { lead: '', words: 'dijo', punctuation: '' },
       { lead: '«', words: 'él', punctuation: '».' }
     ])
+    // A number keeps its decimal comma, so eSpeak says "trois virgule quatorze".
+    expect(phonemeSegments('Il coûte 3,14 euros, ou 1.000 au total.')).toEqual([
+      { lead: '', words: 'Il coûte 3,14 euros', punctuation: ',' },
+      { lead: '', words: 'ou 1.000 au total', punctuation: '.' }
+    ])
+    // Marks after a space still close the words before them.
+    expect(phonemeSegments('Bonjour!  ?')).toEqual([
+      { lead: '', words: 'Bonjour', punctuation: '!?' }
+    ])
     expect(
       joinPhonemeSegments([
         { lead: '', phonemes: 'bɔ̃ʒˈuʁ', punctuation: ',' },
