@@ -11,6 +11,7 @@ import {
 } from './embedding-model-choice'
 import { modelsDir, requireModelStorage } from './runtime-env'
 import { modelDownloadQueue, type DownloadResult } from './models/download-queue'
+import { downloadFailureMessage } from './models/download-error'
 
 export interface EmbeddingSetupFile {
   name: string
@@ -90,7 +91,7 @@ async function fetchEmbeddingFiles(
       const url = `https://huggingface.co/${id}/resolve/main/${file.name}`
       const response = await fetch(url, { signal })
       if (!response.ok || !response.body)
-        throw new Error(`Model download failed: HTTP ${response.status}`)
+        throw new Error(`HTTP ${response.status} for ${file.name}`)
       const length = Number(response.headers.get('content-length'))
       if (length > 0 && length !== file.sizeBytes)
         throw new Error('Model file size changed. Refresh the catalog.')
@@ -196,7 +197,8 @@ export function queueEmbeddingDownload(
             send(interrupted ? { status: 'failed', error: reason } : { status: 'cancelled' })
             return { success: false, error: reason }
           }
-          const message = error instanceof Error ? error.message : String(error)
+          // The same wording as a model download: a file Hugging Face removed or gates says so.
+          const message = downloadFailureMessage(error)
           send({ status: 'failed', error: message })
           return { success: false, error: message }
         }
