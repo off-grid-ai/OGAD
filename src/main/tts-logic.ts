@@ -99,6 +99,27 @@ export function onnxSpeaksLanguage(language: string): boolean {
   return code === 'en-us' || code === 'en-gb' || kokoroEspeakVoice(code) !== undefined
 }
 
+/** eSpeak's primary and secondary stress marks, written before a phoneme. */
+const STRESS_MARKS = new Set(['ˈ', 'ˌ'])
+
+/** The longest start of `text` made only of characters in `set`. */
+function leadingRun(text: string, set: ReadonlySet<string>): string {
+  let run = ''
+  for (const char of text) {
+    if (!set.has(char)) break
+    run += char
+  }
+  return run
+}
+
+/** The longest end of `text` made only of characters in `set`. */
+function trailingRun(text: string, set: ReadonlySet<string>): string {
+  const chars = [...text]
+  let start = chars.length
+  while (start > 0 && set.has(chars[start - 1] ?? '')) start -= 1
+  return chars.slice(start).join('')
+}
+
 /** eSpeak's multi-letter phonemes → Kokoro's single symbols (misaki `EspeakG2P.e2m`). */
 const ESPEAK_TO_KOKORO: Readonly<Record<string, string>> = {
   aɪ: 'I',
@@ -129,7 +150,8 @@ export function kokoroPhonemes(espeakIpa: string): string {
         word
           .split('_')
           .map((phoneme) => {
-            const [, stress = '', sound = ''] = /^([ˈˌ]*)(.*)$/u.exec(phoneme) ?? []
+            const stress = leadingRun(phoneme, STRESS_MARKS)
+            const sound = phoneme.slice(stress.length)
             return stress + (ESPEAK_TO_KOKORO[sound] ?? sound)
           })
           .join('')
@@ -144,7 +166,7 @@ export function kokoroPhonemes(espeakIpa: string): string {
 const KOKORO_PUNCTUATION = /[.,!?;:…—–"«»“”()¡¿]+/u
 
 /** Punctuation that opens what follows it (« ¿ ¡ “ and an opening parenthesis). */
-const OPENING_PUNCTUATION = /[«¿¡“(]+$/u
+const OPENING_PUNCTUATION = new Set(['«', '¿', '¡', '“', '('])
 
 /** Kokoro's vocabulary has no parentheses or en dashes: misaki reads them as « » and —. */
 const kokoroPunctuation = (marks: string): string =>
@@ -176,7 +198,7 @@ export function phonemeSegments(text: string): PhonemeSegment[] {
       lead += marks
       continue
     }
-    const opening = OPENING_PUNCTUATION.exec(marks)?.[0] ?? ''
+    const opening = trailingRun(marks, OPENING_PUNCTUATION)
     segments.push({
       lead: kokoroPunctuation(lead),
       words: words.trim(),
