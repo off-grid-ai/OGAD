@@ -2,7 +2,7 @@
 // one ONNX file and its config from rhasspy/piper-voices, downloaded once and checked against the
 // repository's md5; eSpeak NG phonemes in, 16-bit-ready float samples out, offline on every OS.
 
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createWriteStream, existsSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -81,7 +81,8 @@ async function voiceFiles(
   const config = await configResponse.text()
   let downloaded = 0
   onProgress?.(0, voice.bytes)
-  const partial = `${model}.part`
+  // Each download writes its own file: two preparations of one voice must not truncate each other.
+  const partial = `${model}.${randomUUID()}.part`
   try {
     const md5 = await download(url, partial, (bytes) => {
       downloaded += bytes
@@ -111,9 +112,18 @@ async function load(
   const { InferenceSession } = await import('onnxruntime-node')
   const session = await InferenceSession.create(files.model)
   // One Piper voice stays in memory: a person speaks with one voice at a time.
-  await releasePiper()
+  await releaseLoaded()
   loaded = { id, session, config }
   return loaded
+}
+
+// Preparing, speaking and releasing take turns, so loading voice B never disposes the session
+// voice A is still speaking with.
+let turn: Promise<unknown> = Promise.resolve()
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const run = turn.then(work, work)
+  turn = run.catch(() => {})
+  return run
 }
 
 /** Download (once) and load a Piper voice, ready to speak. */
@@ -122,11 +132,21 @@ export async function preparePiper(
   dirs: PiperDirectories,
   onProgress?: PiperProgress
 ): Promise<void> {
-  await load(id, dirs, onProgress)
+  await inTurn(() => load(id, dirs, onProgress))
 }
 
 /** `text` spoken by the Piper voice `id`, as float samples at the voice's sample rate. */
 export async function synthesizePiper(
+  id: string,
+  text: string,
+  speed: number,
+  dirs: PiperDirectories,
+  onProgress?: PiperProgress
+): Promise<{ samples: Float32Array; sampleRate: number }> {
+  return inTurn(() => synthesize(id, text, speed, dirs, onProgress))
+}
+
+async function synthesize(
   id: string,
   text: string,
   speed: number,
@@ -161,7 +181,11 @@ export async function synthesizePiper(
 }
 
 /** Let the loaded Piper voice go (the helper is closing, or another voice takes its place). */
-export async function releasePiper(): Promise<void> {
+export function releasePiper(): Promise<void> {
+  return inTurn(releaseLoaded)
+}
+
+async function releaseLoaded(): Promise<void> {
   const previous = loaded
   loaded = null
   await previous?.session.release().catch(() => {})
