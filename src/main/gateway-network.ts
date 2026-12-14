@@ -11,8 +11,16 @@ export function gatewayOnNetwork(): boolean {
 
 /** Save the switch and bind the running gateway again, so the change holds now. */
 export async function setGatewayOnNetwork(on: boolean): Promise<void> {
+  const previous = gatewayOnNetwork()
   saveSetting(GATEWAY_ON_NETWORK_SETTING, on)
-  await rebindModelServer()
+  try {
+    await rebindModelServer()
+  } catch (error) {
+    // The gateway did not bind again. Keep the saved switch where the person last saw it, so the
+    // next start does not open the gateway to the network they just closed it to.
+    saveSetting(GATEWAY_ON_NETWORK_SETTING, previous)
+    throw error
+  }
 }
 
 /** At boot, before the gateway starts: it reads the saved switch from here. */
