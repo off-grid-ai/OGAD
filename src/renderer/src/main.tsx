@@ -4,6 +4,7 @@ import { applyTheme, getThemeMode, onThemeModeChanged } from './theme'
 import { applyUiAnimations, uiAnimationsOn, UI_ANIMATIONS_CHANGED } from './ui-animations'
 import { initFocusModality } from './lib/focus-modality'
 import { initScrollActivity } from './lib/scroll-activity'
+import { initWheelZoom } from './lib/wheel-zoom'
 import { applyAppLanguage } from './lib/app-language'
 import { cspNonce, initShadowStyleNonce } from './lib/shadow-style-nonce'
 
@@ -19,6 +20,9 @@ initFocusModality()
 
 // Scroll bars appear only while something scrolls (main.css paints them on data-scrolling).
 initScrollActivity()
+
+// Cmd + mouse wheel zooms on macOS, as Ctrl + wheel does elsewhere.
+initWheelZoom()
 
 import { StrictMode, type FC } from 'react'
 import { MotionConfig } from 'motion/react'

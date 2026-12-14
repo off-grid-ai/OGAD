@@ -57,7 +57,8 @@ function watch(win: BrowserWindow): void {
     contents.setZoomLevel(currentLevel())
     contents.setVisualZoomLevelLimits(1, 1).catch(() => {})
   })
-  // Ctrl/Cmd + mouse wheel. Chromium reports the direction and leaves the zoom to the app.
+  // Ctrl + mouse wheel on Windows and Linux: Chromium reports the direction and leaves the zoom to
+  // the app. macOS reports nothing, so its Cmd + wheel comes from the renderer (lib/wheel-zoom.ts).
   contents.on('zoom-changed', (_event, direction) => {
     stepWindowZoom(direction === 'in' ? 1 : -1)
   })
