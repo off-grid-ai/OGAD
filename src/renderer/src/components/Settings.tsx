@@ -349,7 +349,11 @@ export function Settings({
                   <SettingsCard
                     key={slot.id}
                     title={SETTINGS_SECTION_TITLES['pro-plan'] ?? 'Your Pro plan'}
-                    summary="Get Pro, or enter the license key you bought."
+                    summary={
+                      __OFFGRID_PRO__
+                        ? 'Get Pro, or enter the license key you bought.'
+                        : 'Get Pro: a one-time purchase.'
+                    }
                     delay={slot.delay}
                   >
                     <ProPlanUnlock />
