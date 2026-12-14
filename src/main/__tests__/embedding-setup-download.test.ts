@@ -51,7 +51,7 @@ it('honors cancellation before it starts a network download', async () => {
     expect(host.requests).toEqual([])
 
     // The same call without a cancel does reach the host (which has no such file).
-    await expect(downloadEmbeddingModel('Xenova/all-MiniLM-L6-v2')).rejects.toThrow('HTTP 404')
+    await expect(downloadEmbeddingModel('Xenova/all-MiniLM-L6-v2')).rejects.toThrow('is no longer on Hugging Face')
     expect(host.requests[0]?.path).toMatch(/^\/Xenova\/all-MiniLM-L6-v2\/resolve\/main\//)
   } finally {
     vi.unstubAllGlobals()
