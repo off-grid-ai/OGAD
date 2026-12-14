@@ -1,3 +1,34 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:3480b1d81e780725a15621abc05e4b765a8452147e7cc443d9fcb78e780f3758
-size 3062
+Voices for spoken replies
+
+eSpeak NG (https://github.com/espeak-ng/espeak-ng), WebAssembly build @echogarden/espeak-ng-emscripten:
+GPL-3.0-or-later. Phonemizes text for Kokoro and Piper voices.
+
+Kokoro-82M v1.0 (https://huggingface.co/hexgrad/Kokoro-82M): Apache-2.0.
+
+Piper voices (https://huggingface.co/rhasspy/piper-voices), downloaded on first use. Each voice's
+MODEL_CARD names its dataset; licences below:
+
+de_DE-thorsten-medium (de): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/de/de_DE/thorsten/medium
+pl_PL-gosia-medium (pl): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/pl/pl_PL/gosia/medium
+nl_NL-pim-medium (nl): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/nl/nl_NL/pim/medium
+nl_BE-nathalie-medium (nl-BE): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/nl/nl_BE/nathalie/medium
+ru_RU-dmitri-medium (ru): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/ru/ru_RU/dmitri/medium
+ru_RU-denis-medium (ru): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/ru/ru_RU/denis/medium
+uk_UA-tetiana-high (uk): Apache-2.0. https://huggingface.co/rhasspy/piper-voices/tree/main/uk/uk_UA/tetiana/high
+ar_JO-clartts-medium (ar): CC-BY-4.0. https://huggingface.co/rhasspy/piper-voices/tree/main/ar/ar_JO/clartts/medium
+sv_SE-nst-medium (sv): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/sv/sv_SE/nst/medium
+da_DK-talesyntese-medium (da): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/da/da_DK/talesyntese/medium
+no_NO-talesyntese-medium (nb): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/no/no_NO/talesyntese/medium
+fi_FI-harri-medium (fi): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/fi/fi_FI/harri/medium
+cs_CZ-jirka-medium (cs): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/cs/cs_CZ/jirka/medium
+sk_SK-lili-medium (sk): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/sk/sk_SK/lili/medium
+el_GR-rapunzelina-medium (el): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/el/el_GR/rapunzelina/medium
+hu_HU-anna-medium (hu): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/hu/hu_HU/anna/medium
+ro_RO-mihai-medium (ro): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/ro/ro_RO/mihai/medium
+vi_VN-vais1000-medium (vi): CC-BY-4.0. https://huggingface.co/rhasspy/piper-voices/tree/main/vi/vi_VN/vais1000/medium
+ca_ES-upc_ona-medium (ca): CC-BY-SA-3.0. https://huggingface.co/rhasspy/piper-voices/tree/main/ca/ca_ES/upc_ona/medium
+bg_BG-dimitar-medium (bg): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/bg/bg_BG/dimitar/medium
+ne_NP-chitwan-medium (ne): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/ne/ne_NP/chitwan/medium
+lv_LV-aivars-medium (lv): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/lv/lv_LV/aivars/medium
+sl_SI-artur-medium (sl): CC-BY-4.0. https://huggingface.co/rhasspy/piper-voices/tree/main/sl/sl_SI/artur/medium
+pt_PT-tugão-medium (pt-PT): CC0. https://huggingface.co/rhasspy/piper-voices/tree/main/pt/pt_PT/tugão/medium
