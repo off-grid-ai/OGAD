@@ -77,3 +77,71 @@ describe('chat tool selection while the embedding model is unavailable', () => {
     expect(names(result.tools)).toContain('calendar_events')
   })
 })
+
+describe('chat tool selection for a message that holds a link', () => {
+  const READ_URL = tool(
+    'read_url',
+    'Fetch a web page and return its readable text. Use to read a specific URL (e.g. one from web_search). Requires network.'
+  )
+  const WEB_SEARCH = tool(
+    'web_search',
+    "Search the web and return the top results (title, URL, snippet). Use for current events or facts not in the user's memory. Requires network."
+  )
+  // MiniLM answers in time but finds nothing alike: every text gets its own direction.
+  const unrelatedEmbed = (): ((text: string) => Promise<number[]>) => {
+    const seen = new Map<string, number>()
+    return async (text) => {
+      if (!seen.has(text)) seen.set(text, seen.size)
+      return Array.from({ length: 256 }, (_, i) => (i === seen.get(text) ? 1 : 0))
+    }
+  }
+
+  it('offers read_url for a repository link the request never calls a URL', async () => {
+    const result = await selectChatToolSchemas(
+      'Hello, how are you doing? Can you explain what is being done in this repository: http://github.com/off-grid-ai/qwen4-phone',
+      [WEATHER, WEB_SEARCH, READ_URL],
+      [],
+      {
+        contextSize: 4_096,
+        conversationId: 'chat-tool-selection-link',
+        embed: unrelatedEmbed(),
+        semanticWaitMs: 1_000
+      }
+    )
+
+    expect(names(result.tools)).toContain('read_url')
+    expect(result.protectedToolCount).toBeGreaterThanOrEqual(1)
+  })
+
+  it('offers read_url for a bare domain with a path', async () => {
+    const result = await selectChatToolSchemas(
+      'what does github.com/off-grid-ai/qwen4-phone do?',
+      [WEATHER, READ_URL],
+      [],
+      {
+        contextSize: 16_384,
+        conversationId: 'chat-tool-selection-bare-link',
+        embed: unrelatedEmbed(),
+        semanticWaitMs: 1_000
+      }
+    )
+
+    expect(names(result.tools)).toContain('read_url')
+  })
+
+  it('does not offer read_url for a dotted name that is not a web address', async () => {
+    const result = await selectChatToolSchemas(
+      'explain how the Node.js event loop handles file.txt reads',
+      [WEATHER, READ_URL],
+      [],
+      {
+        contextSize: 16_384,
+        conversationId: 'chat-tool-selection-no-link',
+        embed: unrelatedEmbed(),
+        semanticWaitMs: 1_000
+      }
+    )
+
+    expect(names(result.tools)).not.toContain('read_url')
+  })
+})
