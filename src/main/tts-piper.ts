@@ -40,7 +40,8 @@ async function download(
 ): Promise<string> {
   const response = await fetch(url)
   if (!response.ok || !response.body) throw new Error(`Voice download failed (${response.status}).`)
-  const md5 = createHash('md5')
+  // The voice repository publishes md5 checksums; this checks a public file arrived whole, nothing secret.
+  const md5 = createHash('md5') // NOSONAR: integrity check against the upstream md5, not security.
   const body = Readable.fromWeb(response.body as import('node:stream/web').ReadableStream)
   body.on('data', (chunk: Buffer) => {
     md5.update(chunk)
