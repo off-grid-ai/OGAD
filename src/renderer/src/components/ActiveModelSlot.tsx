@@ -267,9 +267,18 @@ export function ActiveModelSlot(props: {
                 </span>
                 {remoteMark}
               </span>
-              <span className="flex shrink-0 items-center gap-2 text-xs text-neutral-500">
+              {/* A long detail (an endpoint URL) truncates, full text on hover; the model name
+                  keeps its room. */}
+              <span className="flex min-w-0 items-center gap-2 text-xs text-neutral-500">
                 {active?.capabilities}
-                {active?.detail}
+                {active?.detail ? (
+                  <span
+                    className="min-w-0 truncate"
+                    title={typeof active.detail === 'string' ? active.detail : undefined}
+                  >
+                    {active.detail}
+                  </span>
+                ) : null}
                 {status}
               </span>
               {progress}
