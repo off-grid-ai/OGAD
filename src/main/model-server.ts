@@ -140,7 +140,7 @@ import {
   teamRuntimeStatus
 } from './model-server/team-runtimes'
 import type { GatewayRuntime } from '@offgrid/models'
-import { pipeline } from 'stream'
+import { pipeline, type Duplex } from 'stream'
 import { routerModelName } from '../shared/keep-loaded-plan'
 import { remoteTextVision } from '../shared/model-settings-rules'
 import {
@@ -2596,15 +2596,29 @@ export async function startModelServer(
     onIsolatedProfile()
   )
 ): Promise<void> {
+  await startGateway(port, false)
+}
+
+/** Start the gateway on `port`, or on the next free port above it unless `exactPort` holds it to
+ *  that one: a rebind keeps the URL clients already use, or fails. */
+async function startGateway(port: number, exactPort: boolean): Promise<void> {
   if (server || startingGateway) return
   startingGateway = true
   try {
     // Free on every interface and on loopback: a port another app holds on 127.0.0.1 only would
     // let local clients reach that app instead of this gateway.
-    const availablePort = await pickFreePort(port, (candidate) =>
-      isPortFreeOnAll(candidate, [GATEWAY_BIND_HOST, GATEWAY_HOST])
+    const availablePort = await pickFreePort(
+      port,
+      (candidate) => isPortFreeOnAll(candidate, [GATEWAY_BIND_HOST, GATEWAY_HOST]),
+      exactPort ? 1 : undefined
     )
-    if (availablePort === null) throw new Error(`No free gateway port on ${gatewayBindHost()}.`)
+    if (availablePort === null) {
+      throw new Error(
+        exactPort
+          ? `Gateway port ${port} is taken by another process.`
+          : `No free gateway port on ${gatewayBindHost()}.`
+      )
+    }
     boundGatewayPort = availablePort
   } catch (error) {
     startingGateway = false
@@ -3098,7 +3112,11 @@ export async function startModelServer(
   server.headersTimeout = 0 // no cap on time-to-headers
   server.keepAliveTimeout = 60_000
   // The paired browser extension's live socket (extension-bridge/). Every other upgrade is refused.
+  // closeAllConnections() leaves upgraded sockets open and close() waits for them, so they are
+  // kept here for a rebind to end.
   server.on('upgrade', (req, socket, head) => {
+    upgradedSockets.add(socket)
+    socket.once('close', () => upgradedSockets.delete(socket))
     if (!handleExtensionUpgrade(req, socket, head)) socket.destroy()
   })
 
@@ -3152,20 +3170,34 @@ export function gatewayBindHost(): string {
   return onNetworkSource() ? GATEWAY_BIND_HOST : GATEWAY_HOST
 }
 
+/** The open upgraded sockets (the browser extension's live link) of the running gateway. */
+const upgradedSockets = new Set<Duplex>()
+/** The port a rebind closed the gateway on and has not bound again yet. Set while a rebind runs
+ *  and after one fails, so the next rebind retries it; an intentional stop clears it. */
+let rebindPort: number | null = null
+
 /** Close a running gateway and bind it again on the same port, so a changed network switch holds
- *  at once: every open connection drops, and clients on this computer reconnect to the same URL. */
+ *  at once: every open connection drops, and clients on this computer reconnect to the same URL.
+ *  The port stays the same or the rebind fails; a failed rebind is retried by the next one. */
 export async function rebindModelServer(): Promise<void> {
   const running = server
-  if (!running) return
-  const port = boundGatewayPort
-  const closed = new Promise<void>((resolve) => running.once('close', () => resolve()))
-  stopModelServer()
-  running.closeAllConnections()
-  await closed
-  await startModelServer(port)
+  if (running) {
+    const port = boundGatewayPort
+    const closed = new Promise<void>((resolve) => running.once('close', () => resolve()))
+    stopModelServer()
+    rebindPort = port
+    running.closeAllConnections()
+    for (const socket of upgradedSockets) socket.destroy()
+    upgradedSockets.clear()
+    await closed
+  }
+  if (rebindPort === null) return
+  await startGateway(rebindPort, true)
+  rebindPort = null
 }
 
 export function stopModelServer(): void {
+  rebindPort = null
   shutdownKeepLoaded()
   server?.close()
   server = null

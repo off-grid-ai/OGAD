@@ -108,4 +108,29 @@ describe('gateway network switch', () => {
 
     expect(await connects('127.0.0.1')).toBe(false)
   })
+
+  // Another process takes the port on the network address while the gateway listens on this
+  // computer only, so turning the switch on cannot bind every interface on that port.
+  it.skipIf(!lanAddress)(
+    'a rebind keeps its port or fails, and the next rebind binds it once it is free',
+    async () => {
+      onNetwork = false
+      await startModelServer(port)
+      const holder = net.createServer()
+      await new Promise<void>((resolve, reject) => {
+        holder.once('error', reject)
+        holder.listen(port, lanAddress, () => resolve())
+      })
+
+      onNetwork = true
+      await expect(rebindModelServer()).rejects.toThrow(`Gateway port ${port} is taken`)
+      expect(await connects('127.0.0.1')).toBe(false)
+
+      await new Promise<void>((resolve) => holder.close(() => resolve()))
+      await rebindModelServer()
+
+      expect(getGatewayPort()).toBe(port)
+      expect(await connects('127.0.0.1')).toBe(true)
+    }
+  )
 })
