@@ -9,6 +9,7 @@
 import { execSync } from 'child_process'
 import { existsSync } from 'fs'
 import path from 'path'
+import { installedPerformancePackBin } from './performance-pack'
 import { binRoots, dataDir } from './runtime-env'
 
 /** Absolute path to a system tool, preferring fixed unwriteable locations over a PATH
@@ -80,10 +81,30 @@ function isOrphanAdopter(pid: number): boolean {
   }
 }
 
-function isOwnedByAnotherLiveProcess(pid: number): boolean {
+/** The folders this app's engines run from: updated engines in the profile, the performance pack
+ *  (installed, even before this run activates it) and the bundled ones. */
+function appEngineRoots(): string[] {
+  const pack = installedPerformancePackBin()
+  return [path.join(dataDir(), 'engines'), ...(pack ? [pack] : []), ...binRoots()]
+}
+
+/** True when `command` (a full `ps` command line) runs a binary from one of `roots`: the evidence
+ *  that a process was started by this app, not merely named like one of its engines. */
+export function startedFromAppEngines(
+  command: string,
+  roots: readonly string[] = appEngineRoots()
+): boolean {
+  return roots.some((root) => command.startsWith(path.resolve(root) + path.sep))
+}
+
+function isOwnedByAnotherLiveProcess(pid: number, command: string): boolean {
   const ownerPid = parentPid(pid)
   if (ownerPid === null) return true
-  if (ownerPid === process.pid || isOrphanAdopter(ownerPid)) return false
+  if (ownerPid === process.pid || ownerPid <= 1) return false
+  // `systemd --user` adopts a dead app's engines, but it also runs servers a person set up
+  // themselves (a service's /opt/llama/llama-server). Only an engine started from this app's own
+  // folders counts as adopted; anything else under it is left alone.
+  if (isOrphanAdopter(ownerPid) && startedFromAppEngines(command)) return false
   return processIsAlive(ownerPid)
 }
 
@@ -175,7 +196,7 @@ export function reapOrphanProcessesOnPort(
           console.warn(`[orphan] port ${port} held by non-${label} PID ${pid} — leaving it alone`)
           continue
         }
-        if (isOwnedByAnotherLiveProcess(Number(pid))) {
+        if (isOwnedByAnotherLiveProcess(Number(pid), img)) {
           liveOwners.add(Number(pid))
           console.warn(
             `[orphan] port ${port} belongs to a live ${label} owner (PID ${pid}) - leaving it alone`
@@ -208,7 +229,7 @@ export function reapOrphanProcessesOnPort(
           )
           continue
         }
-        if (isOwnedByAnotherLiveProcess(Number(pid))) {
+        if (isOwnedByAnotherLiveProcess(Number(pid), cmd)) {
           liveOwners.add(Number(pid))
           console.warn(
             `[orphan] port ${port} belongs to a live ${label} owner (PID ${pid}) - leaving it alone`
@@ -232,14 +253,12 @@ export function reapOrphanProcessesOnPort(
 
 const ENGINE_BINARY = /[\\/](?:llama-server|sd-server|whisper-server)(?:\.exe)?(?:\s|$)/
 
-/** The startup sweep: orphaned llama/sd/whisper servers started from this app's engine folders
- *  (updated engines in the profile, the performance pack, the bundled ones). */
+/** The startup sweep: orphaned llama/sd/whisper servers started from this app's engine folders.
+ *  It runs before the performance pack is activated, so the installed pack is read directly. */
 export function reapOrphanedAppEngines(): number {
-  const roots = [path.join(dataDir(), 'engines'), ...binRoots()].map(
-    (root) => path.resolve(root) + path.sep
-  )
+  const roots = appEngineRoots()
   return reapOrphanEngines(
-    (command) => ENGINE_BINARY.test(command) && roots.some((root) => command.startsWith(root))
+    (command) => ENGINE_BINARY.test(command) && startedFromAppEngines(command, roots)
   )
 }
 
