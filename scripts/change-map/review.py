@@ -90,6 +90,14 @@ def grouped_call(call, template, items):
     return {**call, 'template': template, 'by_name': {b: sorted(fs) for b, fs in files.items()}}
 
 
+def standing_rule_fits(rule, call):
+    """A standing rule answers a call of its kind; with `match`, only one whose words contain it."""
+    if not call.get('kind', '').startswith(rule['kind']):
+        return False
+    words = f"{call.get('title', '')} {call.get('text', '')}".lower()
+    return rule.get('match', '').lower() in words
+
+
 def without_cleared(call, cleared):
     """Drop what learned.json cleared. A single-name match takes out that name only; any other match
     (a phrase) drops the whole call, as before. An entry with a `kind` applies to that kind of call
@@ -340,9 +348,10 @@ def main(spec_path, out):
             print(f"  {c['kind']}: {c['text']}")
         calls = [dict(c) for c in spec['calls']]
     for c in calls:
-        rule = next((r for r in learned.get('standing', []) if c.get('kind', '').startswith(r['kind'])), None)
-        if rule and rule['choice'] in c.get('options', []):
-            c['recommended'] = rule['choice']
+        rule = next((r for r in learned.get('standing', []) if standing_rule_fits(r, c)), None)
+        option = rule and rule.get('option', rule['choice'])
+        if rule and option in c.get('options', []):
+            c['recommended'] = option
             c['standing'] = f"Standing rule: {rule['choice']}. {rule['why']}"
     proven += [f'Checked, not a copy: {x}' for x in spec.get('cleared', [])]
     group_of = {'writing': 'Scribe', 'notes': 'Notes'}

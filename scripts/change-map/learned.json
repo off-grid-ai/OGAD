@@ -50,10 +50,12 @@
       "at": "2026-12-09"
     },
     {
-      "kind": "download",
+      "kind": "product",
       "choice": "Ask before downloading a new model or voice the app picked on its own; the person's own pick downloads.",
       "why": "Mac chose 'Ask before downloading' for a reply's new-language voice, 9 Dec 2026.",
-      "at": "2026-12-09"
+      "at": "2026-12-09",
+      "match": "download",
+      "option": "Ask before downloading"
     }
   ],
   "patterns": []
