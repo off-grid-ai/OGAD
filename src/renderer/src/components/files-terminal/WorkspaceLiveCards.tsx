@@ -8,6 +8,7 @@ import {
   FolderSimple,
   FolderSimplePlus,
   PencilSimple,
+  PlugsConnected,
   Stop,
   Terminal,
   Warning
@@ -98,6 +99,8 @@ function AskCard({
       <PencilSimple className="size-4 shrink-0 text-primary" />
     ) : ask.kind === 'folder' ? (
       <FolderSimplePlus className="size-4 shrink-0 text-primary" />
+    ) : ask.kind === 'setup' ? (
+      <PlugsConnected className="size-4 shrink-0 text-primary" />
     ) : (
       <FolderSimple className="size-4 shrink-0 text-primary" />
     )
@@ -166,6 +169,15 @@ function AskCard({
           <DiffBlock diff={ask.diff} />
         </div>
       ) : null}
+      {ask.kind === 'setup' ? (
+        <ul className="mx-3 mt-2 space-y-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs">
+          {ask.items.map((item) => (
+            <li key={item} className="break-words">
+              {item}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {ask.kind === 'manage' && ask.items.length > 1 ? (
         <ul className="mx-3 mt-2 max-h-28 overflow-auto rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-muted-foreground">
           {ask.items.slice(0, 40).map((item) => (
@@ -186,6 +198,7 @@ function AskCard({
             ))
           : null}
         {ask.kind === 'manage' ? <p>{ask.reassurance}</p> : null}
+        {ask.kind === 'setup' ? <p>{ask.undo}</p> : null}
         {ask.kind === 'folder' ? <p>It can list and open files there. Changes still ask.</p> : null}
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-border px-3 py-2">
@@ -206,7 +219,9 @@ function AskCard({
                     ? ask.created
                       ? 'Create'
                       : 'Save'
-                    : 'Allow'}
+                    : ask.kind === 'setup'
+                      ? 'Set it up'
+                      : 'Allow'}
               <kbd className="ml-1 font-mono text-[10px] opacity-60">↵</kbd>
             </Button>
             {ask.kind === 'folder' ? (
@@ -256,7 +271,7 @@ function AskCard({
               className="ml-auto text-muted-foreground"
               onClick={no}
             >
-              {ask.kind === 'folder' ? 'No' : "Don't"}
+              {ask.kind === 'folder' ? 'No' : ask.kind === 'setup' ? 'Not now' : "Don't"}
               <kbd className="ml-1 font-mono text-[10px] opacity-60">esc</kbd>
             </Button>
           </>

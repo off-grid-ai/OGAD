@@ -43,6 +43,16 @@ export type WorkspaceAsk =
       /** "Always allow copies into Documents", when a folder rule may be offered. */
       offerAlways: { label: string; folder: string } | null
     }
+  | {
+      kind: 'setup'
+      id: string
+      /** "Add the GitHub connector" */
+      title: string
+      /** One line per thing that changes. */
+      items: string[]
+      /** Where to undo it ("You can remove it in Settings › Connectors."). */
+      undo: string
+    }
 
 export type WorkspaceChoice = 'run' | 'always' | 'chat' | 'deny'
 

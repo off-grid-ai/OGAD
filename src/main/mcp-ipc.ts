@@ -17,6 +17,9 @@ import {
 } from './mcp'
 import { registerToolExtension } from './tools'
 import { mcpConnectorToolExtension } from './tools/mcpConnectorToolExtension'
+import { createSelfSetupToolExtension } from './tools/selfSetupToolExtension'
+import { notifyConnectorsChanged } from './connector-events'
+import { deleteSkill, listSkills, saveSkill } from './skills'
 
 export function setupMcpIpc(): void {
   // Each row says whether it is live-only: read when asked, never synced into memory.
@@ -45,4 +48,17 @@ export function setupMcpIpc(): void {
 
   // Make connector tools available to chat (window.api.toolChat with connectors).
   registerToolExtension(mcpConnectorToolExtension)
+  // The assistant can set connectors and skills up from chat, after the person approves a card.
+  registerToolExtension(
+    createSelfSetupToolExtension({
+      connectors: () => listConnectors(),
+      addConnector: (c) => addConnector(c),
+      removeConnector: (id) => removeConnector(id),
+      testConnector: (id) => testConnector(id),
+      connectorsChanged: (id) => notifyConnectorsChanged(id),
+      skills: () => listSkills(),
+      saveSkill: (s) => saveSkill(s),
+      deleteSkill: (name) => deleteSkill(name)
+    })
+  )
 }
