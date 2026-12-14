@@ -208,7 +208,34 @@ export async function findFiles(
  *  exponentially. Group prefixes ("(?:", "(?=", "(?<name>") are read as plain "(" first. */
 export function nestedRepeat(pattern: string): boolean {
   const plain = pattern.replace(/\(\?(?:<[=!]|<[^>]*>|[:=!])/g, '(')
-  return /\((?:[^()\\]|\\.)*(?:[+*?}]|\|)(?:[^()\\]|\\.)*\)\s*(?:[+*?]|\{\d)/.test(plain)
+  // One pass over the innermost groups; a regex for this would itself backtrack.
+  let open = false
+  let repeats = false
+  for (let i = 0; i < plain.length; i += 1) {
+    const char = plain[i]
+    if (char === '\\') {
+      i += 1
+    } else if (char === '(') {
+      open = true
+      repeats = false
+    } else if (char === ')') {
+      if (open && repeats && quantifierAt(plain, i + 1)) return true
+      open = false
+    } else if (open && '+*?}|'.includes(char ?? '')) {
+      repeats = true
+    }
+  }
+  return false
+}
+
+/** Whether a quantifier (+ * ? or {n) starts at `from`, after any spaces. */
+function quantifierAt(text: string, from: number): boolean {
+  let at = from
+  while (at < text.length && /\s/.test(text[at] ?? '')) at += 1
+  const char = text[at]
+  return (
+    char === '+' || char === '*' || char === '?' || (char === '{' && /\d/.test(text[at + 1] ?? ''))
+  )
 }
 
 export async function searchText(
