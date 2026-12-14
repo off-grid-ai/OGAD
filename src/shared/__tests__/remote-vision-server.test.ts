@@ -204,4 +204,10 @@ describe('remoteModalityFromName', () => {
     for (const id of ['llama3.2', 'qwen2.5-7b-instruct', 'gpt-4o', 'mistral-small', 'stts-chat-7b'])
       expect(remoteModalityFromName(id)).toBeUndefined()
   })
+
+  it('reads the model name, not the folder it is kept in', () => {
+    expect(remoteModalityFromName('/home/piper/models/Qwen3-8B.gguf')).toBeUndefined()
+    expect(remoteModalityFromName('C:\\voices\\tts\\Llama-3.2-3B.gguf')).toBeUndefined()
+    expect(remoteModalityFromName('/models/whisper/mistral-7b.gguf')).toBeUndefined()
+  })
 })

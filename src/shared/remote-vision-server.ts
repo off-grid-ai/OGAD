@@ -29,8 +29,11 @@ const TRANSCRIPTION_MODEL_NAME =
 export function remoteModalityFromName(
   id: string
 ): Extract<RemoteVisionModality, 'voice' | 'transcription'> | undefined {
-  if (SPEECH_MODEL_NAME.test(id)) return 'voice'
-  if (TRANSCRIPTION_MODEL_NAME.test(id)) return 'transcription'
+  // The model's own name, not the folder or publisher before it: a chat model kept in
+  // `/models/piper/` is still a chat model, while `hexgrad/Kokoro-82M` is still a voice.
+  const name = id.split(/[\\/]/).pop() ?? id
+  if (SPEECH_MODEL_NAME.test(name)) return 'voice'
+  if (TRANSCRIPTION_MODEL_NAME.test(name)) return 'transcription'
   return undefined
 }
 
