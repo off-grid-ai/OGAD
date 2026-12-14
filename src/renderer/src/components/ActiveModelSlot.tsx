@@ -181,9 +181,9 @@ export function ActiveModelSlot(props: {
 
   const headingActions =
     props.actions || (active && (unload || select)) ? (
-      // The heading shares one line with the label: long detail (a GPU's full name) truncates
-      // here instead of squeezing the label into a column.
-      <span className="flex max-w-44 min-w-0 items-center justify-end gap-2 text-xs text-neutral-500">
+      // The heading shares one line with the label: long detail (a GPU's full name) takes the room
+      // the label leaves and truncates there, its full text on hover.
+      <span className="flex min-w-0 items-center justify-end gap-2 text-xs text-neutral-500">
         {props.actions}
         {select && active ? (
           <>
@@ -200,13 +200,19 @@ export function ActiveModelSlot(props: {
             {nextAction ?? status}
           </>
         ) : null}
-        {active && unload ? <UnloadButton status={unload.status} onUnload={unload.onUnload} /> : null}
+        {active && unload ? (
+          <UnloadButton status={unload.status} onUnload={unload.onUnload} />
+        ) : null}
       </span>
     ) : null
 
   return (
     <section aria-label={props.ariaLabel}>
+      {/* Section's heading keeps its actions whole and lets the label shrink, so a long status
+          would squeeze the label into a column. Here the label keeps its width and the actions
+          shrink instead, so the detail inside them truncates. */}
       <Section
+        className="[&>div:first-child]:gap-3 [&>div:first-child>div:first-child]:shrink-0 [&>div:first-child>div:last-child]:min-w-0 [&>div:first-child>div:last-child]:shrink"
         label={<span className="whitespace-nowrap">{props.label}</span>}
         actions={headingActions}
       >
