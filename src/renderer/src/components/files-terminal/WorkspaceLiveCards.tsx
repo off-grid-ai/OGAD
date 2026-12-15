@@ -89,9 +89,11 @@ function AskCard({
   // Escape anywhere inside the card says no. Listened for on the card itself, which holds the
   // buttons and the editor that the key comes from.
   const onEscape = useRef<() => void>(() => {})
-  onEscape.current = () => {
-    if (pending) no()
-  }
+  useEffect(() => {
+    onEscape.current = () => {
+      if (pending) no()
+    }
+  })
   useEffect(() => {
     const element = card.current
     if (!element) return
