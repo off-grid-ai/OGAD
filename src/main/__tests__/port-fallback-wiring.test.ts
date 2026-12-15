@@ -56,7 +56,7 @@ describe('model-server.ts — the gateway itself falls back off a held port', ()
 
   it('scans for a free gateway port with pickFreePort before listening', () => {
     expect(src).toMatch(
-      /pickFreePort\(port, \(candidate\) =>\s*isPortFreeOnAll\(candidate, \[GATEWAY_BIND_HOST, GATEWAY_HOST\]\)\s*\)/
+      /pickFreePort\(\s*port,\s*\(candidate\) =>\s*isPortFreeOnAll\(candidate, \[GATEWAY_BIND_HOST, GATEWAY_HOST\]\),\s*exactPort \? 1 : undefined\s*\)/
     )
     expect(src).toMatch(/boundGatewayPort = availablePort/)
     // It binds the LIVE chosen port, not the fixed GATEWAY_PORT constant.
