@@ -176,6 +176,8 @@ it('creates, replaces, and revokes keys from Gateway with one-time disclosure', 
   // Electron IPC is the external boundary. The screen, main-process owner,
   // secret storage, and HTTP gateway are real.
   ;(window as unknown as { api: Record<string, unknown> }).api = {
+    // The Electron bridge: the port the gateway bound, here the preferred one.
+    gatewayPort: async () => 7878,
     gatewayApiKeys: async () => gatewayApiKeySettings(),
     // The Gateway screen also reads who it serves; this journey runs it for one person.
     getLlmSettings: async () => ({ gatewayMode: 'single' }),
@@ -254,6 +256,8 @@ it('creates, replaces, and revokes keys from Gateway with one-time disclosure', 
 
 it('keeps Gateway visible when API key storage is locked on entry', async () => {
   ;(window as unknown as { api: Record<string, unknown> }).api = {
+    // The Electron bridge: the port the gateway bound, here the preferred one.
+    gatewayPort: async () => 7878,
     gatewayApiKeys: async () => gatewayApiKeySettings(),
     getLlmSettings: async () => ({ gatewayMode: 'single' }),
     keepLoadedModels: async () => keepLoadedState(),
