@@ -1,0 +1,657 @@
+[
+ {
+  "id": "desktop-mac-share",
+  "name": "Share",
+  "group": "Vault",
+  "what": "Share dialog with expiry and passphrase.",
+  "file": "desktop/screens/mac-share.jpg",
+  "step": "share",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T10:50:00Z",
+    "file": "desktop/screens/mac-share.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "calls": [
+   {
+    "id": "relay-store",
+    "kind": "business",
+    "title": "The relay needs a Redis store on Vercel",
+    "what": "getoffgridai.co/api/share keeps each encrypted share in Upstash Redis until it is opened or expires. No store is connected yet, so links fail live.",
+    "risk": "Without it, Share makes no link on any app.",
+    "rec": "Create an Upstash store (free tier) in the Vercel dashboard and connect it to the website project. Then I deploy.",
+    "recommended": "I'll connect it",
+    "files": [
+     "website/api/_lib/share-relay.js"
+    ],
+    "options": [
+     "I'll connect it",
+     "Use another host"
+    ]
+   }
+  ],
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-link",
+  "name": "Link made",
+  "group": "Vault",
+  "what": "Link and passphrase; a long link stays inside the dialog.",
+  "file": "desktop/screens/mac-link.jpg",
+  "step": "link",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T10:50:00Z",
+    "file": "desktop/screens/mac-link.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-panel",
+  "name": "Shared links",
+  "group": "Vault",
+  "what": "Open a link; links you sent.",
+  "file": "desktop/screens/mac-panel.jpg",
+  "step": "panel",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T10:50:00Z",
+    "file": "desktop/screens/mac-panel.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-confirm",
+  "name": "Open it now?",
+  "group": "Vault",
+  "what": "Confirm before the one open.",
+  "file": "desktop/screens/mac-confirm.jpg",
+  "step": "confirm",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T10:50:00Z",
+    "file": "desktop/screens/mac-confirm.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-wrong",
+  "name": "Wrong passphrase",
+  "group": "Vault",
+  "what": "Clear error, try again.",
+  "file": "desktop/screens/mac-wrong.jpg",
+  "step": "wrong",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T10:50:00Z",
+    "file": "desktop/screens/mac-wrong.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-preview",
+  "name": "Preview",
+  "group": "Vault",
+  "what": "No password shown before saving.",
+  "file": "desktop/screens/mac-preview.jpg",
+  "step": "preview",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T10:50:00Z",
+    "file": "desktop/screens/mac-preview.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-saved",
+  "name": "Saved",
+  "group": "Vault",
+  "what": "A new item; nothing replaced.",
+  "file": "desktop/screens/mac-saved.jpg",
+  "step": "saved",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T10:50:00Z",
+    "file": "desktop/screens/mac-saved.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-used-up",
+  "name": "Used up",
+  "group": "Vault",
+  "what": "Second open is refused.",
+  "file": "desktop/screens/mac-used-up.jpg",
+  "step": "used-up",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T10:50:00Z",
+    "file": "desktop/screens/mac-used-up.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-mac-taken-back",
+  "name": "Taken back",
+  "group": "Vault",
+  "what": "A link taken back leaves the list.",
+  "file": "desktop/screens/mac-taken-back.jpg",
+  "step": "taken-back",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T10:50:00Z",
+    "file": "desktop/screens/mac-taken-back.jpg"
+   }
+  ],
+  "platform": "Mac",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-and-vault",
+  "name": "Vault list",
+  "group": "Vault",
+  "what": "A [test] login in the Vault.",
+  "file": "mobile/screens/and-vault.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "mobile/screens/and-vault.jpg"
+   }
+  ],
+  "platform": "Android",
+  "surface": "mobile",
+  "calls": [
+   {
+    "id": "take-back-confirm",
+    "kind": "design",
+    "title": "Take back has no confirm step",
+    "what": "The X on a sent link takes it back at once, on phone and desktop.",
+    "risk": "A stray tap kills a link the friend hasn't opened; you have to share again.",
+    "rec": "Keep it one tap: making a new link takes seconds, and a confirm slows the safe action.",
+    "recommended": "Keep one tap",
+    "files": [
+     "mobile/pro/vault/ui/VaultShareScreens.tsx"
+    ],
+    "options": [
+     "Keep one tap",
+     "Add a confirm"
+    ]
+   },
+   {
+    "id": "app-links",
+    "kind": "product",
+    "title": "A tapped link opens the web page, not the app",
+    "what": "The phone has no verified app links for getoffgridai.co/s/ yet. Tapping a link opens the /s/ page, whose button hands it to the app.",
+    "risk": "One extra tap for the receiver.",
+    "rec": "Ship as is; add verified app links (Android assetlinks, iOS associated domains) in the next release.",
+    "recommended": "Next release",
+    "files": [
+     "mobile/android/app/src/main/AndroidManifest.xml"
+    ],
+    "options": [
+     "Next release",
+     "Add now"
+    ]
+   }
+  ],
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-and-item",
+  "name": "Item",
+  "group": "Vault",
+  "what": "The item page gains Share.",
+  "file": "mobile/screens/and-item.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "mobile/screens/and-item.jpg"
+   }
+  ],
+  "platform": "Android",
+  "surface": "mobile",
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-and-share",
+  "name": "Share",
+  "group": "Vault",
+  "what": "Pick how long the link lives; a passphrase is on by default for logins.",
+  "file": "mobile/screens/and-share.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "mobile/screens/and-share.jpg"
+   }
+  ],
+  "step": "share",
+  "platform": "Android",
+  "surface": "mobile",
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-and-sealing",
+  "name": "Sealing",
+  "group": "Vault",
+  "what": "The spinner keeps turning while the passphrase is stretched.",
+  "file": "mobile/screens/and-sealing.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "mobile/screens/and-sealing.jpg"
+   }
+  ],
+  "platform": "Android",
+  "surface": "mobile",
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-and-link",
+  "name": "Link made",
+  "group": "Vault",
+  "what": "The link and its passphrase, with advice to send them apart.",
+  "file": "mobile/screens/and-link.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "mobile/screens/and-link.jpg"
+   }
+  ],
+  "step": "link",
+  "platform": "Android",
+  "surface": "mobile",
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-and-shared",
+  "name": "Shared links",
+  "group": "Vault",
+  "what": "Paste a link to open it; links you sent, with take back.",
+  "file": "mobile/screens/and-shared.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "mobile/screens/and-shared.jpg"
+   }
+  ],
+  "step": "panel",
+  "platform": "Android",
+  "surface": "mobile",
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-and-taken-back",
+  "name": "Taken back",
+  "group": "Vault",
+  "what": "The sent list empties once a link is taken back.",
+  "file": "mobile/screens/and-taken-back.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "mobile/screens/and-taken-back.jpg"
+   }
+  ],
+  "step": "taken-back",
+  "platform": "Android",
+  "surface": "mobile",
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-and-paste",
+  "name": "Paste a link",
+  "group": "Vault",
+  "what": "A pasted link waits for Open.",
+  "file": "mobile/screens/and-paste.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "mobile/screens/and-paste.jpg"
+   }
+  ],
+  "platform": "Android",
+  "surface": "mobile",
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-and-confirm",
+  "name": "Open it now?",
+  "group": "Vault",
+  "what": "A link opens once, so the app asks first.",
+  "file": "mobile/screens/and-confirm.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "mobile/screens/and-confirm.jpg"
+   }
+  ],
+  "step": "confirm",
+  "platform": "Android",
+  "surface": "mobile",
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-and-passphrase",
+  "name": "Passphrase",
+  "group": "Vault",
+  "what": "The sender's passphrase, sent another way.",
+  "file": "mobile/screens/and-passphrase.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "mobile/screens/and-passphrase.jpg"
+   }
+  ],
+  "platform": "Android",
+  "surface": "mobile",
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-and-wrong",
+  "name": "Wrong passphrase",
+  "group": "Vault",
+  "what": "A clear error; the share stays to try again.",
+  "file": "mobile/screens/and-wrong.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "mobile/screens/and-wrong.jpg"
+   }
+  ],
+  "step": "wrong",
+  "platform": "Android",
+  "surface": "mobile",
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-and-preview",
+  "name": "Preview",
+  "group": "Vault",
+  "what": "Title, site and username, never the password, before saving.",
+  "file": "mobile/screens/and-preview.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "mobile/screens/and-preview.jpg"
+   }
+  ],
+  "step": "preview",
+  "platform": "Android",
+  "surface": "mobile",
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-and-saved",
+  "name": "Saved",
+  "group": "Vault",
+  "what": "Saved as a new item; nothing replaced.",
+  "file": "mobile/screens/and-saved.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "mobile/screens/and-saved.jpg"
+   }
+  ],
+  "step": "saved",
+  "platform": "Android",
+  "surface": "mobile",
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-and-used-up",
+  "name": "Used up",
+  "group": "Vault",
+  "what": "The same link again: already opened, ask for a new one.",
+  "file": "mobile/screens/and-used-up.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "mobile/screens/and-used-up.jpg"
+   }
+  ],
+  "step": "used-up",
+  "platform": "Android",
+  "surface": "mobile",
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-desk-share",
+  "name": "Share",
+  "group": "Vault",
+  "what": "Share dialog with expiry and passphrase.",
+  "file": "desktop/screens/desk-share.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "desktop/screens/desk-share.jpg"
+   }
+  ],
+  "step": "share",
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-desk-link",
+  "name": "Link made",
+  "group": "Vault",
+  "what": "Link and passphrase; a long link stays inside the dialog.",
+  "file": "desktop/screens/desk-link.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "desktop/screens/desk-link.jpg"
+   }
+  ],
+  "step": "link",
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-desk-panel",
+  "name": "Shared links",
+  "group": "Vault",
+  "what": "Open a link; links you sent.",
+  "file": "desktop/screens/desk-panel.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "desktop/screens/desk-panel.jpg"
+   }
+  ],
+  "step": "panel",
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-desk-confirm",
+  "name": "Open it now?",
+  "group": "Vault",
+  "what": "Confirm before the one open.",
+  "file": "desktop/screens/desk-confirm.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "desktop/screens/desk-confirm.jpg"
+   }
+  ],
+  "step": "confirm",
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-desk-wrong",
+  "name": "Wrong passphrase",
+  "group": "Vault",
+  "what": "Clear error, try again.",
+  "file": "desktop/screens/desk-wrong.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "desktop/screens/desk-wrong.jpg"
+   }
+  ],
+  "step": "wrong",
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-desk-preview",
+  "name": "Preview",
+  "group": "Vault",
+  "what": "No password shown before saving.",
+  "file": "desktop/screens/desk-preview.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "desktop/screens/desk-preview.jpg"
+   }
+  ],
+  "step": "preview",
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-desk-saved",
+  "name": "Saved",
+  "group": "Vault",
+  "what": "A new item; nothing replaced.",
+  "file": "desktop/screens/desk-saved.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "desktop/screens/desk-saved.jpg"
+   }
+  ],
+  "step": "saved",
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-desk-used-up",
+  "name": "Used up",
+  "group": "Vault",
+  "what": "Second open is refused.",
+  "file": "desktop/screens/desk-used-up.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "desktop/screens/desk-used-up.jpg"
+   }
+  ],
+  "step": "used-up",
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-desk-taken-back",
+  "name": "Taken back",
+  "group": "Vault",
+  "what": "A link taken back leaves the list.",
+  "file": "desktop/screens/desk-taken-back.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "desktop/screens/desk-taken-back.jpg"
+   }
+  ],
+  "step": "taken-back",
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ }
+]

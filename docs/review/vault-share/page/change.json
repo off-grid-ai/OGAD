@@ -1,0 +1,536 @@
+{
+ "title": "Vault share links",
+ "verdict": "",
+ "lenses": [
+  {
+   "name": "Tech",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Design",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Product",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Business",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Quality",
+   "verdict": "GO",
+   "line": ""
+  }
+ ],
+ "map": [],
+ "collides": [
+  "Devices and sync",
+  "Notes",
+  "Agents"
+ ],
+ "platforms": [
+  {
+   "name": "Mac",
+   "shown": true
+  },
+  {
+   "name": "Linux",
+   "shown": true
+  },
+  {
+   "name": "Android",
+   "shown": true
+  }
+ ],
+ "missing": [
+  {
+   "name": "Vault \u00b7 iPhone",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Vault \u00b7 Chrome",
+   "why": "not shot yet"
+  }
+ ],
+ "noScreen": [],
+ "proven": [
+  "Checked, not a copy: DRY: Mobile Pro keeps its own vault-share, beside the shared Vault rules. Use the shared ones?"
+ ],
+ "graph": {
+  "concepts": [
+   {
+    "key": "vault",
+    "name": "Vault",
+    "does": "Passwords, keys, notes and files, encrypted and unlocked only by you",
+    "files": 121,
+    "tests": 94,
+    "rows": [
+     "#78 Connector delete removes secrets",
+     "#117 Clipboard records text",
+     "#118 Clipboard deduplicates repeated copy",
+     "#119 Clipboard records images and files",
+     "#120 Clipboard live refresh keeps valid selection",
+     "#121 Clipboard restore text",
+     "#122 Clipboard restore file",
+     "#123 Clipboard popup hotkey",
+     "#124 Clipboard retention applies",
+     "#125 Create and unlock vault",
+     "#126 Vault item types round-trip",
+     "#127 Vault copy actions",
+     "#128 Vault recovery and backup",
+     "#208 A typed question gets a short answer about it"
+    ]
+   }
+  ],
+  "places": [
+   {
+    "key": "shared",
+    "name": "Shared rules",
+    "path": "shared",
+    "n": 5,
+    "live": {
+     "branch": "feature/vault-share-links",
+     "files": [
+      "shared/packages/sync/src/vault-share-client.ts",
+      "shared/packages/sync/src/vault-share.ts"
+     ]
+    }
+   },
+   {
+    "key": "desktop",
+    "name": "Desktop",
+    "path": "desktop",
+    "n": 4,
+    "live": null
+   },
+   {
+    "key": "desktop-pro",
+    "name": "Desktop Pro",
+    "path": "desktop/pro",
+    "n": 44,
+    "live": {
+     "branch": "feature/vault-share-links",
+     "files": [
+      "desktop/pro/main/vault/extension-vault-host.ts",
+      "desktop/pro/main/vault/extension-vault.ts",
+      "desktop/pro/main/vault/share-ipc.ts",
+      "desktop/pro/main/vault/vault-share-service.ts",
+      "desktop/pro/renderer/screens/VaultEntryDetail.tsx",
+      "desktop/pro/renderer/screens/VaultScreen.tsx",
+      "desktop/pro/renderer/screens/VaultShare.tsx",
+      "desktop/pro/renderer/vaultApi.ts",
+      "desktop/pro/shared/vault-channels.ts"
+     ]
+    }
+   },
+   {
+    "key": "mobile-pro",
+    "name": "Mobile Pro",
+    "path": "mobile/pro",
+    "n": 11,
+    "live": {
+     "branch": "feature/vault-share-links",
+     "files": [
+      "mobile/pro/vault/index.ts",
+      "mobile/pro/vault/ui/VaultItemScreen.tsx",
+      "mobile/pro/vault/ui/VaultScreen.tsx",
+      "mobile/pro/vault/ui/VaultShareScreens.tsx",
+      "mobile/pro/vault/ui/vault.styles.ts",
+      "mobile/pro/vault/vaultShare.ts"
+     ]
+    }
+   },
+   {
+    "key": "extension",
+    "name": "Extension",
+    "path": "extension",
+    "n": 34,
+    "live": {
+     "branch": "feature/vault-share-links",
+     "files": [
+      "browser-extension/src/shared/vault/pairing.ts",
+      "browser-extension/src/shared/vault/protocol.ts",
+      "browser-extension/src/shared/vault/types.ts",
+      "browser-extension/src/sidepanel/vault/VaultItemView.tsx"
+     ]
+    }
+   },
+   {
+    "key": "website",
+    "name": "Website",
+    "path": "website",
+    "n": 23,
+    "live": null
+   }
+  ],
+  "edges": [
+   {
+    "c": "vault",
+    "s": "shared",
+    "n": 5,
+    "layers": {
+     "owner": 5
+    },
+    "tests": 3,
+    "files": [
+     "shared/packages/sync/src/vault-search.ts",
+     "shared/packages/sync/src/vault-share-client.ts",
+     "shared/packages/sync/src/vault-share.ts",
+     "shared/packages/sync/src/vault-sync.ts",
+     "shared/packages/sync/src/vault-totp.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "vault",
+    "s": "desktop",
+    "n": 4,
+    "layers": {
+     "logic": 3,
+     "view": 1
+    },
+    "tests": 10,
+    "files": [
+     "desktop/src/main/browser/browser-secret-scrub.ts",
+     "desktop/src/main/browser/browser-vault-fill.ts",
+     "desktop/src/main/secrets.ts",
+     "desktop/src/renderer/src/components/ConnectorSecretsForm.tsx"
+    ],
+    "more": 0
+   },
+   {
+    "c": "vault",
+    "s": "desktop-pro",
+    "n": 44,
+    "layers": {
+     "logic": 28,
+     "view": 16
+    },
+    "tests": 33,
+    "files": [
+     "desktop/pro/main/notes/vault-id.ts",
+     "desktop/pro/main/notes/vaults.ts",
+     "desktop/pro/main/sync/vault-sync-service.ts",
+     "desktop/pro/main/vault/browser/csv-format.ts",
+     "desktop/pro/main/vault/browser/csv.ts",
+     "desktop/pro/main/vault/browser/generator-spec.ts",
+     "desktop/pro/main/vault/browser/generator.ts",
+     "desktop/pro/main/vault/browser/items.ts",
+     "desktop/pro/main/vault/browser/lastpass-notes.ts",
+     "desktop/pro/main/vault/browser/random.ts",
+     "desktop/pro/main/vault/browser/strength.ts",
+     "desktop/pro/main/vault/browser/totp.ts",
+     "desktop/pro/main/vault/browser/types.ts",
+     "desktop/pro/main/vault/browser/validate.ts",
+     "desktop/pro/main/vault/browser/wordlist.ts",
+     "desktop/pro/main/vault/device-fingerprint.ts",
+     "desktop/pro/main/vault/extension-vault-host.ts",
+     "desktop/pro/main/vault/extension-vault.ts",
+     "desktop/pro/main/vault/file-classify.ts",
+     "desktop/pro/main/vault/ipc.ts",
+     "desktop/pro/main/vault/otp-import.ts",
+     "desktop/pro/main/vault/share-ipc.ts",
+     "desktop/pro/main/vault/vault-fields.ts",
+     "desktop/pro/main/vault/vault-items.ts",
+     "desktop/pro/main/vault/vault-recovery.ts",
+     "desktop/pro/main/vault/vault-service.ts",
+     "desktop/pro/main/vault/vault-share-service.ts",
+     "desktop/pro/shared/vault-channels.ts",
+     "desktop/pro/renderer/notes/VaultOffer.tsx",
+     "desktop/pro/renderer/screens/PasswordGenerator.tsx",
+     "desktop/pro/renderer/screens/VaultDraftFields.tsx",
+     "desktop/pro/renderer/screens/VaultEntryDetail.tsx",
+     "desktop/pro/renderer/screens/VaultEntryForm.tsx",
+     "desktop/pro/renderer/screens/VaultGate.tsx",
+     "desktop/pro/renderer/screens/VaultItemFields.tsx",
+     "desktop/pro/renderer/screens/VaultScreen.tsx",
+     "desktop/pro/renderer/screens/VaultSecurityPanel.tsx",
+     "desktop/pro/renderer/screens/VaultShare.tsx",
+     "desktop/pro/renderer/screens/use-vault-draft.ts",
+     "desktop/pro/renderer/screens/use-vault-gate.ts",
+     "desktop/pro/renderer/screens/vault-common.tsx",
+     "desktop/pro/renderer/screens/vault-display.ts",
+     "desktop/pro/renderer/screens/vault-types.tsx",
+     "desktop/pro/renderer/vaultApi.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "vault",
+    "s": "mobile-pro",
+    "n": 11,
+    "layers": {
+     "logic": 6,
+     "view": 5
+    },
+    "tests": 0,
+    "files": [
+     "mobile/pro/sync/pairingSecretStore.ts",
+     "mobile/pro/sync/vaultSyncService.ts",
+     "mobile/pro/vault/index.ts",
+     "mobile/pro/vault/phoneVault.ts",
+     "mobile/pro/vault/vaultClipboard.ts",
+     "mobile/pro/vault/vaultShare.ts",
+     "mobile/pro/vault/ui/VaultItemScreen.tsx",
+     "mobile/pro/vault/ui/VaultScreen.tsx",
+     "mobile/pro/vault/ui/VaultShareScreens.tsx",
+     "mobile/pro/vault/ui/usePhoneVault.ts",
+     "mobile/pro/vault/ui/vault.styles.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "vault",
+    "s": "extension",
+    "n": 34,
+    "layers": {
+     "logic": 23,
+     "view": 11
+    },
+    "tests": 44,
+    "files": [
+     "browser-extension/src/background/vault.ts",
+     "browser-extension/src/shared/autofill/bound-fill.ts",
+     "browser-extension/src/shared/autofill/field-roles.ts",
+     "browser-extension/src/shared/autofill/fields.ts",
+     "browser-extension/src/shared/autofill/fill-values.ts",
+     "browser-extension/src/shared/autofill/fill.ts",
+     "browser-extension/src/shared/autofill/origin.ts",
+     "browser-extension/src/shared/autofill/psl.ts",
+     "browser-extension/src/shared/autofill/requests.ts",
+     "browser-extension/src/shared/autofill/safety.ts",
+     "browser-extension/src/shared/vault/copy.ts",
+     "browser-extension/src/shared/vault/correlator.ts",
+     "browser-extension/src/shared/vault/edit.ts",
+     "browser-extension/src/shared/vault/gate.ts",
+     "browser-extension/src/shared/vault/generator-options.ts",
+     "browser-extension/src/shared/vault/generator-spec.ts",
+     "browser-extension/src/shared/vault/items.ts",
+     "browser-extension/src/shared/vault/pairing.ts",
+     "browser-extension/src/shared/vault/protocol.ts",
+     "browser-extension/src/shared/vault/site-problem.ts",
+     "browser-extension/src/shared/vault/types.ts",
+     "browser-extension/src/shared/vault/validate.ts",
+     "browser-extension/src/shared/vault/wait-unlock.ts",
+     "browser-extension/src/sidepanel/vault/VaultBits.tsx",
+     "browser-extension/src/sidepanel/vault/VaultFillOffer.tsx",
+     "browser-extension/src/sidepanel/vault/VaultGateNotice.tsx",
+     "browser-extension/src/sidepanel/vault/VaultGenerator.tsx",
+     "browser-extension/src/sidepanel/vault/VaultItemList.tsx",
+     "browser-extension/src/sidepanel/vault/VaultItemView.tsx",
+     "browser-extension/src/sidepanel/vault/VaultParts.tsx",
+     "browser-extension/src/sidepanel/vault/VaultScreen.tsx",
+     "browser-extension/src/sidepanel/vault/VaultSecurity.tsx",
+     "browser-extension/src/sidepanel/vault/VaultTransfer.tsx",
+     "browser-extension/src/sidepanel/vault/useVault.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "vault",
+    "s": "website",
+    "n": 23,
+    "layers": {
+     "copy": 23
+    },
+    "tests": 0,
+    "files": [
+     "website/articles/best-ways-to-sync-files-clipboard-and-passwords-between-your-phone-and-computer-without-a-cloud-in-2026-local-network-no-account.md",
+     "website/articles/how-to-fill-payment-card-details-from-your-local-off-grid-ai-vault-in-2026.md",
+     "website/articles/how-to-fill-website-logins-from-your-off-grid-ai-vault-in-2026.md",
+     "website/articles/how-to-find-weak-and-reused-passwords-in-your-off-grid-ai-vault-in-2026.md",
+     "website/articles/how-to-generate-and-save-unique-passwords-when-you-sign-up-for-websites-in-2026.md",
+     "website/articles/how-to-import-saved-passwords-and-secure-notes-into-off-grid-ai-in-2026.md",
+     "website/articles/how-to-keep-private-markdown-notes-with-backlinks-and-a-graph-on-linux-in-2026-opens-your-obsidian-vault.md",
+     "website/articles/how-to-keep-private-markdown-notes-with-backlinks-and-a-graph-on-windows-in-2026-opens-your-obsidian-vault.md",
+     "website/articles/how-to-keep-private-markdown-notes-with-backlinks-and-a-graph-on-your-mac-in-2026-opens-your-obsidian-vault.md",
+     "website/articles/how-to-keep-private-notes-in-an-encrypted-offline-vault-in-2026.md",
+     "website/articles/how-to-organise-work-and-personal-logins-in-off-grid-ai-vault-in-2026.md",
+     "website/articles/how-to-recover-your-offline-password-vault-in-off-grid-ai-on-mac-in-2026.md",
+     "website/articles/how-to-store-api-keys-securely-on-your-computer-in-2026-no-cloud-vault.md",
+     "website/articles/how-to-store-passwords-on-linux-in-2026-without-cloud-sync.md",
+     "website/articles/how-to-store-passwords-on-your-mac-in-2026-without-cloud-sync.md",
+     "website/articles/how-to-store-sensitive-files-in-an-encrypted-local-vault-in-2026.md",
+     "website/articles/how-to-sync-passwords-between-your-iphone-and-mac-in-2026-without-icloud-keychain-or-a-password-cloud.md",
+     "website/articles/off-grid-ai-vs-1password-2026-a-password-vault-that-lives-only-on-your-computer.md",
+     "website/articles/off-grid-ai-vs-bitwarden-2026-a-local-vault-plus-memory-meetings-and-actions-in-one-app.md",
+     "website/articles/off-grid-ai-vs-dashlane-2026-a-password-vault-on-your-own-disk-paid-once.md",
+     "website/articles/off-grid-ai-vs-keeper-2026-passwords-keys-and-files-encrypted-on-your-computer.md",
+     "website/articles/off-grid-ai-vs-lastpass-2026-a-password-vault-with-no-server-copy.md",
+     "website/writing/200-year-secretary.md"
+    ],
+    "more": 0
+   }
+  ],
+  "platforms": [
+   {
+    "name": "Mac",
+    "n": 9,
+    "by": {
+     "vault": [
+      "desktop-mac-share",
+      "desktop-mac-link",
+      "desktop-mac-panel",
+      "desktop-mac-confirm",
+      "desktop-mac-wrong",
+      "desktop-mac-preview",
+      "desktop-mac-saved",
+      "desktop-mac-used-up",
+      "desktop-mac-taken-back"
+     ]
+    },
+    "first": "desktop-mac-share"
+   },
+   {
+    "name": "Linux",
+    "n": 9,
+    "by": {
+     "vault": [
+      "desktop-desk-share",
+      "desktop-desk-link",
+      "desktop-desk-panel",
+      "desktop-desk-confirm",
+      "desktop-desk-wrong",
+      "desktop-desk-preview",
+      "desktop-desk-saved",
+      "desktop-desk-used-up",
+      "desktop-desk-taken-back"
+     ]
+    },
+    "first": "desktop-desk-share"
+   },
+   {
+    "name": "Android",
+    "n": 14,
+    "by": {
+     "vault": [
+      "mobile-and-vault",
+      "mobile-and-item",
+      "mobile-and-share",
+      "mobile-and-sealing",
+      "mobile-and-link",
+      "mobile-and-shared",
+      "mobile-and-taken-back",
+      "mobile-and-paste",
+      "mobile-and-confirm",
+      "mobile-and-passphrase",
+      "mobile-and-wrong",
+      "mobile-and-preview",
+      "mobile-and-saved",
+      "mobile-and-used-up"
+     ]
+    },
+    "first": "mobile-and-vault"
+   }
+  ],
+  "pedges": [
+   {
+    "s": "shared",
+    "p": "Mac"
+   },
+   {
+    "s": "shared",
+    "p": "Android"
+   },
+   {
+    "s": "desktop",
+    "p": "Mac"
+   },
+   {
+    "s": "desktop",
+    "p": "Linux"
+   },
+   {
+    "s": "desktop-pro",
+    "p": "Mac"
+   },
+   {
+    "s": "desktop-pro",
+    "p": "Linux"
+   },
+   {
+    "s": "mobile-pro",
+    "p": "Android"
+   }
+  ],
+  "collides": [
+   {
+    "a": "vault",
+    "b": "sync",
+    "name": "Devices and sync",
+    "n": 10,
+    "files": [
+     "mobile/pro/sync/vaultSyncService.ts",
+     "mobile/pro/sync/pairingSecretStore.ts",
+     "shared/packages/sync/src/vault-sync.ts",
+     "shared/packages/sync/src/vault-totp.ts",
+     "shared/packages/sync/src/vault-share.ts"
+    ]
+   },
+   {
+    "a": "vault",
+    "b": "notes",
+    "name": "Notes",
+    "n": 4,
+    "files": [
+     "desktop/pro/main/notes/vaults.ts",
+     "desktop/pro/main/notes/vault-id.ts",
+     "desktop/pro/renderer/notes/VaultOffer.tsx",
+     "desktop/pro/main/vault/browser/lastpass-notes.ts"
+    ]
+   },
+   {
+    "a": "vault",
+    "b": "agents",
+    "name": "Agents",
+    "n": 4,
+    "files": [
+     "mobile/pro/vault/ui/usePhoneVault.ts",
+     "desktop/pro/renderer/screens/use-vault-gate.ts",
+     "desktop/pro/renderer/screens/use-vault-draft.ts",
+     "browser-extension/src/sidepanel/vault/useVault.ts"
+    ]
+   },
+   {
+    "a": "vault",
+    "b": "browser",
+    "name": "Built-in browser",
+    "n": 2,
+    "files": [
+     "desktop/src/main/browser/browser-vault-fill.ts",
+     "desktop/src/main/browser/browser-secret-scrub.ts"
+    ]
+   }
+  ],
+  "inside": [],
+  "calls": [
+   {
+    "id": "relay-store",
+    "title": "The relay needs a Redis store on Vercel",
+    "kind": "business",
+    "s": "website",
+    "screen": "desktop-mac-share"
+   },
+   {
+    "id": "take-back-confirm",
+    "title": "Take back has no confirm step",
+    "kind": "design",
+    "s": "mobile",
+    "screen": "mobile-and-vault"
+   },
+   {
+    "id": "app-links",
+    "title": "A tapped link opens the web page, not the app",
+    "kind": "product",
+    "s": "mobile",
+    "screen": "mobile-and-vault"
+   }
+  ]
+ }
+}

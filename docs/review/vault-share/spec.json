@@ -1,0 +1,91 @@
+{
+ "title": "Vault share links",
+ "features": [],
+ "concepts": [
+  "vault"
+ ],
+ "reviews": [
+  {
+   "dir": "desktop/docs/review/vault-share-mac",
+   "surface": "desktop",
+   "platform": "Mac"
+  },
+  {
+   "dir": "mobile/docs/review/vault-share-android",
+   "surface": "mobile",
+   "platform": "Android"
+  },
+  {
+   "dir": "desktop/docs/review/vault-share-linux",
+   "surface": "desktop",
+   "platform": "Linux"
+  }
+ ],
+ "require": {
+  "vault": [
+   "Mac",
+   "iPhone",
+   "Android",
+   "Chrome"
+  ]
+ },
+ "cleared": [
+  "DRY: Mobile Pro keeps its own vault-share, beside the shared Vault rules. Use the shared ones?"
+ ],
+ "calls": [
+  {
+   "id": "relay-store",
+   "screen": "and-link",
+   "kind": "business",
+   "title": "The relay needs a Redis store on Vercel",
+   "what": "getoffgridai.co/api/share keeps each encrypted share in Upstash Redis until it is opened or expires. No store is connected yet, so links fail live.",
+   "risk": "Without it, Share makes no link on any app.",
+   "rec": "Create an Upstash store (free tier) in the Vercel dashboard and connect it to the website project. Then I deploy.",
+   "recommended": "I'll connect it",
+   "options": [
+    "I'll connect it",
+    "Use another host"
+   ],
+   "files": [
+    "website/api/_lib/share-relay.js"
+   ],
+   "surface": "website"
+  },
+  {
+   "id": "take-back-confirm",
+   "screen": "and-shared",
+   "kind": "design",
+   "title": "Take back has no confirm step",
+   "what": "The X on a sent link takes it back at once, on phone and desktop.",
+   "risk": "A stray tap kills a link the friend hasn't opened; you have to share again.",
+   "rec": "Keep it one tap: making a new link takes seconds, and a confirm slows the safe action.",
+   "recommended": "Keep one tap",
+   "options": [
+    "Keep one tap",
+    "Add a confirm"
+   ],
+   "files": [
+    "mobile/pro/vault/ui/VaultShareScreens.tsx"
+   ],
+   "surface": "mobile"
+  },
+  {
+   "id": "app-links",
+   "screen": "and-confirm",
+   "kind": "product",
+   "title": "A tapped link opens the web page, not the app",
+   "what": "The phone has no verified app links for getoffgridai.co/s/ yet. Tapping a link opens the /s/ page, whose button hands it to the app.",
+   "risk": "One extra tap for the receiver.",
+   "rec": "Ship as is; add verified app links (Android assetlinks, iOS associated domains) in the next release.",
+   "recommended": "Next release",
+   "options": [
+    "Next release",
+    "Add now"
+   ],
+   "files": [
+    "mobile/android/app/src/main/AndroidManifest.xml"
+   ],
+   "surface": "mobile"
+  }
+ ]
+}
