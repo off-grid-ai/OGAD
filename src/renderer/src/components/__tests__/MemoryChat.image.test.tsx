@@ -1477,7 +1477,7 @@ describe('<MemoryChat/> chat mode — a typed ask for a picture or a clip goes s
     await user.click(screen.getByRole('button', { name: 'Assistant' }))
     await sendChat(user, 'draw a Ferrari')
 
-    expect(await screen.findByRole('button', { name: 'Generated image, running' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Generating image, running' })).toBeTruthy()
     expect(screen.getByText('Preparing image…')).toBeTruthy()
     expect(screen.getByText('Image generation started.')).toBeTruthy()
 
