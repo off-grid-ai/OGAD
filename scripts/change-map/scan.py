@@ -47,6 +47,7 @@ CONCEPTS = {
   'share':     ('Share loop', 'infra', r'(share-?card|media-?share)'),
   'rating':    ('Review prompt', 'infra', r'(share-?prompt|in-app-review|rating-(ask|prompt)|good-reply-run)'),
   'language':  ('App language', 'infra', r'((^|[/-])i18n([/-]|$)|locale-store|app-language|language-screen|apply-language|language-root|language-return)'),
+  'switches':  ('Settings › Features (switch a feature off)', 'infra', r'(feature-?switch|featureSwitch|featureRoutes|packages/features/src/switches|src/background/features\.ts$)'),
   'onboarding': ('First run: what you want, which ones, how it works', 'infra', r'^(?!articles/).*((?<!mcp-)onboarding|auto-setup|packages/features/src)'),
 }
 
