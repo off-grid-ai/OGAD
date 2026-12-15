@@ -50,6 +50,11 @@
    "dir": "mobile/docs/review/release-sync-prefs-ios",
    "surface": "mobile",
    "platform": "iPhone"
+  },
+  {
+   "dir": "mobile/docs/review/release-sync-prefs-android",
+   "surface": "mobile",
+   "platform": "Android"
   }
  ],
  "require": {
@@ -168,7 +173,7 @@
    "id": "tool-row-tense",
    "screen": "desktop-command-card",
    "kind": "product",
-   "title": "A waiting tool reads \"Ran a command \u00b7 In progress\"",
+   "title": "A waiting tool reads \"Ran a command · In progress\"",
    "what": "Every tool row label is past tense (Ran, Searched, Wrote), even while the tool is still running or waiting for an answer.",
    "risk": "The row says it ran before the person has said yes.",
    "rec": "Show a present-tense label while running (Running a command), past tense once done, for every tool.",
@@ -181,7 +186,7 @@
     "desktop/src/renderer/src/components/ChatToolRows.tsx"
    ],
    "surface": "desktop",
-   "text": "A waiting tool reads \"Ran a command \u00b7 In progress\""
+   "text": "A waiting tool reads \"Ran a command · In progress\""
   },
   {
    "id": "gateway-shown-port",
@@ -259,6 +264,45 @@
     "mobile/src/services/selfSetup/selfSetupExtension.ts",
     "mobile/src/services/selfSetup/setupAsks.ts",
     "mobile/src/components/SetupAskCards.tsx"
+   ],
+   "surface": "mobile"
+  },
+  {
+   "id": "memory-screen-names",
+   "screen": "mobile-android-memory-todos",
+   "kind": "product",
+   "title": "To-dos and People are titled 'Actions' and 'Entities'",
+   "what": "On desktop, iPhone and Android the screens are headed 'Actions' and 'Entities', while the guide, the Home cards and the Sync sharing row call them to-dos and people.",
+   "risk": "Two names for one feature. 'Entities' is our word, not a person's.",
+   "rec": "Rename both everywhere to 'To-dos' and 'People' in shared feature names and desktop's labels, in one change.",
+   "recommended": "To-dos and People everywhere",
+   "options": [
+    "To-dos and People everywhere",
+    "Keep Actions and Entities"
+   ],
+   "files": [
+    "shared/packages/features/src/names.ts",
+    "desktop/pro/renderer/screens/EntitiesScreen.tsx",
+    "desktop/src/renderer/src/lib/internal-tab-route.ts"
+   ],
+   "surface": "mobile"
+  },
+  {
+   "id": "suggestion-voice",
+   "screen": "mobile-android-setup-ask",
+   "kind": "product",
+   "title": "A suggested next message speaks to the model, not to you",
+   "what": "After the setup ask, the chip under the answer reads 'Ask the user to attach a document so I can read it directly'.",
+   "risk": "Tapping it sends you a line written as the model's note to itself. It reads as broken.",
+   "rec": "Tell the suggestion step to write what the person would type next, in their words, and drop any suggestion that says 'the user'.",
+   "recommended": "Fix the suggestion prompt",
+   "options": [
+    "Fix the suggestion prompt",
+    "Leave it"
+   ],
+   "files": [
+    "mobile/src/services/nextMessageSuggestion.ts",
+    "mobile/src/components/ChatInput/NextMessageChip.tsx"
    ],
    "surface": "mobile"
   }
