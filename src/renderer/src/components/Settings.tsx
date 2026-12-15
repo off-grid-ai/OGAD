@@ -42,7 +42,7 @@ const SETTINGS_SECTION_TITLES: Record<string, string> = {
   performance: 'Engines',
   'model-settings': 'Model settings',
   capture: 'Capture & processing',
-  features: 'Vault and Scribe',
+  features: 'Features',
   'computer-use': 'Computer use',
   remote: 'Remote model server',
   'ai-activity': 'AI activity',
