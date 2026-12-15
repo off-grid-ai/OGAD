@@ -34,6 +34,7 @@ import { TooltipProvider } from './components/ui/tooltip'
 import { AppLanguageRoot } from './components/AppLanguageRoot'
 import { AIRequestLogs } from './components/AIRequestLogs'
 import { AppBackground } from './components/AppBackground'
+import { ConfirmDialogHost } from './components/ConfirmDialogHost'
 
 // The quick-paste popup is a Pro feature; its component lives in the pro package.
 // The Vite alias resolves `@offgrid/pro/renderer` to a stub in free builds (which
@@ -120,6 +121,7 @@ void applyAppLanguage()
                   <TooltipProvider delayDuration={300}>
                     <AppLanguageRoot>
                       <App />
+                      <ConfirmDialogHost />
                     </AppLanguageRoot>
                   </TooltipProvider>
                 </>
