@@ -370,7 +370,7 @@ describe('<MemoryChat/> tool calls — persistent + inline', () => {
     await waitFor(() => expect(boundary.calls).toHaveLength(1))
 
     boundary.emitToolStep(0, 'web_search')
-    expect(await screen.findByRole('button', { name: 'Searched the web, running' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Searching the web, running' })).toBeTruthy()
     expect(screen.getByText('Running web_search…')).toBeTruthy()
 
     boundary.emitToolResult(0, 'web_search', LONG_RESULT)

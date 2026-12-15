@@ -132,7 +132,7 @@ describe('<ChatToolRows/> work disclosure', () => {
 
     const trigger = screen.getByRole('button', { name: 'Working' })
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByRole('button', { name: 'Searched the web, running' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Searching the web, running' })).toBeTruthy()
   })
 })
 
@@ -392,7 +392,7 @@ describe('<ChatToolRows/> work timeline', () => {
     render(<ChatToolRows tools={[{ name: 'action_approval', status: 'pending', result: '' }]} />)
 
     await openCompletedWork()
-    expect(screen.getByRole('button', { name: 'Requested approval, needs attention' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Asking for approval, needs attention' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Requested approval, complete' })).toBeNull()
   })
 
