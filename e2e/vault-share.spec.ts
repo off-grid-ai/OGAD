@@ -140,8 +140,10 @@ test.describe('Vault share links', () => {
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('radiogroup', { name: 'Expires after' })).toBeVisible()
     await expect(dialog.getByRole('checkbox')).toBeChecked()
-    const passphrase = await dialog.getByLabel('Passphrase', { exact: true }).inputValue()
-    expect(passphrase.length).toBeGreaterThanOrEqual(4)
+    // The passphrase is made just after the dialog opens; Create link waits for it too.
+    const passphraseField = dialog.getByLabel('Passphrase', { exact: true })
+    await expect(passphraseField).toHaveValue(/\S{4,}/)
+    const passphrase = await passphraseField.inputValue()
     await shot('dialog')
 
     await dialog.getByRole('button', { name: 'Create link', exact: true }).click()
