@@ -5,6 +5,7 @@
 
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { win32 } from 'node:path'
 import { asksForInput } from '@offgrid/workspace'
 import { hideBlockedOnly, sandboxStatus, wrapInSandbox } from './sandbox'
 import { blockedFolders } from './settings'
@@ -143,7 +144,13 @@ function fullOutput(run: Run): string {
 function killTree(child: ChildProcess, isClosed: () => boolean): void {
   if (!child.pid || isClosed()) return
   if (process.platform === 'win32') {
-    execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], () => undefined)
+    // The system's own taskkill, never one found on PATH.
+    const taskkill = win32.join(
+      process.env.SystemRoot ?? String.raw`C:\Windows`,
+      'System32',
+      'taskkill.exe'
+    )
+    execFile(taskkill, ['/pid', String(child.pid), '/T', '/F'], () => undefined)
     return
   }
   try {
