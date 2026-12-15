@@ -69,7 +69,7 @@ const assertNoErrorBoundary = async (): Promise<void> => {
 
 // label = sidebar button, expect = a text/regex that proves the surface rendered its content.
 const SURFACES: Array<{ label: string; expect: RegExp }> = [
-  { label: 'Entities', expect: /Entit|Person|Company|Project/i },
+  { label: 'People', expect: /Entit|Person|Company|Project/i },
   { label: 'Chat', expect: /Off Grid AI|memory|Ask/i },
   { label: 'Clipboard', expect: /Clipboard|clip|copied/i },
   { label: 'Replay', expect: /frames?|Replay|scrubber|moment/i },

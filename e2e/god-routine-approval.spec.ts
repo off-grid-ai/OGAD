@@ -155,7 +155,7 @@ test.describe('God routine approval', () => {
 
     // The write is waiting where a person reviews it, and has not reached the connector.
     await page.getByRole('button', { name: 'Close God settings', exact: true }).click()
-    await gotoScreen(page, 'Actions')
+    await gotoScreen(page, 'To-dos')
     await page.getByRole('radio', { name: /^Approvals/ }).click()
     await expect(page.getByRole('paragraph').filter({ hasText: HELD_WRITE_IN_WORDS })).toBeVisible()
     await page.waitForTimeout(1_000)

@@ -164,7 +164,7 @@ test.describe('Paired-browser write approval', () => {
     await askFromBrowser()
     await expect.poll(async () => (await heldWrites('pending')).length, { timeout: 30_000 }).toBe(1)
 
-    await gotoScreen(page, 'Actions')
+    await gotoScreen(page, 'To-dos')
     await page.getByRole('radio', { name: /^Approvals/ }).click()
     // Listed as the action in words, in the app it acts in; the tool id stays internal.
     const row = page

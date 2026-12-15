@@ -124,7 +124,7 @@ test.describe('People with evidence', () => {
     seedHistory()
     await launch()
 
-    await nav('Entities').click()
+    await nav('People').click()
     await expect(people().getByRole('button', { name: 'Open Bea Moreno' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Open Avery Quinn' })).toHaveCount(0)
 
@@ -138,7 +138,7 @@ test.describe('People with evidence', () => {
     await expect(page.getByRole('button', { name: 'Open Avery Quinn' })).toHaveCount(0)
 
     await relaunch()
-    await nav('Entities').click()
+    await nav('People').click()
     await expect(people().getByRole('button', { name: 'Open Avery Quinn' })).toBeVisible()
     await expect(people().getByRole('button', { name: 'Open Bea Moreno' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Open Cal Ortiz' })).toHaveCount(0)

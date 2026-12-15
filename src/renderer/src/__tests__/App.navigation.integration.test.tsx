@@ -539,7 +539,7 @@ describe('<App/> desktop navigation integration', () => {
       ] as const
     },
     {
-      name: 'Entities',
+      name: 'People',
       startPath: '/entities/people',
       startTab: 'People',
       routes: [
@@ -635,7 +635,7 @@ describe('<App/> desktop navigation integration', () => {
 
   it.each([
     ['Sync', '/devices/not-a-tab', 'Devices', '/devices'],
-    ['Entities', '/entities/not-a-tab', 'All', '/entities'],
+    ['People', '/entities/not-a-tab', 'All', '/entities'],
     ['Models', '/models/image/extra', 'Text', '/models'],
     ['Notifications', '/notifications/approvals', 'All', '/notifications']
   ])(

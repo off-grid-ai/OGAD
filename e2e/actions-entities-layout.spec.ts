@@ -57,7 +57,7 @@ test.describe('Actions and Entities card journeys', () => {
   })
 
   test('to-do table retains sorting, source, filters, done, dismiss and restore', async () => {
-    await nav('Actions').click()
+    await nav('To-dos').click()
     const list = page.getByRole('table', { name: 'To-dos', exact: true })
     await fits(list)
     // A to-do's own row; its citation and dismiss form live in the row beneath it.
@@ -120,7 +120,7 @@ test.describe('Actions and Entities card journeys', () => {
 
   test('approval table retains details, rejection cancellation and history', async () => {
     await page.setViewportSize({ width: 1440, height: 1000 })
-    await nav('Actions').click()
+    await nav('To-dos').click()
     await theme('Light')
     await page.getByRole('radio', { name: /^Approvals/ }).click()
     const list = page.getByRole('table', { name: 'Approvals', exact: true })
@@ -147,7 +147,7 @@ test.describe('Actions and Entities card journeys', () => {
   })
 
   test('entity tables retain hierarchy, dossier keyboard access, merge and hide controls', async () => {
-    await nav('Entities').click()
+    await nav('People').click()
     await theme('Light')
     const projects = page.getByRole('table', { name: 'Project entities' })
     await fits(projects)
@@ -195,9 +195,9 @@ test.describe('Actions and Entities card journeys', () => {
     if (await pin.isVisible()) await pin.click()
     for (const width of [900, 1600]) {
       await page.setViewportSize({ width, height: 1000 })
-      await nav('Entities').click()
+      await nav('People').click()
       await fits(page.getByRole('table', { name: 'Person entities' }))
-      await nav('Actions').click()
+      await nav('To-dos').click()
       await page.getByRole('radio', { name: /^To do/ }).click()
       await fits(page.getByRole('table', { name: 'To-dos', exact: true }))
       await page.getByRole('radio', { name: /^Approvals/ }).click()

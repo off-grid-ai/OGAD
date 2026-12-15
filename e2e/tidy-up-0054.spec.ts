@@ -120,7 +120,7 @@ test.describe('Tidy up', () => {
     await prompt.getByRole('button', { name: 'Tidy up', exact: true }).click()
     await expect(prompt).toBeHidden({ timeout: 30_000 })
 
-    await nav('Actions').click()
+    await nav('To-dos').click()
     await expect((await todosIn('suggested')).getByText('Send the Harbour invoice')).toBeVisible()
     const open = await todosIn('open')
     await expect(open.getByText('Book the offsite venue')).toBeVisible()
@@ -130,7 +130,7 @@ test.describe('Tidy up', () => {
 
     // Once tidied, the offer does not come back.
     await launch(true)
-    await nav('Actions').click()
+    await nav('To-dos').click()
     await expect((await todosIn('open')).getByText('Book the offsite venue')).toBeVisible()
     expect(await page.evaluate(() => window.api.proInvoke('crm:rebuild-plan'))).toBeNull()
     await expect(tidyUpDialog(page)).toHaveCount(0)
