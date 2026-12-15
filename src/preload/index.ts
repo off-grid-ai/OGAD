@@ -546,6 +546,8 @@ const offGridApi = {
     ipcRenderer.invoke('db:save-user-profile', profile),
 
   // App Settings
+  /** The port the gateway bound (it moves off 7878 when that port is taken). */
+  gatewayPort: (): Promise<number> => ipcRenderer.invoke('gateway:port'),
   gatewayApiKeys: (): Promise<GatewayApiKeySettingsContract> =>
     ipcRenderer.invoke('gateway:keys:list'),
   setGatewayApiKeyRequired: (enabled: boolean): Promise<GatewayApiKeySettingsContract> =>

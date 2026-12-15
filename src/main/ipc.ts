@@ -604,6 +604,7 @@ export function setupIPC(): void {
   })
 
   // API credentials can be managed only through the trusted desktop IPC surface.
+  ipcMain.handle('gateway:port', async () => (await import('./model-server')).getGatewayPort())
   ipcMain.handle('gateway:keys:list', async () =>
     (await import('./model-server')).gatewayApiKeySettings()
   )

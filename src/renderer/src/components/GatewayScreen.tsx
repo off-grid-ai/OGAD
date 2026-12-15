@@ -22,8 +22,8 @@ import { SettingsSelect } from './SettingsSelect'
 
 // Explains the local OpenAI-compatible gateway with copyable quick-start snippets
 // and a link to the interactive playground the gateway serves. Core feature.
-const PORT = GATEWAY_PORT
-const BASE = `http://${GATEWAY_HOST}:${PORT}`
+/** The gateway's address on a port: the live bound one when main says, else the preferred one. */
+const baseOn = (port: number): string => `http://${GATEWAY_HOST}:${port}`
 
 const ENDPOINTS: { label: string; method: string; path: string; note: string }[] = [
   {
@@ -65,7 +65,7 @@ const ENDPOINTS: { label: string; method: string; path: string; note: string }[]
   { label: 'Models', method: 'GET', path: '/v1/models', note: 'active model per modality' }
 ]
 
-const SNIPPETS: { id: string; label: string; code: string }[] = [
+const snippets = (BASE: string): { id: string; label: string; code: string }[] => [
   {
     id: 'curl',
     label: 'curl',
@@ -209,7 +209,24 @@ function GatewayModeControl(): React.ReactElement | null {
 }
 
 export function GatewayScreen(): React.ReactElement {
-  const [tab, setTab] = useState(SNIPPETS[0]!.id)
+  // The port the gateway really bound: another app on 7878 moves it, and a URL to 7878 would then
+  // reach that app instead of this one.
+  const [port, setPort] = useState(GATEWAY_PORT)
+  useEffect(() => {
+    let live = true
+    void window.api
+      .gatewayPort?.()
+      .then((bound) => {
+        if (live && typeof bound === 'number' && bound > 0) setPort(bound)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
+  const BASE = baseOn(port)
+  const SNIPPETS = snippets(BASE)
+  const [tab, setTab] = useState('curl')
   const open = (p: string): void => {
     window.open(BASE + p, '_blank')
   }
