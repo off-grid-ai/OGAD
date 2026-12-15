@@ -195,7 +195,13 @@ test.describe('Vault share links', () => {
     await page.getByRole('button', { name: 'Open', exact: true }).click()
     await page.getByRole('button', { name: 'Open it', exact: true }).click()
     await expect(page.getByRole('alert')).toBeVisible()
+    // A used-up link offers no pointless retry: the paste box is back.
+    await expect(page.getByRole('button', { name: 'Open it', exact: true })).toHaveCount(0)
     await shot('used-up')
+    // A new link starts clean: the last link's error does not sit under it.
+    await page.getByLabel('Share link', { exact: true }).fill('https://example.com/not-a-share')
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await page.getByLabel('Share link', { exact: true }).fill('')
 
     // Take back: the sent link leaves the list.
     await page.getByRole('button', { name: 'Take back', exact: true }).first().click()
