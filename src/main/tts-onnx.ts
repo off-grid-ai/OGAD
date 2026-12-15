@@ -17,6 +17,8 @@ export interface OnnxSynthesisInput {
   outputPath: string
   speed?: number
   onProgress?: (progress: DownloadProgress) => void
+  /** A voice download (prepare): closing the helper would throw away the bytes already fetched. */
+  download: boolean
 }
 
 interface TtsWorkerMessage {
@@ -47,6 +49,8 @@ export class OnnxSpeechRuntime {
   private worker: HelperProcess | null = null
   private nextId = 1
   private readonly pending = new Map<number, PendingRequest>()
+  /** A close arrived while a voice was downloading: close once the downloads finish. */
+  private closeAfterDownloads = false
 
   private spawn(): HelperProcess {
     if (this.worker) return this.worker
@@ -91,6 +95,7 @@ export class OnnxSpeechRuntime {
       if (response.type === 'error')
         pending.reject(new Error(response.error || 'ONNX speech failed.'))
       else pending.resolve(response.device || 'cpu')
+      if (this.closeAfterDownloads && !this.downloading) void this.close()
     })
     const fail = (error: Error): void => {
       backendState.fail(error)
@@ -126,6 +131,7 @@ export class OnnxSpeechRuntime {
         resolve,
         reject,
         onProgress,
+        download: message.type === 'prepare',
         log: currentAIRequest()
       })
       worker.postMessage({ ...message, id })
@@ -176,7 +182,19 @@ export class OnnxSpeechRuntime {
     return this.worker !== null
   }
 
+  /** Whether a voice download is running in the helper. */
+  private get downloading(): boolean {
+    return [...this.pending.values()].some((request) => request.download)
+  }
+
+  /** Stop the helper. A voice download in progress keeps running and the helper stops when it
+   *  ends: closing Settings or loading another model must not throw away a half-fetched voice. */
   async close(): Promise<void> {
+    if (this.worker && this.downloading) {
+      this.closeAfterDownloads = true
+      return
+    }
+    this.closeAfterDownloads = false
     const worker = this.worker
     this.worker = null
     if (!worker) return
