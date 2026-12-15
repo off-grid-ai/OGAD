@@ -106,9 +106,12 @@ function AskCard({
     return () => element.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  // Editing the command puts the cursor in it.
+  // Editing the command puts the cursor in it, and keeps the grown card's Run and Don't buttons in
+  // view rather than under the message box.
   useEffect(() => {
-    if (editing) editor.current?.focus()
+    if (!editing) return
+    editor.current?.focus({ preventScroll: true })
+    card.current?.scrollIntoView?.({ block: 'nearest' })
   }, [editing])
 
   const icon =
@@ -174,6 +177,9 @@ function AskCard({
               ref={editor}
               rows={Math.min(6, draft.split('\n').length + 1)}
               aria-label="Command"
+              // The app's mono face set on the field itself: a form control does not take it from
+              // the utility class alone in every theme.
+              style={{ fontFamily: 'var(--og-font-mono)' }}
               className="w-full resize-none rounded-lg border border-border bg-background px-2.5 py-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           ) : (

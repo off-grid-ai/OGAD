@@ -70,4 +70,20 @@ describe('the command approval card', () => {
     fireEvent.click(screen.getByRole('button', { name: /Edit/ }))
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Command' }))
   })
+
+  it('Edit scrolls the grown card into view, so Run stays reachable, in the mono face', async () => {
+    const scrolled = vi.fn()
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = scrolled
+    try {
+      await showCommandAsk('c4', 'ask-c4')
+      fireEvent.click(screen.getByRole('button', { name: /Edit/ }))
+      expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' })
+      expect(screen.getByRole('textbox', { name: 'Command' }).style.fontFamily).toBe(
+        'var(--og-font-mono)'
+      )
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
 })
