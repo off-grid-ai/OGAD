@@ -305,6 +305,8 @@ async function prepareVoiceAssetsInner(
       return
     } catch (error) {
       writeDiagnosticLog('tts', 'onnx.prepare.failed', { error: messageOf(error) }, 'warn')
+      // A Piper voice has no other runtime to fall back to: say why it failed.
+      if (piperVoice(voice)) throw error
     }
   }
   await prepareVoice(cacheDirectory(voice), voice, onProgress, undefined, bundledCacheDirectory())
