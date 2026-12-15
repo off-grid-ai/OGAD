@@ -17,8 +17,6 @@ export interface OnnxSynthesisInput {
   outputPath: string
   speed?: number
   onProgress?: (progress: DownloadProgress) => void
-  /** A voice download (prepare): closing the helper would throw away the bytes already fetched. */
-  download: boolean
 }
 
 interface TtsWorkerMessage {
@@ -36,6 +34,8 @@ interface PendingRequest {
   resolve: (device: string) => void
   reject: (error: Error) => void
   onProgress?: (progress: DownloadProgress) => void
+  /** A voice download (prepare): closing the helper would throw away the bytes already fetched. */
+  download: boolean
 }
 
 const SERVICE_NAME = 'offgrid-voice'

@@ -392,7 +392,9 @@ describe('<ChatToolRows/> work timeline', () => {
     render(<ChatToolRows tools={[{ name: 'action_approval', status: 'pending', result: '' }]} />)
 
     await openCompletedWork()
-    expect(screen.getByRole('button', { name: 'Asking for approval, needs attention' })).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: 'Asking for approval, needs attention' })
+    ).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Requested approval, complete' })).toBeNull()
   })
 

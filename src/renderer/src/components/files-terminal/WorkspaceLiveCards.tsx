@@ -111,7 +111,7 @@ function AskCard({
   useEffect(() => {
     if (!editing) return
     editor.current?.focus({ preventScroll: true })
-    card.current?.scrollIntoView?.({ block: 'nearest' })
+    card.current?.scrollIntoView({ block: 'nearest' })
   }, [editing])
 
   const icon =

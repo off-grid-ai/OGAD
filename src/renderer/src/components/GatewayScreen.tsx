@@ -215,7 +215,7 @@ export function GatewayScreen(): React.ReactElement {
   useEffect(() => {
     let live = true
     void window.api
-      .gatewayPort?.()
+      .gatewayPort()
       .then((bound) => {
         if (live && typeof bound === 'number' && bound > 0) setPort(bound)
       })
