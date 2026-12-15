@@ -1,0 +1,240 @@
+{
+ "title": "Next release: the assistant sets itself up, memory on every device, spoken replies in 30 languages, Vault fills passwords",
+ "features": [],
+ "concepts": [
+  "files",
+  "agents",
+  "sync",
+  "memory",
+  "todos",
+  "tts",
+  "vault"
+ ],
+ "reviews": [
+  {
+   "dir": "desktop/docs/review/release-sync-prefs-mac",
+   "surface": "desktop",
+   "platform": "Mac"
+  },
+  {
+   "dir": "desktop/docs/review/release-sync-prefs-linux",
+   "surface": "desktop",
+   "platform": "Linux"
+  },
+  {
+   "dir": "desktop/docs/review/files-terminal",
+   "surface": "desktop",
+   "platform": "Linux"
+  },
+  {
+   "dir": "desktop/docs/review/files-terminal-mac",
+   "surface": "desktop",
+   "platform": "Mac"
+  },
+  {
+   "dir": "desktop/docs/review/tts-languages",
+   "surface": "desktop",
+   "platform": "Linux"
+  },
+  {
+   "dir": "desktop/docs/review/customer-feedback-ui",
+   "surface": "desktop",
+   "platform": "Mac"
+  },
+  {
+   "dir": "mobile/docs/review",
+   "surface": "mobile",
+   "platform": "Android"
+  }
+ ],
+ "require": {
+  "files": [
+   "Mac"
+  ],
+  "agents": [
+   "Mac",
+   "iPhone",
+   "Android"
+  ],
+  "sync": [
+   "Mac",
+   "iPhone",
+   "Android"
+  ],
+  "memory": [
+   "Mac",
+   "iPhone",
+   "Android"
+  ],
+  "todos": [
+   "Mac",
+   "iPhone",
+   "Android"
+  ],
+  "tts": [
+   "Mac"
+  ],
+  "vault": [
+   "iPhone",
+   "Android"
+  ]
+ },
+ "cleared": [],
+ "calls": [
+  {
+   "id": "todo-due-phrases",
+   "screen": "desktop-memory-todos",
+   "kind": "product",
+   "title": "\"by Friday\" lands on the wrong day; \"tomorrow\" gets no date",
+   "what": "Jot a to-do resolves the spoken due phrase against the moment it came from. On the Mac run, \"by Friday\" became Tue 15 Dec and \"tomorrow\" got no due date.",
+   "risk": "People trust the Due today list; a wrong or missing date hides a real deadline.",
+   "rec": "Fix the phrase resolver in this release and add cases for weekday names and tomorrow.",
+   "recommended": "Fix now",
+   "options": [
+    "Fix now",
+    "Next release"
+   ],
+   "files": [
+    "desktop/pro/main/crm/action-schema.ts",
+    "desktop/pro/main/crm/actions.ts"
+   ],
+   "surface": "desktop",
+   "text": "\"by Friday\" lands on the wrong day; \"tomorrow\" gets no date"
+  },
+  {
+   "id": "voice-download-survives-settings",
+   "screen": "desktop-tts-voice-language",
+   "kind": "product",
+   "title": "Closing Settings stops a voice download, and opening it starts a 326 MB one",
+   "what": "Leaving Settings unloads the speech runtime mid-download; reopening restarts from 0% and leaves a 107 MB partial file. Opening Spoken replies also starts the English voice download on its own.",
+   "risk": "Large downloads restart and waste data; a download nobody asked for starts on a metered connection.",
+   "rec": "Keep downloads running when Settings closes, resume partial files, and download a voice only when it is chosen or first spoken.",
+   "recommended": "Fix now",
+   "options": [
+    "Fix now",
+    "Next release"
+   ],
+   "files": [
+    "desktop/src/main/tts.ts",
+    "desktop/src/main/tts-onnx.ts"
+   ],
+   "surface": "desktop",
+   "text": "Closing Settings stops a voice download, and opening it starts a 326 MB one"
+  },
+  {
+   "id": "journal-vs-timeline",
+   "screen": "desktop-memory-day",
+   "kind": "product",
+   "title": "The journal says nothing was captured while the timeline shows activity",
+   "what": "On a new profile, Day shows 1m of activity and two timeline entries, but the journal reads \"Nothing was captured this day to write about\".",
+   "risk": "The page contradicts itself on the first day someone tries it.",
+   "rec": "Write the journal from the same entries the timeline shows, or say it is still being written.",
+   "recommended": "Fix now",
+   "options": [
+    "Fix now",
+    "Next release"
+   ],
+   "files": [
+    "desktop/pro/renderer/screens/DayView.tsx"
+   ],
+   "surface": "desktop",
+   "text": "The journal says nothing was captured while the timeline shows activity"
+  },
+  {
+   "id": "command-edit-hidden",
+   "screen": "desktop-command-card-edit",
+   "kind": "product",
+   "title": "After Edit, the card's buttons sit behind the message box",
+   "what": "The command card grows when Edit opens the command editor; its Run and Don't buttons end up under the composer until you scroll. The editor also renders in the sans font, not monospace.",
+   "risk": "Someone editing a command cannot see how to run it.",
+   "rec": "Scroll the card into view when it grows, and keep the editor monospace.",
+   "recommended": "Fix now",
+   "options": [
+    "Fix now",
+    "Next release"
+   ],
+   "files": [
+    "desktop/src/renderer/src/components/files-terminal/WorkspaceLiveCards.tsx"
+   ],
+   "surface": "desktop",
+   "text": "After Edit, the card's buttons sit behind the message box"
+  },
+  {
+   "id": "tool-row-tense",
+   "screen": "desktop-command-card",
+   "kind": "product",
+   "title": "A waiting tool reads \"Ran a command \u00b7 In progress\"",
+   "what": "Every tool row label is past tense (Ran, Searched, Wrote), even while the tool is still running or waiting for an answer.",
+   "risk": "The row says it ran before the person has said yes.",
+   "rec": "Show a present-tense label while running (Running a command), past tense once done, for every tool.",
+   "recommended": "Present tense while running",
+   "options": [
+    "Present tense while running",
+    "Keep past tense"
+   ],
+   "files": [
+    "desktop/src/renderer/src/components/ChatToolRows.tsx"
+   ],
+   "surface": "desktop",
+   "text": "A waiting tool reads \"Ran a command \u00b7 In progress\""
+  },
+  {
+   "id": "gateway-shown-port",
+   "screen": "desktop-gateway-network-on",
+   "kind": "product",
+   "title": "The gateway page shows the preferred port, not the one it bound",
+   "what": "When 7878 is taken the gateway falls back to another port (17878 on a test profile), but Base URL and the curl sample still show 7878. Sync shows 37878 while it runs on 37881.",
+   "risk": "A client pointed at the shown URL reaches whichever app holds 7878, not this one.",
+   "rec": "Show the live bound ports everywhere the URL is shown.",
+   "recommended": "Fix now",
+   "options": [
+    "Fix now",
+    "Next release"
+   ],
+   "files": [
+    "desktop/src/renderer/src/components/GatewayNetworkSwitch.tsx",
+    "desktop/src/main/model-server.ts"
+   ],
+   "surface": "desktop",
+   "text": "The gateway page shows the preferred port, not the one it bound"
+  },
+  {
+   "id": "sync-device-count",
+   "screen": "desktop-sync-sharing",
+   "kind": "product",
+   "title": "Sync briefly says \"all 1 paired device\" with none paired",
+   "what": "A nearby unpaired device (another Off Grid AI on the network) is counted as paired for a moment.",
+   "risk": "Someone thinks their data already went to a device they never paired.",
+   "rec": "Count only paired devices; show nearby ones separately.",
+   "recommended": "Fix now",
+   "options": [
+    "Fix now",
+    "Next release"
+   ],
+   "files": [
+    "desktop/pro/renderer/sync-state.ts"
+   ],
+   "surface": "desktop",
+   "text": "Sync briefly says \"all 1 paired device\" with none paired"
+  },
+  {
+   "id": "people-hides-suggested",
+   "screen": "desktop-memory-people-empty",
+   "kind": "product",
+   "title": "People says \"No entities yet\" while two suggestions wait",
+   "what": "Before anything is confirmed, the People tab shows its empty state next to a Suggested (2) button.",
+   "risk": "People miss the suggestions and think capture found nothing.",
+   "rec": "When there are suggestions, the empty state points to them.",
+   "recommended": "Fix now",
+   "options": [
+    "Fix now",
+    "Next release"
+   ],
+   "files": [
+    "desktop/pro/renderer/screens"
+   ],
+   "surface": "desktop",
+   "text": "People says \"No entities yet\" while two suggestions wait"
+  }
+ ]
+}
