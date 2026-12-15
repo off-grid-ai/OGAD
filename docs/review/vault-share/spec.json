@@ -19,6 +19,16 @@
    "dir": "desktop/docs/review/vault-share-linux",
    "surface": "desktop",
    "platform": "Linux"
+  },
+  {
+   "dir": "mobile/docs/review/vault-share-ios",
+   "surface": "mobile",
+   "platform": "iPhone"
+  },
+  {
+   "dir": "browser-extension/docs/review/vault-share-chrome",
+   "surface": "extension",
+   "platform": "Chrome"
   }
  ],
  "require": {
