@@ -53,6 +53,7 @@ import {
   landingView
 } from './components/pro/proCatalog'
 import { currentPlatform, primaryModifier } from './lib/device'
+import { routeSwitchedOff, useFeatureSwitchesView } from './lib/feature-switches-view'
 import { NotificationProvider } from './hooks/NotificationProvider'
 import { useNotifications } from './hooks/useNotifications'
 import { ToastProvider } from './hooks/ToastProvider'
@@ -439,18 +440,31 @@ function AppContent(): React.JSX.Element {
     return () => window.removeEventListener(PICKS_CHANGED_EVENT, update)
     // readPicked reads storage only.
   }, [])
+  // Features switched off in Settings › Features: none of their screens shows.
+  const featureSwitches = useFeatureSwitchesView()
+  const landingWhenOn = (): ViewMode => {
+    const landing = landingView(currentPlatform(), isPro)
+    return routeSwitchedOff(landing, featureSwitches) ? 'models' : landing
+  }
   const [viewMode, commitViewMode] = useState<ViewMode>(
     () =>
       launch?.view ??
       picked.find((view) => {
         const feature = getProFeature(view)
         return (
-          !feature ||
-          (featureSupportsPlatform(feature, currentPlatform()) && (isPro || !needsPro(view)))
+          !routeSwitchedOff(view, featureSwitches) &&
+          (!feature ||
+            (featureSupportsPlatform(feature, currentPlatform()) && (isPro || !needsPro(view))))
         )
       }) ??
-      landingView(currentPlatform(), isPro)
+      landingWhenOn()
   )
+  // Switching off the feature on screen leaves it for the first screen.
+  useEffect(() => {
+    if (routeSwitchedOff(viewMode, featureSwitches)) commitViewMode(landingWhenOn())
+    // landingWhenOn reads only isPro and the switches.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [featureSwitches, viewMode, isPro])
   // Visiting the Tasks screen counts as seeing them, on the way in and on the way out.
   useEffect(() => {
     if (viewMode !== 'tasks') return
@@ -1080,6 +1094,7 @@ function AppContent(): React.JSX.Element {
       console.warn(`[nav] no pro catalog entry for "${route}" — skipping nav item`)
       return null
     }
+    if (routeSwitchedOff(route, featureSwitches)) return null
     return {
       label: f.label,
       icon: <f.icon className="h-5 w-5 shrink-0 text-neutral-400" weight="regular" />,
