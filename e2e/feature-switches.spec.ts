@@ -14,7 +14,10 @@ let page: Page
 let profileDir: string | undefined
 
 const shot = (name: string): Promise<Buffer> =>
-  page.screenshot({ path: path.join(SHOTS, `feature-switches-${name}.png`) })
+  page.screenshot({
+    path: path.join(SHOTS, `feature-switches-${name}.png`),
+    animations: 'disabled'
+  })
 
 const nav = (): ReturnType<Page['getByRole']> =>
   page.getByRole('navigation', { name: 'Primary navigation' })
