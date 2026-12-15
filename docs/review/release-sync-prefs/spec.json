@@ -45,6 +45,11 @@
    "dir": "mobile/docs/review",
    "surface": "mobile",
    "platform": "Android"
+  },
+  {
+   "dir": "mobile/docs/review/release-sync-prefs-ios",
+   "surface": "mobile",
+   "platform": "iPhone"
   }
  ],
  "require": {
@@ -235,6 +240,27 @@
    ],
    "surface": "desktop",
    "text": "People says \"No entities yet\" while two suggestions wait"
+  },
+  {
+   "id": "phone-setup-small-model",
+   "screen": "mobile-ios-setup-card",
+   "kind": "product",
+   "title": "The phone's assistant never offers to set itself up",
+   "what": "On the iPhone with the default LFM3-VL-2B model, asking to add the Docs connector gets a plain 'I don't have a Docs connector'. The setup card only shows when the model calls the setup tool, and the 2B model does not.",
+   "risk": "On a phone the headline 'assistant sets itself up' does nothing with the default model. People are told no instead of being offered the connector.",
+   "rec": "When a message names a connector the phone can add, show the setup card from the app's own match, without waiting for the model to call the tool. Keep the tool path for bigger models.",
+   "recommended": "Offer it from the app",
+   "options": [
+    "Offer it from the app",
+    "Leave it to the model",
+    "Bigger models only"
+   ],
+   "files": [
+    "mobile/src/services/selfSetup/selfSetupExtension.ts",
+    "mobile/src/services/selfSetup/setupAsks.ts",
+    "mobile/src/components/SetupAskCards.tsx"
+   ],
+   "surface": "mobile"
   }
  ]
 }
