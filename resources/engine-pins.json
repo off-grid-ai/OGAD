@@ -2,16 +2,16 @@
   "schemaVersion": 1,
   "llama": {
     "repo": "ggml-org/llama.cpp",
-    "ref": "b13342",
+    "ref": "b13370",
     "sha256": {
-      "linux-cuda": "4691bb89dc9c51f62444e15652376cd2fe950b72c353a05e58f113a4ea92e4ce",
-      "linux-cudart": "b41dce87f21e704d54bbdf827cb0b1c14c3f44889f78a093ba481748ea9cdb5a",
-      "linux-vulkan": "41fdb5218ef9b5c867b54bfbde1c8804623255fc2b12853a48b021b48156a28e",
-      "linux-cpu": "6f67a9f3b9e1a29d97f42bd4e9ca77488eadda3422d303bbc0b093e54c606084",
-      "win-cuda": "8a53b11e5ddc24720760bae8162c02f84d75c0dacce3eed00282cbe9103ba707",
+      "linux-cuda": "e66a5aa3aac4fe2d598078fa0631a0495b8d90661af2365ec3cd9b9916a3634b",
+      "linux-cudart": "faa0accb61a701d4236acebaec070464b746f098b4197b1002804fc1d2998922",
+      "linux-vulkan": "68f30c303242669e3e2b05177581b35cde5c4b2be9d0b2438d2789aadd04d315",
+      "linux-cpu": "dc17a562857d3e4b68cb21b490ff235eaf45c638fb639cde686245abd4c3d35a",
+      "win-cuda": "8d61b99b7d52d0c7fb783760da8d1dc4a6a9b0fa573bdc746cd1035b70b91faf",
       "win-cudart": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
-      "win-vulkan": "d73c1d819628a407ba3daed8baa0fb5630797476372a48b6f314ba0b298bfaae",
-      "win-cpu": "d3a4ba8ac0791928dec5395c47529eb0dcd4a76ab28625f87ff84eafad953496"
+      "win-vulkan": "041a7cca7b4d126e62e66867d3e74d19a32cb979118a4a2b21461aee13dd7d7d",
+      "win-cpu": "fc2891259946e8ffccb272df9bb0a63863c3a62d14d6899cb8d9a76b544320df"
     },
     "minApp": "0.0.62"
   },
@@ -123,12 +123,12 @@
   "archives": {
     "release": "native-deps-2026-09",
     "mac-native": {
-      "name": "ogad-mac-native-20261215-r64.tar.gz",
-      "sha256": "605b044bb8d998b8ec32821727edb7581e5d33ebcf0e89aba852d802b40fb98d"
+      "name": "ogad-mac-native-20261216-r65.tar.gz",
+      "sha256": "d46e35df125318bf75f6de929dfdc805216869028f6591d187adab54e6b50def"
     },
     "linux-native": {
-      "name": "ogad-linux-native-x64-20261215-r64.tar.gz",
-      "sha256": "6501ce078c5a86d934d908a1c0feb597545501dffd522623aeb4e1473edf6bbe"
+      "name": "ogad-linux-native-x64-20261216-r65.tar.gz",
+      "sha256": "f62f8cd553517eb688db8c71201ec43cd1e78b3bcafb614c75dbad20284e0327"
     },
     "linux-sd-cuda": {
       "name": "ogad-sd-master-1127-79dc7ca-linux-x64-cuda12.8-multiarch-20261124-r43.tar.gz",
