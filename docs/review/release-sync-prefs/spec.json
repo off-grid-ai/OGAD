@@ -395,13 +395,13 @@
    "id": "relay-store",
    "screen": "mobile-and-link",
    "kind": "business",
-   "title": "The relay needs a Redis store on Vercel",
-   "what": "getoffgridai.co/api/share keeps each encrypted share in Upstash Redis until it is opened or expires. No store is connected yet, so links fail live.",
-   "risk": "Without it, Share makes no link on any app.",
-   "rec": "Create an Upstash store (free tier) in the Vercel dashboard and connect it to the website project. Then I deploy.",
-   "recommended": "I'll connect it",
+   "title": "The share relay's store is connected; the website still has to go live",
+   "what": "The Upstash store is connected to the website project (Production and Preview). On the preview build a test link was made, opened once and was then gone, and a taken-back link was gone too.",
+   "risk": "Until website #294 is merged and deployed, Share makes no link on any app.",
+   "rec": "Keep Upstash. Deploy the website before the apps ship.",
+   "recommended": "Keep Upstash",
    "options": [
-    "I'll connect it",
+    "Keep Upstash",
     "Use another host"
    ],
    "files": [
