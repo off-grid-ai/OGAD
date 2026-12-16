@@ -1,10 +1,10 @@
 [
  {
-  "id": "mac-settings",
+  "id": "mac-features-settings",
   "name": "Settings › Features",
   "group": "Settings › Features",
   "what": "Every feature on this computer, each with its own switch and a line on what it does.",
-  "file": "screens/mac-settings.jpg",
+  "file": "screens/mac-features-settings.jpg",
   "step": "features-settings"
  },
  {
