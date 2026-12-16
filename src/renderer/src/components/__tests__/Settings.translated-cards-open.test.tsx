@@ -62,6 +62,8 @@ afterEach(() => {
 describe('Settings in Dutch', () => {
   it('a card with a translated title opens its section', async () => {
     stubApi()
+    // A pro-capable build, as the shipped app is: the flag is a build-time define.
+    vi.stubGlobal('__OFFGRID_PRO__', true)
     setCatalog('nl', nl as Strings)
     const { Settings } = await import('../Settings')
     function Host(): React.JSX.Element {

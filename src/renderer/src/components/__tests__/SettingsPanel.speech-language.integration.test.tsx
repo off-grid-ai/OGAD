@@ -213,8 +213,13 @@ describe('<SettingsPanel/> speech languages', () => {
     language.focus()
     await user.keyboard('{Enter}')
     // The list opens before the arrows move through it, as a person sees it open.
-    await screen.findByRole('option', { name: 'French' })
-    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+    const french = await screen.findByRole('option', { name: 'French' })
+    // Arrows move from the current language to French, however the list is ordered.
+    const options = screen.getAllByRole('option')
+    const current = options.findIndex((option) => option.getAttribute('aria-selected') === 'true')
+    const steps = options.indexOf(french) - current
+    expect(steps).toBeGreaterThan(0)
+    await user.keyboard(`${'{ArrowDown}'.repeat(steps)}{Enter}`)
 
     await waitFor(() => expect(saveSetting).toHaveBeenCalledWith('ttsVoice', 'ff_siwis'))
     expect(language.textContent).toContain('French')

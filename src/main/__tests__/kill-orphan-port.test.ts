@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseWindowsListenerPids, sysTool } from '../kill-orphan-port'
+import { parseWindowsListenerPids, startedFromAppEngines, sysTool } from '../kill-orphan-port'
 import { existsSync } from 'node:fs'
 
 // The win32 branch of killOrphansOnPort can't run in-process (needs netstat/tasklist), but the
@@ -59,5 +59,28 @@ describe('parseWindowsListenerPids', () => {
     ].join('\r\n')
     expect(parseWindowsListenerPids(dup, 8439)).toEqual(['77777'])
     expect(parseWindowsListenerPids('no tcp rows here', 8439)).toEqual([])
+  })
+})
+
+// A llama-server that `systemd --user` runs is reaped only when it was started from this app's
+// engine folders; a server the person set up themselves is named the same but lives elsewhere.
+describe('startedFromAppEngines', () => {
+  const roots = ['/home/person/.offgrid/engines', '/opt/Off Grid AI/resources/bin']
+
+  it('accepts an engine started from one of the app folders', () => {
+    expect(
+      startedFromAppEngines('/home/person/.offgrid/engines/b8000/llama-server --port 8440', roots)
+    ).toBe(true)
+    expect(startedFromAppEngines('/opt/Off Grid AI/resources/bin/llama-server -m x', roots)).toBe(
+      true
+    )
+  })
+
+  it('rejects a same-named server from anywhere else, including a sibling folder', () => {
+    expect(startedFromAppEngines('/opt/llama/llama-server --port 8439', roots)).toBe(false)
+    expect(
+      startedFromAppEngines('/home/person/.offgrid/engines-old/llama-server --port 8439', roots)
+    ).toBe(false)
+    expect(startedFromAppEngines('llama-server --port 8439', roots)).toBe(false)
   })
 })

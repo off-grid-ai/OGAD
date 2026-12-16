@@ -1,0 +1,123 @@
+{
+ "title": "Files and terminal",
+ "features": [
+  "files"
+ ],
+ "concepts": [
+  "files"
+ ],
+ "reviews": [
+  {
+   "dir": "desktop/docs/review/files-terminal",
+   "surface": "desktop",
+   "platform": "Linux",
+   "features": [
+    "files"
+   ]
+  },
+  {
+   "dir": "desktop/docs/review/files-terminal-mac",
+   "surface": "desktop",
+   "platform": "Mac",
+   "features": [
+    "files"
+   ]
+  }
+ ],
+ "require": {
+  "files": [
+   "Linux",
+   "Mac"
+  ]
+ },
+ "cleared": [
+  "desktop/src/main/workspace/settings.ts is the storage port (database, real paths); every rule comes from shared settings.ts"
+ ],
+ "calls": [
+  {
+   "id": "cmd-undo",
+   "screen": "desktop-cmd-result",
+   "kind": "Product",
+   "title": "What Undo on a command should restore",
+   "what": "Before a command runs, the folder is snapshotted. Undo restores the whole folder to that snapshot and moves files added since to the Trash.",
+   "risk": "Undo a format run after two hours of hand edits: those edits are overwritten, and new files go to the Trash.",
+   "rec": "Take a second snapshot when the command ends and undo only the files the command changed; refuse when one of them was edited since.",
+   "recommended": "Undo only what it changed",
+   "options": [
+    "Undo only what it changed",
+    "Keep whole-folder restore",
+    "No Undo for commands"
+   ],
+   "files": [
+    "desktop/src/main/workspace/changes.ts",
+    "desktop/src/main/workspace/rail.ts"
+   ],
+   "surface": "desktop",
+   "text": "What Undo on a command should restore",
+   "result": "Done: commands no longer take a folder snapshot, and their Undo and undo note are gone. File Undo stays."
+  },
+  {
+   "id": "docker-socket",
+   "screen": "desktop-cmd-ask",
+   "kind": "Tech",
+   "title": "Docker can reach outside the sandbox",
+   "what": "The sandbox now hides the session's sockets (D-Bus, systemd --user) and never-look-in folders. The Docker socket (/var/run/docker.sock) is still reachable, and `docker exec` counts as an ordinary change.",
+   "risk": "In Auto in folders mode, a docker command could start a container with your whole disk mounted and no question.",
+   "rec": "Make docker, podman and systemd-run always ask, whatever the mode or rules.",
+   "recommended": "Always ask for these",
+   "options": [
+    "Always ask for these",
+    "Hide the Docker socket too",
+    "Leave as is"
+   ],
+   "files": [
+    "shared/packages/workspace/src/command-risk.ts",
+    "desktop/src/main/workspace/sandbox.ts"
+   ],
+   "surface": "desktop",
+   "text": "Docker can reach outside the sandbox",
+   "result": "Done: docker, podman, systemd-run, systemctl, launchctl, crontab, at, osascript and open always ask, in every mode, and never offer Always. Saved rules for them are dropped."
+  },
+  {
+   "id": "mac-pass",
+   "screen": "desktop-settings",
+   "kind": "Release",
+   "title": "Not yet run on a Mac",
+   "what": "Everything here was run on Linux (bubblewrap). The Mac sandbox profile (Seatbelt) changed today too: never-look-in folders unreadable, git hooks and config read-only, `open` and LaunchServices blocked.",
+   "risk": "If the Seatbelt profile fails to start on a Mac, every command there fails instead of running.",
+   "rec": "Run the same five flows (read, edit + Undo, command, folder ask, settings) in the Mac dev app before merge, and add the shots here.",
+   "recommended": "Test on Mac before merge",
+   "options": [
+    "Test on Mac before merge",
+    "Ship Linux first"
+   ],
+   "files": [
+    "desktop/src/main/workspace/sandbox.ts"
+   ],
+   "surface": "desktop",
+   "text": "Not yet run on a Mac",
+   "result": "Done: the five flows ran in the Mac dev app (folder ask, read, edit with Save and Undo, sandboxed command, Settings). Shots are on the page under Mac."
+  },
+  {
+   "id": "pinned-tools",
+   "screen": "desktop-chip",
+   "kind": "Tech",
+   "title": "A chat with a folder always gets the file tools",
+   "what": "New optional seam on tool extensions: pinnedTools(turn). Files and terminal uses it so a chat with a shared folder is always offered its 7 tools; before, tool routing dropped them and sent file requests to Computer Use.",
+   "risk": "Those 7 tools take room in the tool budget on every turn of such a chat, so another rarely used tool may be left out that turn.",
+   "rec": "Keep it. It only applies to chats where you shared a folder, and it is what made file requests reliable.",
+   "recommended": "Keep",
+   "options": [
+    "Keep",
+    "Pin only after a file word in the message"
+   ],
+   "files": [
+    "desktop/src/main/tools.ts",
+    "desktop/src/main/tools/workspaceToolExtension.ts"
+   ],
+   "surface": "desktop",
+   "text": "A chat with a folder always gets the file tools",
+   "result": "Kept as is."
+  }
+ ]
+}

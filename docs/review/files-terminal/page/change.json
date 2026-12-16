@@ -1,0 +1,221 @@
+{
+ "title": "Files and terminal",
+ "verdict": "",
+ "lenses": [
+  {
+   "name": "Tech",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Design",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Product",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Business",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Quality",
+   "verdict": "GO",
+   "line": ""
+  }
+ ],
+ "map": [],
+ "collides": [],
+ "platforms": [
+  {
+   "name": "Mac",
+   "shown": true
+  },
+  {
+   "name": "Linux",
+   "shown": true
+  }
+ ],
+ "missing": [],
+ "noScreen": [],
+ "proven": [
+  "Checked, not a copy: desktop/src/main/workspace/settings.ts is the storage port (database, real paths); every rule comes from shared settings.ts"
+ ],
+ "graph": {
+  "concepts": [
+   {
+    "key": "files",
+    "name": "Files and terminal",
+    "does": "",
+    "files": 23,
+    "tests": 1,
+    "rows": []
+   }
+  ],
+  "places": [
+   {
+    "key": "shared",
+    "name": "Shared rules",
+    "path": "shared",
+    "n": 8,
+    "live": {
+     "branch": "feature/files-terminal",
+     "files": [
+      "shared/packages/workspace/src/command-risk.ts",
+      "shared/packages/workspace/src/glob.ts",
+      "shared/packages/workspace/src/index.ts",
+      "shared/packages/workspace/src/policy.ts",
+      "shared/packages/workspace/src/scope.ts",
+      "shared/packages/workspace/src/settings.ts",
+      "shared/packages/workspace/src/text.ts",
+      "shared/packages/workspace/src/tools.ts"
+     ]
+    }
+   },
+   {
+    "key": "desktop",
+    "name": "Desktop",
+    "path": "desktop",
+    "n": 15,
+    "live": {
+     "branch": "feature/files-terminal",
+     "files": [
+      "desktop/src/main/tools/tool-origin.ts",
+      "desktop/src/main/workspace/ask.ts",
+      "desktop/src/main/workspace/changes.ts",
+      "desktop/src/main/workspace/fs-ops.ts",
+      "desktop/src/main/workspace/ipc.ts",
+      "desktop/src/main/workspace/rail.ts",
+      "desktop/src/main/workspace/runner.ts",
+      "desktop/src/main/workspace/sandbox.ts",
+      "desktop/src/main/workspace/settings.ts",
+      "desktop/src/renderer/src/components/files-terminal/WorkspaceFolderChip.tsx",
+      "desktop/src/renderer/src/components/files-terminal/WorkspaceLiveCards.tsx",
+      "desktop/src/renderer/src/components/files-terminal/WorkspaceSettingsSection.tsx",
+      "desktop/src/renderer/src/components/files-terminal/WorkspaceToolDetail.tsx",
+      "desktop/src/renderer/src/lib/workspace-live-store.ts",
+      "desktop/src/shared/workspace-contract.ts"
+     ]
+    }
+   }
+  ],
+  "edges": [
+   {
+    "c": "files",
+    "s": "shared",
+    "n": 8,
+    "layers": {
+     "owner": 8
+    },
+    "tests": 0,
+    "files": [
+     "shared/packages/workspace/src/command-risk.ts",
+     "shared/packages/workspace/src/glob.ts",
+     "shared/packages/workspace/src/index.ts",
+     "shared/packages/workspace/src/policy.ts",
+     "shared/packages/workspace/src/scope.ts",
+     "shared/packages/workspace/src/settings.ts",
+     "shared/packages/workspace/src/text.ts",
+     "shared/packages/workspace/src/tools.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "files",
+    "s": "desktop",
+    "n": 15,
+    "layers": {
+     "logic": 10,
+     "view": 5
+    },
+    "tests": 1,
+    "files": [
+     "desktop/src/main/tools/tool-origin.ts",
+     "desktop/src/main/workspace/ask.ts",
+     "desktop/src/main/workspace/changes.ts",
+     "desktop/src/main/workspace/fs-ops.ts",
+     "desktop/src/main/workspace/ipc.ts",
+     "desktop/src/main/workspace/rail.ts",
+     "desktop/src/main/workspace/runner.ts",
+     "desktop/src/main/workspace/sandbox.ts",
+     "desktop/src/main/workspace/settings.ts",
+     "desktop/src/shared/workspace-contract.ts",
+     "desktop/src/renderer/src/components/files-terminal/WorkspaceFolderChip.tsx",
+     "desktop/src/renderer/src/components/files-terminal/WorkspaceLiveCards.tsx",
+     "desktop/src/renderer/src/components/files-terminal/WorkspaceSettingsSection.tsx",
+     "desktop/src/renderer/src/components/files-terminal/WorkspaceToolDetail.tsx",
+     "desktop/src/renderer/src/lib/workspace-live-store.ts"
+    ],
+    "more": 0
+   }
+  ],
+  "platforms": [
+   {
+    "name": "Mac",
+    "n": 8,
+    "by": {
+     "files": []
+    },
+    "first": "desktop-mac-folder-ask"
+   },
+   {
+    "name": "Linux",
+    "n": 13,
+    "by": {
+     "files": []
+    },
+    "first": "desktop-chip"
+   }
+  ],
+  "pedges": [
+   {
+    "s": "shared",
+    "p": "Mac"
+   },
+   {
+    "s": "desktop",
+    "p": "Mac"
+   },
+   {
+    "s": "desktop",
+    "p": "Linux"
+   }
+  ],
+  "collides": [],
+  "inside": [],
+  "calls": [
+   {
+    "id": "cmd-undo",
+    "title": "What Undo on a command should restore",
+    "kind": "Product",
+    "s": "desktop",
+    "screen": "desktop-cmd-result"
+   },
+   {
+    "id": "docker-socket",
+    "title": "Docker can reach outside the sandbox",
+    "kind": "Tech",
+    "s": "desktop",
+    "screen": "desktop-cmd-ask"
+   },
+   {
+    "id": "mac-pass",
+    "title": "Not yet run on a Mac",
+    "kind": "Release",
+    "s": "desktop",
+    "screen": "desktop-settings"
+   },
+   {
+    "id": "pinned-tools",
+    "title": "A chat with a folder always gets the file tools",
+    "kind": "Tech",
+    "s": "desktop",
+    "screen": "desktop-chip"
+   }
+  ]
+ }
+}

@@ -15,6 +15,28 @@ export type RemoteVisionModality = 'text' | 'image' | 'video' | 'transcription' 
 export type RemoteVisionSelections = Partial<Record<RemoteVisionModality, string>>
 export type RemoteVisionTaskRole = 'grounding' | 'decision'
 export type RemoteVisionRoleSelections = Partial<Record<RemoteVisionTaskRole, string>>
+/** Speech and transcription engines by name, for a server whose /v1/models says only ids. */
+const SPEECH_MODEL_NAME =
+  /(^|[^a-z])(tts|kokoro|piper|xtts|orpheus|parler|melo|chatterbox|styletts|zonos)([^a-z]|$)/i
+const TRANSCRIPTION_MODEL_NAME =
+  /(^|[^a-z])(whisper|parakeet|asr|stt|transcribe|canary|moonshine|sensevoice)([^a-z]|$)/i
+
+/**
+ * What a model is for, from its id alone: a plain OpenAI-compatible /v1/models (Kokoro-FastAPI,
+ * Speaches, LocalAI) lists `kokoro` or `tts-1` with no kind or output fields, and reading those as
+ * chat models left Speak on the built-in voice. Undefined when the name says nothing.
+ */
+export function remoteModalityFromName(
+  id: string
+): Extract<RemoteVisionModality, 'voice' | 'transcription'> | undefined {
+  // The model's own name, not the folder or publisher before it: a chat model kept in
+  // `/models/piper/` is still a chat model, while `hexgrad/Kokoro-82M` is still a voice.
+  const name = id.split(/[\\/]/).pop() ?? id
+  if (SPEECH_MODEL_NAME.test(name)) return 'voice'
+  if (TRANSCRIPTION_MODEL_NAME.test(name)) return 'transcription'
+  return undefined
+}
+
 export interface RemoteVisionCatalogModel {
   id: string
   name: string

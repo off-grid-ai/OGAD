@@ -49,6 +49,8 @@ export async function callHookAsync<R = unknown>(
 export const HOOKS = {
   /** The main window was shown at startup (not a hidden launch). */
   mainWindowShown: 'app:mainWindowShown',
+  /** (link: string) => void - a Vault share link arrived from the OS (https form); Pro shows it. */
+  vaultShareLink: 'vault:shareLink',
   /** (basePrompt: string, query: string) => Promise<string> — augment the chat
    *  system/context with captured memory + entity/observation context (pro). */
   chatAugmentContext: 'chat.augmentContext',

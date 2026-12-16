@@ -13,6 +13,7 @@ import {
   runtimeVoicesForLanguage,
   secondsLabel,
   voiceForAppLanguage,
+  voiceSampleText,
   type RuntimeSpeechVoice,
   type VoiceTurnMode
 } from '@offgrid/speech'
@@ -256,6 +257,7 @@ function VoiceSettingsTabBody(): React.JSX.Element {
     [preferences]
   )
 
+  // A–Z: with Piper the menu holds about thirty languages, and a person looks for theirs by name.
   const availableLanguages = useMemo(
     () =>
       runtimeSpeechLanguages(
@@ -264,10 +266,13 @@ function VoiceSettingsTabBody(): React.JSX.Element {
           : voices.length
             ? voices
             : [{ id: voice }]
-      ),
+      ).sort((a, b) => a.label.localeCompare(b.label)),
     [remoteVoice, voice, voices]
   )
   const showLanguage = !remoteVoice || availableLanguages.length > 1
+  // The voice's own language (a Piper id says nothing about it), for the download and ready lines.
+  const voiceLanguageLabel =
+    runtimeVoiceLanguage(voices.find(({ id }) => id === voice) ?? { id: voice })?.label ?? language
   const filteredVoices = useMemo(
     () =>
       remoteVoice
@@ -318,7 +323,7 @@ function VoiceSettingsTabBody(): React.JSX.Element {
     setTestState('generating')
     try {
       const result = await window.api.speak(
-        'This is the Off Grid AI voice.',
+        voiceSampleText(remoteVoice ? undefined : language),
         voices.length ? voice : undefined
       )
       if (!result.dataUrl) throw new Error('No audio returned')
@@ -485,7 +490,7 @@ function VoiceSettingsTabBody(): React.JSX.Element {
             hint={
               remoteVoice
                 ? 'Choose the language for spoken replies.'
-                : 'Choose the language for spoken replies. Audio files download once on first use.'
+                : 'Each reply is spoken in its own language; your voice reads the replies in its language.'
             }
           >
             <SettingsSelect
@@ -531,7 +536,7 @@ function VoiceSettingsTabBody(): React.JSX.Element {
             className="mb-2 flex items-center gap-2 rounded-md border border-neutral-800 bg-neutral-900/40 px-3.5 py-2.5 text-xs text-neutral-400"
           >
             <LoadingDots />
-            Downloading {runtimeVoiceLanguage({ id: voice })?.label ?? language} audio
+            Downloading {voiceLanguageLabel} audio
             {assetProgress.determinate ? (
               <>
                 {' - '}
@@ -572,7 +577,7 @@ function VoiceSettingsTabBody(): React.JSX.Element {
               ? 'Speaker choices are not available for this remote model.'
               : remoteVoice
                 ? 'Speaker selected.'
-                : `${runtimeVoiceLanguage({ id: voice })?.label ?? language} voice ready.`}
+                : `${voiceLanguageLabel} voice ready.`}
           </LiveStatus>
         )}
 

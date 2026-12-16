@@ -1,5 +1,6 @@
 import { appLocationPath, replaceAppLocation } from './lib/app-location'
 import { openModelsTab } from './lib/readiness-actions'
+import { useNewChatShortcut } from './lib/useNewChatShortcut'
 import { FEATURE_NAMES } from '@offgrid/features'
 import { TextMorph } from '@offgrid/operator-ui/operator/motion/text-morph'
 import { ChatDetail } from './components/ChatDetail'
@@ -53,10 +54,12 @@ import {
   landingView
 } from './components/pro/proCatalog'
 import { currentPlatform, primaryModifier } from './lib/device'
+import { routeSwitchedOff, useFeatureSwitchesView } from './lib/feature-switches-view'
 import { NotificationProvider } from './hooks/NotificationProvider'
 import { useNotifications } from './hooks/useNotifications'
 import { ToastProvider } from './hooks/ToastProvider'
 import { TranscriptionFallbackNotice } from './components/TranscriptionFallbackNotice'
+import { VoiceOfferNotice } from './components/VoiceOfferNotice'
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import { Sidebar, SidebarBody } from './components/ui/sidebar'
 import { NavThemeToggle } from './components/ThemeToggle'
@@ -439,18 +442,36 @@ function AppContent(): React.JSX.Element {
     return () => window.removeEventListener(PICKS_CHANGED_EVENT, update)
     // readPicked reads storage only.
   }, [])
+  // Features switched off in Settings › Features: none of their screens shows.
+  const featureSwitches = useFeatureSwitchesView()
+  const landingWhenOn = (): ViewMode => {
+    const landing = landingView(currentPlatform(), isPro)
+    return routeSwitchedOff(landing, featureSwitches) ? 'models' : landing
+  }
   const [viewMode, commitViewMode] = useState<ViewMode>(
     () =>
       launch?.view ??
       picked.find((view) => {
         const feature = getProFeature(view)
         return (
-          !feature ||
-          (featureSupportsPlatform(feature, currentPlatform()) && (isPro || !needsPro(view)))
+          !routeSwitchedOff(view, featureSwitches) &&
+          (!feature ||
+            (featureSupportsPlatform(feature, currentPlatform()) && (isPro || !needsPro(view))))
         )
       }) ??
-      landingView(currentPlatform(), isPro)
+      landingWhenOn()
   )
+  // Switching off the feature on screen leaves it for the first screen. The first screen takes the
+  // switched-off screen's place in history: a new entry would send every Back to the same redirect.
+  const replaceNextEntry = useRef(false)
+  useEffect(() => {
+    if (routeSwitchedOff(viewMode, featureSwitches)) {
+      replaceNextEntry.current = true
+      commitViewMode(landingWhenOn())
+    }
+    // landingWhenOn reads only isPro and the switches.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [featureSwitches, viewMode, isPro])
   // Visiting the Tasks screen counts as seeing them, on the way in and on the way out.
   useEffect(() => {
     if (viewMode !== 'tasks') return
@@ -556,6 +577,7 @@ function AppContent(): React.JSX.Element {
     openGallery?: boolean
     presetId?: string
     draftPrompt?: string
+    fresh?: boolean
   } | null>(null)
   // Navigation is unconditional. Leaving a chat with a task running used to prompt, because the
   // live view was lost on the way out; a running task now follows you in a floating card
@@ -567,6 +589,11 @@ function AppContent(): React.JSX.Element {
     // and the same entitlement check as the sidebar, never on a generic upgrade page.
     commitViewMode((destination as string) === 'god' ? 'explore' : destination)
   }, [])
+  const openNewChat = useCallback(
+    () => navigateTo('memory-chat', () => setChatTarget({ fresh: true })),
+    [navigateTo]
+  )
+  useNewChatShortcut(viewMode === 'memory-chat', openNewChat)
   // God (Pro) mounts through slots: its screen, an always-on root, and its nav item's dot.
   const GodScreen = proReady && isPro ? getSlot(SLOTS.godScreen) : undefined
   const GodRoot = proReady && isPro ? getSlot(SLOTS.godRoot) : undefined
@@ -783,12 +810,20 @@ function AppContent(): React.JSX.Element {
     const path = routePath(viewMode, currentState.subroute, currentState.settingsSection)
     const url = window.location.protocol === 'file:' ? `#${path}` : path
     const held = window.history.state as RouteEntry | null
+    const replaceEntry = replaceNextEntry.current
+    replaceNextEntry.current = false
     if (routeIndex.current < 0 || !held?.nav) {
       // The first screen of this history.
       routeIndex.current = 0
       routeMax.current = 0
       window.history.replaceState(
         { nav: currentState, idx: 0, scroll: 0 } satisfies RouteEntry,
+        '',
+        url
+      )
+    } else if (replaceEntry) {
+      window.history.replaceState(
+        { nav: currentState, idx: held.idx, scroll: 0 } satisfies RouteEntry,
         '',
         url
       )
@@ -1080,6 +1115,7 @@ function AppContent(): React.JSX.Element {
       console.warn(`[nav] no pro catalog entry for "${route}" — skipping nav item`)
       return null
     }
+    if (routeSwitchedOff(route, featureSwitches)) return null
     return {
       label: f.label,
       icon: <f.icon className="h-5 w-5 shrink-0 text-neutral-400" weight="regular" />,
@@ -1848,6 +1884,7 @@ function App(): React.JSX.Element | null {
           <NotificationProvider>
             <ToastProvider>
               <TranscriptionFallbackNotice />
+              <VoiceOfferNotice />
               <AppContent />
             </ToastProvider>
           </NotificationProvider>

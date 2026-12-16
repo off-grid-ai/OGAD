@@ -1,3 +1,4 @@
+import { FEATURE_NAMES } from '@offgrid/features'
 import { useEffect, useState, useCallback } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
 import { Empty, EmptyDescription } from '@offgrid/operator-ui/operator/coss/empty'
@@ -85,7 +86,13 @@ const markdownComponents: Components = {
 }
 
 // Entity card - full version for expanded view
-function EntityCardFull({ entity, onClick }: { entity: Entity; onClick: () => void }): React.JSX.Element {
+function EntityCardFull({
+  entity,
+  onClick
+}: {
+  entity: Entity
+  onClick: () => void
+}): React.JSX.Element {
   const formatTime = (dateStr: string): string => parseSqliteUtc(dateStr).toLocaleString()
   const hoverMotion = useUiAnimations()
 
@@ -120,7 +127,13 @@ function EntityCardFull({ entity, onClick }: { entity: Entity; onClick: () => vo
 }
 
 // Compact entity card for bento view
-function EntityCard({ entity, onClick }: { entity: Entity; onClick: () => void }): React.JSX.Element {
+function EntityCard({
+  entity,
+  onClick
+}: {
+  entity: Entity
+  onClick: () => void
+}): React.JSX.Element {
   const hoverMotion = useUiAnimations()
   return (
     <motion.div
@@ -196,8 +209,11 @@ function SectionActions({
   )
 }
 
-
-export function ChatDetail({ sessionId, onBack, onSelectEntity }: ChatDetailProps): React.JSX.Element {
+export function ChatDetail({
+  sessionId,
+  onBack,
+  onSelectEntity
+}: ChatDetailProps): React.JSX.Element {
   const [entities, setEntities] = useState<Entity[]>([])
   const [summary, setSummary] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -264,7 +280,11 @@ export function ChatDetail({ sessionId, onBack, onSelectEntity }: ChatDetailProp
           <button
             onClick={() => (expandedSection ? setExpandedSection(null) : onBack())}
             className="p-2 rounded-lg bg-neutral-800 text-neutral-400 hover:text-white hover:bg-neutral-700 transition-colors"
-            title={expandedSection ? `Close (${primaryModifier()}+[ or Esc)` : `Back (${primaryModifier()}+[)`}
+            title={
+              expandedSection
+                ? `Close (${primaryModifier()}+[ or Esc)`
+                : `Back (${primaryModifier()}+[)`
+            }
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path
@@ -361,7 +381,7 @@ export function ChatDetail({ sessionId, onBack, onSelectEntity }: ChatDetailProp
                   className="from-neutral-600/40 via-neutral-500/40 to-neutral-600/40"
                 />
                 <Section
-                  label="Entities"
+                  label={FEATURE_NAMES.entities}
                   actions={
                     <SectionActions
                       count={entities.length}
@@ -386,7 +406,7 @@ export function ChatDetail({ sessionId, onBack, onSelectEntity }: ChatDetailProp
                       ) : (
                         <Empty className="h-full flex-none gap-0 px-0 py-0 md:py-0">
                           <EmptyDescription className="text-neutral-500 text-[length:inherit]">
-                            No entities yet
+                            No people yet
                           </EmptyDescription>
                         </Empty>
                       )}
@@ -462,7 +482,7 @@ export function ChatDetail({ sessionId, onBack, onSelectEntity }: ChatDetailProp
               </Section>
 
               <Section
-                label="Entities"
+                label={FEATURE_NAMES.entities}
                 actions={
                   <SectionActions
                     count={entities.length}
@@ -505,7 +525,7 @@ export function ChatDetail({ sessionId, onBack, onSelectEntity }: ChatDetailProp
                     ) : (
                       <Empty className="flex-none gap-0 px-0 py-4 md:py-4">
                         <EmptyDescription className="text-neutral-500 text-xs">
-                          No entities yet
+                          No people yet
                         </EmptyDescription>
                       </Empty>
                     )}

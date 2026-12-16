@@ -24,6 +24,7 @@ import { createVideoBoundary } from './harness/video-boundary'
 import { afterEach, describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
 import { render, screen, waitFor, cleanup, fireEvent, act, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { DEFAULT_FEATURE_SWITCHES } from '@offgrid/features'
 import { modelDisplayName } from '@offgrid/models'
 import { MemoryChat } from '../MemoryChat'
 import { TooltipProvider } from '../ui/tooltip'
@@ -35,6 +36,7 @@ import {
   type ImageGenerationJobContract
 } from '../../../../shared/image-generation-contract'
 import { invalidateLlmSettings } from '../../lib/settings-invalidation'
+import { saveFeatureSwitches } from '../../lib/feature-switches-view'
 import { CHAT_QUEUE_SETTINGS_KEY, getChatQueueStore } from '../../lib/chat-queue-store'
 
 // The real app mounts MemoryChat inside a global TooltipProvider (App shell). Mirror
@@ -1387,6 +1389,30 @@ describe('<MemoryChat/> chat mode — a typed ask for a picture or a clip goes s
     expect(toolChat).not.toHaveBeenCalled()
   })
 
+  it('Images, Video, Voice and Assistant switched off leave the composer, and "draw ..." is answered in text', async () => {
+    const user = userEvent.setup()
+    const { generateImage, toolChat } = installApi({ active: FULL, models: [FULL], isPro: true })
+    renderChat()
+    await user.click(await screen.findByRole('button', { name: 'Image' }))
+    expect(screen.getByRole('button', { name: 'Assistant' })).toBeTruthy()
+
+    act(() =>
+      saveFeatureSwitches({
+        ...DEFAULT_FEATURE_SWITCHES,
+        images: false,
+        video: false,
+        voiceMode: false,
+        assistant: false
+      })
+    )
+    for (const name of ['Image', 'Video', 'Assistant'])
+      expect(screen.queryByRole('button', { name })).toBeNull()
+
+    await sendChat(user, 'draw a red fox in snow')
+    await waitFor(() => expect(toolChat).toHaveBeenCalledTimes(1))
+    expect(generateImage).not.toHaveBeenCalled()
+  })
+
   it('a question about images, or an HTML task that says "render", still goes to the model', async () => {
     const user = userEvent.setup()
     const { generateImage, toolChat } = installApi({ active: FULL, models: [FULL] })
@@ -1477,7 +1503,7 @@ describe('<MemoryChat/> chat mode — a typed ask for a picture or a clip goes s
     await user.click(screen.getByRole('button', { name: 'Assistant' }))
     await sendChat(user, 'draw a Ferrari')
 
-    expect(await screen.findByRole('button', { name: 'Generated image, running' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Generating image, running' })).toBeTruthy()
     expect(screen.getByText('Preparing image…')).toBeTruthy()
     expect(screen.getByText('Image generation started.')).toBeTruthy()
 

@@ -1,0 +1,133 @@
+[
+ {
+  "id": "desktop-ui-size",
+  "name": "Settings > UI: Size",
+  "group": "Size and zoom",
+  "what": "\u2212 120% + beside Size. Hover shows Ctrl \u2212 / Ctrl +; the percentage resets to 100%. Ctrl+=, Ctrl+\u2212, Ctrl+wheel and the menu change the same saved level, and it now holds when another app window opens or you Alt+Tab back.",
+  "file": "desktop/screens/ui-size-120.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-05T10:45:00Z",
+    "file": "desktop/screens/ui-size-120.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "calls": [
+   {
+    "id": "contrast-everywhere",
+    "kind": "product",
+    "title": "Brighter grey text reaches every app that uses the design tokens",
+    "what": "Muted text went #808080 \u2192 #9e9e9e and secondary #b0b0b0 \u2192 #bdbdbd in shared/packages/design (tokens.css and the JS tokens). Desktop, the extension and mobile dark mode all read these.",
+    "risk": "Low. The hierarchy stays (white > secondary > muted), only easier to read. Phones and the extension change too, and they have no new shots on this page.",
+    "rec": "Keep it everywhere: readable grey text is the brand bar, not a desktop-only setting.",
+    "recommended": "Keep everywhere",
+    "files": [
+     "shared/packages/design/src/tokens.css",
+     "shared/packages/design/src/index.ts"
+    ],
+    "options": [
+     "Keep everywhere",
+     "Desktop only"
+    ]
+   },
+   {
+    "id": "zoom-all-windows",
+    "kind": "product",
+    "title": "Size applies to every app window, popups included",
+    "what": "Chromium keeps one zoom per origin, and the main window, clip popup, AI activity and dictation share it. That sharing made the size reset. Now every app window loads at the saved size, so popups grow too.",
+    "risk": "At 150%+ a fixed-size popup (clipboard) may need to scroll. Nothing is lost.",
+    "rec": "Ship. People who zoom want popups bigger too.",
+    "recommended": "Ship",
+    "files": [
+     "desktop/src/main/window-zoom.ts"
+    ],
+    "options": [
+     "Ship",
+     "Keep popups at 100%"
+    ]
+   }
+  ],
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-ui-dots-off",
+  "name": "Settings > UI: Dotted background off",
+  "group": "Dotted background",
+  "what": "Dotted background switch off: a plain background behind every screen. Grey supporting text is brighter (#9e9e9e, about 7:1).",
+  "file": "desktop/screens/ui-dots-off.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Dots on",
+    "at": "2026-12-05T10:50:00Z",
+    "file": "desktop/screens/ui-dots-on.jpg"
+   },
+   {
+    "v": 2,
+    "label": "Dots off",
+    "at": "2026-12-05T10:50:05Z",
+    "file": "desktop/screens/ui-dots-off.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-pro-plan",
+  "name": "Settings > Your Pro plan (free)",
+  "group": "Pro licence",
+  "what": "Before Pro is on, Settings always has Your Pro plan: Get Pro, and the license key box with Activate. No locked feature needed to find it.",
+  "file": "desktop/screens/pro-plan.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-05T10:50:00Z",
+    "file": "desktop/screens/pro-plan.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-settings-grid",
+  "name": "Settings grid",
+  "group": "Pro licence",
+  "what": "The Settings grid with the Your Pro plan card, and UI now described as size and animations.",
+  "file": "desktop/screens/settings-grid.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-05T10:50:00Z",
+    "file": "desktop/screens/settings-grid.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-shortcuts",
+  "name": "Settings > Keyboard shortcuts",
+  "group": "Shortcuts",
+  "what": "New chat: Ctrl N from any page (Ctrl T too). Text and screen size: Ctrl + / \u2212 / 0, or Ctrl and scroll.",
+  "file": "desktop/screens/shortcuts.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-05T10:55:00Z",
+    "file": "desktop/screens/shortcuts.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ }
+]

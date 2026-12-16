@@ -18,6 +18,16 @@ const TASK_ROLE_LABELS: Record<Role, { label: string; does: string }> = {
   grounding_specialist: { label: 'Grounding specialist', does: 'Finds what to click on screen' }
 }
 
+type AgentRole = NonNullable<ComputerUseActiveModel['agent']>['role']
+
+/** Web Use's planner_actor_evaluator models: each is its own server, named by the role it plays. */
+const AGENT_ROLE_LABELS: Record<AgentRole, { label: string; does: string }> = {
+  planner: { label: 'Planner', does: 'Breaks the task into steps' },
+  actor: { label: 'Actor', does: 'Clicks and types on the page' },
+  evaluator: { label: 'Evaluator', does: 'Checks that each step worked' },
+  answer: { label: 'Answer writer', does: 'Writes the final answer' }
+}
+
 export interface TaskRoleSlot {
   readonly role: Role
   readonly label: string
@@ -25,6 +35,9 @@ export interface TaskRoleSlot {
   readonly modelId: string
   readonly modelName: string
   readonly remote: boolean
+  /** Set for a model served by its own endpoint (planner_actor_evaluator): screens show this
+   *  server instead of a catalog picker, a download or an unload. */
+  readonly endpoint?: string
 }
 
 interface TaskLineup {
@@ -56,14 +69,16 @@ export function taskRolesView(projections: {
     taskLabel: TASK_LABELS[task],
     strategyLabel: projection.strategyLabel,
     // The reasoner is the Text model, shown with the Text models: lineups name only task models.
+    // A planner_actor_evaluator planner is its own server, not the Text model, so it stays.
     slots: projection.models
-      .filter((model) => model.role !== 'reasoner')
+      .filter((model) => model.agent || model.role !== 'reasoner')
       .map((model) => ({
         role: model.role,
-        ...TASK_ROLE_LABELS[model.role],
+        ...(model.agent ? AGENT_ROLE_LABELS[model.agent.role] : TASK_ROLE_LABELS[model.role]),
         modelId: model.modelId,
         modelName: model.modelName,
-        remote: model.remote
+        remote: model.remote,
+        ...(model.agent ? { endpoint: model.agent.endpoint } : {})
       }))
   }))
   // role label -> tasks, per model, in the order roles first appear.

@@ -147,7 +147,11 @@ export class ChatBoundary {
   readonly llmSettings: Record<string, unknown> = {}
   readonly activeRagStreams: ActiveChatStreamContract[] = []
 
-  private streamCallback: ((event: StreamEvent) => void) | null = null
+  // The preload lets every subscriber hear the stream (the chat, and files and terminal's live cards).
+  private readonly streamCallbacks = new Set<(event: StreamEvent) => void>()
+  private readonly streamCallback = (event: StreamEvent): void => {
+    for (const callback of this.streamCallbacks) callback(event)
+  }
   private taskChangedCallback: ((task: TaskSnapshot) => void) | null = null
   private conversationChangedCallback:
     | ((change: { conversationId: string; projectId?: string | null }) => void)
@@ -266,9 +270,9 @@ export class ChatBoundary {
       }
     ),
     onRagStream: vi.fn((callback: (event: StreamEvent) => void) => {
-      this.streamCallback = callback
+      this.streamCallbacks.add(callback)
       return () => {
-        this.streamCallback = null
+        this.streamCallbacks.delete(callback)
       }
     }),
     getActiveRagStreams: vi.fn(async () => this.activeRagStreams.map((stream) => ({ ...stream }))),

@@ -4,6 +4,7 @@ import { applyTheme, getThemeMode, onThemeModeChanged } from './theme'
 import { applyUiAnimations, uiAnimationsOn, UI_ANIMATIONS_CHANGED } from './ui-animations'
 import { initFocusModality } from './lib/focus-modality'
 import { initScrollActivity } from './lib/scroll-activity'
+import { initWheelZoom } from './lib/wheel-zoom'
 import { applyAppLanguage } from './lib/app-language'
 import { cspNonce, initShadowStyleNonce } from './lib/shadow-style-nonce'
 
@@ -20,15 +21,20 @@ initFocusModality()
 // Scroll bars appear only while something scrolls (main.css paints them on data-scrolling).
 initScrollActivity()
 
+// Cmd + mouse wheel zooms on macOS, as Ctrl + wheel does elsewhere.
+initWheelZoom()
+
 import { StrictMode, type FC } from 'react'
 import { MotionConfig } from 'motion/react'
 import { CSPProvider } from '@base-ui/react/csp-provider'
 import { createRoot } from 'react-dom/client'
-import { AliveProvider, LivingField } from '@offgrid/operator-ui/operator/alive'
+import { AliveProvider } from '@offgrid/operator-ui/operator/alive'
 import App from './App'
 import { TooltipProvider } from './components/ui/tooltip'
 import { AppLanguageRoot } from './components/AppLanguageRoot'
 import { AIRequestLogs } from './components/AIRequestLogs'
+import { AppBackground } from './components/AppBackground'
+import { ConfirmDialogHost } from './components/ConfirmDialogHost'
 
 // The quick-paste popup is a Pro feature; its component lives in the pro package.
 // The Vite alias resolves `@offgrid/pro/renderer` to a stub in free builds (which
@@ -111,10 +117,11 @@ void applyAppLanguage()
                 <>
                   {/* The breathing background lives in the main window only; the floating
                 overlays above stay transparent. */}
-                  <LivingField />
+                  <AppBackground />
                   <TooltipProvider delayDuration={300}>
                     <AppLanguageRoot>
                       <App />
+                      <ConfirmDialogHost />
                     </AppLanguageRoot>
                   </TooltipProvider>
                 </>

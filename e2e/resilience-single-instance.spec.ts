@@ -5,8 +5,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import electronExecutable from 'electron'
-import { GATEWAY_PORT, MEDIA_PORT } from '../src/shared/ports'
-import { assertEnginePortsFree } from './helpers/ports'
+import { MEDIA_PORT } from '../src/shared/ports'
+import { assertEnginePortsFree, e2eGatewayPort } from './helpers/ports'
 
 const executable = electronExecutable as unknown as string
 
@@ -30,7 +30,7 @@ const waitForOwnedPortsToClose = async (): Promise<void> => {
   const deadline = Date.now() + 10_000
   while (Date.now() < deadline) {
     const reachable = await Promise.all(
-      [GATEWAY_PORT, MEDIA_PORT].map((port) =>
+      [e2eGatewayPort(), MEDIA_PORT].map((port) =>
         fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(250) })
           .then(() => true)
           .catch(() => false)
@@ -119,7 +119,7 @@ test('redirects a second launch to the running owner without starting competing 
   expect(app.process().exitCode).toBeNull()
   expect(secondOutput).not.toMatch(/EADDRINUSE|model[^\n]*corrupt/i)
 
-  const gatewayHealthy = await fetch('http://127.0.0.1:7878/health')
+  const gatewayHealthy = await fetch(`http://127.0.0.1:${e2eGatewayPort()}/health`)
     .then((response) => response.ok)
     .catch(() => false)
   expect(gatewayHealthy).toBe(true)

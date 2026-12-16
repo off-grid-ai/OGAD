@@ -31,6 +31,8 @@ import { RetryTaskButton } from './tasks/RetryTaskButton'
 import { taskReferenceFromResult, visibleToolText } from '@offgrid/failures'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip'
+import { WorkspaceToolDetail } from './files-terminal/WorkspaceToolDetail'
+import { WORKSPACE_TOOLS, workspaceRowSummary } from '../lib/workspace-results'
 
 type DisplayTool =
   | Pick<ProjectedSyncedTool, 'name' | 'arguments' | 'result' | 'status' | 'durationMs' | 'error'>
@@ -314,11 +316,45 @@ const TOOL_LABELS: Record<string, string> = {
   list_directory: 'Listed folder',
   read_folder: 'Read folder',
   read_file: 'Read file',
-  write_file: 'Created output',
+  write_file: 'Wrote file',
+  find_files: 'Found files',
+  search_text: 'Searched files',
+  manage_files: 'Changed files',
+  run_command: 'Ran a command',
   create_file: 'Created output',
   save_file: 'Saved output',
   action_approval: 'Requested approval',
   request_approval: 'Requested approval'
+}
+
+/** The same steps while they run or wait for a yes: a row never says it ran before it has. */
+const TOOL_ACTIVE_LABELS: Record<string, string> = {
+  generate_image: 'Generating image',
+  image_generation: 'Generating image',
+  generate_video: 'Requesting video',
+  make_film: 'Starting film',
+  search_memory: 'Searching memory',
+  search_knowledge_base: 'Searching knowledge base',
+  search_documents: 'Searching documents',
+  search_replay: 'Searching activity',
+  search_meetings: 'Searching meetings',
+  web_search: 'Searching the web',
+  brave_search: 'Searching the web',
+  read_url: 'Reading web page',
+  search_messages: 'Searching messages',
+  list_folder: 'Listing folder',
+  list_directory: 'Listing folder',
+  read_folder: 'Reading folder',
+  read_file: 'Reading file',
+  write_file: 'Writing file',
+  find_files: 'Finding files',
+  search_text: 'Searching files',
+  manage_files: 'Changing files',
+  run_command: 'Running a command',
+  create_file: 'Creating output',
+  save_file: 'Saving output',
+  action_approval: 'Asking for approval',
+  request_approval: 'Asking for approval'
 }
 
 /** Tools whose result is passage blocks (`searchBlock`), shown as rows instead of raw text. */
@@ -368,7 +404,10 @@ function workStepLabel(tool: DisplayTool): string {
     )
     return PROPOSAL_STAGE_LABELS[action] ?? 'Updated proposal deck'
   }
-  return TOOL_LABELS[key] ?? titleFromIdentifier(key)
+  const active = tool.status === 'running' || tool.status === 'pending'
+  return (
+    (active ? TOOL_ACTIVE_LABELS[key] : undefined) ?? TOOL_LABELS[key] ?? titleFromIdentifier(key)
+  )
 }
 
 function workStatus(tool: DisplayTool): WorkStatus {
@@ -386,6 +425,10 @@ function shortResult(tool: DisplayTool, status = workStatus(tool), taskSummary?:
   if (status === 'running') return 'In progress.'
   if (status === 'needs attention') return 'Waiting for your attention.'
   const key = normalizedToolKey(tool.name)
+  // Files and terminal say what happened in their own first line ("Edited ~/x (+1 −1)").
+  if (WORKSPACE_TOOLS.has(key) && visibleToolText(tool.result).trim()) {
+    return workspaceRowSummary(key, visibleToolText(tool.result), status === 'failed')
+  }
   if (key === 'read_file') {
     return status === 'failed' ? 'The file could not be read.' : 'Read the selected file.'
   }
@@ -631,6 +674,8 @@ export function ChatToolRows({
       <div className="max-h-[400px] overflow-y-auto text-sm">{memorySources?.content}</div>
     ) : passages.length ? (
       <SearchPassageList passages={passages} />
+    ) : WORKSPACE_TOOLS.has(normalizedToolKey(tool.name)) && result.trim() ? (
+      <WorkspaceToolDetail name={normalizedToolKey(tool.name)} result={result} />
     ) : (
       <AutoHeight className="space-y-2 leading-relaxed text-muted-foreground">
         {details ? <FoldedResult content={details} /> : null}

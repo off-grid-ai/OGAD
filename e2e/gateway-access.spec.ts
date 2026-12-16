@@ -15,10 +15,9 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { GATEWAY_PORT } from '../src/shared/ports'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid } from './helpers/launch'
-import { assertEnginePortsFree } from './helpers/ports'
+import { assertEnginePortsFree, e2eGatewayPort } from './helpers/ports'
 import { closeAndWait, gotoScreen, mainWindow } from './helpers/windows'
 
 const KEY_NAME = 'E2E laptop'
@@ -43,7 +42,7 @@ const call = (
     const request = http.request(
       {
         host: '127.0.0.1',
-        port: GATEWAY_PORT,
+        port: e2eGatewayPort(),
         method,
         path: route,
         headers: body ? { 'content-type': 'application/json', ...headers } : headers
@@ -164,7 +163,7 @@ test.describe('Gateway access', () => {
     const settingsWrite = JSON.stringify({ residency: {} })
     const website = { origin: 'https://evil.example' }
     const extension = { origin: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop' }
-    const app = { origin: `http://127.0.0.1:${GATEWAY_PORT}` }
+    const app = { origin: `http://127.0.0.1:${e2eGatewayPort()}` }
 
     // A web page: inference stays open with the 0.0.54 wildcard, tools and settings do not.
     const websiteModels = await call('GET', '/v1/models', website)

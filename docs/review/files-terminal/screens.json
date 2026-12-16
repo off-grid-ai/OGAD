@@ -1,0 +1,210 @@
+[
+ {
+  "id": "chip",
+  "name": "Folders chip and menu",
+  "group": "Composer",
+  "what": "The composer chip names the folders this chat can use. Its menu lists them (every chat / this chat, with remove), adds a folder, switches when it asks first, and opens settings.",
+  "file": "screens/chip.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/chip.jpg"
+   }
+  ],
+  "step": "chip"
+ },
+ {
+  "id": "allow-all-menu",
+  "step": "allow-all-menu",
+  "name": "Allow everything in this chat",
+  "group": "Composer",
+  "what": "A fourth choice in the chip menu, for one chat only. When on, the chip turns red and says Allow everything. One click turns it off.",
+  "file": "screens/allow-all-menu.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:20:00Z",
+    "file": "screens/allow-all-menu.jpg"
+   }
+  ]
+ },
+ {
+  "id": "allow-all-run",
+  "step": "allow-all-run",
+  "name": "Allow everything: nothing asks",
+  "group": "Composer",
+  "what": "In that chat a command in an unshared folder ran with the internet and no sandbox, with no card. The row says (no sandbox). Never-look-in folders (.ssh, .aws, Keychains) stay closed to the file tools.",
+  "file": "screens/allow-all-run.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T16:20:00Z",
+    "file": "screens/allow-all-run.jpg"
+   }
+  ]
+ },
+ {
+  "id": "edit-ask",
+  "name": "Edit ask with diff",
+  "group": "Changes",
+  "what": "Before a change it shows the exact diff. Save (Enter), Always allow edits here, or Don't (Esc). Captured mid fade-in. The diff now numbers lines from the new file (the repeated 5 is fixed).",
+  "file": "screens/edit-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/edit-ask.jpg"
+   }
+  ],
+  "step": "edit-ask"
+ },
+ {
+  "id": "edit-saved",
+  "name": "Edit saved",
+  "group": "Changes",
+  "what": "Save answers at once: the card says Allowed, the file changes, the turn carries on.",
+  "file": "screens/edit-saved.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/edit-saved.jpg"
+   }
+  ],
+  "step": "edit-saved"
+ },
+ {
+  "id": "edit-done",
+  "name": "Result with Undo",
+  "group": "Changes",
+  "what": "After the turn the row keeps the diff and an Undo button, rebuilt from the saved result so it survives a reload.",
+  "file": "screens/edit-done.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/edit-done.jpg"
+   }
+  ],
+  "step": "edit-done"
+ },
+ {
+  "id": "edit-undo",
+  "name": "Undo done",
+  "group": "Changes",
+  "what": "Undo puts the file back; the button reads Undone.",
+  "file": "screens/edit-undo.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/edit-undo.jpg"
+   }
+  ],
+  "step": "edit-undo"
+ },
+ {
+  "id": "cmd-ask",
+  "name": "Command ask",
+  "group": "Commands",
+  "what": "A command shows where it runs and the exact command, editable. Run once (Enter), Always allow npm test, Edit, Don't (Esc).",
+  "file": "screens/cmd-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/cmd-ask.jpg"
+   }
+  ],
+  "step": "cmd-ask"
+ },
+ {
+  "id": "cmd-docker",
+  "name": "Command that can leave the sandbox",
+  "group": "Commands",
+  "what": "docker, podman, services (systemctl, launchctl), scheduled jobs (crontab, at) and AppleScript always ask, in every mode, with no Always button. No undo note: commands have no Undo now.",
+  "file": "screens/cmd-docker.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T15:15:00Z",
+    "file": "screens/cmd-docker.jpg"
+   }
+  ],
+  "step": "cmd-docker"
+ },
+ {
+  "id": "cmd-result",
+  "name": "Command result",
+  "group": "Commands",
+  "what": "The row says the command and exit code; open it for the full output from the sandbox. Commands have no Undo now (this shot was taken before, so it still shows one).",
+  "file": "screens/cmd-result.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/cmd-result.jpg"
+   }
+  ],
+  "step": "cmd-result"
+ },
+ {
+  "id": "folder-ask",
+  "name": "Folder ask",
+  "group": "Folders",
+  "what": "A path outside the shared folders asks once, offering only that folder: For this chat (Enter), Always, No (Esc).",
+  "file": "screens/folder-ask.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/folder-ask.jpg"
+   }
+  ],
+  "step": "folder-ask"
+ },
+ {
+  "id": "folder-answer",
+  "name": "Answer after folder grant",
+  "group": "Folders",
+  "what": "After For this chat it reads the file and answers; the chip now shows ft-demo +1.",
+  "file": "screens/folder-answer.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/folder-answer.jpg"
+   }
+  ],
+  "step": "folder-answer"
+ },
+ {
+  "id": "settings",
+  "name": "Files and terminal settings",
+  "group": "Settings",
+  "what": "Folders for every chat, when it asks first, commands that run without asking, sandbox (bubblewrap here), internet for commands, and the never-look-in list.",
+  "file": "screens/settings.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T14:20:00Z",
+    "file": "screens/settings.jpg"
+   }
+  ],
+  "step": "settings"
+ }
+]

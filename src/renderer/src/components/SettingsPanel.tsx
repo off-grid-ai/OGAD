@@ -415,7 +415,7 @@ export function SettingsPanel({
   const [connectorsEnabled, setConnectorsEnabled] = useState(true)
   const [knowledgeRetrieval, setKnowledgeRetrieval] = useState<
     'when-needed' | 'relevant' | 'every-answer'
-  >('when-needed')
+  >('relevant')
   const [expandedToolGroups, setExpandedToolGroups] = useState<Set<string>>(new Set())
   const [connectors, setConnectors] = useState<Connector[]>([])
   const [newConn, setNewConn] = useState({ name: '', url: '' })
@@ -522,10 +522,10 @@ export function SettingsPanel({
         setToolsEnabled(settings.toolsEnabled !== false)
         setConnectorsEnabled(settings.connectorsEnabled !== false)
         setKnowledgeRetrieval(
-          settings.knowledgeBaseRetrieval === 'relevant' ||
+          settings.knowledgeBaseRetrieval === 'when-needed' ||
             settings.knowledgeBaseRetrieval === 'every-answer'
             ? settings.knowledgeBaseRetrieval
-            : 'when-needed'
+            : 'relevant'
         )
       })
       .catch(() => {})

@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import net from 'node:net'
+import { ISOLATED_GATEWAY_PORT, ISOLATED_PORT_OFFSET, LLAMA_SERVER_PORT } from '../src/shared/ports'
 
 // Opt-in, real local inference. Standard CI uses ai-activity.spec.ts instead.
 test('records real local requests for all five AI modalities', async ({ playwright }, testInfo) => {
@@ -32,8 +33,8 @@ test('records real local requests for all five AI modalities', async ({ playwrig
     path.join(models, 'active-modalities.json'),
     JSON.stringify({ image: 'dreamshaper-xl-v2-turbo-Q8_0.gguf', transcription: 'ggml-base.bin' })
   )
-  // Refuse to connect to a personal app's gateway or model process.
-  for (const port of [7878, 8439]) {
+  // This run's own ports (a throwaway profile moves off the person's app) must be free.
+  for (const port of [ISOLATED_GATEWAY_PORT, LLAMA_SERVER_PORT + ISOLATED_PORT_OFFSET]) {
     await new Promise<void>((resolve, reject) => {
       const probe = net
         .createServer()
@@ -64,7 +65,7 @@ test('records real local requests for all five AI modalities', async ({ playwrig
     await page.waitForFunction(() => !!window.api?.aiLogsList)
     await expect
       .poll(async () =>
-        fetch('http://127.0.0.1:7878/v1/models')
+        fetch(`http://127.0.0.1:${ISOLATED_GATEWAY_PORT}/v1/models`)
           .then((r) => r.status)
           .catch(() => 0)
       )
@@ -75,7 +76,7 @@ test('records real local requests for all five AI modalities', async ({ playwrig
       })
       .toMatch(/^(ready|idle)$/)
     async function post(route: string, body: unknown): Promise<Response> {
-      const response = await fetch(`http://127.0.0.1:7878${route}`, {
+      const response = await fetch(`http://127.0.0.1:${ISOLATED_GATEWAY_PORT}${route}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -100,7 +101,7 @@ test('records real local requests for all five AI modalities', async ({ playwrig
       new Blob([Buffer.from(audio.split(',')[1]!, 'base64')], { type: 'audio/wav' }),
       'sample.wav'
     )
-    const transcription = await fetch('http://127.0.0.1:7878/v1/audio/transcriptions', {
+    const transcription = await fetch(`http://127.0.0.1:${ISOLATED_GATEWAY_PORT}/v1/audio/transcriptions`, {
       method: 'POST',
       body: form,
       signal: AbortSignal.timeout(120_000)

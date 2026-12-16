@@ -52,6 +52,10 @@ export interface ComputerUseActiveModel {
   modelId: string
   modelName: string
   remote: boolean
+  /** Web Use's planner_actor_evaluator strategy: the contract role this model plays and the
+   *  server that answers for it. These models are served by their own endpoints, not picked
+   *  from the catalog, so screens name the role and the server instead of offering a picker. */
+  agent?: { role: 'planner' | 'actor' | 'evaluator' | 'answer'; endpoint: string }
 }
 
 /** Read-only Active Models projection. Strategy and role composition are

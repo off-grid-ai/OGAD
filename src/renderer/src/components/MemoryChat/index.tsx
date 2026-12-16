@@ -6,6 +6,7 @@ import { openFailureStep } from '@/lib/failure-step'
 import { explainFailure } from '@offgrid/failures'
 import { FEATURE_NAMES } from '@offgrid/features'
 import { reportChatInput } from '@renderer/lib/usage-tracker'
+import { isNewChatShortcut } from '@renderer/lib/useNewChatShortcut'
 import { restoredStreamMessage, withRestoredStream } from '@renderer/lib/chat-stream-restore'
 import { stopChatRun } from '@renderer/lib/chat-stop'
 import { observeOwnedRun, type RunEvent } from '@renderer/lib/chat-run-owner'
@@ -61,6 +62,7 @@ import {
   type IncomingSharedFile
 } from '@renderer/lib/sync-hooks'
 import { ChatThinkingBlock } from '../ChatThinkingBlock'
+import { WorkspaceFolderChip } from '../files-terminal/WorkspaceFolderChip'
 import { ChatToolRows } from '../ChatToolRows'
 import { ArtifactCanvas, parseArtifact, type Artifact } from '../ArtifactCanvas'
 import {
@@ -235,6 +237,7 @@ import {
   type RemoteVisionSavedServer
 } from '../../../../shared/remote-vision-server'
 import { announceAssistantActivity, announceAssistantListening } from '../../lib/assistant-activity'
+import { useFeatureSwitchesView } from '../../lib/feature-switches-view'
 import { playChime } from '../../lib/chime'
 import { useReplySound } from '../../lib/reply-sound'
 import type {
@@ -704,15 +707,24 @@ export function MemoryChat({
     [onTaskDetailModeChange, setChatBodyVisibility]
   )
 
-  const [mode, setMode] = useState<ChatMode>('ask')
+  // Features switched off in Settings › Features leave the composer, and no turn uses them.
+  const featureSwitches = useFeatureSwitchesView()
+  const [chosenMode, setMode] = useState<ChatMode>('ask')
+  const mode: ChatMode =
+    (chosenMode === 'image' && !featureSwitches.images) ||
+    (chosenMode === 'video' && !featureSwitches.video)
+      ? 'ask'
+      : chosenMode
   const [showImageOptions, setShowImageOptions] = useState(false)
-  const [imageAvailable, setImageAvailable] = useState(false)
+  const [imageModelReady, setImageAvailable] = useState(false)
+  const imageAvailable = imageModelReady && featureSwitches.images
   const videoController = chatVideo()
   const {
-    available: videoAvailable,
+    available: videoModelReady,
     startImage: videoStartImage,
     job: videoJob
   } = useChatVideoState()
+  const videoAvailable = videoModelReady && featureSwitches.video
   const [videoGenConv, setVideoGenConv] = useState<string | null>(null)
   const videoCancelPendingRef = useRef(new Set<string>())
   const generatingVideo = videoGenConv !== null && videoGenConv === activeConversationId
@@ -768,14 +780,15 @@ export function MemoryChat({
     event.preventDefault()
     projectNameInput.current?.focus()
   }
-  const [toolsOn, setToolsOn] = useState(false)
+  const [assistantChosen, setToolsOn] = useState(false)
+  const toolsOn = assistantChosen && featureSwitches.assistant
   const [toolsEnabled, setToolsEnabled] = useState(true)
   const [assistantGateOpen, setAssistantGateOpen] = useState(false)
   const [connectorsOn, setConnectorsOn] = useState(false)
   const [thinkingEnabled, setThinkingEnabled] = useState(false)
   const [chatVoiceMode, setVoiceMode] = useState(DEFAULT_VOICE_PREFERENCES.voiceMode)
   // God's Chat and Voice modes decide it there; Chat keeps its own saved choice.
-  const voiceMode = god ? god.voiceMode : chatVoiceMode
+  const voiceMode = god ? god.voiceMode : chatVoiceMode && featureSwitches.voiceMode
   // One turn mode (Manual, Auto, Hands-free) for Chat and God alike: Settings > Voice and the
   // voice composer's picker change the same saved choice.
   const [voiceTurnMode, setVoiceTurnMode] = useState<VoiceTurnMode>(
@@ -1909,10 +1922,10 @@ export function MemoryChat({
     setApprovalSetup(null)
   }, [setConvMessages])
 
-  // ⌘T on macOS, Ctrl+T on Windows and Linux: a new chat, like a new browser tab.
+  // ⌘N or ⌘T on macOS, Ctrl+N or Ctrl+T on Windows and Linux: a new chat, like a new browser tab.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 't') return
+      if (!isNewChatShortcut(e)) return
       // In the split view only the pane you are typing in starts the new chat.
       const focusedPane =
         document.activeElement?.closest('[data-chat-pane]')?.getAttribute('data-chat-pane') ??
@@ -2021,7 +2034,9 @@ export function MemoryChat({
     const regen = opts?.regen ?? false
     const turnMode = opts?.modeOverride ?? mode
     // God always acts (it is Pro) and reads every account; Chat's Assistant is per turn.
-    const assistantForTurn = god ? true : (opts?.assistantEnabled ?? toolsOn)
+    const assistantForTurn = god
+      ? true
+      : featureSwitches.assistant && (opts?.assistantEnabled ?? toolsOn)
     if (!regen && opts?.assistantEnabled === undefined) setToolsOn(false)
     // Lock the project for THIS send at send-time, like convId — every attribution
     // below (RAG scope, saved artifacts, generated images) uses it. Reading the live
@@ -4148,6 +4163,8 @@ export function MemoryChat({
     console.log('MemoryChat effect: RAG stream subscription')
     let disposed = false
     const off = window.api.onRagStream((incoming) => {
+      // Files and terminal cards and live output have their own store (workspace-live-store).
+      if (incoming.type === 'workspace') return
       // An early image request belongs to the comic turn waiting for it, not to the stream view.
       if (incoming.type === 'image_request') {
         if (incoming.request)
@@ -6177,7 +6194,9 @@ export function MemoryChat({
                                   </DropdownMenuItem>
                                 )}
                                 {!god && (
-<><DropdownMenuItem
+<>
+{featureSwitches.images ? (
+<DropdownMenuItem
                                   aria-disabled={!imageAvailable}
                                   title={imageAvailable ? undefined : 'Needs an image model. Click to get one.'}
                                   className={imageAvailable ? undefined : 'opacity-50'}
@@ -6185,7 +6204,9 @@ export function MemoryChat({
                                 >
                                   <Sparkles /> Generate image
                                 </DropdownMenuItem>
-                                <DropdownMenuItem
+) : null}
+                                {featureSwitches.video ? (
+<DropdownMenuItem
                                   aria-disabled={Boolean(videoController) && !videoAvailable}
                                   title={
                                     videoController && !videoAvailable
@@ -6197,6 +6218,7 @@ export function MemoryChat({
                                 >
                                   <VideoCamera /> Generate video
                                 </DropdownMenuItem>
+) : null}
                                 {projects.length > 0 ? (
                                   <DropdownMenuSub>
                                     <DropdownMenuSubTrigger>
@@ -6238,6 +6260,7 @@ export function MemoryChat({
                                 >
                                   <Lightning /> Skills
                                 </DropdownMenuItem>
+{featureSwitches.assistant ? (
 <DropdownMenuItem
                                   onSelect={(e) => {
                                     e.preventDefault()
@@ -6251,6 +6274,7 @@ export function MemoryChat({
                                     {toolsOn ? 'On' : 'Off'}
                                   </span>
                                 </DropdownMenuItem>
+) : null}
                                 <DropdownMenuItem
                                   onSelect={(e) => {
                                     e.preventDefault()
@@ -6439,6 +6463,7 @@ export function MemoryChat({
                                 </TooltipContent>
                               </Tooltip>
                             )}
+{featureSwitches.assistant ? (
 <Tooltip>
                               <TooltipTrigger asChild>
                                 <Button
@@ -6464,6 +6489,7 @@ export function MemoryChat({
                                   : 'Assistant off - answers without controlling websites or apps'}
                               </TooltipContent>
                             </Tooltip>
+) : null}
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <Button
@@ -6485,7 +6511,18 @@ export function MemoryChat({
                                   : 'Reasoning off — direct answers (faster)'}
                               </TooltipContent>
                             </Tooltip>
-                            <VoiceModeControl
+                            <WorkspaceFolderChip
+                              conversationId={activeConversationId}
+                              onOpenSettings={() =>
+                                window.dispatchEvent(
+                                  new CustomEvent('og:navigate', {
+                                    detail: { view: 'settings', section: 'files-terminal' }
+                                  })
+                                )
+                              }
+                            />
+                            {featureSwitches.voiceMode ? (
+<VoiceModeControl
                               active={voiceMode}
                               onToggle={() => setVoiceMode((current) => !current)}
                               onOpenSettings={() => {
@@ -6494,9 +6531,11 @@ export function MemoryChat({
                                 setSettingsOpen(true)
                               }}
                             />
+) : null}
                             {/* Image toggle — always available; turning it on makes the next
                       prompt generate an image instead of a chat reply. */}
-                            <Tooltip>
+                            {featureSwitches.images ? (
+<Tooltip>
                               <TooltipTrigger asChild>
                                 <Button
                                   type="button"
@@ -6521,7 +6560,9 @@ export function MemoryChat({
                                     : 'Needs an image model. Click to get one.'}
                               </TooltipContent>
                             </Tooltip>
-                            <Tooltip>
+) : null}
+                            {featureSwitches.video ? (
+<Tooltip>
                               <TooltipTrigger asChild>
                                 <Button
                                   type="button"
@@ -6542,6 +6583,7 @@ export function MemoryChat({
                                     : 'Needs a video model. Click to get one.'}
                               </TooltipContent>
                             </Tooltip>
+) : null}
                             {mode === 'video' && (
                               <Button
                                 type="button"

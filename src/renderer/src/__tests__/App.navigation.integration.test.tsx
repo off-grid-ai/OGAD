@@ -10,7 +10,8 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_FEATURE_SWITCHES } from '@offgrid/features'
 import { registerHook } from '../bootstrap/hookRegistry'
 import { NOTIFICATION_RESOLVE_TARGET_HOOK } from '../lib/notification-hooks'
 import {
@@ -18,6 +19,7 @@ import {
   resolveProNotificationTarget
 } from '../../../../pro/shared/notification-target'
 import { TooltipProvider } from '../components/ui/tooltip'
+import { saveFeatureSwitches } from '../lib/feature-switches-view'
 import { closeTaskWorkspace, openTaskSidePanel } from '../lib/task-side-panel'
 import { resetTaskSessionStoreForTests } from '../lib/task-session-store'
 import { NOTIFICATION_STORAGE_KEY } from '../hooks/notification-state'
@@ -54,6 +56,9 @@ describe('<App/> desktop navigation integration', () => {
     installAppBrowserBoundary()
     ;({ default: App } = await import('../App'))
   }, 30_000)
+
+  // Closing the browser pane gives its region up one turn later; let that happen before the window goes.
+  afterAll(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -143,6 +148,32 @@ describe('<App/> desktop navigation integration', () => {
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeTruthy()
     expect(screen.getByText('Setup & health')).toBeTruthy()
     expect(screen.getByText('Configure it for me')).toBeTruthy()
+  })
+
+  it('steps Back past the screen of a feature that was switched off', async () => {
+    const user = userEvent.setup()
+    render(
+      <TooltipProvider>
+        <App />
+      </TooltipProvider>
+    )
+    expect(await screen.findByRole('heading', { name: 'Projects' })).toBeTruthy()
+    const navigation = screen.getByRole('navigation', { name: 'Primary navigation' })
+    act(() => void window.dispatchEvent(new CustomEvent('og:navigate', { detail: 'notes' })))
+    await waitFor(() => expect(window.location.pathname).toBe('/notes'))
+    await user.click(within(navigation).getByRole('button', { name: 'Settings' }))
+    await waitFor(() => expect(window.location.pathname).toMatch(/^\/settings/))
+
+    act(() => saveFeatureSwitches({ ...DEFAULT_FEATURE_SWITCHES, notes: false }))
+    const back = (): boolean =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '[', metaKey: true, bubbles: true }))
+    act(() => void back())
+    // Notes is off, so Back shows the first screen in its place.
+    await waitFor(() => expect(window.location.pathname).not.toMatch(/^\/(settings|notes)/))
+    const first = window.location.pathname
+    act(() => void back())
+    await waitFor(() => expect(window.location.pathname).not.toBe(first))
+    await waitFor(() => expect(window.location.pathname).toBe('/projects'))
   })
 
   it('returns to a usable Chat after moving through Projects and Settings', async () => {
@@ -539,7 +570,7 @@ describe('<App/> desktop navigation integration', () => {
       ] as const
     },
     {
-      name: 'Entities',
+      name: 'People',
       startPath: '/entities/people',
       startTab: 'People',
       routes: [
@@ -635,7 +666,7 @@ describe('<App/> desktop navigation integration', () => {
 
   it.each([
     ['Sync', '/devices/not-a-tab', 'Devices', '/devices'],
-    ['Entities', '/entities/not-a-tab', 'All', '/entities'],
+    ['People', '/entities/not-a-tab', 'All', '/entities'],
     ['Models', '/models/image/extra', 'Text', '/models'],
     ['Notifications', '/notifications/approvals', 'All', '/notifications']
   ])(

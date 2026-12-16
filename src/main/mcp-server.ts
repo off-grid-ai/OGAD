@@ -23,11 +23,16 @@ import { embeddings } from './embeddings'
 import { DEFAULT_EMBEDDER } from './embedding-models'
 import { mediaText } from './media-text'
 import { parseDataUrl } from './mcp-parse-data-url'
-import { runTool, getToolExtensions } from './tools'
+import { runTool, getToolExtensions, toolChat } from './tools'
 import { NATIVE_TOOL_SPECS } from './tools/nativeActionToolExtension-logic'
 import { jsonSchemaToZodShape } from './mcp-tool-schema'
 import { authorizeActionRequest } from './mcp-auth'
-import { taskOriginFromRequestMeta } from '@offgrid/sync'
+import {
+  RUN_ON_COMPUTER_DESCRIPTION,
+  RUN_ON_COMPUTER_TOOL,
+  taskOriginFromRequestMeta
+} from '@offgrid/sync'
+import { runComputerTask } from './computer-task'
 import { mayRunRemoteTask } from './remote-task-permission'
 import { getTaskExecutionDevice } from './tasks/task-history'
 import { embedCoalesced, teamConcurrency, teamMode, withTurn } from './model-server/team-runtimes'
@@ -311,8 +316,36 @@ export function buildMcpServer(
 
   if (actionsAllowed) {
     registerActionTools(server, authenticatedDeviceId)
+    if (authenticatedDeviceId !== null) registerComputerTask(server, authenticatedDeviceId)
   }
   return server
+}
+
+/** "Run it on my computer": offered to a paired phone only, run as a routine here (computer-task.ts). */
+function registerComputerTask(server: McpServer, deviceId: string): void {
+  server.registerTool(
+    RUN_ON_COMPUTER_TOOL,
+    {
+      title: RUN_ON_COMPUTER_TOOL,
+      description: RUN_ON_COMPUTER_DESCRIPTION,
+      inputSchema: { goal: z.string().describe('The whole task, in plain words.') }
+    },
+    async (args, extra) => {
+      if (!mayRunRemoteTask(deviceId)) {
+        return {
+          content: [{ type: 'text', text: 'Remote task access is disabled for this device.' }],
+          isError: true
+        }
+      }
+      const origin = taskOriginFromRequestMeta(extra._meta)
+      const result = await runComputerTask(
+        args,
+        origin?.conversationId ?? `phone-${deviceId}`,
+        (goal, options) => toolChat(goal, [], options)
+      )
+      return { content: [{ type: 'text', text: result.text }], isError: result.isError }
+    }
+  )
 }
 
 /** Expose the desktop's ACTION tools (calendar, reminders, contacts, messages,

@@ -50,6 +50,7 @@ import { taskKindForActionType } from '../tools/nativeActionToolExtension-logic'
 import { withTaskModelMemory } from '../model-memory'
 import { getComputerUseSettings } from '../computer-use-settings'
 import { isAutomationTaskTerminal } from '@offgrid/automation'
+import { executeWorkspaceAction, registerWorkspaceRail } from '../workspace/rail'
 
 export interface ActionsRuntime {
   propose(
@@ -129,6 +130,8 @@ export function buildRegistry(run: typeof runNativeAction): HandlerRegistry {
     defaultRisk: 'mutate',
     verification: 'none_fuzzy'
   })
+  // The workspace rail: file changes and commands the assistant runs in granted folders.
+  registerWorkspaceRail(registry)
   return registry
 }
 
@@ -340,6 +343,9 @@ export function getActionsRuntime(): ActionsRuntime {
         }
         if (rail === 'connector') {
           return connectorExecute(action)
+        }
+        if (rail === 'workspace') {
+          return executeWorkspaceAction(action)
         }
         if (rail === 'vision') {
           recordAuthenticatedTaskLaunch(action, 'computer_use')

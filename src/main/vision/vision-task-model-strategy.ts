@@ -228,11 +228,12 @@ export function getWebUseActiveModelProjection(): Promise<ComputerUseActiveModel
     const remote = (url: string): boolean => !/^https?:\/\/(127\.0\.0\.1|localhost)(:|\/)/.test(url)
     const named = (
       endpoint: { model: string; baseUrl: string },
-      role: string
-    ): { modelId: string; modelName: string; remote: boolean } => ({
+      role: 'planner' | 'actor' | 'evaluator' | 'answer'
+    ): Omit<ComputerUseActiveModel, 'role'> => ({
       modelId: endpoint.model,
-      modelName: `${displayModelName(endpoint.model) ?? endpoint.model} (${role})`,
-      remote: remote(endpoint.baseUrl)
+      modelName: displayModelName(endpoint.model) ?? endpoint.model,
+      remote: remote(endpoint.baseUrl),
+      agent: { role, endpoint: endpoint.baseUrl }
     })
     return Promise.resolve({
       strategy,

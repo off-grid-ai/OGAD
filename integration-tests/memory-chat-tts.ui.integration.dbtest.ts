@@ -311,7 +311,9 @@ describe('assistant reply speech integration (#105)', () => {
     // This crosses a real child-process boundary. Shared Linux runners can take
     // more than 10 seconds to schedule the native speech worker under DB-suite load.
     await waitFor(() => expect(audios).toHaveLength(1), { timeout: 30_000 })
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Message actions' }), {
+    // The menu that started speech fades out for 200ms and keeps the page inert until it has gone;
+    // a quick synthesis lands inside that, so reopen it once its button can be reached again.
+    fireEvent.pointerDown(await screen.findByRole('button', { name: 'Message actions' }), {
       button: 0,
       ctrlKey: false
     })

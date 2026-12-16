@@ -1,0 +1,688 @@
+{
+ "title": "Customer feedback: downloads, size, dots, contrast, Pro plan, Ctrl+N",
+ "verdict": "",
+ "lenses": [
+  {
+   "name": "Tech",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Design",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Product",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Business",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Quality",
+   "verdict": "GO",
+   "line": ""
+  }
+ ],
+ "map": [],
+ "collides": [
+  "Devices and sync",
+  "Agents",
+  "Text models"
+ ],
+ "platforms": [
+  {
+   "name": "Linux",
+   "shown": true
+  },
+  {
+   "name": "Mac",
+   "shown": false
+  },
+  {
+   "name": "iPhone",
+   "shown": false
+  },
+  {
+   "name": "Android",
+   "shown": false
+  },
+  {
+   "name": "Chrome",
+   "shown": false
+  },
+  {
+   "name": "Firefox",
+   "shown": false
+  }
+ ],
+ "missing": [
+  {
+   "name": "Model library \u00b7 Mac",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Model library \u00b7 Linux",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Model library \u00b7 iPhone",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Model library \u00b7 Android",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Pro licensing \u00b7 Mac",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Pro licensing \u00b7 Linux",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Pro licensing \u00b7 iPhone",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Pro licensing \u00b7 Android",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Pro licensing \u00b7 Chrome",
+   "why": "not built on the extension yet"
+  },
+  {
+   "name": "Pro licensing \u00b7 Firefox",
+   "why": "not built on the extension yet"
+  }
+ ],
+ "noScreen": [],
+ "proven": [],
+ "graph": {
+  "concepts": [
+   {
+    "key": "models",
+    "name": "Model library",
+    "does": "",
+    "files": 189,
+    "tests": 202,
+    "rows": [
+     "#12 Onboarding resumes after relaunch",
+     "#17 Text model downloads",
+     "#18 Vision model downloads",
+     "#19 Speech model downloads",
+     "#20 TTS model downloads",
+     "#21 Image model downloads",
+     "#22 Multiple downloads queue",
+     "#23 Delete does not cancel another download",
+     "#24 Offline download fails clearly",
+     "#25 Interrupted download recovers",
+     "#26 Truncated GGUF is rejected",
+     "#27 Disk write failure does not crash",
+     "#28 Active text model survives relaunch",
+     "#29 Active modal models survive relaunch",
+     "#30 Deleting active model clears selection",
+     "#31 Models use desktop density",
+     "#133 Storage usage is truthful",
+     "#148 Low disk space is handled",
+     "#4 Download a text (GGUF) model",
+     "#5 Downloaded model shows Downloaded indicator",
+     "#6 Model info / credibility shown on the card",
+     "#7 Download a vision model (mmproj)",
+     "#8 Downloads badge count matches manager",
+     "#9 Download an STT (whisper) model",
+     "#10 Download a second whisper model",
+     "#11 Download a TTS (voice) model",
+     "#12 Download an image model",
+     "#13 Download a LARGE text model",
+     "#14 Download a litert model",
+     "#15 Delete does not cancel another download",
+     "#16 Concurrent / queued downloads",
+     "#17 Download with NO network",
+     "#18 Interrupted download recovers after relaunch",
+     "#19 Truncated file not listed as ready",
+     "#20 Kill mid-extraction recovers",
+     "#21 Retry a failed image extraction",
+     "#22 Download an embedding model (first KB use)",
+     "#86 Whisper not resident on download",
+     "#95 Whisper blocked then freed then retried",
+     "#104 Switch active model mid-chat",
+     "#109 Stale TTS pressure cleared on delete",
+     "#110 Delete mid-playback does not kill audio",
+     "#157 Empty state: no models",
+     "#168 Downloaded models survive relaunch",
+     "#169 Active model selection survives relaunch",
+     "#171 Download entries survive relaunch",
+     "#181 Upgrade-over-install keeps data + loading mode",
+     "#187 Queued downloads survive app kill",
+     "#188 Litert download warning is device-aware (BOTH screens)",
+     "#189 TTS download respects the concurrency cap",
+     "#192 Mic during a background STT download is not a loader"
+    ]
+   },
+   {
+    "key": "licensing",
+    "name": "Pro licensing",
+    "does": "",
+    "files": 47,
+    "tests": 51,
+    "rows": [
+     "#1 Final production DMG installs in locked Core state",
+     "#2 Final production DMG activates entitled Pro state",
+     "#129 Runtime residency toggles persist",
+     "#130 Chat residency stays required",
+     "#131 Resource mode applies",
+     "#132 Settings survive relaunch",
+     "#133 Storage usage is truthful",
+     "#134 Clear cache preserves user data",
+     "#135 Delete category is scoped",
+     "#136 Delete all is complete",
+     "#137 Core locked Pro tabs",
+     "#138 Pro license activates",
+     "#139 Invalid or exhausted license fails clearly",
+     "#140 Offline entitlement behavior",
+     "#141 Core and Pro override behavior",
+     "#142 Manual update check",
+     "#143 Update channel persists",
+     "#154 External links use the system browser"
+    ]
+   }
+  ],
+  "places": [
+   {
+    "key": "shared",
+    "name": "Shared rules",
+    "path": "shared",
+    "n": 20,
+    "live": null
+   },
+   {
+    "key": "desktop",
+    "name": "Desktop",
+    "path": "desktop",
+    "n": 33,
+    "live": null
+   },
+   {
+    "key": "desktop-pro",
+    "name": "Desktop Pro",
+    "path": "desktop/pro",
+    "n": 11,
+    "live": null
+   },
+   {
+    "key": "mobile",
+    "name": "Mobile",
+    "path": "mobile",
+    "n": 136,
+    "live": null
+   },
+   {
+    "key": "mobile-pro",
+    "name": "Mobile Pro",
+    "path": "mobile/pro",
+    "n": 22,
+    "live": null
+   },
+   {
+    "key": "website",
+    "name": "Website",
+    "path": "website",
+    "n": 14,
+    "live": null
+   }
+  ],
+  "edges": [
+   {
+    "c": "models",
+    "s": "shared",
+    "n": 18,
+    "layers": {
+     "owner": 18
+    },
+    "tests": 8,
+    "files": [
+     "shared/packages/i18n/src/catalog.ts",
+     "shared/packages/models/src/boost-promo.ts",
+     "shared/packages/models/src/catalog-chat.ts",
+     "shared/packages/models/src/catalog-computer-use.ts",
+     "shared/packages/models/src/catalog-image.ts",
+     "shared/packages/models/src/catalog-source.ts",
+     "shared/packages/models/src/catalog-speech.ts",
+     "shared/packages/models/src/catalog-video.ts",
+     "shared/packages/models/src/catalog.ts",
+     "shared/packages/models/src/download.ts",
+     "shared/packages/models/src/fastest-settings-mobile.ts",
+     "shared/packages/models/src/fastest-settings.ts",
+     "shared/packages/models/src/recommend-image.ts",
+     "shared/packages/models/src/remote-catalog.ts",
+     "shared/packages/policy/src/catalog.ts",
+     "shared/packages/speech/src/catalog.ts",
+     "shared/packages/sync/src/sync-sharing-catalog.ts",
+     "shared/packages/writing/src/engine/rules/catalog.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "models",
+    "s": "desktop",
+    "n": 26,
+    "layers": {
+     "logic": 13,
+     "view": 12,
+     "data": 1
+    },
+    "tests": 52,
+    "files": [
+     "desktop/src/main/active-models-logic.ts",
+     "desktop/src/main/active-models.ts",
+     "desktop/src/main/best-settings.ts",
+     "desktop/src/main/browser/browser-downloads.ts",
+     "desktop/src/main/downloaded-models.ts",
+     "desktop/src/main/embedding-setup-download.ts",
+     "desktop/src/main/models/catalog-logic.ts",
+     "desktop/src/main/models/download-error.ts",
+     "desktop/src/main/models/download-pump.ts",
+     "desktop/src/main/models/download-queue.ts",
+     "desktop/src/main/models/download-verify.ts",
+     "desktop/src/main/models/remote-catalog.ts",
+     "desktop/src/shared/best-settings.ts",
+     "desktop/src/renderer/src/components/ActiveModelSlot.tsx",
+     "desktop/src/renderer/src/components/BestSettingsCard.tsx",
+     "desktop/src/renderer/src/components/BoostPromo.tsx",
+     "desktop/src/renderer/src/components/connectorCatalog.ts",
+     "desktop/src/renderer/src/components/explore/presetCatalog.ts",
+     "desktop/src/renderer/src/components/pro/proCatalog.ts",
+     "desktop/src/renderer/src/components/pro/proSettingsCatalog.ts",
+     "desktop/src/renderer/src/components/quickConnectionCatalog.ts",
+     "desktop/src/renderer/src/hooks/useActiveModelSummary.ts",
+     "desktop/src/renderer/src/hooks/useModelDownloadProgress.ts",
+     "desktop/src/renderer/src/lib/download-label.ts",
+     "desktop/src/renderer/src/lib/download-progress.ts",
+     "desktop/catalog/models.json"
+    ],
+    "more": 0
+   },
+   {
+    "c": "models",
+    "s": "desktop-pro",
+    "n": 1,
+    "layers": {
+     "logic": 1
+    },
+    "tests": 2,
+    "files": [
+     "desktop/pro/main/god/god-character-downloads.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "models",
+    "s": "mobile",
+    "n": 126,
+    "layers": {
+     "engine": 27,
+     "logic": 76,
+     "view": 22,
+     "data": 1
+    },
+    "tests": 139,
+    "files": [
+     "mobile/android/app/src/main/java/ai/offgridmobile/bundledmodel/BundledModelModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/bundledmodel/BundledModelPackage.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/DownloadCompleteBroadcastReceiver.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/DownloadDao.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/DownloadDatabase.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/DownloadEntity.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/DownloadEventBridge.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/DownloadManagerModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/DownloadManagerPackage.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/DownloadUiState.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/WorkerDownload.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/WorkerDownloadStore.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/downloads/SyncDownloadsModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/downloads/SyncDownloadsPackage.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/enginepack/EnginePackBoot.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/enginepack/EnginePackModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/enginepack/EnginePackPackage.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/enginepack/EnginePackStore.kt",
+     "mobile/ios/AssetPacks/chat_mmproj.json",
+     "mobile/ios/AssetPacks/chat_model.json",
+     "mobile/ios/BundledModelDownloader/DownloaderExtension.swift",
+     "mobile/ios/BundledModelModule.m",
+     "mobile/ios/BundledModelModule.swift",
+     "mobile/ios/DownloadManagerModule.m",
+     "mobile/ios/DownloadManagerModule.swift",
+     "mobile/ios/OffgridMobile/Download/DownloadManagerModule.m",
+     "mobile/ios/OffgridMobileTests/DownloadManagerModuleTests.swift",
+     "mobile/src/services/activeDownloadPersistence.ts",
+     "mobile/src/services/activeModelService/index.ts",
+     "mobile/src/services/activeModelService/loaders.ts",
+     "mobile/src/services/activeModelService/memory.ts",
+     "mobile/src/services/activeModelService/resolveModel.ts",
+     "mobile/src/services/activeModelService/selectedTextModel.ts",
+     "mobile/src/services/activeModelService/snapshot.ts",
+     "mobile/src/services/activeModelService/types.ts",
+     "mobile/src/services/activeModelService/utils.ts",
+     "mobile/src/services/arrivingChatModel.ts",
+     "mobile/src/services/autoSetupCatalog.ts",
+     "mobile/src/services/autoSetupImageCatalogProvider.ts",
+     "mobile/src/services/backgroundDownloadService.ts",
+     "mobile/src/services/backgroundDownloadTypes.ts",
+     "mobile/src/services/bundledModel/index.ts",
+     "mobile/src/services/bundledModel/model.ts",
+     "mobile/src/services/bundledModel/port.ts",
+     "mobile/src/services/bundledModel/rule.ts",
+     "mobile/src/services/coreMLModelBrowser.ts",
+     "mobile/src/services/devicePicks.ts",
+     "mobile/src/services/downloadHydration.ts",
+     "mobile/src/services/downloadPersistence.ts",
+     "mobile/src/services/enginePacks/index.ts",
+     "mobile/src/services/enginePacks/manifest.ts",
+     "mobile/src/services/enginePacks/running.ts",
+     "mobile/src/services/fastestSettings.ts",
+     "mobile/src/services/huggingFaceModelBrowser.ts",
+     "mobile/src/services/huggingface.ts",
+     "mobile/src/services/imageDownloadActions.ts",
+     "mobile/src/services/imageDownloadQnn.ts",
+     "mobile/src/services/imageModelDownloadOwner.ts",
+     "mobile/src/services/imageModelDownloadTypes.ts",
+     "mobile/src/services/modelCatalogFiles.ts",
+     "mobile/src/services/modelDownloadService/index.ts",
+     "mobile/src/services/modelDownloadService/providers/embeddingProvider.ts",
+     "mobile/src/services/modelDownloadService/providers/imageProvider.ts",
+     "mobile/src/services/modelDownloadService/providers/sttProvider.ts",
+     "mobile/src/services/modelDownloadService/providers/textProvider.ts",
+     "mobile/src/services/modelDownloadService/registerProviders.ts",
+     "mobile/src/services/modelDownloadService/storeStatus.ts",
+     "mobile/src/services/modelDownloadService/types.ts",
+     "mobile/src/services/modelDownloadService/uniformId.ts",
+     "mobile/src/services/modelDownloadService/useModelDownloads.ts",
+     "mobile/src/services/modelManager/collapseDuplicateFileRows.ts",
+     "mobile/src/services/modelManager/copyFile.ts",
+     "mobile/src/services/modelManager/download.ts",
+     "mobile/src/services/modelManager/downloadHelpers.ts",
+     "mobile/src/services/modelManager/imageSync.ts",
+     "mobile/src/services/modelManager/imageTransfer.ts",
+     "mobile/src/services/modelManager/importLocalModel.ts",
+     "mobile/src/services/modelManager/index.ts",
+     "mobile/src/services/modelManager/reconcileStoredPaths.ts",
+     "mobile/src/services/modelManager/restore.ts"
+    ],
+    "more": 46
+   },
+   {
+    "c": "models",
+    "s": "mobile-pro",
+    "n": 4,
+    "layers": {
+     "logic": 4
+    },
+    "tests": 0,
+    "files": [
+     "mobile/pro/audio/ttsDownloadActions.ts",
+     "mobile/pro/audio/ttsDownloadProvider.ts",
+     "mobile/pro/sync/downloadDirectorySyncSource.ts",
+     "mobile/pro/sync/modelTransferSourceCatalog.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "models",
+    "s": "website",
+    "n": 14,
+    "layers": {
+     "copy": 14
+    },
+    "tests": 0,
+    "files": [
+     "website/articles/best-hugging-face-alternatives-in-2026-where-to-get-and-run-open-models.md",
+     "website/articles/how-to-automatically-share-downloaded-files-across-your-own-devices-in-2026.md",
+     "website/articles/how-to-download-and-switch-local-ai-models-from-a-python-script-in-off-grid-ai-in-2026.md",
+     "website/articles/how-to-download-several-ai-models-on-your-phone-in-2026-without-waiting-between-downloads.md",
+     "website/articles/how-to-find-ai-models-your-android-phone-can-actually-run-in-2026-no-failed-downloads.md",
+     "website/articles/how-to-find-ai-models-your-iphone-can-actually-run-in-2026-no-failed-downloads.md",
+     "website/articles/how-to-move-ai-models-to-an-external-drive-in-off-grid-ai-in-2026-without-downloading-them-again.md",
+     "website/articles/how-to-plan-your-offline-ai-downloads-when-storage-is-limited-in-2026.md",
+     "website/articles/how-to-run-a-downloaded-gguf-ai-model-on-your-computer-in-2026.md",
+     "website/articles/how-to-transfer-ai-models-from-your-computer-to-your-phone-in-2026-without-downloading-them-again.md",
+     "website/articles/how-to-turn-a-webinar-into-a-downloadable-checklist-with-local-ai-in-2026.md",
+     "website/articles/jensen-huang-resigned-and-nvidia-is-buying-hugging-face-what-it-means-for-open-models-in-2026-and-where-to-run-them.md",
+     "website/articles/openrouter-vs-hugging-face-inference-providers-in-2026-which-is-cheaper-for-the-same-model.md",
+     "website/download.md"
+    ],
+    "more": 0
+   },
+   {
+    "c": "licensing",
+    "s": "shared",
+    "n": 2,
+    "layers": {
+     "owner": 2
+    },
+    "tests": 1,
+    "files": [
+     "shared/packages/sync/src/pairing/entitlement.ts",
+     "shared/packages/sync/src/personal-mesh-entitlement.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "licensing",
+    "s": "desktop",
+    "n": 7,
+    "layers": {
+     "logic": 4,
+     "view": 3
+    },
+    "tests": 7,
+    "files": [
+     "desktop/src/main/license-ipc.ts",
+     "desktop/src/main/licensing/effective-license.ts",
+     "desktop/src/main/licensing/licence-loss.ts",
+     "desktop/src/main/licensing/license-service.ts",
+     "desktop/src/renderer/src/bootstrap/RendererEntitlementProvider.tsx",
+     "desktop/src/renderer/src/bootstrap/entitlementRegistry.ts",
+     "desktop/src/renderer/src/bootstrap/useRendererEntitlement.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "licensing",
+    "s": "desktop-pro",
+    "n": 10,
+    "layers": {
+     "logic": 10
+    },
+    "tests": 19,
+    "files": [
+     "desktop/pro/main/licensing/device-fingerprint.ts",
+     "desktop/pro/main/licensing/keygen-client.ts",
+     "desktop/pro/main/licensing/keygen-config.ts",
+     "desktop/pro/main/licensing/keygen-transport.ts",
+     "desktop/pro/main/licensing/license-cache.ts",
+     "desktop/pro/main/licensing/license-service.ts",
+     "desktop/pro/main/licensing/pasted-license-key.ts",
+     "desktop/pro/main/sync/keygen-personal-mesh-registry.ts",
+     "desktop/pro/main/sync/pairing-entitlement.ts",
+     "desktop/pro/main/vault/device-fingerprint.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "licensing",
+    "s": "mobile",
+    "n": 10,
+    "layers": {
+     "logic": 5,
+     "view": 5
+    },
+    "tests": 23,
+    "files": [
+     "mobile/src/config/keygen.ts",
+     "mobile/src/services/proCheckout.ts",
+     "mobile/src/services/proEntitlementLifecycle.ts",
+     "mobile/src/services/proLicenseService.ts",
+     "mobile/src/utils/proPricing.ts",
+     "mobile/src/hooks/useGetPro.ts",
+     "mobile/src/screens/ProDetailScreen/ProIncludedSection.tsx",
+     "mobile/src/screens/ProDetailScreen/ProManageSection.tsx",
+     "mobile/src/screens/ProDetailScreen/ProUnlockModal.tsx",
+     "mobile/src/screens/ProDetailScreen/index.tsx"
+    ],
+    "more": 0
+   },
+   {
+    "c": "licensing",
+    "s": "mobile-pro",
+    "n": 18,
+    "layers": {
+     "logic": 17,
+     "view": 1
+    },
+    "tests": 0,
+    "files": [
+     "mobile/pro/licensing/deviceFingerprint.ts",
+     "mobile/pro/licensing/keygenClient.ts",
+     "mobile/pro/licensing/keystoreRecovery.ts",
+     "mobile/pro/licensing/localLicenseState.ts",
+     "mobile/pro/licensing/mobileEntitlementCredentialStore.ts",
+     "mobile/pro/licensing/pastedLicenseKey.ts",
+     "mobile/pro/licensing/proLicenseProvider.ts",
+     "mobile/pro/licensing/reinstallStore.ts",
+     "mobile/pro/sync/directEntitlementActivation.ts",
+     "mobile/pro/sync/entitlementActivation.ts",
+     "mobile/pro/sync/entitlementHostBootstrap.ts",
+     "mobile/pro/sync/entitlementReconciliationLifecycle.ts",
+     "mobile/pro/sync/keygenPersonalMeshRegistry.ts",
+     "mobile/pro/sync/licensedInstall.ts",
+     "mobile/pro/sync/pairingEntitlementAuthority.ts",
+     "mobile/pro/sync/pairingEntitlementCredentialAdapter.ts",
+     "mobile/pro/sync/pairingEntitlementReplacementAdapter.ts",
+     "mobile/pro/ui/SyncScreen/EntitlementReconciliationCard.tsx"
+    ],
+    "more": 0
+   }
+  ],
+  "platforms": [
+   {
+    "name": "Linux",
+    "n": 5,
+    "by": {
+     "models": [],
+     "licensing": []
+    },
+    "first": "desktop-ui-size"
+   }
+  ],
+  "pedges": [
+   {
+    "s": "desktop",
+    "p": "Linux"
+   },
+   {
+    "s": "desktop-pro",
+    "p": "Linux"
+   }
+  ],
+  "collides": [
+   {
+    "a": "licensing",
+    "b": "sync",
+    "name": "Devices and sync",
+    "n": 14,
+    "files": [
+     "mobile/pro/sync/licensedInstall.ts",
+     "mobile/pro/sync/entitlementActivation.ts",
+     "mobile/pro/sync/entitlementHostBootstrap.ts",
+     "desktop/pro/main/sync/pairing-entitlement.ts",
+     "mobile/pro/sync/keygenPersonalMeshRegistry.ts"
+    ]
+   },
+   {
+    "a": "models",
+    "b": "agents",
+    "name": "Agents",
+    "n": 11,
+    "files": [
+     "mobile/src/hooks/useDownloads.ts",
+     "mobile/src/hooks/useSttDownloadState.ts",
+     "mobile/src/hooks/useActiveModelStatus.ts",
+     "shared/packages/models/src/catalog-computer-use.ts",
+     "desktop/src/renderer/src/hooks/useActiveModelSummary.ts"
+    ]
+   },
+   {
+    "a": "models",
+    "b": "sync",
+    "name": "Devices and sync",
+    "n": 11,
+    "files": [
+     "mobile/src/services/modelManager/imageSync.ts",
+     "mobile/pro/sync/modelTransferSourceCatalog.ts",
+     "mobile/pro/sync/downloadDirectorySyncSource.ts",
+     "shared/packages/sync/src/sync-sharing-catalog.ts",
+     "mobile/src/services/modelManager/imageTransfer.ts"
+    ]
+   },
+   {
+    "a": "models",
+    "b": "text",
+    "name": "Text models",
+    "n": 4,
+    "files": [
+     "mobile/ios/AssetPacks/chat_model.json",
+     "mobile/ios/AssetPacks/chat_mmproj.json",
+     "mobile/src/services/arrivingChatModel.ts",
+     "shared/packages/models/src/catalog-chat.ts"
+    ]
+   },
+   {
+    "a": "models",
+    "b": "vision",
+    "name": "Vision",
+    "n": 4,
+    "files": [
+     "mobile/ios/AssetPacks/chat_mmproj.json",
+     "mobile/src/services/modelManager/visionRepairSource.ts",
+     "mobile/src/services/modelManager/visionRepairMessage.ts",
+     "mobile/src/services/modelManager/visionRepairService.ts"
+    ]
+   },
+   {
+    "a": "models",
+    "b": "stt",
+    "name": "Speech to text",
+    "n": 3,
+    "files": [
+     "mobile/src/hooks/useSttDownloadState.ts",
+     "mobile/src/services/whisperModelDownloads.ts",
+     "mobile/src/services/modelDownloadService/providers/sttProvider.ts"
+    ]
+   }
+  ],
+  "inside": [],
+  "calls": [
+   {
+    "id": "contrast-everywhere",
+    "title": "Brighter grey text reaches every app that uses the design tokens",
+    "kind": "product",
+    "s": "desktop",
+    "screen": "desktop-ui-size"
+   },
+   {
+    "id": "zoom-all-windows",
+    "title": "Size applies to every app window, popups included",
+    "kind": "product",
+    "s": "desktop",
+    "screen": "desktop-ui-size"
+   }
+  ]
+ }
+}
