@@ -47,6 +47,7 @@ import { ipcMain, powerSaveBlocker } from 'electron'
 import { loadProEntitlementProvider, loadProFeaturesMain } from './bootstrap/loadProFeaturesMain'
 import { resolveWindowPresentation } from './bootstrap/window-presentation'
 import { callHook, HOOKS } from './bootstrap/hookRegistry'
+import { handOverShareLink } from './share-link'
 import { mayUseIsolatedEvidenceInstance } from './bootstrap/isolated-evidence-instance'
 
 /**
@@ -342,14 +343,18 @@ if (!isolatedEvidenceInstance && !app.requestSingleInstanceLock()) {
   // and must not pull the main window over the app the person is in.
   app.on('second-instance', (_event, argv) => {
     if (!isBackgroundLaunch(argv)) focusExistingWindow()
+    handOverShareLink(argv.find((arg) => arg.startsWith('offgrid://')))
   })
-  // offgrid:// opens or focuses the app (the browser extension's "Open Off Grid"). The link is never
-  // read: it carries no command, so a web page can do nothing with it beyond bringing the app forward.
+  // offgrid:// opens or focuses the app (the browser extension's "Open Off Grid"). The only link that
+  // is read is a Vault share link (offgrid://share/<id>#<key>): it is shown to the person, who decides
+  // whether to open and save it. Nothing is fetched or saved by the link itself, so a web page can still
+  // do no more than bring the app forward and offer a share.
   // Only an installed build claims the scheme; a dev run would take it from the installed app.
   if (app.isPackaged && !isolatedEvidenceInstance) app.setAsDefaultProtocolClient('offgrid')
-  app.on('open-url', (event) => {
+  app.on('open-url', (event, url) => {
     event.preventDefault()
     focusExistingWindow()
+    handOverShareLink(url)
   })
 }
 
@@ -427,6 +432,8 @@ app.whenReady().then(async () => {
   } catch (error) {
     console.warn('[orphan] engine sweep failed', error)
   }
+  // Windows and Linux start the app with the offgrid:// link as an argument.
+  handOverShareLink(process.argv.find((arg) => arg.startsWith('offgrid://')))
   // A Team-mode gateway keeps the machine awake while it serves clients.
   setGatewayPowerBlocker(powerSaveBlocker)
   // The gateway listens on the network or on this computer only, as the Gateway screen's switch says.
@@ -1022,3 +1029,4 @@ app.on('before-quit', (event) => {
     app.quit()
   })()
 })
+
