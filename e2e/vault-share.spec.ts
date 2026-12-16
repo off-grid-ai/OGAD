@@ -37,8 +37,8 @@ const startRelay = async (): Promise<{ server: http.Server; url: string; seen: s
         res.writeHead(status, { 'content-type': 'application/json' })
         res.end(body === undefined ? '' : JSON.stringify(body))
       }
-      const id = req.url?.match(/^\/api\/share\/([A-Za-z0-9_-]{22})$/)?.[1]
-      if (req.method === 'POST' && req.url === '/api/share') {
+      const id = req.url?.match(/^\/api\/share\/([A-Za-z0-9_-]{22})\/$/)?.[1]
+      if (req.method === 'POST' && req.url === '/api/share/') {
         const { envelope, days } = JSON.parse(raw) as { envelope: string; days: number }
         seen.push(envelope)
         const newId = Math.random().toString(36).slice(2).padEnd(22, 'x').slice(0, 22)
