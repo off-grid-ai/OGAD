@@ -121,6 +121,14 @@
    "features": [
     "switches"
    ]
+  },
+  {
+   "dir": "browser-extension/docs/review/feature-switches-firefox",
+   "surface": "extension",
+   "platform": "Firefox",
+   "features": [
+    "switches"
+   ]
   }
  ],
  "require": {
