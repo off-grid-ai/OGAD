@@ -10,7 +10,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_FEATURE_SWITCHES } from '@offgrid/features'
 import { registerHook } from '../bootstrap/hookRegistry'
 import { NOTIFICATION_RESOLVE_TARGET_HOOK } from '../lib/notification-hooks'
@@ -56,6 +56,9 @@ describe('<App/> desktop navigation integration', () => {
     installAppBrowserBoundary()
     ;({ default: App } = await import('../App'))
   }, 30_000)
+
+  // Closing the browser pane gives its region up one turn later; let that happen before the window goes.
+  afterAll(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
 
   beforeEach(() => {
     vi.clearAllMocks()
