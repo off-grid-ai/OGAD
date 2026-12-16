@@ -113,6 +113,14 @@
    "features": [
     "switches"
    ]
+  },
+  {
+   "dir": "mobile/docs/review/feature-switches-ios",
+   "surface": "mobile",
+   "platform": "iPhone",
+   "features": [
+    "switches"
+   ]
   }
  ],
  "require": {
