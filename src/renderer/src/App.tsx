@@ -461,9 +461,14 @@ function AppContent(): React.JSX.Element {
       }) ??
       landingWhenOn()
   )
-  // Switching off the feature on screen leaves it for the first screen.
+  // Switching off the feature on screen leaves it for the first screen. The first screen takes the
+  // switched-off screen's place in history: a new entry would send every Back to the same redirect.
+  const replaceNextEntry = useRef(false)
   useEffect(() => {
-    if (routeSwitchedOff(viewMode, featureSwitches)) commitViewMode(landingWhenOn())
+    if (routeSwitchedOff(viewMode, featureSwitches)) {
+      replaceNextEntry.current = true
+      commitViewMode(landingWhenOn())
+    }
     // landingWhenOn reads only isPro and the switches.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [featureSwitches, viewMode, isPro])
@@ -805,12 +810,20 @@ function AppContent(): React.JSX.Element {
     const path = routePath(viewMode, currentState.subroute, currentState.settingsSection)
     const url = window.location.protocol === 'file:' ? `#${path}` : path
     const held = window.history.state as RouteEntry | null
+    const replaceEntry = replaceNextEntry.current
+    replaceNextEntry.current = false
     if (routeIndex.current < 0 || !held?.nav) {
       // The first screen of this history.
       routeIndex.current = 0
       routeMax.current = 0
       window.history.replaceState(
         { nav: currentState, idx: 0, scroll: 0 } satisfies RouteEntry,
+        '',
+        url
+      )
+    } else if (replaceEntry) {
+      window.history.replaceState(
+        { nav: currentState, idx: held.idx, scroll: 0 } satisfies RouteEntry,
         '',
         url
       )
