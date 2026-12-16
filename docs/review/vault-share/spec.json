@@ -45,7 +45,7 @@
  "calls": [
   {
    "id": "relay-store",
-   "screen": "and-link",
+   "screen": "mobile-and-link",
    "kind": "business",
    "title": "The relay needs a Redis store on Vercel",
    "what": "getoffgridai.co/api/share keeps each encrypted share in Upstash Redis until it is opened or expires. No store is connected yet, so links fail live.",
@@ -63,7 +63,7 @@
   },
   {
    "id": "take-back-confirm",
-   "screen": "and-shared",
+   "screen": "mobile-and-shared",
    "kind": "design",
    "title": "Take back has no confirm step",
    "what": "The X on a sent link takes it back at once, on phone and desktop.",
@@ -77,11 +77,11 @@
    "files": [
     "mobile/pro/vault/ui/VaultShareScreens.tsx"
    ],
-   "surface": "mobile"
+   "surface": "mobile-pro"
   },
   {
    "id": "app-links",
-   "screen": "and-confirm",
+   "screen": "mobile-and-confirm",
    "kind": "product",
    "title": "A tapped link opens the web page, not the app",
    "what": "The phone has no verified app links for getoffgridai.co/s/ yet. Tapping a link opens the /s/ page, whose button hands it to the app.",
@@ -95,7 +95,7 @@
    "files": [
     "mobile/android/app/src/main/AndroidManifest.xml"
    ],
-   "surface": "mobile"
+   "surface": "mobile-pro"
   }
  ]
 }
