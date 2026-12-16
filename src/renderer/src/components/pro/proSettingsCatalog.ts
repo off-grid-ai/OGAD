@@ -28,7 +28,7 @@ export interface ProSettingsSlot {
 // Array order IS the render order in the Settings screen (between "Setup & health"
 // and "Data & privacy").
 export const PRO_SETTINGS_SLOTS: ProSettingsSlot[] = [
-  // Vault and Scribe switched off: Pro features, so the free build shows nothing here.
+  // Settings › Features: a Pro card, so the free build shows nothing here.
   { id: 'features', delay: 0.125, placeholder: null },
   {
     id: 'capture',
