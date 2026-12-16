@@ -12,7 +12,7 @@
   --fg: #16201b; --muted: #5d6b64;
   --gold: #0f6b52; --gold-ink: #ffffff;
   --done: #2f7d3a; --mark: #c2410c;
-  --warn: #b26b00; --warn-bg: #fbf0dc; --bad: #c2410c; --bad-bg: #fde9df; --ok: #2f7d3a;
+  --warn: #855000; --warn-bg: #fbf0dc; --bad: #c2410c; --bad-bg: #fde9df; --ok: #2f7d3a;
   --font: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
 }
@@ -239,13 +239,15 @@ button, textarea { font: inherit; color: inherit; }
 .compose { border-top: 1px solid var(--line); padding: 12px 16px 16px; display: grid; gap: 8px; }
 .compose .where { font: 11px/1.4 var(--mono); color: var(--muted); }
 .compose textarea { width: 100%; min-height: 76px; resize: vertical; background: var(--glass); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; box-sizing: border-box; }
-.compose .row { display: flex; gap: 8px; justify-content: flex-end; }
+.compose .row { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.compose .row .btn { white-space: nowrap; }
 .btn.primary { background: var(--gold); color: var(--gold-ink); border-color: var(--gold); font-weight: 600; }
 .btn:disabled { opacity: .5; cursor: default; }
 .status { font-size: 12px; color: var(--muted); padding: 0 16px 10px; }
+.status:empty { padding: 0; }
 /* Expand: any shot or clip full screen, to look closely; Esc or a click outside closes it. */
 .grow { position: absolute; top: 8px; right: 8px; z-index: 3; width: 30px; height: 30px; border-radius: 6px; border: 1px solid var(--line);
-  background: rgba(21,18,14,.75); color: var(--fg); cursor: pointer; font: 15px/1 var(--font); display: grid; place-items: center; }
+  background: rgba(21,18,14,.75); color: #fff; cursor: pointer; font: 15px/1 var(--font); display: grid; place-items: center; }
 .grow:hover { border-color: var(--gold); }
 .lightbox { position: fixed; inset: 0; z-index: 50; background: rgba(8,7,5,.92); display: grid; place-items: center; padding: 24px; }
 .lightbox[hidden] { display: none; }
@@ -365,7 +367,7 @@ svg.focus .rib.on { stroke-opacity: .55; }
   <div class="g-canvas">
     <div class="g-lede" id="g-lede"></div>
     <div class="g-legend" id="g-legend"></div>
-    <svg id="g-svg" role="img" aria-label="Concepts, the places they live, and the platforms the screens prove"></svg>
+    <svg id="g-svg" role="group" aria-label="Concepts, the places they live, and the platforms the screens prove"></svg>
   </div>
   <aside class="g-side" id="g-side" aria-live="polite"></aside>
 </section>
@@ -435,11 +437,12 @@ svg.focus .rib.on { stroke-opacity: .55; }
       <button type="button" class="linkbtn" id="fold-all" hidden>Collapse all</button>
       <button type="button" class="chev" id="notes-fold" aria-label="Hide notes (])" title="Hide notes (])">»</button></header>
     <div class="thread" id="thread"></div>
-    <div class="status" id="status" hidden></div>
+    <div class="status" id="status" role="status"></div>
     <form class="compose" id="compose">
       <div class="where" id="where">Click the screen to choose where this note points.</div>
       <textarea id="text" placeholder="What should change here?" aria-label="Note"></textarea>
       <div class="row">
+        <button type="button" class="btn" id="pin-mid" title="Puts a pin in the middle of the screen; arrow keys move it">Pin the middle</button>
         <button type="button" class="btn" id="cancel">Clear pin</button>
         <button type="button" class="btn" id="ask" hidden title="Ask the Claude session working on this change. The reply lands in the page's comments.">Ask Claude</button>
         <button type="submit" class="btn primary" id="save">Pin note</button>
@@ -531,6 +534,7 @@ function inView(id, v) {
 }
 function onScreen(id) {
   const s = screenOf(id);
+  if (!s) return [];
   return panes(s).flatMap((v) => inView(id, v));
 }
 // A note's number on its shot; side by side, B1 / A1 say which shot.
@@ -576,6 +580,8 @@ $("c-proven-btn").onclick = () => { const p = $("c-proven"); p.hidden = !p.hidde
 function renderFor() {
   const s = shown[current], box = $("forscreen");
   if (!s) { box.textContent = ""; return; }
+  // A question being typed survives the card being drawn again, on the same call only.
+  const asked = [...box.querySelectorAll("form[data-ask]")].map((f) => ({ id: f.dataset.ask, q: f.q.value, at: document.activeElement === f.q ? f.q.selectionStart : null }));
   box.innerHTML = (s.calls || []).map((c) => {
     const d = decided[c.id];
     const why = [["What it is", c.what], ["What goes wrong", c.risk], ["What I'd do", c.rec], ["Learned", c.standing]].filter(([, t]) => t)
@@ -588,6 +594,11 @@ function renderFor() {
       + (canAsk ? `<form class="ask" data-ask="${esc(c.id)}"><input name="q" placeholder="Ask Claude about this call" aria-label="Ask Claude about this call" autocomplete="off"><button type="submit" class="btn" aria-label="Send to Claude" title="Send to Claude">↑</button></form>` : "")
       + `<div class="opts">${(c.options || []).map((o) => `<button type="button" class="btn${!d && o === c.recommended ? " primary" : ""}" data-call="${esc(c.id)}" data-choice="${esc(o)}" aria-pressed="${d?.choice === o}">${d?.choice === o ? "✓ " : ""}${esc(o)}</button>`).join("")}</div></div>`;
   }).join("") + (s.checks ? `<div class="checks">${esc(s.checks)}</div>` : "");
+  for (const a of asked) {
+    const q = box.querySelector(`form[data-ask="${CSS.escape(a.id)}"]`)?.q; if (!q) continue;
+    q.value = a.q;
+    if (a.at != null) { q.focus(); q.setSelectionRange(a.at, a.at); }
+  }
 }
 // One send to the watching session: where it was asked, then the question in the asker's words.
 async function ask(el, where, q) {
@@ -616,13 +627,16 @@ $("ask").onclick = async () => {
   const at = draft ? ` at ${Math.round(draft.x * 100)}% across, ${Math.round(draft.y * 100)}% down` : "";
   const pin = draft;
   if (!(await ask($("shot"), `Screen ${s.id} (${s.name})${at}`, q))) return;
-  // Clear only what was sent: a new question or pin made while it was sending stays.
+  // Clear only what was sent: a new question, pin or screen chosen while it was sending keeps the words.
+  if (draft !== pin || shown[current] !== s) return;
   if ($("text").value.trim() === q) $("text").value = "";
-  if (draft === pin) { draft = null; renderPins(); renderCompose(); }
+  draft = null; renderPins(); renderCompose();
 };
 $("forscreen").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-call]"); if (!b) return;
   if (!db) { status("Choices need you signed in to claude.ai."); return; }
+  // Choosing the same option again changes nothing: a write would wipe what Claude recorded on it.
+  if (decided[b.dataset.call]?.choice === b.dataset.choice) return;
   const s = shown[current];
   // Pressed → working → done: the button says it is saving, then the card shows the choice.
   const label = b.textContent;
@@ -740,7 +754,7 @@ function renderCompare(s, cols) {
       const sub = document.createElement("div"); sub.className = "cap";
       sub.textContent = `${v === "before" ? "Before" : "After"} · v${sh?.n ?? "?"}${sh?.label ? " · " + sh.label : ""}`;
       const box = document.createElement("div"); box.className = "cshot";
-      const file = c.p === "Android" ? sh?.android : sh?.file;
+      const file = c.p === "Android" && c.m.platform !== "Android" ? sh?.android : sh?.file;
       if (file) {
         const img = document.createElement("img"); img.src = file; img.alt = `${c.m.name} on ${c.p} (${v})`; img.draggable = false;
         img.onclick = () => openCol(c);
@@ -770,7 +784,7 @@ function renderStage() {
   // an older version's Android shot does not cover the latest one).
   // Judged on the panes shown: Before shows the version before the chosen one, Side by side both.
   const shownVersions = view === "before" && a > 0 ? [vs[a - 1]] : view === "both" && a > 0 ? [vs[a - 1], vs[a]] : [vs[a]];
-  const noAndroid = platform === "android" && shownVersions.some((v) => !v.android) ? " (iPhone shot: no Android one for this version)" : "";
+  const noAndroid = platform === "android" && s.platform !== "Android" && shownVersions.some((v) => !v.android) ? " (iPhone shot: no Android one for this version)" : "";
   $("what").textContent = (vs[a].what || s.what || "") + noAndroid;
   $("views").hidden = a === 0;
   // The version picker: every version of this screen, newest first.
@@ -890,6 +904,7 @@ function renderStage() {
   renderPins(); playLabel();
 }
 
+let opener = null;
 function expand(s, v) {
   const box = $("lb-body"); box.textContent = "";
   const clip = clipFor(s, v), shot = shotOf(s, v);
@@ -904,12 +919,18 @@ function expand(s, v) {
   }
   box.append(m);
   $("lb-cap").textContent = `${s.name} · ${v === "before" ? "Before" : "After"} · v${shot?.n ?? ""}`;
+  // The page behind is inert while the shot is open; closing gives focus back to what opened it.
+  opener = document.activeElement;
+  for (const el of document.body.children) if (el.id !== "lightbox") el.inert = true;
   $("lightbox").hidden = false;
   $("lb-shut").focus();
 }
 function shrink() {
   const lb = $("lightbox"); if (lb.hidden) return false;
   lb.hidden = true; $("lb-body").textContent = "";
+  for (const el of document.body.children) el.inert = false;
+  if (opener?.isConnected) opener.focus();
+  opener = null;
   return true;
 }
 $("lb-shut").onclick = shrink;
@@ -951,10 +972,36 @@ function renderPins() {
       p.setAttribute("aria-label", `Note ${label(n)}`);
       shot.append(p);
     });
-    if (draft && draft.on === v) shot.append(pinAt(draft.x, draft.y, "+", "draft"));
+    if (draft && draft.on === v) {
+      const p = pinAt(draft.x, draft.y, "+", "draft");
+      p.setAttribute("aria-label", "New note's pin. Arrow keys move it, Enter goes to the note.");
+      p.onkeydown = nudge;
+      shot.append(p);
+    }
     unstack(shot);
   });
 }
+
+// The keyboard's way to point: a pin in the middle, moved with the arrow keys (Shift moves further).
+function nudge(e) {
+  const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); $("text").focus(); return; }
+  if (!by || !draft) return;
+  e.preventDefault(); e.stopPropagation();
+  const d = e.shiftKey ? 0.1 : 0.01, hold = (n) => Math.min(1, Math.max(0, n));
+  draft = { ...draft, x: hold(draft.x + by[0] * d), y: hold(draft.y + by[1] * d) };
+  renderPins(); renderCompose();
+  document.querySelector(".pin.draft")?.focus();
+}
+$("pin-mid").onclick = () => {
+  const shot = [...$("shot").querySelectorAll(".shot")].at(-1);
+  if (!shot) { status("Open one screen first: press Notes above a shot."); return; }
+  const v = shot.dataset.view, m = players[v];
+  draft = { x: 0.5, y: 0.5, on: v };
+  if (m) { m.pause(); draft.t = +m.currentTime.toFixed(2); }
+  lit = null; renderPins(); renderCompose(); playLabel();
+  document.querySelector(".pin.draft")?.focus();
+};
 
 // Pins that would cover each other move down, in number order, until each one is clear.
 function unstack(shot) {
@@ -1113,17 +1160,21 @@ function measure() {
 if (window.ResizeObserver) { const ro = new ResizeObserver(measure); ro.observe($("bar")); ro.observe($("hint-row")); ro.observe(document.querySelector(".canvas")); }
 else measure();
 
+let saving = false;   // one save at a time: the shortcut does not pass through the disabled button
 function renderCompose() {
   $("where").textContent = draft
     ? `Pinned at ${Math.round(draft.x * 100)}% across, ${Math.round(draft.y * 100)}% down${draft.t != null ? ", at " + fmt(draft.t) + " in the clip" : ""}`
     : "Click the screen to choose where this note points.";
-  $("save").disabled = !db;
+  $("save").disabled = !db || saving;
 }
 
 function go(i) {
   if (!shown.length) return;
   current = (i + shown.length) % shown.length;
   draft = null; lit = null;
+  // The screen asked for wins over a platform filter that would swap it for its twin on another product.
+  const s = shown[current];
+  if (picked && !platsOf(s).some((p) => picked.has(p)) && compareCols(s).length > 1) picked = new Set(platsOf(s));
   try { localStorage.setItem("goc-review-screen", screenId()); } catch (_) {}
   if (location.hash.slice(1) !== screenId()) history.replaceState(null, "", "#" + screenId());
   renderList(); renderStage(); renderFor(); renderThread(); renderCompose();
@@ -1136,8 +1187,7 @@ function go(i) {
 }
 
 function status(msg) {
-  const s = $("status");
-  s.hidden = !msg; s.textContent = msg || "";
+  $("status").textContent = msg || "";
 }
 
 async function write(id, patch) {
@@ -1152,7 +1202,7 @@ async function remove(id) {
 $("compose").addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = $("text").value.trim();
-  if (!db) return;
+  if (!db || saving) return;
   if (!draft) { status("Click the screen first to show where the note points."); return; }
   if (!text) { status("Write the note first."); return; }
   const s = shown[current];
@@ -1160,7 +1210,7 @@ $("compose").addEventListener("submit", async (e) => {
   if (draft.t != null) doc.t = draft.t;
   if (me) doc.author = me;
   const sent = draft;
-  $("save").disabled = true;
+  saving = true; $("save").disabled = true;
   try {
     await db.collection("comments").add(doc);
     // Clear only what was sent: a pin or words chosen while the save ran stay put.
@@ -1169,6 +1219,7 @@ $("compose").addEventListener("submit", async (e) => {
   } catch (err) {
     status("The note didn't save: " + (err?.message || "try again."));
   }
+  saving = false;
   renderPins(); renderCompose();
 });
 $("cancel").onclick = () => { draft = null; renderPins(); renderCompose(); };
@@ -1209,6 +1260,8 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Escape" && shrink()) return;
   if (!$("lightbox").hidden) return;
+  // A box or a menu keeps its own keys (the note box has its own rules below).
+  if (/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName) && e.target.id !== "text" && e.key !== "Escape") return;
   // [ folds the screen list, ] the notes; typing in a box or a menu keeps the keys.
   // ⌘[ / ⌘] (and Ctrl+[ / ] without Alt) are the browser's Back and Forward: leave them alone.
   // Ctrl+Alt is AltGr on Windows, which some layouts need to type [ and ].
@@ -1247,6 +1300,9 @@ function setGraph(on) {
   $("graph").hidden = !graphOn;
   $("c-graph-btn").setAttribute("aria-pressed", String(graphOn));
   try { localStorage.setItem("review-graph", graphOn ? "1" : "0"); } catch (_) {}
+  // The address says what is open, so a link to a screen opens that screen.
+  const at = graphOn ? "graph" : screenId();
+  if (at && location.hash.slice(1) !== at) history.replaceState(null, "", "#" + at);
   if (graphOn) renderGraph();
 }
 $("c-graph-btn").onclick = () => setGraph(!graphOn);
@@ -1388,9 +1444,16 @@ function renderGraph() {
     svg.classList.toggle("focus", !!n);
     if (!n) return;
     const near = new Set([n]);
-    svg.querySelectorAll("[data-k]").forEach((el) => { const ks = el.dataset.k.split(" "); if (ks.includes(n)) ks.forEach((k) => near.add(k)); });
+    const links = [...svg.querySelectorAll("[data-k]")].map((el) => [el, el.dataset.k.split(" ")]);
+    for (const [, ks] of links) if (ks.includes(n)) ks.forEach((k) => near.add(k));
     // A concept also lights the platforms its places reach; a platform the concepts that reach it.
-    svg.querySelectorAll("[data-k]").forEach((el) => { const ks = el.dataset.k.split(" "); const on = ks.includes(n) || (ks.every((k) => near.has(k)) && !n.startsWith("p:")); el.classList.toggle("on", on); if (on) ks.forEach((k) => near.add(k)); });
+    const places = n.startsWith("p:") ? [] : [...near].filter((k) => k.startsWith("p:"));
+    const far = (k) => (n.startsWith("l:") ? !k.includes(":") : k.startsWith("l:"));
+    for (const [el, ks] of links) {
+      const on = ks.includes(n) || (ks.some((k) => places.includes(k)) && ks.some(far));
+      el.classList.toggle("on", on);
+      if (on) ks.forEach((k) => near.add(k));
+    }
     svg.querySelectorAll("[data-n]").forEach((el) => el.classList.toggle("on", near.has(el.dataset.n)));
   };
   svg.querySelectorAll(".nd").forEach((el) => {
@@ -1479,10 +1542,13 @@ document.addEventListener("keydown", (e) => {
 });
 
 async function boot() {
+  let failed = false;
   try {
     const r = await fetch("screens.json");
+    if (!r.ok) throw new Error(String(r.status));
     screens = await r.json();
-  } catch (_) { screens = []; }
+  } catch (_) { screens = []; failed = true; }
+  if (!screens.length) $("title").textContent = failed ? "The screens didn't load. Reload the page." : "No screens yet";
   try { change = await (await fetch("change.json")).json(); } catch (_) { change = {}; }
   if (change.title) document.title = change.title;
   // The phone switch shows only when some screen has an Android shot.
@@ -1501,14 +1567,14 @@ async function boot() {
   sortScreens();
   const askedHash = location.hash.slice(1);
   let start = 0;
-  const want = location.hash.slice(1) || (() => { try { return localStorage.getItem("goc-review-screen"); } catch (_) { return null; } })();
+  const want = (askedHash !== "graph" && askedHash) || (() => { try { return localStorage.getItem("goc-review-screen"); } catch (_) { return null; } })();
   const k = shown.findIndex((s) => s.id === want);
   if (k >= 0) start = k;
   go(start);
   // The graph opens first on a first visit (no screen asked for), then as the viewer left it.
   $("c-graph-btn").hidden = !change.graph;
   let g0 = null; try { g0 = localStorage.getItem("review-graph"); } catch (_) {}
-  if (change.graph && (g0 === "1" || (g0 === null && !askedHash) || askedHash === "graph")) setGraph(true);
+  if (change.graph && (askedHash === "graph" || (g0 !== "0" && !shown.some((s) => s.id === askedHash)))) setGraph(true);
 
   if (!window.claude?.use) { renderThread(); return; }
   db = await window.claude.use("db");
