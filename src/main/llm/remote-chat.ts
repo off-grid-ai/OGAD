@@ -507,10 +507,35 @@ async function readCompletion(
     await drainCompletionStream(response.body!, accumulator, onProgress)
     return
   }
-  const text = await response.text()
+  // Some servers label their event stream as JSON. Each chunk rearms the watchdog; once the body
+  // shows itself as events it streams on as events, and only one whole document is held back.
+  const reader = response.body!.getReader()
+  const decoder = new TextDecoder()
+  let text = ''
+  let events = false
+  for (;;) {
+    const chunk = await reader.read()
+    if (chunk.done) break
+    onProgress()
+    const piece = decoder.decode(chunk.value, { stream: true })
+    if (events) {
+      accumulator.push(piece)
+      continue
+    }
+    text += piece
+    if (/^\s*(data:|event:|:)/.test(text)) {
+      events = true
+      accumulator.push(text)
+    }
+  }
+  const tail = decoder.decode()
+  if (events) {
+    accumulator.push(tail)
+    return
+  }
+  text += tail
   const whole = completionAsStreamEvent(text)
   if (whole?.error) throw remoteTextModelProviderError(response.status, text)
-  // Some servers label their event stream as JSON, so what is not one document is read as events.
   accumulator.push(whole ? `data: ${JSON.stringify(whole)}\n\n` : text)
 }
 
