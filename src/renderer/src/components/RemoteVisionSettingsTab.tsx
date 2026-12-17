@@ -207,6 +207,8 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
           normalized.servers[0]
         if (selected) {
           setForm(formFromServer(selected))
+          // A key pasted before the saved server arrived belongs to the address it was pasted for.
+          setApiKey('')
           setRemoteEnabled(selected.enabled !== false)
           catalogTurn.current++
           setModels(
