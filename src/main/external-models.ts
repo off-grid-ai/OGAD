@@ -60,15 +60,22 @@ function model(
   }
 }
 
+const GGUF_DEPTH = 4
+const isGguf = (file: string): boolean => /\.gguf$/i.test(file)
+
+/** The GGUF files of folders already read, by folder. */
+type ReadTrees = ReadonlyMap<string, readonly string[]>
+
 function scanGgufTree(
   root: string,
   source: ExternalModel['source'],
-  nestedOnly = false
+  nestedOnly = false,
+  trees?: ReadTrees
 ): ExternalModel[] {
   const grouped = new Map<string, string[]>()
-  walk(root, 4, (file) => {
+  const visit = (file: string): void => {
     if (
-      !/\.gguf$/i.test(file) ||
+      !isGguf(file) ||
       isMtpFileName(path.basename(file)) ||
       isDflashFileName(path.basename(file)) ||
       (nestedOnly && !path.relative(root, file).includes(path.sep))
@@ -76,7 +83,10 @@ function scanGgufTree(
       return
     const directory = path.dirname(file)
     grouped.set(directory, [...(grouped.get(directory) ?? []), file])
-  })
+  }
+  const read = trees?.get(root)
+  if (read) read.forEach(visit)
+  else walk(root, GGUF_DEPTH, visit)
   const found: ExternalModel[] = []
   for (const files of grouped.values()) {
     const projectors = files.filter((file) => /(?:mmproj|projector)/i.test(path.basename(file)))
@@ -132,20 +142,23 @@ function walk(root: string, depth: number, visit: (file: string) => void): void 
   }
 }
 
+const lmStudioRoot = (home: string): string => path.join(home, '.lmstudio', 'models')
+
 export function discoverExternalModels(
   home = os.homedir(),
   ollamaRoot = process.env.OLLAMA_MODELS,
   selectedRoot?: string,
-  extraRoots: string[] = []
+  extraRoots: string[] = [],
+  trees?: ReadTrees
 ): ExternalModel[] {
   const found: ExternalModel[] = []
-  const lmRoot = path.join(home, '.lmstudio', 'models')
-  found.push(...scanGgufTree(lmRoot, 'LM Studio'))
+  const lmRoot = lmStudioRoot(home)
+  found.push(...scanGgufTree(lmRoot, 'LM Studio', false, trees))
   if (selectedRoot && path.resolve(selectedRoot) !== path.resolve(lmRoot)) {
-    found.push(...scanGgufTree(selectedRoot, 'Selected folder', true))
+    found.push(...scanGgufTree(selectedRoot, 'Selected folder', true, trees))
   }
   for (const root of extraRoots) {
-    found.push(...scanGgufTree(root, 'Added folder'))
+    found.push(...scanGgufTree(root, 'Added folder', false, trees))
   }
   const roots = [ollamaRoot, path.join(home, '.ollama', 'models'), ...extraRoots]
   if (process.platform === 'linux') roots.push('/usr/share/ollama/.ollama/models')
@@ -195,4 +208,81 @@ export function discoverExternalModels(
   const unique = new Map<string, ExternalModel>()
   for (const item of found) if (!unique.has(item.primary)) unique.set(item.primary, item)
   return [...unique.values()]
+}
+
+/** `walk` for GGUF files that leaves the app free between folders. */
+async function readGgufTree(root: string): Promise<string[]> {
+  const files: string[] = []
+  let level = [root]
+  for (let depth = 0; depth <= GGUF_DEPTH && level.length > 0; depth += 1) {
+    const next: string[] = []
+    for (const directory of level) {
+      const entries = await fs.promises.readdir(directory, { withFileTypes: true }).catch(() => [])
+      for (const entry of entries) {
+        if (entry.name.startsWith('.')) continue
+        const file = path.join(directory, entry.name)
+        if (entry.isDirectory()) next.push(file)
+        else if (entry.isFile() && isGguf(file)) files.push(file)
+      }
+    }
+    level = next
+  }
+  return files
+}
+
+/** How long a search of the folders is good for before the next read starts another. */
+const SEARCH_AGAIN_MS = 30_000
+
+/** One order whichever way the folders were read, so a list never reshuffles by itself. */
+const byPath = (a: ExternalModel, b: ExternalModel): number => (a.primary < b.primary ? -1 : 1)
+
+let held: { key: string; at: number; models: ExternalModel[] } | null = null
+let searching: Promise<void> | null = null
+const changeListeners = new Set<() => void>()
+
+/** Told when a background search found a model added or removed outside the app. */
+export function onExternalModelsChanged(listener: () => void): () => void {
+  changeListeners.add(listener)
+  return () => changeListeners.delete(listener)
+}
+
+async function searchAgain(key: string, selectedRoot: string, extraRoots: string[]): Promise<void> {
+  const trees = new Map<string, string[]>()
+  for (const root of new Set([lmStudioRoot(os.homedir()), selectedRoot, ...extraRoots])) {
+    trees.set(root, await readGgufTree(root))
+  }
+  const models = discoverExternalModels(undefined, undefined, selectedRoot, extraRoots, trees).sort(
+    byPath
+  )
+  // The folders changed meanwhile: that read searched the new ones itself.
+  if (held?.key !== key) return
+  const ids = (list: ExternalModel[]): string =>
+    list.map((item) => `${item.id} ${item.mmproj ?? ''}`).join('\n')
+  const changed = ids(models) !== ids(held.models)
+  held = { key, at: Date.now(), models }
+  if (changed) changeListeners.forEach((listener) => listener())
+}
+
+/**
+ * The models other apps and added folders hold, from the last search. An added folder can be a whole
+ * home folder of 20,000 folders, and every model list asks for this, so only the first read for a set
+ * of folders searches them before it answers; later searches run in the background.
+ */
+export function externalModels(selectedRoot: string, extraRoots: string[]): ExternalModel[] {
+  const key = JSON.stringify([selectedRoot, extraRoots])
+  if (held?.key !== key) {
+    const models = discoverExternalModels(undefined, undefined, selectedRoot, extraRoots).sort(
+      byPath
+    )
+    held = { key, at: Date.now(), models }
+    return models
+  }
+  if (!searching && Date.now() - held.at > SEARCH_AGAIN_MS) {
+    searching = searchAgain(key, selectedRoot, extraRoots)
+      .catch((error) => console.warn('[models] folder search failed:', error))
+      .finally(() => {
+        searching = null
+      })
+  }
+  return held.models.filter((item) => fs.existsSync(item.primary))
 }

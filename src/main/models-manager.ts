@@ -96,7 +96,7 @@ import { getWebUseSettings, setWebUseSettings } from './web-use-settings'
 import { clearTaskRolesFor, setTaskRoleModel } from './task-role-models'
 import { strategyTaskRoles } from '../shared/computer-use-settings'
 import { binRoots, dataDir, modelStorageError, requireModelStorage } from './runtime-env'
-import { discoverExternalModels } from './external-models'
+import { discoverExternalModels, externalModels } from './external-models'
 import {
   modelMetadataFile,
   modelReadDirectories,
@@ -2374,7 +2374,7 @@ export function getLocalModels(dir = llm.getModelsDir()): LocalModel[] {
   ])
   return [
     ...managed,
-    ...discoverExternalModels(undefined, undefined, dir, readModelScanFolders(dataDir())).filter(
+    ...externalModels(dir, readModelScanFolders(dataDir())).filter(
       (model) => !known.has(model.primary)
     )
   ]

@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { discoverExternalModels } from '../external-models'
+import { discoverExternalModels, externalModels, onExternalModelsChanged } from '../external-models'
 import { CATALOG } from '@offgrid/models'
 
 const roots: string[] = []
@@ -149,5 +149,46 @@ describe('external model discovery', () => {
     gguf(path.join(folder, path.basename(imageWeight.name)))
     gguf(path.join(folder, path.basename(visionWeight.name)))
     expect(discoverExternalModels(home, path.join(home, 'missing'))).toEqual([])
+  })
+})
+
+describe('models other folders hold, between searches', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+  })
+
+  it('answers at once from the last search, then tells the app about a model added since', async () => {
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'og-external-')))
+    roots.push(home)
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('USERPROFILE', home)
+    vi.stubEnv('OLLAMA_MODELS', path.join(home, 'no-ollama'))
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const storage = path.join(home, 'storage')
+    const added = path.join(home, 'added')
+    gguf(path.join(added, 'a', 'first.gguf'))
+    const names = (): string[] => externalModels(storage, [added]).map((item) => item.name)
+    expect(names()).toEqual(['First'])
+
+    gguf(path.join(added, 'b', 'second.gguf'))
+    expect(names()).toEqual(['First'])
+
+    const changed = new Promise<void>((resolve) => {
+      const stop = onExternalModelsChanged(() => {
+        stop()
+        resolve()
+      })
+    })
+    vi.setSystemTime(Date.now() + 31_000)
+    expect(names()).toEqual(['First'])
+    await changed
+    expect(names()).toEqual(['First', 'Second'])
+
+    // A model removed outside the app is gone from the very next list.
+    fs.rmSync(path.join(added, 'a'), { recursive: true })
+    expect(names()).toEqual(['Second'])
+    // A folder added or removed in Settings is read straight away.
+    expect(externalModels(storage, [])).toEqual([])
   })
 })

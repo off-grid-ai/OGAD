@@ -849,6 +849,7 @@ export function setupIPC(): void {
   void import('./models/remote-catalog').then((m) =>
     m.initRemoteModelCatalog(app.getPath('userData'), catalogChanged)
   )
+  void import('./external-models').then((m) => m.onExternalModelsChanged(catalogChanged))
   ipcMain.handle('models:check-for-new', () =>
     import('./models/remote-catalog').then((m) => m.checkForNewModels())
   )
