@@ -258,7 +258,7 @@ describe('<RemoteVisionSettingsTab/>', () => {
     expect(screen.getByRole('button', { name: /^Server/ })).toBeTruthy()
     expect(screen.getByText('Models example · Vision model')).toBeTruthy()
     expect(screen.getByRole('button', { name: /^Other models/ })).toBeTruthy()
-    expect(screen.getByText('Image: Image Maker · Transcription: none · Voice: none')).toBeTruthy()
+    expect(screen.getByText('Image: Image Maker · Video: none · Transcription: none · Voice: none')).toBeTruthy()
     expect(screen.queryByRole('combobox', { name: 'image model' })).toBeNull()
 
     const user = userEvent.setup()
@@ -266,6 +266,8 @@ describe('<RemoteVisionSettingsTab/>', () => {
     expect(
       (screen.getByRole('combobox', { name: 'image model' }) as HTMLInputElement).value
     ).toContain('Image Maker')
+    // Every server offers the same list of kinds, Video included.
+    expect(screen.getByRole('combobox', { name: 'video model' })).toBeTruthy()
   })
 
   it('fills in a cloud service in one click, so the key is all that is left', async () => {

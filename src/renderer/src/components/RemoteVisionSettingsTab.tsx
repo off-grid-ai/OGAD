@@ -465,7 +465,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
     form.name || 'New server',
     remoteEnabled ? (form.model ? modelName(form.model) : 'no text model') : 'off'
   ].join(' · ')
-  const otherModelsSummary = `Image: ${modelName(form.mediaModels.image)} · Transcription: ${modelName(form.mediaModels.transcription)} · Voice: ${modelName(form.mediaModels.voice)}`
+  const otherModelsSummary = `Image: ${modelName(form.mediaModels.image)} · Video: ${modelName(form.mediaModels.video)} · Transcription: ${modelName(form.mediaModels.transcription)} · Voice: ${modelName(form.mediaModels.voice)}`
 
   return (
     <>
@@ -853,56 +853,48 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
               />
             </Row>
           ))}
-          {(['image', 'video', 'transcription', 'voice'] as const)
-            .filter(
-              (kind) =>
-                kind !== 'video' ||
-                ['ogad', 'openrouter'].includes(
-                  form.provider ?? remoteVisionProviderForEndpoint(form.endpoint)
-                )
-            )
-            .map((kind) => (
-              <Row
-                inline
-                key={kind}
-                label={
-                  kind === 'video'
-                    ? 'Video'
-                    : kind === 'image'
-                      ? 'Image'
-                      : kind === 'voice'
-                        ? 'Voice'
-                        : 'Transcription'
-                }
-                hint={
-                  kind === 'video' &&
-                  remoteVisionProviderForEndpoint(form.endpoint) === 'openrouter'
-                    ? 'Uses the nearest supported clip size and duration. Stop ends the download; the provider may still finish and charge for the video.'
-                    : undefined
-                }
-                controlId={`remote-server-${kind}-model`}
-              >
-                <SettingsSelect
-                  id={`remote-server-${kind}-model`}
-                  label={`${kind} model`}
-                  value={form.mediaModels[kind] ?? ''}
-                  searchable
-                  options={[
-                    { value: '', label: `No ${kind} model` },
-                    ...models
-                      .filter((model) => model.kind === kind)
-                      .map((model) => ({ value: model.id, label: model.name }))
-                  ]}
-                  onValueChange={(value) => {
-                    setForm((current) => ({
-                      ...current,
-                      mediaModels: { ...current.mediaModels, [kind]: value || undefined }
-                    }))
-                    setStatus('Not saved.')
-                  }}
-                />
-              </Row>
-            ))}
+          {(['image', 'video', 'transcription', 'voice'] as const).map((kind) => (
+            <Row
+              inline
+              key={kind}
+              label={
+                kind === 'video'
+                  ? 'Video'
+                  : kind === 'image'
+                    ? 'Image'
+                    : kind === 'voice'
+                      ? 'Voice'
+                      : 'Transcription'
+              }
+              hint={
+                kind === 'video' &&
+                remoteVisionProviderForEndpoint(form.endpoint) === 'openrouter'
+                  ? 'Uses the nearest supported clip size and duration. Stop ends the download; the provider may still finish and charge for the video.'
+                  : undefined
+              }
+              controlId={`remote-server-${kind}-model`}
+            >
+              <SettingsSelect
+                id={`remote-server-${kind}-model`}
+                label={`${kind} model`}
+                value={form.mediaModels[kind] ?? ''}
+                searchable
+                options={[
+                  { value: '', label: `No ${kind} model` },
+                  ...models
+                    .filter((model) => model.kind === kind)
+                    .map((model) => ({ value: model.id, label: model.name }))
+                ]}
+                onValueChange={(value) => {
+                  setForm((current) => ({
+                    ...current,
+                    mediaModels: { ...current.mediaModels, [kind]: value || undefined }
+                  }))
+                  setStatus('Not saved.')
+                }}
+              />
+            </Row>
+          ))}
         </div>
       </SettingsSection>
 
