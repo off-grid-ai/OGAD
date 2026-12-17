@@ -151,6 +151,7 @@ export function updateConnector(id: number, changes: ConnectorChanges): Connecto
   database.transaction(() => {
     if (moved) {
       deleteSecretsByPrefix(`connector:${id}:oauth:`)
+      deleteSecret(apiKeySecret(id))
       // The secrets it handed the old server or command (API keys as environment variables)
       // are not the new one's to receive.
       for (const key of current.env_keys ? (JSON.parse(current.env_keys) as string[]) : []) {
@@ -187,6 +188,54 @@ export function setConnectorSecrets(id: number, values: Record<string, string>):
   getDB()
     .prepare('UPDATE connectors SET env_keys=? WHERE id=?')
     .run(keys.length ? JSON.stringify(keys) : null, id)
+}
+
+const apiKeySecret = (id: number): string => `connector:${id}:api-key`
+
+/** The API key a web server asks for, and the header it reads it from. */
+export interface ConnectorApiKey {
+  header: string
+  value: string
+}
+
+const HEADER_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/
+const AUTHORIZATION = 'authorization'
+
+/**
+ * Save the API key a web server signs in with, or forget it (`null`): the connector then signs in
+ * through the browser again. The key is held in the system's secure storage, like every secret.
+ */
+export function setConnectorApiKey(id: number, key: ConnectorApiKey | null): void {
+  const current = getConnector(id)
+  if (!current) throw new Error('This connection no longer exists.')
+  if (key === null) {
+    deleteSecret(apiKeySecret(id))
+    return
+  }
+  if (current.transport !== 'http') throw new Error('Only a web server takes an API key here.')
+  const header = key.header.trim() || 'Authorization'
+  const value = key.value.trim()
+  if (!HEADER_NAME.test(header)) throw new Error('That header name is not valid.')
+  if (!/^[\x20-\x7e]+$/.test(value)) throw new Error('Enter the API key on one line.')
+  // A key pasted on its own is a bearer token; one pasted with its scheme is sent as it is.
+  const sent =
+    header.toLowerCase() === AUTHORIZATION && !/\s/.test(value) ? `Bearer ${value}` : value
+  if (!setSecret(apiKeySecret(id), JSON.stringify({ header, value: sent }))) {
+    throw new Error('Could not save the API key.')
+  }
+  // Signed in with the key from now on, so an earlier browser sign-in is not kept beside it.
+  cancelOAuthAuthorization(id)
+  deleteSecretsByPrefix(`connector:${id}:oauth:`)
+}
+
+function connectorApiKey(id: number): ConnectorApiKey | null {
+  const saved = getSecret(apiKeySecret(id))
+  return saved ? (JSON.parse(saved) as ConnectorApiKey) : null
+}
+
+/** The header a connector's API key goes in, or null when it has none. Never the key itself. */
+export function connectorApiKeyHeader(id: number): string | null {
+  return connectorApiKey(id)?.header ?? null
 }
 
 export function setConnectorEnabled(id: number, enabled: boolean): void {
@@ -247,6 +296,9 @@ function connectorToolSource(c: Connector): ConnectorToolSource | undefined {
   )
 }
 
+/** Carries the status, which is what the shared failure rule reads to offer a new key. */
+const API_KEY_REFUSED = '401: the server refused the API key.'
+
 // Build a connected MCP client for a connector. Caller MUST close().
 // interactive=true (a user-initiated Test/Connect) permits the browser OAuth
 // dance; interactive=false (background tool call) uses saved tokens silently and
@@ -289,6 +341,7 @@ async function connect(
   const { UnauthorizedError } = await import('@modelcontextprotocol/sdk/client/auth.js')
   // Google MCP endpoints (first-party, no DCR) use our shipped OAuth client +
   // pinned read scope; everything else uses dynamic client registration.
+  const apiKey = connectorApiKey(c.id)
   const authProvider = makeOAuthProvider(c.id, googleConfigForUrl(c.url) ?? undefined, interactive)
   const url = new URL(c.url)
   // Endpoints ending in /sse use the (legacy) SSE transport; everything else uses
@@ -307,6 +360,33 @@ async function connect(
     isSSE
       ? new SSEClientTransport(url, { authProvider, requestInit })
       : new StreamableHTTPClientTransport(url, { authProvider, requestInit })
+  if (apiKey) {
+    // The key is the whole sign-in: a refusal is reported, and never opens a browser.
+    const init = {
+      requestInit: { headers: { [apiKey.header]: apiKey.value } },
+      // A key sent on to wherever a redirect points would reach a server it was not given to.
+      fetch: (input: string | URL, request?: RequestInit) =>
+        fetch(input, { ...request, redirect: 'error' })
+    }
+    try {
+      await client.connect(
+        isSSE ? new SSEClientTransport(url, init) : new StreamableHTTPClientTransport(url, init)
+      )
+    } catch (error) {
+      await client.close().catch(() => undefined)
+      const code = (error as { code?: unknown }).code
+      if (code === 401 || code === 403 || error instanceof UnauthorizedError) {
+        throw new Error(API_KEY_REFUSED)
+      }
+      throw error
+    }
+    return {
+      client,
+      close: async () => {
+        await client.close().catch(() => undefined)
+      }
+    }
+  }
   let transport = mkTransport()
   if (!interactive) {
     // Background path: only saved tokens, never a browser.

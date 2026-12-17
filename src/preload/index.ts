@@ -1438,6 +1438,8 @@ const offGridApi = {
   mcpTest: (id: number) => ipcRenderer.invoke('mcp:test', id),
   mcpSetSecrets: (id: number, values: Record<string, string>) =>
     ipcRenderer.invoke('mcp:set-secrets', id, values),
+  mcpSetApiKey: (id: number, key: { header: string; value: string } | null) =>
+    ipcRenderer.invoke('mcp:set-api-key', id, key),
   mcpIngest: (id: number, query?: string) => ipcRenderer.invoke('mcp:ingest', id, query),
   mcpItems: (surface: string) => ipcRenderer.invoke('mcp:items', surface),
 

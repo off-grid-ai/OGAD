@@ -28,11 +28,13 @@ interface Row {
   tools: string | null
   last_synced: null
   synced_count: number
+  apiKeyHeader?: string | null
 }
 
 // The screen reads window.api once, when it is first imported, so the service is one object
 // whose connectors are reset for each test.
 const rows: Row[] = []
+const keys = new Map<number, { header: string; value: string } | null>()
 
 function installConnectorService(): { rows: Row[] } {
   rows.splice(
@@ -56,6 +58,37 @@ function installConnectorService(): { rows: Row[] } {
     ] satisfies Row[])
   )
   ;(window as unknown as { api: unknown }).api = {
+    mcpAdd: async (added: { name: string; transport: 'http' | 'stdio'; url?: string }) => {
+      rows.push({
+        id: 9,
+        name: added.name,
+        transport: added.transport,
+        command: null,
+        args: null,
+        url: added.url ?? null,
+        enabled: 1,
+        status: 'unknown',
+        status_detail: null,
+        tools: null,
+        last_synced: null,
+        synced_count: 0
+      })
+      return 9
+    },
+    mcpSetApiKey: async (id: number, key: { header: string; value: string } | null) => {
+      keys.set(id, key)
+      rows.find((r) => r.id === id)!.apiKeyHeader = key?.header ?? null
+    },
+    mcpTest: async (id: number) => {
+      const ok = keys.get(id)?.value === 'made-up-key'
+      Object.assign(
+        rows.find((r) => r.id === id)!,
+        ok
+          ? { status: 'ok', status_detail: null }
+          : { status: 'error', status_detail: '401: the server refused the API key.' }
+      )
+      return { ok, tools: [] }
+    },
     mcpList: async () => rows.map((row) => ({ ...row })),
     mcpItems: async () => [],
     mcpUpdate: async (id: number, changes: { name?: string; url?: string }) => {
@@ -86,6 +119,39 @@ function installConnectorService(): { rows: Row[] } {
 }
 
 describe('connector edit and remove', () => {
+  it('adds a web server with an API key, and a refused key is changed in place', async () => {
+    installConnectorService()
+    const { ConnectorsScreen } = await import('../ConnectorsScreen')
+    const user = userEvent.setup()
+    render(<ConnectorsScreen />)
+
+    await user.click(await screen.findByRole('button', { name: 'Custom' }))
+    await user.type(screen.getByPlaceholderText('Name'), 'Orders')
+    await user.type(
+      screen.getByPlaceholderText('https://mcp.example.com/endpoint'),
+      'https://orders.example.test/mcp'
+    )
+    await user.click(screen.getByRole('radio', { name: 'API key' }))
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('Paste the API key')
+
+    await user.type(screen.getByLabelText('API key', { selector: 'input' }), 'old-key')
+    const header = screen.getByLabelText('Header')
+    await user.clear(header)
+    await user.type(header, 'X-API-Key')
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+
+    expect(await screen.findByRole('heading', { name: 'Orders' })).toBeTruthy()
+    expect(keys.get(9)).toEqual({ header: 'X-API-Key', value: 'old-key' })
+    await user.click(await screen.findByRole('button', { name: 'Change token' }))
+    const form = screen.getByRole('form', { name: 'Edit Orders' })
+    await user.type(within(form).getByLabelText('API key', { selector: 'input' }), 'made-up-key')
+    await user.click(within(form).getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByText('connected')).toBeTruthy()
+    expect(keys.get(9)).toEqual({ header: 'X-API-Key', value: 'made-up-key' })
+  })
+
   it('renames a connector and moves it to a new address, which needs a new test', async () => {
     const service = installConnectorService()
     const { ConnectorsScreen } = await import('../ConnectorsScreen')
