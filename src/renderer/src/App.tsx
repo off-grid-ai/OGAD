@@ -435,7 +435,7 @@ function AppContent(): React.JSX.Element {
     return pickedViews((id) => topics.find((topic) => topic.id === id)?.route) as ViewMode[]
   }
   const [picked, setPicked] = useState(readPicked)
-  // A change in Settings → What you use reorders the menu at once.
+  // A change in Settings → Features reorders the menu at once.
   useEffect(() => {
     const update = (): void => setPicked(readPicked())
     window.addEventListener(PICKS_CHANGED_EVENT, update)
