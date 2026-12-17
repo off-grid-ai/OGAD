@@ -182,7 +182,7 @@ linux:
   maintainer: Off Grid AI <hello@getoffgridai.co>
   category: Utility
 appImage:
-  artifactName: ${name}-${version}.${ext}
+  artifactName: ${name}.${ext}
 deb:
   # Ubuntu 24.04 renamed these libraries in the time64 transition. The
   # electron-builder defaults still name packages that Noble cannot install.
