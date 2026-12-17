@@ -48,11 +48,11 @@ export function baselineExtras(
   const items: { kind: SetupItemKind; capability: string; id: string; fallbackName: string }[] = [
     {
       kind: 'transcription',
-      capability: 'Speech-to-text',
+      capability: 'Transcription',
       id: STT_MODEL_BY_MODE[mode],
       fallbackName: 'Whisper'
     },
-    { kind: 'voice', capability: 'Text-to-speech', id: TTS_MODEL_ID, fallbackName: 'Kokoro TTS' }
+    { kind: 'voice', capability: 'Voice', id: TTS_MODEL_ID, fallbackName: 'Kokoro TTS' }
   ]
   items.push({
     kind: 'image',
