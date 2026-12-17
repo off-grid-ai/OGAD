@@ -140,13 +140,15 @@ import {
   teamRuntimeStatus
 } from './model-server/team-runtimes'
 import type { GatewayRuntime } from '@offgrid/models'
-import { pipeline, type Duplex } from 'stream'
+import { pipeline, Readable, type Duplex } from 'stream'
 import { routerModelName } from '../shared/keep-loaded-plan'
 import { remoteTextVision } from '../shared/model-settings-rules'
 import {
   remoteNativeToolCapability,
   remoteReasoningCapability,
   remoteReasoningFields,
+  refusedFields,
+  refusedFieldsKey,
   remoteTextModelProviderError
 } from './llm/remote-chat'
 
@@ -410,7 +412,7 @@ function authorizeGateway(req: http.IncomingMessage): boolean {
   return true
 }
 
-async function liveGatewayModalities(imageAvailable: boolean): Promise<GatewayModalities> {
+export async function liveGatewayModalities(imageAvailable: boolean): Promise<GatewayModalities> {
   let installed: string[] = []
   try {
     const models = await import('./models-manager')
@@ -726,7 +728,6 @@ async function forwardToRemote(
   activity?: AIRequestHandle,
   pooled = false
 ): Promise<void> {
-  const target = new URL(`${remote.endpoint.replace(/\/+$/, '')}/chat/completions`)
   const thinkingRequested = requestedThinking(body)
   const forwarded: Record<string, unknown> = { ...body, model: remote.model }
   // The phone and the browser send llama.cpp controls to this gateway. OpenRouter needs its own
@@ -757,9 +758,85 @@ async function forwardToRemote(
           : 'openrouter-off'
         : 'passthrough'
   })
+  sendToRemote(
+    res,
+    refusedFields.prepare(refusedFieldsKey(remote), forwarded),
+    remote,
+    activity,
+    pooled
+  )
+}
+
+/** Read a refusal in full, then hand it on as if it had just arrived. */
+function readRefusal(
+  upstream: http.IncomingMessage,
+  done: (text: string, replay: http.IncomingMessage) => void
+): void {
+  const chunks: Buffer[] = []
+  upstream.on('data', (chunk: Buffer) => chunks.push(chunk))
+  upstream.once('end', () => {
+    const body = Buffer.concat(chunks)
+    const replay = Object.assign(Readable.from([body]), {
+      statusCode: upstream.statusCode,
+      headers: upstream.headers
+    })
+    done(body.toString('utf8'), replay as unknown as http.IncomingMessage)
+  })
+}
+
+/** Post one request to the provider and pass its answer on. A refusal of a field that only tunes the reply
+ *  goes again without it, as in Chat (refusedFields), before anything has reached the client. */
+function sendToRemote(
+  res: http.ServerResponse,
+  forwarded: Record<string, unknown>,
+  remote: NonNullable<ReturnType<typeof getActiveRemoteVisionServer>>,
+  activity: AIRequestHandle | undefined,
+  pooled: boolean
+): void {
+  const target = new URL(`${remote.endpoint.replace(/\/+$/, '')}/chat/completions`)
   const payload = Buffer.from(JSON.stringify(forwarded))
   activity?.update({ model: remote.model, backend: 'Remote', effectiveRequest: forwarded })
   const client = target.protocol === 'https:' ? https : http
+  const deliver = (proxyRes: http.IncomingMessage): void => {
+    // Team mode: the client left while the provider was thinking: drop the answer.
+    if (pooled && res.destroyed) {
+      proxyRes.destroy()
+      return
+    }
+    observeAIResponse(proxyRes, res, activity, { deferred: pooled })
+    const status = proxyRes.statusCode ?? 502
+    let providerErrorBody = ''
+    if (status >= 400) {
+      proxyRes.on('data', (chunk: Buffer | string) => {
+        if (providerErrorBody.length >= 4_096) return
+        providerErrorBody += chunk.toString().slice(0, 4_096 - providerErrorBody.length)
+      })
+      proxyRes.on('end', () => {
+        const error = remoteTextModelProviderError(status, providerErrorBody)
+        writeDiagnosticLog(
+          'gateway',
+          'remote_chat.provider_failed',
+          {
+            requestId: String(res.getHeader('X-Request-Id') ?? ''),
+            provider: remote.provider,
+            model: remote.model,
+            status,
+            error: error.message
+          },
+          status >= 500 ? 'error' : 'warn'
+        )
+      })
+    }
+    const safeResponse = safeProxyResponse(proxyRes.statusCode, proxyRes.headers)
+    res.writeHead(safeResponse.statusCode, safeResponse.headers)
+    guardProxyStreams(proxyRes, res)
+    if (pooled) {
+      // Team mode: tokens go out as they arrive, and a slow client slows its own stream only.
+      res.flushHeaders()
+      res.socket?.setNoDelay(true)
+      pipeline(proxyRes, res, () => {})
+    } else proxyRes.pipe(res)
+  }
   const proxyReq = client.request(
     target,
     {
@@ -773,45 +850,16 @@ async function forwardToRemote(
         ? { agent: target.protocol === 'https:' ? remoteAgents.https : remoteAgents.http }
         : {})
     },
-    (proxyRes) => {
-      // Team mode: the client left while the provider was thinking: drop the answer.
-      if (pooled && res.destroyed) {
-        proxyRes.destroy()
-        return
-      }
-      observeAIResponse(proxyRes, res, activity, { deferred: pooled })
-      const status = proxyRes.statusCode ?? 502
-      let providerErrorBody = ''
-      if (status >= 400) {
-        proxyRes.on('data', (chunk: Buffer | string) => {
-          if (providerErrorBody.length >= 4_096) return
-          providerErrorBody += chunk.toString().slice(0, 4_096 - providerErrorBody.length)
-        })
-        proxyRes.on('end', () => {
-          const error = remoteTextModelProviderError(status, providerErrorBody)
-          writeDiagnosticLog(
-            'gateway',
-            'remote_chat.provider_failed',
-            {
-              requestId: String(res.getHeader('X-Request-Id') ?? ''),
-              provider: remote.provider,
-              model: remote.model,
-              status,
-              error: error.message
-            },
-            status >= 500 ? 'error' : 'warn'
-          )
-        })
-      }
-      const safeResponse = safeProxyResponse(proxyRes.statusCode, proxyRes.headers)
-      res.writeHead(safeResponse.statusCode, safeResponse.headers)
-      guardProxyStreams(proxyRes, res)
-      if (pooled) {
-        // Team mode: tokens go out as they arrive, and a slow client slows its own stream only.
-        res.flushHeaders()
-        res.socket?.setNoDelay(true)
-        pipeline(proxyRes, res, () => {})
-      } else proxyRes.pipe(res)
+    (upstream) => {
+      const status = upstream.statusCode ?? 502
+      if (status !== 400 && status !== 422) return deliver(upstream)
+      readRefusal(upstream, (text, replay) => {
+        const adapted = res.destroyed
+          ? null
+          : refusedFields.learn(refusedFieldsKey(remote), forwarded, { status, text })
+        if (adapted) sendToRemote(res, adapted, remote, activity, pooled)
+        else deliver(replay)
+      })
     }
   )
   if (pooled) {
@@ -2554,6 +2602,13 @@ export function getGatewayPort(): number {
   return boundGatewayPort
 }
 let startingGateway = false
+let gatewayFailure = ''
+
+/** Whether this process's gateway holds its port, and why not when it does not. The gateway lives in this
+ *  process, so this is the fact itself: asking it over HTTP with a deadline called a busy app "down". */
+export function gatewayState(): { listening: boolean; reason: string } {
+  return { listening: server?.listening === true, reason: gatewayFailure }
+}
 
 /** A request from this machine. The gateway listens on every interface (phones reach the models),
  *  so a route that changes settings checks this itself: nothing else stands in front of it. */
@@ -2603,6 +2658,16 @@ export async function startModelServer(
  *  that one: a rebind keeps the URL clients already use, or fails. */
 async function startGateway(port: number, exactPort: boolean): Promise<void> {
   if (server || startingGateway) return
+  try {
+    await bindGateway(port, exactPort)
+    gatewayFailure = ''
+  } catch (error) {
+    gatewayFailure = error instanceof Error ? error.message : String(error)
+    throw error
+  }
+}
+
+async function bindGateway(port: number, exactPort: boolean): Promise<void> {
   startingGateway = true
   try {
     // Free on every interface and on loopback: a port another app holds on 127.0.0.1 only would

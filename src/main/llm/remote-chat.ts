@@ -1,4 +1,9 @@
-import { REASONING_BUDGET_AUTO, openRouterReasoningPayload } from '@offgrid/models'
+import {
+  completionAsStreamEvent,
+  openRouterReasoningPayload,
+  REASONING_BUDGET_AUTO,
+  RefusedFields
+} from '@offgrid/models'
 import type { RemoteTextModelConnection } from './remote-chat-types'
 import { detectThinkingDialect, type ThinkingDialect } from './thinking-dialect'
 import {
@@ -285,6 +290,7 @@ export function remoteContextWindow(remote: RemoteTextModelConnection): Promise<
  *  changed, such as a larger context window, and a remembered answer would hide that. */
 export function forgetRemoteServerFacts(endpoint: string): void {
   const base = endpoint.replace(/\/+$/, '')
+  refusedFields.forget(`${base}\n`)
   for (const cache of [contextWindows, reasoningCapabilities, nativeToolCapabilities] as Map<
     string,
     unknown
@@ -409,7 +415,7 @@ function completionRequestBody(
   remote: RemoteTextModelConnection,
   request: RemoteChatRequest,
   capability: RemoteReasoningCapability
-): string {
+): Record<string, unknown> {
   const reasoning = remoteReasoningFields(
     request.thinking,
     request.reasoningBudget ?? REASONING_BUDGET_AUTO,
@@ -424,7 +430,7 @@ function completionRequestBody(
     request.toolChoice === 'required'
       ? 'auto'
       : (request.toolChoice ?? 'auto')
-  return JSON.stringify({
+  return {
     model: remote.model,
     messages: request.messages,
     ...(request.maxTokens === undefined ? {} : { max_tokens: request.maxTokens }),
@@ -440,7 +446,72 @@ function completionRequestBody(
     ...(request.tools?.length ? { tools: request.tools, tool_choice: toolChoice } : {}),
     ...reasoning,
     stream: true
-  })
+  }
+}
+
+/** What each server's model has refused, so the same field is not sent to it twice. Shared with the
+ *  gateway, which forwards other apps' requests to the same servers. */
+export const refusedFields = new RefusedFields()
+
+export function refusedFieldsKey(remote: { endpoint: string; model: string }): string {
+  return `${remote.endpoint.replace(/\/+$/, '')}\n${remote.model}`
+}
+
+/**
+ * Post a chat request the way this model takes it. A refusal that names one of the fields that tune a
+ * reply (OpenAI and `top_k`, Ollama and tools on a model without them) is sent again without that field;
+ * any other refusal is thrown. It comes before the first token, so nothing is said twice.
+ */
+async function postAdapted(
+  remote: RemoteTextModelConnection,
+  request: Record<string, unknown>,
+  options: { signal: AbortSignal; onSend: (body: Record<string, unknown>) => void }
+): Promise<Response> {
+  const key = refusedFieldsKey(remote)
+  let body = refusedFields.prepare(key, request)
+  for (;;) {
+    options.onSend(body)
+    const response = await fetch(`${remote.endpoint}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(remote.apiKey ? { Authorization: `Bearer ${remote.apiKey}` } : {})
+      },
+      body: JSON.stringify(body),
+      signal: options.signal
+    })
+    if (response.ok) return response
+    const text = (await response.text()).slice(0, 4_096)
+    const adapted = refusedFields.learn(key, body, { status: response.status, text })
+    if (!adapted) throw remoteTextModelProviderError(response.status, text)
+    const sent = body
+    writeDiagnosticLog('remote_chat', 'request.adapted', {
+      provider: remote.provider,
+      model: remote.model,
+      status: response.status,
+      without: Object.keys(sent)
+        .filter((field) => !(field in adapted))
+        .join(', ')
+    })
+    body = adapted
+  }
+}
+
+/** Read the reply as events, or as the one JSON document a server that ignores `stream` sends. */
+async function readCompletion(
+  response: Response,
+  accumulator: CompletionStreamAccumulator,
+  onProgress: () => void
+): Promise<void> {
+  if (!/\bjson\b/i.test(response.headers.get('content-type') ?? '')) {
+    await drainCompletionStream(response.body!, accumulator, onProgress)
+    return
+  }
+  const text = await response.text()
+  const whole = completionAsStreamEvent(text)
+  if (whole?.error) throw remoteTextModelProviderError(response.status, text)
+  // Some servers label their event stream as JSON, so what is not one document is read as events.
+  accumulator.push(whole ? `data: ${JSON.stringify(whole)}\n\n` : text)
 }
 
 interface IdleWatchdog {
@@ -578,23 +649,13 @@ export async function streamRemoteChatCompletion(input: {
     const body = completionRequestBody(remote, request, reasoning)
     if (request.thinking && 'thinkingOpensInPrompt' in reasoning && reasoning.thinkingOpensInPrompt)
       accumulator.startInsideThinking()
-    log?.update({ effectiveRequest: JSON.parse(body) })
-    const response = await fetch(`${remote.endpoint}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(remote.apiKey ? { Authorization: `Bearer ${remote.apiKey}` } : {})
-      },
-      body,
-      signal: watchdog.signal
+    const response = await postAdapted(remote, body, {
+      signal: watchdog.signal,
+      onSend: (sent) => log?.update({ effectiveRequest: sent })
     })
     watchdog.arm()
-    if (!response.ok) {
-      const body = (await response.text()).slice(0, 4_096)
-      throw remoteTextModelProviderError(response.status, body)
-    }
     if (!response.body) throw new Error('Remote text model returned an empty response stream.')
-    await drainCompletionStream(response.body, accumulator, watchdog.arm)
+    await readCompletion(response, accumulator, watchdog.arm)
     const result = accumulator.finish()
     log?.update({ response: result, metrics: { ...result.metrics } })
     writeDiagnosticLog('remote_chat', 'request.completed', {
