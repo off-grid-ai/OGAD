@@ -94,8 +94,9 @@ describe('setup.ts — health pings read the LIVE ports, never fixed constants',
     expect(src).toMatch(/pingJson\(llm\.getPort\(\)\)/)
   })
 
-  it('pings the live gateway port via getGatewayPort(), not a GATEWAY_PORT constant', () => {
-    expect(src).toMatch(/pingJson\(getGatewayPort\(\)\)/)
+  it('reads the live gateway (its state and getGatewayPort()), not a GATEWAY_PORT constant', () => {
+    expect(src).toMatch(/gatewayState\(\)/)
+    expect(src).toMatch(/getGatewayPort\(\)/)
     // Guard the actual regression this describes: setup must not reach for the fixed gateway-port
     // constant again (it reads the live getGatewayPort()); LLAMA_PORT was never the concern here.
     expect(src).not.toMatch(/\bGATEWAY_PORT\b/)
