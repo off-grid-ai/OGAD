@@ -64,6 +64,9 @@ def principle_calls(concepts):
             for s, f, c in hits:
                 if s == 'shared':
                     continue
+                # A file this branch deletes: in origin/main's list, not on disk.
+                if not (ROOT / DIRS[s] / f).exists():
+                    continue
                 txt = (ROOT / DIRS[s] / f).read_text(errors='ignore')
                 if '@offgrid/' in txt and txt.count('\n') < 60:
                     continue  # a thin adapter over the shared rule, not a copy
@@ -222,8 +225,8 @@ def main(spec_path, out):
                     if v.get(k):
                         v[k] = pub(v[k])
             screens.append(s)
-            # Which release features this shot proves: the review's own list, else its group.
-            proves[id(s)] = set(r.get('features', [])) | {str(s.get('group', '')).lower()}
+            # Which release features this shot proves: the review's own list, the shot's own, else its group.
+            proves[id(s)] = set(r.get('features', [])) | set(s.get('features', [])) | {str(s.get('group', '')).lower()}
 
     rel = {}
     p = Path.home() / '.olympus/argus/sources/release.json'
