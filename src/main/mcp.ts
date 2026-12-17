@@ -352,6 +352,11 @@ async function connect(
   const { StreamableHTTPClientTransport } =
     await import('@modelcontextprotocol/sdk/client/streamableHttp.js')
   const { SSEClientTransport } = await import('@modelcontextprotocol/sdk/client/sse.js')
+  // The address may have changed while the modules loaded: a saved key only ever goes to the
+  // address it was saved for.
+  if (apiKey && getConnector(c.id)?.url !== c.url) {
+    throw new Error('The connector changed while it was connecting. Try again.')
+  }
   // Google MCPs are Cloud APIs → need the x-goog-user-project quota-project header
   // on every request (in addition to the bearer token the authProvider supplies).
   const quotaProject = googleQuotaProject(c.url)
