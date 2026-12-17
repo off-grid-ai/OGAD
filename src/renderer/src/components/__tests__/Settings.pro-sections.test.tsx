@@ -96,7 +96,10 @@ describe('Settings pro-section registry seam (D31)', () => {
     expect(await screen.findByRole('switch', { name: 'Use this server' })).toBeTruthy()
     // The status line swaps its words after the previous ones fade out.
     expect(await screen.findByText('Local model is active.')).toBeTruthy()
-    expect(screen.queryByText(/OpenRouter/i)).toBeNull()
+    // A cloud service is offered, and none is chosen until the person picks it.
+    expect(
+      screen.getByRole('button', { name: 'OpenRouter' }).getAttribute('aria-pressed')
+    ).toBe('false')
   })
 
   it('pro build composes the registered capture owner with shared processing controls', async () => {
