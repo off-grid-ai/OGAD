@@ -111,7 +111,7 @@ describe('<SettingsPanel/> speech languages', () => {
     // reachable without opening anything else.
     expect(screen.queryByRole('button', { name: /^Processing/ })).toBeNull()
     const speechBackend = within(voiceSection.parentElement as HTMLElement).getByRole('combobox', {
-      name: 'Speech backend'
+      name: 'Voice backend'
     })
     expect(speechBackend.textContent).toContain('Auto')
 
