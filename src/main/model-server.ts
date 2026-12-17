@@ -773,15 +773,22 @@ function readRefusal(
   done: (text: string, replay: http.IncomingMessage) => void
 ): void {
   const chunks: Buffer[] = []
+  let settled = false
   upstream.on('data', (chunk: Buffer) => chunks.push(chunk))
-  upstream.once('end', () => {
+  // A provider that closes mid-refusal still gets an answer to the client: what arrived, once.
+  const settle = (): void => {
+    if (settled) return
+    settled = true
     const body = Buffer.concat(chunks)
     const replay = Object.assign(Readable.from([body]), {
       statusCode: upstream.statusCode,
       headers: upstream.headers
     })
     done(body.toString('utf8'), replay as unknown as http.IncomingMessage)
-  })
+  }
+  upstream.once('end', settle)
+  upstream.once('close', settle)
+  upstream.once('error', settle)
 }
 
 /** Post one request to the provider and pass its answer on. A refusal of a field that only tunes the reply
