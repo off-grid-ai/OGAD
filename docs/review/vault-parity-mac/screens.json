@@ -1,0 +1,180 @@
+[
+ {
+  "id": "mac-vault-security",
+  "name": "Vault settings: stay unlocked",
+  "group": "Vault",
+  "what": "One unlock lasts 7 days. Pick a shorter time, or lock now.",
+  "file": "screens/mac-vault-security.jpg",
+  "step": "vault-security",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:41:07Z",
+    "file": "screens/mac-vault-security.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-vault-reopen",
+  "name": "Vault after a restart",
+  "group": "Vault",
+  "what": "Force closed and opened again: it opens without asking for the password.",
+  "file": "screens/mac-vault-reopen.jpg",
+  "step": "vault-reopen",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:41:21Z",
+    "file": "screens/mac-vault-reopen.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-vault-locked",
+  "name": "Vault locked",
+  "group": "Vault",
+  "what": "Lock now, a new password or recovery ends every held unlock.",
+  "file": "screens/mac-vault-locked.jpg",
+  "step": "vault-locked",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:41:22Z",
+    "file": "screens/mac-vault-locked.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-vault-card-form",
+  "name": "Add a card",
+  "group": "Vault",
+  "what": "The same card fields as the phone, so a card reads the same everywhere.",
+  "file": "screens/mac-vault-card-form.jpg",
+  "step": "vault-card-form",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:41:05Z",
+    "file": "screens/mac-vault-card-form.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-features-settings",
+  "name": "Settings › Features",
+  "group": "Settings › Features",
+  "what": "One page: star what you use and switch off what you don’t. It replaces two pages that did half each.",
+  "file": "screens/mac-features-settings.jpg",
+  "step": "features-settings",
+  "features": [
+   "switches"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "Last release",
+    "at": "2026-12-16T10:48:32Z",
+    "file": "screens/v/mac-features-settings-1.jpg",
+    "what": "Switches only. What you star lived on another page."
+   },
+   {
+    "v": 2,
+    "label": "One page",
+    "at": "2026-12-17T10:41:40Z",
+    "file": "screens/mac-features-settings.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-connector-key",
+  "name": "Connector with an API key",
+  "group": "Connectors and cloud models",
+  "what": "A service that gives you a key takes it here. The key is kept in the system’s secure storage.",
+  "file": "screens/mac-connector-key.jpg",
+  "step": "connector-key",
+  "features": [
+   "agents"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:41:46Z",
+    "file": "screens/mac-connector-key.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-connector-added",
+  "name": "Connector working",
+  "group": "Connectors and cloud models",
+  "what": "Signed in and back in the app, with its tools ready.",
+  "file": "screens/mac-connector-added.jpg",
+  "step": "connector-added",
+  "features": [
+   "agents"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:41:48Z",
+    "file": "screens/mac-connector-added.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-cloud-pick",
+  "name": "Use a cloud model",
+  "group": "Connectors and cloud models",
+  "what": "Pick OpenRouter, OpenAI, Groq or Mistral and paste your own key. One line says where your prompts go.",
+  "file": "screens/mac-cloud-pick.jpg",
+  "step": "cloud-pick",
+  "features": [
+   "models"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:41:43Z",
+    "file": "screens/mac-cloud-pick.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-models-video",
+  "name": "Video on your own server",
+  "group": "Connectors and cloud models",
+  "what": "Other models now has a Video row, so films can be made by a server you run.",
+  "file": "screens/mac-models-video.jpg",
+  "step": "models-video",
+  "features": [
+   "models"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T10:41:45Z",
+    "file": "screens/mac-models-video.jpg"
+   }
+  ]
+ }
+]
