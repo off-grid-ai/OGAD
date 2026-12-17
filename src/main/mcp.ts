@@ -221,7 +221,9 @@ export function setConnectorApiKey(id: number, key: ConnectorApiKey | null): voi
   const sent =
     header.toLowerCase() === AUTHORIZATION && !/\s/.test(value) ? `Bearer ${value}` : value
   if (!setSecret(apiKeySecret(id), JSON.stringify({ header, value: sent }))) {
-    throw new Error('Could not save the API key.')
+    throw new Error(
+      'This computer cannot store the key safely. Unlock or set up its keychain or password keyring, then try again.'
+    )
   }
   // Signed in with the key from now on, so an earlier browser sign-in is not kept beside it.
   cancelOAuthAuthorization(id)

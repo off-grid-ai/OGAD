@@ -170,6 +170,12 @@ function cleanError(detail: string): string {
   return d.length > 140 ? d.slice(0, 140) + '…' : d
 }
 
+/** What the main process said, without the wrapper Electron puts around it. */
+const reasonOf = (error: unknown, fallback: string): string =>
+  error instanceof Error
+    ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+    : fallback
+
 function Badge({
   id,
   color,
@@ -570,7 +576,7 @@ export function ConnectorsScreen(): ReactElement {
     } catch (e) {
       await removePendingConnector(id)
       flow.finish('connector_add', 'failed', 'connect_failed')
-      setAddError(e instanceof Error ? e.message : 'Could not add the connector.')
+      setAddError(reasonOf(e, 'Could not add the connector.'))
       return
     } finally {
       setSavingCustom(false)
@@ -656,7 +662,7 @@ export function ConnectorsScreen(): ReactElement {
       if (newKey) await test(c.id)
       else load()
     } catch (e) {
-      setEditError(e instanceof Error ? e.message : 'Could not save the changes.')
+      setEditError(reasonOf(e, 'Could not save the changes.'))
     }
   }
   const changeToken = async (id: number, values: Record<string, string>): Promise<void> => {
