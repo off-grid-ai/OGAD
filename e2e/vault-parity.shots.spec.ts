@@ -21,6 +21,8 @@ let profileDir: string
 let server: http.Server
 let base: string
 const seen: { url: string; key: string }[] = []
+/** Tool lists the stand-in answered with the key: the connector found its tools. */
+let toolLists = 0
 
 const shot = async (name: string): Promise<void> => {
   // Panels open with a motion/react transition, which `animations: 'disabled'` does not finish.
@@ -69,6 +71,7 @@ function standIn(): Promise<void> {
       if (key !== 'made-up-key') return json(401, { error: 'key' })
       const call = JSON.parse(raw || '{}') as { id?: number; method?: string }
       if (call.id === undefined) return json(202, {})
+      if (call.method === 'tools/list') toolLists++
       const result =
         call.method === 'initialize'
           ? {
@@ -179,6 +182,7 @@ test.describe('vault parity', () => {
     await expect
       .poll(() => seen.filter((s) => s.url === '/mcp' && s.key === 'made-up-key').length)
       .toBeGreaterThan(1)
+    await expect.poll(() => toolLists).toBeGreaterThan(0)
     await shot('connector-added')
   })
 })
