@@ -628,7 +628,10 @@ export function ConnectorsScreen(): ReactElement {
   }
   const saveEdit = async (c: Connector): Promise<void> => {
     setEditError('')
-    const custom = c.transport === 'http' && !CONNECTOR_CATALOG.some((x) => x.name === c.name)
+    // A connector with a saved key keeps its key fields, even when renamed to a catalog name.
+    const custom =
+      c.transport === 'http' &&
+      (Boolean(c.apiKeyHeader) || !CONNECTOR_CATALOG.some((x) => x.name === c.name))
     const key = custom && editSignIn.method === 'key' ? editSignIn : null
     const newKey = Boolean(key?.value.trim())
     const moved = edit.url.trim() !== c.url
@@ -636,6 +639,17 @@ export function ConnectorsScreen(): ReactElement {
     if (key && !newKey && (moved || key.header.trim() !== c.apiKeyHeader)) {
       setEditError('Paste the API key for this address and header.')
       return
+    }
+    // Check the header before anything is saved, so a refused one changes nothing.
+    if (key && newKey) {
+      if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/.test(key.header.trim() || 'Authorization')) {
+        setEditError('That header name is not valid.')
+        return
+      }
+      if (!/^[\x20-\x7e]+$/.test(key.value.trim())) {
+        setEditError('Enter the API key on one line.')
+        return
+      }
     }
     try {
       await api.mcpUpdate?.(
@@ -939,7 +953,7 @@ export function ConnectorsScreen(): ReactElement {
                         )}
                       </>
                     )}
-                    {detail.transport === 'http' && !dcat ? (
+                    {detail.transport === 'http' && (!dcat || detail.apiKeyHeader) ? (
                       <ConnectorApiKeyFields
                         value={editSignIn}
                         onChange={setEditSignIn}
