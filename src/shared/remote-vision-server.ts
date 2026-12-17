@@ -15,11 +15,13 @@ export type RemoteVisionModality = 'text' | 'image' | 'video' | 'transcription' 
 export type RemoteVisionSelections = Partial<Record<RemoteVisionModality, string>>
 export type RemoteVisionTaskRole = 'grounding' | 'decision'
 export type RemoteVisionRoleSelections = Partial<Record<RemoteVisionTaskRole, string>>
-/** Speech and transcription engines by name, for a server whose /v1/models says only ids. */
+/** Speech, transcription and video engines by name, for a server whose /v1/models says only ids. */
 const SPEECH_MODEL_NAME =
   /(^|[^a-z])(tts|kokoro|piper|xtts|orpheus|parler|melo|chatterbox|styletts|zonos)([^a-z]|$)/i
 const TRANSCRIPTION_MODEL_NAME =
   /(^|[^a-z])(whisper|parakeet|asr|stt|transcribe|canary|moonshine|sensevoice)([^a-z]|$)/i
+const VIDEO_MODEL_NAME =
+  /(^|[^a-z])(sora|veo|wan|ltx|ltxv|hunyuanvideo|cogvideox|seedance|kling)([^a-z]|$)/i
 
 /**
  * What a model is for, from its id alone: a plain OpenAI-compatible /v1/models (Kokoro-FastAPI,
@@ -28,12 +30,13 @@ const TRANSCRIPTION_MODEL_NAME =
  */
 export function remoteModalityFromName(
   id: string
-): Extract<RemoteVisionModality, 'voice' | 'transcription'> | undefined {
+): Extract<RemoteVisionModality, 'voice' | 'transcription' | 'video'> | undefined {
   // The model's own name, not the folder or publisher before it: a chat model kept in
   // `/models/piper/` is still a chat model, while `hexgrad/Kokoro-82M` is still a voice.
   const name = id.split(/[\\/]/).pop() ?? id
   if (SPEECH_MODEL_NAME.test(name)) return 'voice'
   if (TRANSCRIPTION_MODEL_NAME.test(name)) return 'transcription'
+  if (VIDEO_MODEL_NAME.test(name)) return 'video'
   return undefined
 }
 
@@ -166,8 +169,7 @@ export function remoteVisionInventoryModels(
     }
     const media = (['text', 'image', 'video', 'transcription', 'voice'] as const).flatMap((modality) => {
       const modelId = selections[modality]
-      if (!modelId || (modality === 'video' && !['ogad', 'openrouter'].includes(server.provider)))
-        return []
+      if (!modelId) return []
       const kind =
         modality === 'text'
           ? ('vision' as const)
