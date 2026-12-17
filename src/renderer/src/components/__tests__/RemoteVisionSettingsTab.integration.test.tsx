@@ -174,7 +174,8 @@ describe('<RemoteVisionSettingsTab/>', () => {
     expect(screen.getByRole('group', { name: 'Remote server details' }).className).toContain(
       'lg:grid-cols-2'
     )
-    expect(screen.queryByText(/OpenRouter/i)).toBeNull()
+    // A saved server of the person's own: no cloud service is picked for it.
+    expect(screen.getByRole('button', { name: 'OpenRouter' }).getAttribute('aria-pressed')).toBe('false')
     expect((screen.getByPlaceholderText(/stored key/i) as HTMLInputElement).value).toBe('')
     expect(screen.getByText(/Blocked until you allow it/i).textContent).toBe(
       'Blocked until you allow it. Web Use and Computer Use can send screen images with visible text, apps, and other content to this server.'
@@ -265,6 +266,21 @@ describe('<RemoteVisionSettingsTab/>', () => {
     expect(
       (screen.getByRole('combobox', { name: 'image model' }) as HTMLInputElement).value
     ).toContain('Image Maker')
+  })
+
+  it('fills in a cloud service in one click, so the key is all that is left', async () => {
+    ;(window as unknown as { api: Record<string, unknown> }).api = {
+      getRemoteVisionServer: vi.fn(async () => null),
+      testRemoteVisionServer: vi.fn(),
+      setRemoteVisionServer: vi.fn(),
+      removeRemoteVisionServer: vi.fn()
+    }
+    render(<RemoteVisionSettingsTab />)
+    const service = await screen.findByRole('button', { name: 'OpenRouter' })
+    fireEvent.click(service)
+    expect(service.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByDisplayValue('https://openrouter.ai/api/v1')).toBeTruthy()
+    expect(screen.getByLabelText('API key')).toBeTruthy()
   })
 
   it('keeps local models active while no remote server is saved', async () => {

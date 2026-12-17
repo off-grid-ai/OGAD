@@ -1,7 +1,13 @@
 import { ReloadOnPanelChange } from './ReloadOnPanelChange'
 import { flow, track } from '@renderer/lib/analytics'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { modelDisplayName, type CapabilitySource } from '@offgrid/models'
+import {
+  CLOUD_MODEL_SERVERS,
+  cloudModelServer,
+  modelDisplayName,
+  type CapabilitySource,
+  type CloudModelServer
+} from '@offgrid/models'
 import { ModelCapabilityIcons } from './ModelCapabilityIcons'
 import {
   remoteVisionApiBase,
@@ -433,6 +439,21 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
     setStatus('Enter the new server details.')
   }
 
+  const cloud = cloudModelServer(form.endpoint)
+
+  // Name and address filled in: the key is all that is left to paste.
+  const startCloud = (service: CloudModelServer): void => {
+    const saved = settings.servers.find((server) => cloudModelServer(server.endpoint) === service)
+    if (saved) {
+      selectServer(saved)
+      return
+    }
+    addServer()
+    setForm({ ...EMPTY_FORM, name: service.name, endpoint: service.endpoint })
+    setStatus(`Paste your ${service.name} API key, then test the connection.`)
+    requestAnimationFrame(() => document.getElementById('remote-server-api-key')?.focus())
+  }
+
   const activeServer = settings.servers.find((server) => server.id === settings.activeServerId)
   const serversSummary =
     settings.servers.length === 0
@@ -547,6 +568,34 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
           aria-label="Remote server details"
           className="grid grid-cols-1 gap-x-3 lg:grid-cols-2"
         >
+          <div className="lg:col-span-2">
+            <Row
+              inline
+              label="Use a cloud model"
+              hint="With your own API key. Your messages go to the service you pick."
+            >
+              <div role="group" aria-label="Cloud model services" className="flex flex-wrap gap-1.5">
+                {CLOUD_MODEL_SERVERS.map((service) => (
+                  <Button
+                    key={service.id}
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    aria-pressed={cloud === service}
+                    disabled={busy}
+                    onClick={() => startCloud(service)}
+                    className={
+                      cloud === service
+                        ? 'border-green-500 text-green-500'
+                        : 'border-neutral-700 text-neutral-300 hover:border-neutral-600 hover:text-white'
+                    }
+                  >
+                    {service.name}
+                  </Button>
+                ))}
+              </div>
+            </Row>
+          </div>
           <Row
             inline
             label="Use this server"
@@ -610,12 +659,14 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
               />
             </Row>
             <Row
-              label="API key (optional)"
+              label={cloud ? 'API key' : 'API key (optional)'}
               controlId="remote-server-api-key"
               hint={
                 form.hasApiKey
                   ? 'A key is stored in the system credential store (••••••••).'
-                  : 'Optional for servers that do not require a key.'
+                  : cloud
+                    ? `Paste the key from your ${cloud.name} account.`
+                    : 'Optional for servers that do not require a key.'
               }
             >
               <input
@@ -632,6 +683,15 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                 }
                 className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-2.5 py-1.5 text-xs text-neutral-200 outline-none placeholder:text-neutral-600 focus-visible:border-green-500"
               />
+              {cloud && !form.hasApiKey ? (
+                <button
+                  type="button"
+                  onClick={() => void window.api.openExternal(cloud.keyPage)}
+                  className="mt-1 text-[11px] text-green-500 hover:underline"
+                >
+                  Get a key
+                </button>
+              ) : null}
             </Row>
             {providerNeedsScreenDisclosure(remoteVisionProviderForEndpoint(form.endpoint)) ? (
               <div className="lg:col-span-2">
