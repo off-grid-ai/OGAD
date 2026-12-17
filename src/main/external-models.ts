@@ -247,6 +247,7 @@ export function onExternalModelsChanged(listener: () => void): () => void {
 }
 
 async function searchAgain(key: string, selectedRoot: string, extraRoots: string[]): Promise<void> {
+  const started = held
   const trees = new Map<string, string[]>()
   for (const root of new Set([lmStudioRoot(os.homedir()), selectedRoot, ...extraRoots])) {
     trees.set(root, await readGgufTree(root))
@@ -254,10 +255,10 @@ async function searchAgain(key: string, selectedRoot: string, extraRoots: string
   const models = discoverExternalModels(undefined, undefined, selectedRoot, extraRoots, trees).sort(
     byPath
   )
-  // The folders changed meanwhile: that read searched the new ones itself.
-  if (held?.key !== key) return
+  // A newer read replaced the list meanwhile (other folders, or the same ones read again): keep it.
+  if (held !== started || held?.key !== key) return
   const ids = (list: ExternalModel[]): string =>
-    list.map((item) => `${item.id} ${item.mmproj ?? ''}`).join('\n')
+    list.map((item) => `${item.id} ${item.mmproj ?? ''} ${item.name} ${item.sizeBytes}`).join('\n')
   const changed = ids(models) !== ids(held.models)
   held = { key, at: Date.now(), models }
   if (changed) changeListeners.forEach((listener) => listener())
