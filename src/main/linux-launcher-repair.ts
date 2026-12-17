@@ -8,7 +8,8 @@ import path from 'node:path'
  * pointed at a file that was gone and the app seemed to have disappeared. New downloads keep one name;
  * this points the entries that are already broken at the file that is running.
  */
-const OURS = /[^\s"'=]*\/off-grid-ai[^\s"'/]*\.AppImage/gi
+// A whole path only: it starts at a boundary, so the tail of a path with a space in it never matches.
+const OURS = /(?<=^|[\s"'=])\/[^\s"'=]*\/off-grid-ai[^\s"'/]*\.AppImage/gim
 
 function launcherFolders(env: NodeJS.ProcessEnv, home: string): string[] {
   return [
@@ -44,7 +45,7 @@ export async function repairAppImageLaunchers(
         if (old !== appImage && !gone.includes(old) && !(await exists(old))) gone.push(old)
       }
       if (gone.length === 0) continue
-      const next = gone.reduce((entry, old) => entry.replaceAll(old, appImage), text)
+      const next = gone.reduce((entry, old) => entry.replaceAll(old, () => appImage), text)
       await fs.writeFile(file, next).then(
         () => repaired.push(file),
         (error) => console.warn(`[launcher] could not repair ${file}:`, error)

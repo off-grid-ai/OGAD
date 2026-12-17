@@ -33,3 +33,16 @@ it('leaves an entry that still works, and other apps, alone', async () => {
   expect(await repairAppImageLaunchers({ APPIMAGE: '/opt/off-grid-ai.AppImage' }, home)).toEqual([])
   expect(await repairAppImageLaunchers({}, home)).toEqual([])
 })
+
+it('leaves an entry whose path has a space alone, and writes the running path as it is', async () => {
+  const folder = path.join(home, '.local/share/applications')
+  const spaced = entry(path.join(home, 'Alice Smith/Apps/off-grid-ai-0.0.62.AppImage'))
+  writeFileSync(path.join(folder, 'spaced.desktop'), spaced)
+  const odd = path.join(folder, 'odd.desktop')
+  writeFileSync(odd, entry('/gone/off-grid-ai-0.0.61.AppImage'))
+
+  const running = '/opt/$&off-grid-ai.AppImage'
+  expect(await repairAppImageLaunchers({ APPIMAGE: running }, home)).toEqual([odd])
+  expect(readFileSync(path.join(folder, 'spaced.desktop'), 'utf8')).toBe(spaced)
+  expect(readFileSync(odd, 'utf8')).toBe(entry(running))
+})
