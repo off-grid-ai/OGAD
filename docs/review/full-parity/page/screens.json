@@ -5,16 +5,17 @@
   "group": "Day",
   "step": "day",
   "what": "Journals from each of your computers, labelled by name; meetings; links to Reflect and Replay",
-  "file": "mobile/screens/day-android.jpg",
+  "file": "mobile/screens/day-iphone.jpg",
   "versions": [
    {
     "v": 1,
     "label": "Full parity beta",
     "at": "2026-12-18T07:20:00Z",
-    "file": "mobile/screens/day-android.jpg"
+    "file": "mobile/screens/day-iphone.jpg",
+    "android": "mobile/screens/day-android.jpg"
    }
   ],
-  "platform": "Android",
+  "platform": "iPhone",
   "surface": "mobile",
   "calls": [
    {
@@ -46,16 +47,17 @@
   "group": "Meetings",
   "step": "meetings",
   "what": "Meetings recorded on your computers, once transcribed",
-  "file": "mobile/screens/meetings-android.jpg",
+  "file": "mobile/screens/meetings-iphone.jpg",
   "versions": [
    {
     "v": 1,
     "label": "Full parity beta",
     "at": "2026-12-18T07:20:00Z",
-    "file": "mobile/screens/meetings-android.jpg"
+    "file": "mobile/screens/meetings-iphone.jpg",
+    "android": "mobile/screens/meetings-android.jpg"
    }
   ],
-  "platform": "Android",
+  "platform": "iPhone",
   "surface": "mobile",
   "checks": "OGAM \u00b7 CI not run"
  },
@@ -65,16 +67,17 @@
   "group": "Meetings",
   "step": "meeting",
   "what": "Summary and searchable transcript, with the computer it was recorded on",
-  "file": "mobile/screens/meeting-android.jpg",
+  "file": "mobile/screens/meeting-iphone.jpg",
   "versions": [
    {
     "v": 1,
     "label": "Full parity beta",
     "at": "2026-12-18T07:20:00Z",
-    "file": "mobile/screens/meeting-android.jpg"
+    "file": "mobile/screens/meeting-iphone.jpg",
+    "android": "mobile/screens/meeting-android.jpg"
    }
   ],
-  "platform": "Android",
+  "platform": "iPhone",
   "surface": "mobile",
   "checks": "OGAM \u00b7 CI not run"
  },
@@ -84,16 +87,17 @@
   "group": "Reflect",
   "step": "reflect",
   "what": "Where your time went today, from all your computers",
-  "file": "mobile/screens/reflect-day-android.jpg",
+  "file": "mobile/screens/reflect-day-iphone.jpg",
   "versions": [
    {
     "v": 1,
     "label": "Full parity beta",
     "at": "2026-12-18T07:20:00Z",
-    "file": "mobile/screens/reflect-day-android.jpg"
+    "file": "mobile/screens/reflect-day-iphone.jpg",
+    "android": "mobile/screens/reflect-day-android.jpg"
    }
   ],
-  "platform": "Android",
+  "platform": "iPhone",
   "surface": "mobile",
   "checks": "OGAM \u00b7 CI not run"
  },
@@ -103,16 +107,17 @@
   "group": "Reflect",
   "step": "reflect-week",
   "what": "The week by day, from all your computers",
-  "file": "mobile/screens/reflect-week-android.jpg",
+  "file": "mobile/screens/reflect-week-iphone.jpg",
   "versions": [
    {
     "v": 1,
     "label": "Full parity beta",
     "at": "2026-12-18T07:20:00Z",
-    "file": "mobile/screens/reflect-week-android.jpg"
+    "file": "mobile/screens/reflect-week-iphone.jpg",
+    "android": "mobile/screens/reflect-week-android.jpg"
    }
   ],
-  "platform": "Android",
+  "platform": "iPhone",
   "surface": "mobile",
   "checks": "OGAM \u00b7 CI not run"
  },
@@ -122,16 +127,17 @@
   "group": "Search",
   "step": "search",
   "what": "One search over synced memory, chats and notes; each hit says where it came from",
-  "file": "mobile/screens/search-android.jpg",
+  "file": "mobile/screens/search-iphone.jpg",
   "versions": [
    {
     "v": 1,
     "label": "Full parity beta",
     "at": "2026-12-18T07:20:00Z",
-    "file": "mobile/screens/search-android.jpg"
+    "file": "mobile/screens/search-iphone.jpg",
+    "android": "mobile/screens/search-android.jpg"
    }
   ],
-  "platform": "Android",
+  "platform": "iPhone",
   "surface": "mobile",
   "calls": [
    {

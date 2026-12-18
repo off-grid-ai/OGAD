@@ -44,11 +44,11 @@
    "shown": true
   },
   {
-   "name": "Mac",
-   "shown": false
+   "name": "iPhone",
+   "shown": true
   },
   {
-   "name": "iPhone",
+   "name": "Mac",
    "shown": false
   }
  ],
@@ -63,10 +63,6 @@
   },
   {
    "name": "Day memory \u00b7 Linux",
-   "why": "not shot yet"
-  },
-  {
-   "name": "Meetings \u00b7 iPhone",
    "why": "not shot yet"
   },
   {
@@ -1325,9 +1321,28 @@
      "models": []
     },
     "first": "mobile-day"
+   },
+   {
+    "name": "iPhone",
+    "n": 6,
+    "by": {
+     "memory": [],
+     "sync": [],
+     "meetings": [
+      "mobile-meetings",
+      "mobile-meeting"
+     ],
+     "dictation": [],
+     "models": []
+    },
+    "first": "mobile-day"
    }
   ],
   "pedges": [
+   {
+    "s": "shared",
+    "p": "iPhone"
+   },
    {
     "s": "shared",
     "p": "Android"
@@ -1342,7 +1357,15 @@
    },
    {
     "s": "mobile",
+    "p": "iPhone"
+   },
+   {
+    "s": "mobile",
     "p": "Android"
+   },
+   {
+    "s": "mobile-pro",
+    "p": "iPhone"
    },
    {
     "s": "mobile-pro",
