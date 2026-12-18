@@ -13,7 +13,7 @@
       "win-vulkan": "041a7cca7b4d126e62e66867d3e74d19a32cb979118a4a2b21461aee13dd7d7d",
       "win-cpu": "fc2891259946e8ffccb272df9bb0a63863c3a62d14d6899cb8d9a76b544320df"
     },
-    "minApp": "0.0.62"
+    "minApp": "0.0.63"
   },
   "prism": {
     "repo": "PrismML-Eng/llama.cpp",
