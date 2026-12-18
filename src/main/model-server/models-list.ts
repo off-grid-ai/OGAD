@@ -51,6 +51,16 @@ export function specialistModelEntries(
     )
 }
 
+/** The search model behind `/v1/embeddings`, listed so a paired phone or server client can choose it
+ *  for document and memory search. It ships inside the app, so it is always there. */
+export function embeddingModelEntry(model: string, now: number): Record<string, unknown> {
+  const id = model.replace(/^Xenova\//, '')
+  return modelEntry(id, 'embedding', now, {
+    name: id,
+    architecture: { input_modalities: ['text'], output_modalities: ['embeddings'] }
+  })
+}
+
 /** Complete installed chat models can be selected independently of the active pick. */
 export function installedTextModelEntries(
   catalog: readonly { id: string; name: string; kind: string; remoteServerId?: string }[],

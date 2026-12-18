@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { tagLlmEntry, tagLlmEntries, modelEntry, ollamaMirror, specialistModelEntries, installedTextModelEntries, installedImageModelEntries, leadWithActiveChatModel, liveChatCapabilities } from '../models-list'
+import { tagLlmEntry, tagLlmEntries, modelEntry, ollamaMirror, specialistModelEntries, installedTextModelEntries, installedImageModelEntries, leadWithActiveChatModel, liveChatCapabilities, embeddingModelEntry } from '../models-list'
 
 describe('remote specialist discovery', () => {
   it('advertises installed grounding and decision models without exposing missing models or Chat twice', () => {
@@ -190,5 +190,15 @@ describe('installed image inventory', () => {
 
   it('lists nothing when no image model is installed', () => {
     expect(installedImageModelEntries([], null, 1)).toEqual([])
+  })
+})
+
+describe('search model', () => {
+  it('lists the built-in search model as an embedding model a phone can choose', () => {
+    expect(embeddingModelEntry('Xenova/all-MiniLM-L6-v2', 1)).toMatchObject({
+      id: 'all-MiniLM-L6-v2',
+      kind: 'embedding',
+      architecture: { output_modalities: ['embeddings'] }
+    })
   })
 })
