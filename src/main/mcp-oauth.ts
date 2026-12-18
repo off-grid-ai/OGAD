@@ -38,13 +38,13 @@ function logoBytes(): Buffer | null {
   return null
 }
 
-// A pre-registered OAuth client to use INSTEAD of dynamic client registration.
-// Google has no DCR, so we use a client_id/secret and pin the request to a
-// least-privilege read scope + offline access (to get a refresh token).
+// A pre-registered OAuth client to use INSTEAD of dynamic client registration, for a service
+// with no DCR: Google (our client, pinned to a least-privilege read scope + offline access for a
+// refresh token) and Slack (the person's own Slack app, no scope pinned).
 export interface StaticOAuthClient {
   client_id: string
   client_secret?: string
-  scope: string
+  scope?: string
 }
 
 export interface OffGridOAuthClientProvider extends OAuthClientProvider {
@@ -54,7 +54,7 @@ export interface OffGridOAuthClientProvider extends OAuthClientProvider {
 
 export function makeOAuthProvider(
   connectorId: number,
-  google?: StaticOAuthClient,
+  fixedClient?: StaticOAuthClient,
   interactive = true
 ): OffGridOAuthClientProvider {
   const skey = (k: string): string => `connector:${connectorId}:oauth:${k}`
@@ -84,8 +84,8 @@ export function makeOAuthProvider(
         grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],
         // Google Desktop clients send the secret on token exchange; DCR uses none.
-        token_endpoint_auth_method: google?.client_secret ? 'client_secret_post' : 'none',
-        ...(google ? { scope: google.scope } : {})
+        token_endpoint_auth_method: fixedClient?.client_secret ? 'client_secret_post' : 'none',
+        ...(fixedClient?.scope ? { scope: fixedClient.scope } : {})
       }
     },
     state(): string {
@@ -93,15 +93,15 @@ export function makeOAuthProvider(
     },
     clientInformation() {
       // Static (Google) client → skip DCR; otherwise use the registered one.
-      if (google)
+      if (fixedClient)
         return {
-          client_id: google.client_id,
-          ...(google.client_secret ? { client_secret: google.client_secret } : {})
+          client_id: fixedClient.client_id,
+          ...(fixedClient.client_secret ? { client_secret: fixedClient.client_secret } : {})
         }
       return loadJson('client')
     },
     saveClientInformation(info: unknown): void {
-      if (google) return // fixed client — nothing to persist
+      if (fixedClient) return // fixed client — nothing to persist
       setSecret(skey('client'), JSON.stringify(info))
     },
     tokens() {
@@ -127,13 +127,13 @@ export function makeOAuthProvider(
       // saved token is stale, the sync just fails quietly and the user can
       // reconnect from the UI. Only interactive connects open the browser.
       if (!interactive) return
-      if (google && url.hostname === 'accounts.google.com') {
+      if (fixedClient?.scope && url.hostname === 'accounts.google.com') {
         // Google needs these for a refresh token, and we pin the scope so we
         // only ever request the least-privilege read scope (not every scope the
         // MCP server advertises, which would exceed the consent screen).
         url.searchParams.set('access_type', 'offline')
         url.searchParams.set('prompt', 'consent select_account')
-        url.searchParams.set('scope', google.scope)
+        url.searchParams.set('scope', fixedClient.scope)
       }
       // Register for the redirect (keyed by state) BEFORE opening the browser, so
       // even an instant skip-consent redirect is caught by the persistent server.

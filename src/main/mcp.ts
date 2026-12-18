@@ -7,7 +7,12 @@
 
 import { getDB } from './database'
 import { deleteSecret, deleteSecretsByPrefix, getSecret, setSecret } from './secrets'
-import { makeOAuthProvider, ensureLoopback, hasOAuthTokens } from './mcp-oauth'
+import {
+  makeOAuthProvider,
+  ensureLoopback,
+  hasOAuthTokens,
+  type StaticOAuthClient
+} from './mcp-oauth'
 import { cancelOAuthAuthorization } from './mcp-oauth-cancellation'
 import { callHook, HOOKS } from './bootstrap/hookRegistry'
 import { notifyConnectorsChanged } from './connector-events'
@@ -192,6 +197,17 @@ export function setConnectorSecrets(id: number, values: Record<string, string>):
 
 const apiKeySecret = (id: number): string => `connector:${id}:api-key`
 
+/**
+ * The person's own OAuth app for a web connector, for a service that registers no apps on its own
+ * (Slack): its Client ID and secret, saved with the connector's other secrets.
+ */
+function ownOAuthClient(id: number): StaticOAuthClient | undefined {
+  const clientId = getSecret(`connector:${id}:OAUTH_CLIENT_ID`)
+  if (!clientId) return undefined
+  const secret = getSecret(`connector:${id}:OAUTH_CLIENT_SECRET`)
+  return { client_id: clientId, ...(secret ? { client_secret: secret } : {}) }
+}
+
 /** The API key a web server asks for, and the header it reads it from. */
 export interface ConnectorApiKey {
   header: string
@@ -341,10 +357,12 @@ async function connect(
   // HTTP — with OAuth (uses saved tokens; on 401 runs the browser flow if allowed).
   if (!c.url) throw new Error('http connector missing url')
   const { UnauthorizedError } = await import('@modelcontextprotocol/sdk/client/auth.js')
-  // Google MCP endpoints (first-party, no DCR) use our shipped OAuth client +
-  // pinned read scope; everything else uses dynamic client registration.
+  // Google MCP endpoints (first-party, no DCR) use our shipped OAuth client + pinned read scope;
+  // Slack uses the person's own Slack app; everything else uses dynamic client registration.
   const apiKey = connectorApiKey(c.id)
-  const authProvider = makeOAuthProvider(c.id, googleConfigForUrl(c.url) ?? undefined, interactive)
+  const fixedClient: StaticOAuthClient | undefined =
+    googleConfigForUrl(c.url) ?? ownOAuthClient(c.id)
+  const authProvider = makeOAuthProvider(c.id, fixedClient, interactive)
   const url = new URL(c.url)
   // Endpoints ending in /sse use the (legacy) SSE transport; everything else uses
   // the current Streamable HTTP transport. Both support OAuth + finishAuth.
@@ -412,8 +430,8 @@ async function connect(
     // "invalid_client: Client registration has expired; please re-register").
     // When we're about to do a FRESH interactive auth (no usable token), drop any
     // stale client so the SDK re-registers cleanly instead of resending a dead
-    // client_id. (Google uses a fixed client — never clear it.)
-    if (!googleConfigForUrl(c.url) && !hasOAuthTokens(c.id)) {
+    // client_id. (Google and Slack use a fixed client — never clear it.)
+    if (!fixedClient && !hasOAuthTokens(c.id)) {
       authProvider.invalidateCredentials('client')
     }
     // Runs the OAuth handshake after the SDK opened the browser: wait for the code,

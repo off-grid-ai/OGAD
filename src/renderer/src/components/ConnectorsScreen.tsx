@@ -3,6 +3,7 @@ import { FEATURE_NAMES } from '@offgrid/features'
 import { ConnectorPullQueryField } from './ConnectorPullQueryField'
 import { flow } from '@renderer/lib/analytics'
 import { ConnectorSecretsForm } from './ConnectorSecretsForm'
+import { ConnectorOwnAppSteps } from './ConnectorOwnAppSteps'
 import { ConnectorApiKeyFields } from './ConnectorApiKeyFields'
 import { ConnectorEnvFields } from './ConnectorEnvFields'
 import {
@@ -538,7 +539,8 @@ export function ConnectorsScreen(): ReactElement {
   }
 
   const onConnect = (entry: CatalogEntry): void => {
-    if (entry.auth === 'token' && entry.secrets?.length) {
+    // A token to paste, or the keys of your own app (Slack): ask for them before connecting.
+    if (entry.secrets?.length) {
       setTokenFor(entry)
     } else {
       void doConnect(entry, {})
@@ -1244,20 +1246,28 @@ export function ConnectorsScreen(): ReactElement {
                             {/* The "disabled" badge beside the name is the one indicator here. */}
                             {e.ready && tokenFor?.id === e.id ? (
                               <div className="space-y-2">
-                                {(setupHintFor(e.id) || e.docsUrl) && (
-                                  <p className="text-[11px] leading-relaxed text-neutral-500">
-                                    {setupHintFor(e.id)}{' '}
-                                    {e.docsUrl && (
-                                      <a
-                                        href={e.docsUrl}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="text-green-500 hover:underline"
-                                      >
-                                        How to get this →
-                                      </a>
-                                    )}
-                                  </p>
+                                {e.ownAppSteps ? (
+                                  <ConnectorOwnAppSteps
+                                    service={e.name}
+                                    steps={e.ownAppSteps}
+                                    docsUrl={e.docsUrl}
+                                  />
+                                ) : (
+                                  (setupHintFor(e.id) || e.docsUrl) && (
+                                    <p className="text-[11px] leading-relaxed text-neutral-500">
+                                      {setupHintFor(e.id)}{' '}
+                                      {e.docsUrl && (
+                                        <a
+                                          href={e.docsUrl}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="text-green-500 hover:underline"
+                                        >
+                                          How to get this →
+                                        </a>
+                                      )}
+                                    </p>
+                                  )
                                 )}
                                 <ConnectorSecretsForm
                                   secrets={e.secrets ?? []}
