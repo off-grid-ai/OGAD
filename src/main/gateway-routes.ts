@@ -41,6 +41,7 @@ const PRO_GATEWAY_FEATURES: Record<string, string> = {
   '/v1/videos': 'Video',
   '/v1/stories': 'Video',
   '/v1/search': 'Search',
+  '/v1/replay': 'Replay',
   '/v1/writing': 'Scribe'
 }
 
