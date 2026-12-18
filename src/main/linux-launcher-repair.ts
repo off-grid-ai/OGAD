@@ -9,7 +9,8 @@ import path from 'node:path'
  * this points the entries that are already broken at the file that is running.
  */
 /** The program an Exec or TryExec line runs: quoted whole, or up to the first space. */
-const LAUNCH = /^(?:Exec|TryExec)=(?:"([^"]*)"|(\S+))/gm
+// The spec allows spaces around the =.
+const LAUNCH = /^(?:Exec|TryExec)[ \t]*=[ \t]*(?:"([^"]*)"|(\S+))/gm
 /** One of our AppImages, named by its whole path. */
 const OURS = /^\/(?:[^\s"']*\/)?off-grid-ai[^\s"'/]*\.AppImage$/i
 

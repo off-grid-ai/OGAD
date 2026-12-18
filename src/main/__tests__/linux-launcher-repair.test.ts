@@ -57,3 +57,15 @@ it('leaves a quoted path with a space just before a slash alone', async () => {
   ).toEqual([])
   expect(readFileSync(path.join(folder, 'spaced.desktop'), 'utf8')).toBe(spaced)
 })
+
+it('repairs an entry written with spaces around the equals sign', async () => {
+  const file = path.join(home, '.local/share/applications/spaced-equals.desktop')
+  const running = path.join(home, 'Apps/off-grid-ai.AppImage')
+  const gone = path.join(home, 'Apps/off-grid-ai-0.0.62.AppImage')
+  const spacedEntry = (exec: string): string =>
+    `[Desktop Entry]\nName=Off Grid AI\nExec = ${exec} %U\nTryExec = ${exec}\nType=Application\n`
+  writeFileSync(file, spacedEntry(gone))
+
+  expect(await repairAppImageLaunchers({ APPIMAGE: running }, home)).toEqual([file])
+  expect(readFileSync(file, 'utf8')).toBe(spacedEntry(running))
+})
