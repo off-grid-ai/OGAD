@@ -46,3 +46,26 @@ it('leaves an entry whose path has a space alone, and writes the running path as
   expect(readFileSync(path.join(folder, 'spaced.desktop'), 'utf8')).toBe(spaced)
   expect(readFileSync(odd, 'utf8')).toBe(entry(running))
 })
+
+it('leaves a quoted path with a space just before a slash alone', async () => {
+  const folder = path.join(home, '.local/share/applications')
+  const spaced = `[Desktop Entry]\nName=Off Grid AI\nExec="${path.join(home, 'Alice ')}/Apps/off-grid-ai-0.0.62.AppImage" %U\nType=Application\n`
+  writeFileSync(path.join(folder, 'spaced.desktop'), spaced)
+
+  expect(
+    await repairAppImageLaunchers({ APPIMAGE: path.join(home, 'off-grid-ai.AppImage') }, home)
+  ).toEqual([])
+  expect(readFileSync(path.join(folder, 'spaced.desktop'), 'utf8')).toBe(spaced)
+})
+
+it('repairs an entry written with spaces around the equals sign', async () => {
+  const file = path.join(home, '.local/share/applications/spaced-equals.desktop')
+  const running = path.join(home, 'Apps/off-grid-ai.AppImage')
+  const gone = path.join(home, 'Apps/off-grid-ai-0.0.62.AppImage')
+  const spacedEntry = (exec: string): string =>
+    `[Desktop Entry]\nName=Off Grid AI\nExec = ${exec} %U\nTryExec = ${exec}\nType=Application\n`
+  writeFileSync(file, spacedEntry(gone))
+
+  expect(await repairAppImageLaunchers({ APPIMAGE: running }, home)).toEqual([file])
+  expect(readFileSync(file, 'utf8')).toBe(spacedEntry(running))
+})

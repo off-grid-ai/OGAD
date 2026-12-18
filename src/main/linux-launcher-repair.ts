@@ -8,8 +8,16 @@ import path from 'node:path'
  * pointed at a file that was gone and the app seemed to have disappeared. New downloads keep one name;
  * this points the entries that are already broken at the file that is running.
  */
-// A whole path only: it starts at a boundary, so the tail of a path with a space in it never matches.
-const OURS = /(?<=^|[\s"'=])\/[^\s"'=]*\/off-grid-ai[^\s"'/]*\.AppImage/gim
+/** The program an Exec or TryExec line runs: quoted whole, or up to the first space. */
+// The spec allows spaces around the =.
+const LAUNCH = /^(?:Exec|TryExec)[ \t]*=[ \t]*(?:"([^"]*)"|(\S+))/gm
+/** One of our AppImages, named by its whole path. */
+const OURS = /^\/(?:[^\s"']*\/)?off-grid-ai[^\s"'/]*\.AppImage$/i
+
+/** Our AppImage paths the entry launches. A path with a space in it is left alone. */
+function launched(text: string): string[] {
+  return [...text.matchAll(LAUNCH)].map((m) => m[1] ?? m[2] ?? '').filter((file) => OURS.test(file))
+}
 
 function launcherFolders(env: NodeJS.ProcessEnv, home: string): string[] {
   return [
@@ -41,11 +49,14 @@ export async function repairAppImageLaunchers(
       const file = path.join(folder, name)
       const text = await fs.readFile(file, 'utf8').catch(() => '')
       const gone: string[] = []
-      for (const [old] of text.matchAll(OURS)) {
+      for (const old of launched(text)) {
         if (old !== appImage && !gone.includes(old) && !(await exists(old))) gone.push(old)
       }
       if (gone.length === 0) continue
-      const next = gone.reduce((entry, old) => entry.replaceAll(old, () => appImage), text)
+      const next = text.replace(LAUNCH, (line, quoted?: string, bare?: string) => {
+        const file = quoted ?? bare ?? ''
+        return gone.includes(file) ? line.replace(file, () => appImage) : line
+      })
       await fs.writeFile(file, next).then(
         () => repaired.push(file),
         (error) => console.warn(`[launcher] could not repair ${file}:`, error)

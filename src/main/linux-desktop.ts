@@ -115,7 +115,9 @@ export async function readFocusedWindow(): Promise<FocusedWindow | undefined> {
 async function helperStoppedByGnome(): Promise<boolean> {
   try {
     const { stdout } = await execFileAsync('gnome-extensions', ['info', EXTENSION], {
-      timeout: 5000
+      timeout: 5000,
+      // The State label is translated; the parser reads the English one.
+      env: { ...process.env, LC_ALL: 'C' }
     })
     return /^\s*State:\s*(ERROR|OUT OF DATE)\s*$/im.test(stdout)
   } catch {

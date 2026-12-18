@@ -783,7 +783,12 @@ function readRefusal(
     const body = Buffer.concat(chunks)
     const replay = Object.assign(Readable.from([body]), {
       statusCode: upstream.statusCode,
-      headers: upstream.headers
+      // The provider may have closed early: the length must say what is actually sent.
+      headers: {
+        ...upstream.headers,
+        'content-length': String(body.length),
+        'transfer-encoding': undefined
+      }
     })
     done(body.toString('utf8'), replay as unknown as http.IncomingMessage)
   }
