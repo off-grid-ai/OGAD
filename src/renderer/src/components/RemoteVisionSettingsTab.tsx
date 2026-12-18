@@ -2,7 +2,10 @@ import { ReloadOnPanelChange } from './ReloadOnPanelChange'
 import { flow, track } from '@renderer/lib/analytics'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  BOOST_SAVING,
+  BOOST_SERVER,
   CLOUD_MODEL_SERVERS,
+  boostPromoLink,
   cloudModelServer,
   modelDisplayName,
   type CapabilitySource,
@@ -442,10 +445,18 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
   }
 
   const cloud = cloudModelServer(form.endpoint)
+  const boostPicked =
+    remoteVisionApiBase(form.endpoint) === remoteVisionApiBase(BOOST_SERVER.endpoint)
+  // The service whose key goes in the key field: Boost, or one of the other cloud services.
+  const keyService = boostPicked
+    ? { name: BOOST_SERVER.name, keyPage: boostPromoLink('desktop', 'remote_servers') }
+    : cloud
 
   // Name and address filled in: the key is all that is left to paste.
-  const startCloud = (service: CloudModelServer): void => {
-    const saved = settings.servers.find((server) => cloudModelServer(server.endpoint) === service)
+  const startCloud = (service: Pick<CloudModelServer, 'name' | 'endpoint'>): void => {
+    const saved = settings.servers.find(
+      (server) => remoteVisionApiBase(server.endpoint) === remoteVisionApiBase(service.endpoint)
+    )
     if (saved) {
       selectServer(saved)
       return
@@ -577,6 +588,17 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
               hint="With your own API key. Your messages go to the service you pick."
             >
               <div role="group" aria-label="Cloud model services" className="flex flex-wrap gap-1.5">
+                {/* Our own cloud leads, with what it saves next to the others. */}
+                <Button
+                  type="button"
+                  size="xs"
+                  aria-pressed={boostPicked}
+                  disabled={busy}
+                  onClick={() => startCloud(BOOST_SERVER)}
+                  className="bg-green-600 text-white hover:bg-green-500"
+                >
+                  {BOOST_SERVER.name} · {BOOST_SAVING}
+                </Button>
                 {CLOUD_MODEL_SERVERS.map((service) => (
                   <Button
                     key={service.id}
@@ -661,13 +683,13 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
               />
             </Row>
             <Row
-              label={cloud ? 'API key' : 'API key (optional)'}
+              label={keyService ? 'API key' : 'API key (optional)'}
               controlId="remote-server-api-key"
               hint={
                 form.hasApiKey
                   ? 'A key is stored in the system credential store (••••••••).'
-                  : cloud
-                    ? `Paste the key from your ${cloud.name} account.`
+                  : keyService
+                    ? `Paste the key from your ${keyService.name} account.`
                     : 'Optional for servers that do not require a key.'
               }
             >
@@ -685,10 +707,10 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                 }
                 className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-2.5 py-1.5 text-xs text-neutral-200 outline-none placeholder:text-neutral-600 focus-visible:border-green-500"
               />
-              {cloud && !form.hasApiKey ? (
+              {keyService && !form.hasApiKey ? (
                 <button
                   type="button"
-                  onClick={() => void window.api.openExternal(cloud.keyPage)}
+                  onClick={() => void window.api.openExternal(keyService.keyPage)}
                   className="mt-1 text-[11px] text-green-500 hover:underline"
                 >
                   Get a key
