@@ -1358,6 +1358,8 @@ const offGridApi = {
   crmDayJournal: (startSec: number, endSec: number) =>
     ipcRenderer.invoke('crm:day-journal', startSec, endSec),
   crmDayJournalCached: (startSec: number) => ipcRenderer.invoke('crm:day-journal-cached', startSec),
+  crmDayJournalsElsewhere: (startSec: number) =>
+    ipcRenderer.invoke('crm:day-journals-elsewhere', startSec),
   crmDayJournalSentences: (startSec: number, endSec: number) =>
     ipcRenderer.invoke('crm:day-journal-sentences', startSec, endSec),
   crmReplayFrames: (startSec: number, endSec: number) =>
