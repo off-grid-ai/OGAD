@@ -715,7 +715,8 @@ export function installAnalytics(options: AnalyticsInstallOptions): void {
       if (BrowserWindow.getFocusedWindow()) return
       analytics().setForeground(false)
       analytics().sessionBlurred()
-      if (idleTimer) clearTimeout(idleTimer)
+      // Already away: a window hiding later keeps the deadline from when you left.
+      if (idleTimer) return
       idleTimer = setTimeout(() => {
         idleTimer = undefined
         analytics().endSession()
