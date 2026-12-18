@@ -266,7 +266,7 @@ function ConnectorConnectControls({
         )}
       </div>
       {error && (
-        <p className="max-w-56 text-right text-[11px] leading-relaxed text-red-400/80">{error}</p>
+        <p className="max-w-56 text-right text-xs leading-relaxed text-red-400/80">{error}</p>
       )}
     </div>
   )
@@ -334,7 +334,7 @@ function ArgsTagsField({
       className="w-full gap-1"
     >
       {label ? (
-        <TagsInputLabel className="text-[11px] font-normal text-neutral-500">
+        <TagsInputLabel className="text-xs font-normal text-neutral-500">
           {label}
         </TagsInputLabel>
       ) : null}
@@ -344,7 +344,7 @@ function ArgsTagsField({
             key={`${index}:${arg}`}
             value={arg}
             index={index}
-            className="animate-[og-rise_420ms_var(--og-ease-spring)_both] rounded-md border-neutral-700 py-0.5 pl-2 font-mono text-[12px] text-neutral-200"
+            className="animate-[og-rise_420ms_var(--og-ease-spring)_both] rounded-md border-neutral-700 py-0.5 pl-2 font-mono text-xs text-neutral-200"
           >
             {arg}
           </TagsInputItem>
@@ -799,20 +799,20 @@ export function ConnectorsScreen(): ReactElement {
                     <div className="flex items-center gap-2">
                       <h2 className="text-lg tracking-tight text-white">{detail.name}</h2>
                       {dNotReady ? (
-                        <span className="rounded-sm bg-neutral-800 px-1 py-0.5 text-[9px] uppercase tracking-wide text-neutral-500">
+                        <span className="rounded-sm bg-neutral-800 px-1 py-0.5 text-[11px] uppercase tracking-wide text-neutral-500">
                           disabled · preview
                         </span>
                       ) : detail.status === 'ok' ? (
-                        <span className="text-[11px] text-green-500">connected</span>
+                        <span className="text-xs text-green-500">connected</span>
                       ) : detail.status === 'error' ? (
-                        <span className="text-[11px] text-red-400">error</span>
+                        <span className="text-xs text-red-400">error</span>
                       ) : (
-                        <span className="text-[11px] text-neutral-600">not tested</span>
+                        <span className="text-xs text-neutral-600">not tested</span>
                       )}
                     </div>
                     {/* What it is, in words. The server address or command is an internal detail; it
                         stays in Edit for a custom server. */}
-                    <div className="truncate text-[11px] text-neutral-500">
+                    <div className="truncate text-xs text-neutral-500">
                       {dcat ? dcat.blurb : serverHost(detail)}
                     </div>
                   </div>
@@ -877,7 +877,7 @@ export function ConnectorsScreen(): ReactElement {
                     aria-label={`Remove ${detail.name}?`}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-neutral-800 p-3"
                   >
-                    <p className="text-[11px] leading-4 text-neutral-400">
+                    <p className="text-xs leading-4 text-neutral-400">
                       Remove {detail.name}? Off Grid AI forgets its settings and sign-in. Items
                       already saved to memory stay.
                     </p>
@@ -910,7 +910,7 @@ export function ConnectorsScreen(): ReactElement {
                       void saveEdit(detail)
                     }}
                   >
-                    <label className="block space-y-1 text-[11px] text-neutral-500">
+                    <label className="block space-y-1 text-xs text-neutral-500">
                       Name
                       <input
                         value={edit.name}
@@ -919,7 +919,7 @@ export function ConnectorsScreen(): ReactElement {
                       />
                     </label>
                     {detail.transport === 'http' ? (
-                      <label className="block space-y-1 text-[11px] text-neutral-500">
+                      <label className="block space-y-1 text-xs text-neutral-500">
                         Server address
                         <input
                           value={edit.url}
@@ -929,7 +929,7 @@ export function ConnectorsScreen(): ReactElement {
                       </label>
                     ) : (
                       <>
-                        <label className="block space-y-1 text-[11px] text-neutral-500">
+                        <label className="block space-y-1 text-xs text-neutral-500">
                           Command
                           <input
                             value={edit.command}
@@ -960,11 +960,11 @@ export function ConnectorsScreen(): ReactElement {
                         saved={Boolean(detail.apiKeyHeader)}
                       />
                     ) : null}
-                    <p className="text-[11px] leading-4 text-neutral-500">
+                    <p className="text-xs leading-4 text-neutral-500">
                       A new address or command signs out of the old server. Test the connection
                       after saving.
                     </p>
-                    {editError && <p className="text-[11px] text-red-400/80">{editError}</p>}
+                    {editError && <p className="text-xs text-red-400/80">{editError}</p>}
                     <div className="flex items-center gap-2">
                       <button
                         type="submit"
@@ -1008,7 +1008,7 @@ export function ConnectorsScreen(): ReactElement {
                   </div>
                 ) : null}
                 {dNotReady && (
-                  <p className="text-[11px] text-neutral-500">
+                  <p className="text-xs text-neutral-500">
                     This integration isn&apos;t verified yet — connect/test/sync are disabled. You
                     can remove this entry.
                   </p>
@@ -1030,7 +1030,7 @@ export function ConnectorsScreen(): ReactElement {
                 )}
 
                 {!dNotReady && detail.status === 'ok' && detail.liveOnly && (
-                  <p className="text-[11px] leading-relaxed text-neutral-500">
+                  <p className="text-xs leading-relaxed text-neutral-500">
                     Read live when you ask. Nothing from this account is saved to memory.
                   </p>
                 )}
@@ -1059,7 +1059,7 @@ export function ConnectorsScreen(): ReactElement {
                   </div>
                 )}
                 {syncMsg && (
-                  <p className="text-[11px] leading-relaxed text-neutral-400">{syncMsg}</p>
+                  <p className="text-xs leading-relaxed text-neutral-400">{syncMsg}</p>
                 )}
 
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -1106,7 +1106,7 @@ export function ConnectorsScreen(): ReactElement {
                           <span
                             key={t.name}
                             title={t.description}
-                            className="rounded-sm bg-neutral-800 px-2 py-0.5 text-[10px] text-neutral-400"
+                            className="rounded-sm bg-neutral-800 px-2 py-0.5 text-xs text-neutral-400"
                           >
                             {toolLabel(t.name)}
                           </span>
@@ -1163,7 +1163,7 @@ export function ConnectorsScreen(): ReactElement {
                     </>
                   )}
                   {addError && (
-                    <p role="alert" className="text-[11px] text-red-400/80">
+                    <p role="alert" className="text-xs text-red-400/80">
                       {addError}
                     </p>
                   )}
@@ -1198,7 +1198,7 @@ export function ConnectorsScreen(): ReactElement {
                   if (entries.length === 0) return null
                   return (
                     <section key={cat}>
-                      <h2 className="mb-3 text-[10px] uppercase tracking-widest text-neutral-500">
+                      <h2 className="mb-3 text-[11px] uppercase tracking-widest text-neutral-500">
                         {cat}
                       </h2>
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
@@ -1213,12 +1213,12 @@ export function ConnectorsScreen(): ReactElement {
                                 <div className="flex items-center gap-1">
                                   <span className="text-sm text-neutral-100">{e.name}</span>
                                   {!e.ready && (
-                                    <span className="rounded-sm bg-neutral-800 px-1 py-0.5 text-[9px] uppercase tracking-wide text-neutral-500">
+                                    <span className="rounded-sm bg-neutral-800 px-1 py-0.5 text-[11px] uppercase tracking-wide text-neutral-500">
                                       disabled
                                     </span>
                                   )}
                                 </div>
-                                <p className="truncate text-[11px] text-neutral-500">{e.blurb}</p>
+                                <p className="truncate text-xs text-neutral-500">{e.blurb}</p>
                               </div>
                               {/* Connect sits on the row, as it does for the tools above; only a
                                   token form opens below it. */}
@@ -1245,7 +1245,7 @@ export function ConnectorsScreen(): ReactElement {
                             {e.ready && tokenFor?.id === e.id ? (
                               <div className="space-y-2">
                                 {(setupHintFor(e.id) || e.docsUrl) && (
-                                  <p className="text-[11px] leading-relaxed text-neutral-500">
+                                  <p className="text-xs leading-relaxed text-neutral-500">
                                     {setupHintFor(e.id)}{' '}
                                     {e.docsUrl && (
                                       <a
@@ -1277,7 +1277,7 @@ export function ConnectorsScreen(): ReactElement {
               {/* INSTALLED (Connected) */}
               {tab !== 'disconnected' && (
                 <section>
-                  <h2 className="mb-3 text-[10px] uppercase tracking-widest text-neutral-500">
+                  <h2 className="mb-3 text-[11px] uppercase tracking-widest text-neutral-500">
                     Connected
                   </h2>
                   {loading && items.length === 0 ? (
@@ -1321,22 +1321,22 @@ export function ConnectorsScreen(): ReactElement {
                                 <div className="flex items-center gap-2">
                                   <span className="text-sm text-neutral-100">{c.name}</span>
                                   {notReady ? (
-                                    <span className="rounded-sm bg-neutral-800 px-1 py-0.5 text-[9px] uppercase tracking-wide text-neutral-500">
+                                    <span className="rounded-sm bg-neutral-800 px-1 py-0.5 text-[11px] uppercase tracking-wide text-neutral-500">
                                       disabled · preview
                                     </span>
                                   ) : c.status === 'ok' ? (
-                                    <span className="flex items-center gap-1 text-[11px] text-green-500">
+                                    <span className="flex items-center gap-1 text-xs text-green-500">
                                       <IconCircleCheck className="h-3.5 w-3.5" /> connected
                                     </span>
                                   ) : c.status === 'error' ? (
-                                    <span className="flex items-center gap-1 text-[11px] text-red-400">
+                                    <span className="flex items-center gap-1 text-xs text-red-400">
                                       <IconAlertTriangle className="h-3.5 w-3.5" /> error
                                     </span>
                                   ) : (
-                                    <span className="text-[11px] text-neutral-600">not tested</span>
+                                    <span className="text-xs text-neutral-600">not tested</span>
                                   )}
                                 </div>
-                                <div className="text-[11px] text-neutral-500">
+                                <div className="text-xs text-neutral-500">
                                   {notReady
                                     ? 'Integration not verified yet'
                                     : `${c.synced_count ?? 0} items synced · last ${fmtAgo(c.last_synced)}`}

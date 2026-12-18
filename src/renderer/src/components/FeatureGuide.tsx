@@ -90,7 +90,7 @@ function MediaFrame({
 
 function TopicTag({ topic }: Readonly<{ topic: GuideTopic }>): React.ReactElement {
   return (
-    <span className="font-mono text-[10px] uppercase tracking-widest text-neutral-500">
+    <span className="font-mono text-[11px] uppercase tracking-widest text-neutral-500">
       {guideWhereLabel('desktop', topic.where)} · {topic.pro ? 'Pro' : 'Free'}
     </span>
   )
@@ -258,7 +258,7 @@ export function TopicDetail({
   const moreTiles = (className: string): React.ReactElement | null =>
     more.length > 0 ? (
       <section aria-label="More like this" className={cn('flex min-h-0 flex-col gap-2', className)}>
-        <h3 className="font-mono text-[10px] uppercase tracking-widest text-neutral-500">
+        <h3 className="font-mono text-[11px] uppercase tracking-widest text-neutral-500">
           More like this
         </h3>
         <GuideTiles ids={more} only onPick={onShow} testIdPrefix="guide-more" />
@@ -783,7 +783,7 @@ export function FeatureGuide({
             <section key={group.id} aria-labelledby={`guide-${group.id}`}>
               <h2
                 id={`guide-${group.id}`}
-                className="pb-2 pl-2 font-mono text-[10px] uppercase tracking-widest text-neutral-500"
+                className="pb-2 pl-2 font-mono text-[11px] uppercase tracking-widest text-neutral-500"
               >
                 {group.title}
               </h2>

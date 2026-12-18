@@ -440,12 +440,12 @@ function VoiceMessageRow({
         </div>
       ) : null}
       {transcribing ? (
-        <div role="status" className="text-[11px] text-neutral-500">
+        <div role="status" className="text-xs text-neutral-500">
           <TextShimmer as="span">Transcribing...</TextShimmer>
         </div>
       ) : null}
       {transcriptionError ? (
-        <div role="alert" className="max-w-[34rem] text-[11px] text-red-300">
+        <div role="alert" className="max-w-[34rem] text-xs text-red-300">
           {transcriptionError}
         </div>
       ) : null}
@@ -500,7 +500,7 @@ function MessageBubble({
   return (
     <MessageContent className={messageContentClass(message, editing)}>
       {message.context?.taskGuidance ? (
-        <div className="mb-2 flex items-center justify-between gap-3 border-b border-green-500/20 pb-2 text-[9px] uppercase tracking-wide text-green-600 dark:text-green-400">
+        <div className="mb-2 flex items-center justify-between gap-3 border-b border-green-500/20 pb-2 text-[11px] uppercase tracking-wide text-green-600 dark:text-green-400">
           <span>Task guidance</span>
           <span>{message.context.taskGuidance.state}</span>
         </div>
@@ -645,7 +645,7 @@ function StandardMessageRow({
               message.toolCalls?.length && message.reasoningLabel ? (
                 <LoadingDots size="small" />
               ) : (
-                <span className="inline-flex items-center gap-1 text-[11px] text-neutral-500">
+                <span className="inline-flex items-center gap-1 text-xs text-neutral-500">
                   <TextShimmer as="span">{liveActivity}</TextShimmer>
                   <LoadingDots size="small" />
                 </span>

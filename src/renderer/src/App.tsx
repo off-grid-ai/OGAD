@@ -1292,7 +1292,7 @@ function AppContent(): React.JSX.Element {
           <span
             aria-label={`${notificationCount} unread notifications`}
             className={cn(
-              'z-10 flex h-4 min-w-4 items-center justify-center border border-green-500 bg-green-500 px-1 font-mono text-[9px] leading-none text-black',
+              'z-10 flex h-4 min-w-4 items-center justify-center border border-green-500 bg-green-500 px-1 font-mono text-xs leading-none text-black',
               sidebarOpen ? 'relative' : 'absolute right-0 top-0'
             )}
           >
@@ -1531,7 +1531,7 @@ function AppContent(): React.JSX.Element {
                   <div
                     aria-hidden={!sidebarOpen}
                     className={cn(
-                      'px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-500',
+                      'px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500',
                       !sidebarOpen && 'invisible'
                     )}
                   >

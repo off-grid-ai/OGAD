@@ -45,7 +45,7 @@ interface IntakeFieldProps {
 
 const inputClass =
   'mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground outline-none transition-[border-color,box-shadow] duration-300 focus:border-primary focus:ring-[3px] focus:ring-primary/15'
-const FIELD_LABEL = 'text-[10px] uppercase tracking-widest text-muted-foreground'
+const FIELD_LABEL = 'text-[11px] uppercase tracking-widest text-muted-foreground'
 const EASE = [0.16, 1, 0.3, 1] as const
 
 /** A field's name inside a sentence: lower-case in English, the translation as it is in other languages. */
@@ -530,7 +530,7 @@ Keep the result under 240 characters. Return only the answer.`
                     <PlugsConnected className="h-4 w-4 shrink-0 text-primary" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="text-[13px] text-foreground">
+                    <p className="text-sm text-foreground">
                       {connectorReady
                         ? `${recommendedConnector} is connected`
                         : `Connect ${recommendedConnector} for direct access`}

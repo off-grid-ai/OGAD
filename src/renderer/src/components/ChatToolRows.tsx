@@ -194,7 +194,7 @@ function SearchPassageList({
           <li key={key}>
             <Collapsible open={open === key} onOpenChange={(next) => setOpen(next ? key : null)}>
               <CollapsibleTrigger className="group flex w-full min-w-0 items-baseline gap-1 py-2 text-left text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
-                <span className="shrink-0 rounded-sm bg-muted px-1 font-mono text-[10px] leading-4 tabular-nums">
+                <span className="shrink-0 rounded-sm bg-muted px-1 font-mono text-xs leading-4 tabular-nums">
                   {passage.id}
                 </span>
                 <span className="min-w-0 max-w-[45%] shrink truncate text-foreground">
@@ -781,7 +781,7 @@ function WorkTrigger({
   return (
     <CollapsibleTrigger
       aria-label={label}
-      className="group inline-flex h-7 max-w-full items-center gap-1 rounded-md border border-border/60 bg-card/50 pl-2 pr-2 text-[12px] font-medium text-muted-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.03)] transition-[color,background-color,border-color,transform] duration-150 ease-out hover:border-border hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.97] data-[state=open]:border-border data-[state=open]:text-foreground motion-reduce:transition-none motion-reduce:active:scale-100"
+      className="group inline-flex h-7 max-w-full items-center gap-1 rounded-md border border-border/60 bg-card/50 pl-2 pr-2 text-xs font-medium text-muted-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.03)] transition-[color,background-color,border-color,transform] duration-150 ease-out hover:border-border hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.97] data-[state=open]:border-border data-[state=open]:text-foreground motion-reduce:transition-none motion-reduce:active:scale-100"
     >
       {STATE_GLYPHS[state]}
       {state === 'working' && !reduceMotion ? (
@@ -795,7 +795,7 @@ function WorkTrigger({
         // A single step needs no tally. The count is visual; the name stays the state alone.
         <span
           aria-hidden="true"
-          className="rounded-sm bg-muted px-1 font-mono text-[10px] leading-4 tabular-nums text-muted-foreground transition-colors group-hover:text-foreground"
+          className="rounded-sm bg-muted px-1 font-mono text-xs leading-4 tabular-nums text-muted-foreground transition-colors group-hover:text-foreground"
         >
           {count}
         </span>

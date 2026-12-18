@@ -407,7 +407,7 @@ function RequestDetail({
           ))}
         </section>
       )}
-      <p className="break-all text-[11px] text-muted-foreground">
+      <p className="break-all text-xs text-muted-foreground">
         {record.id}
         {record.parentId ? ` · Parent ${record.parentId}` : ''}
       </p>
@@ -853,7 +853,7 @@ export function AIRequestLogs({
                       <EmptyMedia variant="icon">
                         <ListMagnifyingGlass aria-hidden />
                       </EmptyMedia>
-                      <EmptyTitle className="text-[13px] font-normal">No requests</EmptyTitle>
+                      <EmptyTitle className="text-sm font-normal">No requests</EmptyTitle>
                       <EmptyDescription className="max-w-xs">
                         {search ||
                         modality !== 'all' ||
@@ -891,7 +891,7 @@ export function AIRequestLogs({
                         ].map(([label, align]) => (
                           <th
                             key={label}
-                            className={`border-b border-border/60 bg-background/80 px-4 pb-2 pt-2 font-mono text-[10px] font-normal uppercase tracking-[0.18em] text-muted-foreground backdrop-blur-md ${align}`}
+                            className={`border-b border-border/60 bg-background/80 px-4 pb-2 pt-2 font-mono text-[11px] font-normal uppercase tracking-[0.18em] text-muted-foreground backdrop-blur-md ${align}`}
                           >
                             {label}
                           </th>
@@ -927,7 +927,7 @@ export function AIRequestLogs({
                             }}
                             className="group block w-full min-w-0 text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
                           >
-                            <span className="block truncate text-[11px] text-muted-foreground">
+                            <span className="block truncate text-xs text-muted-foreground">
                               {labels[row.modality]}
                               {row.source ? ` · ${row.source}` : ''}
                               {row.keyName ? ` · ${row.keyName}` : ''}
@@ -939,7 +939,7 @@ export function AIRequestLogs({
                                 query={debouncedSearch.trim()}
                               />
                             </span>
-                            <span className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
+                            <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
                               <span
                                 aria-hidden
                                 className={`size-1.5 shrink-0 rounded-full ${STATUS_DOT[row.status] ?? 'bg-muted-foreground/50'}`}
@@ -953,7 +953,7 @@ export function AIRequestLogs({
                             </span>
                           </button>
                         </td>
-                        <td className="px-4 py-3 text-right align-top font-mono text-[11px] tabular-nums text-muted-foreground">
+                        <td className="px-4 py-3 text-right align-top font-mono text-xs tabular-nums text-muted-foreground">
                           <time className="block">
                             {new Date(row.startedAt).toLocaleTimeString()}
                           </time>
@@ -980,7 +980,7 @@ export function AIRequestLogs({
                 <CaretLeft />
               </Button>
             </IconTip>
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               {page.total ? `${offset + 1}-${Math.min(offset + 30, page.total)}` : '0'}
             </span>
             <IconTip label="Next">
@@ -1042,7 +1042,7 @@ export function AIRequestLogs({
           </div>
         </div>
       </div>
-      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 text-[11px] text-muted-foreground">
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
         <div className="max-w-xl space-y-1">
           <p className="flex items-center gap-2">
             <HardDrives />

@@ -34,8 +34,8 @@ function DetailBlock({
   if (!value) return null
   return (
     <div>
-      <p className="text-[10px] uppercase tracking-widest text-muted-foreground">{label}</p>
-      <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-[10px] leading-relaxed text-muted-foreground">
+      <p className="text-[11px] uppercase tracking-widest text-muted-foreground">{label}</p>
+      <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-muted-foreground">
         {value}
       </pre>
     </div>
@@ -56,7 +56,7 @@ export function ComputerUseStepDetails({
   return (
     <>
       <div className="mt-3 space-y-0.5 border-t border-border pt-3">
-        <p className="mb-1 text-[10px] uppercase tracking-widest text-muted-foreground">
+        <p className="mb-1 text-[11px] uppercase tracking-widest text-muted-foreground">
           Computer Use details
         </p>
         {details.map((detail, index) => {
@@ -80,7 +80,7 @@ export function ComputerUseStepDetails({
                   Step {index + 1} | {stepSummary}
                 </span>
                 <span
-                  className={`shrink-0 font-mono text-[11px] tabular-nums ${
+                  className={`shrink-0 font-mono text-xs tabular-nums ${
                     detail.execution?.status === 'failed' ? 'text-red-500' : 'text-muted-foreground'
                   }`}
                 >

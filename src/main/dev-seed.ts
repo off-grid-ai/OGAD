@@ -53,7 +53,7 @@ serves text, vision, image, voice, and speech — no cloud, no accounts, no API 
 const HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
   body{margin:0;font-family:ui-monospace,Menlo,monospace;background:#0a0a0a;color:#fff;
        display:flex;align-items:center;justify-content:center;height:100vh}
-  h1{font-size:44px;background:linear-gradient(90deg,#fff,#34D399);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+  h1{font-size:40px;background:linear-gradient(90deg,#fff,#34D399);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
   p{color:#a3a3a3}a{background:#059669;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none}
 </style></head><body><div style="text-align:center">
   <h1>Off Grid AI</h1><p>Private, on-device AI. No cloud, no accounts.</p><a href="#">Download for macOS</a>

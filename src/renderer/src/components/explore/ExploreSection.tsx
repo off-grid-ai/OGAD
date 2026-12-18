@@ -68,7 +68,7 @@ export function ExploreSection({
                 <Icon className="h-4 w-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <h3 className="truncate text-[13px] text-foreground">{section.title}</h3>
+                <h3 className="truncate text-sm text-foreground">{section.title}</h3>
                 <p className="truncate text-xs text-muted-foreground">{section.teaches}</p>
               </div>
               <span className="shrink-0 self-start text-xs text-muted-foreground">
@@ -93,7 +93,7 @@ export function ExploreSection({
                   <preset.icon className="h-4 w-4 shrink-0 text-muted-foreground transition-colors duration-300 group-hover:text-primary" />
                   <div className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-center gap-2">
-                      <span className="truncate text-[13px] text-foreground transition-transform duration-300 group-hover:translate-x-0.5">
+                      <span className="truncate text-sm text-foreground transition-transform duration-300 group-hover:translate-x-0.5">
                         {preset.title}
                       </span>
                       {preset.requires ? (

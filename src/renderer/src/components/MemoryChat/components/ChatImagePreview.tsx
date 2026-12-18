@@ -9,7 +9,7 @@ function ImageMetadata({
 }>): React.JSX.Element | null {
   if (!metadata) return null
   return (
-    <p aria-label="Image generation metadata" className="mt-1 text-[10px] text-neutral-600">
+    <p aria-label="Image generation metadata" className="mt-1 text-xs text-neutral-600">
       {metadata.width} × {metadata.height} · {metadata.steps} steps · CFG {metadata.cfgScale} · seed{' '}
       {metadata.seed}
       {metadata.model ? ` · ${modelDisplayName(metadata.model)}` : ''}

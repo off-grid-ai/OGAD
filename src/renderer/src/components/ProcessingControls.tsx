@@ -90,7 +90,7 @@ function RuntimeResidencySection(): React.ReactElement {
               </span>
               <span className="flex shrink-0 items-center gap-2">
                 <span
-                  className={`text-[11px] tabular-nums transition-colors duration-300 ${resident ? 'text-emerald-400' : 'text-neutral-500'}`}
+                  className={`text-xs tabular-nums transition-colors duration-300 ${resident ? 'text-emerald-400' : 'text-neutral-500'}`}
                 >
                   <TextMorph as="span">{residencyStatusText(row, resident)}</TextMorph>
                 </span>

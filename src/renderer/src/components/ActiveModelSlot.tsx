@@ -262,7 +262,7 @@ export function ActiveModelSlot(props: {
               }`}
             >
               <span className="flex min-w-0 items-center gap-2">
-                <span className="block truncate text-[13px] text-neutral-100">
+                <span className="block truncate text-sm text-neutral-100">
                   {active ? active.name : 'None selected'}
                 </span>
                 {remoteMark}

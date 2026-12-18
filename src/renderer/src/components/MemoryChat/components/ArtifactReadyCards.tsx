@@ -53,7 +53,7 @@ function ReadyCard({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-xs text-neutral-100">{label}</span>
-          <span className="block truncate text-[11px] text-neutral-500">
+          <span className="block truncate text-xs text-neutral-500">
             Ready{ready.chatTitle ? ` · ${ready.chatTitle}` : ''}
           </span>
         </span>

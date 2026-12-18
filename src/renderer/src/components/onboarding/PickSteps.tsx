@@ -101,7 +101,7 @@ function groupIsPro(id: OnboardingGroupId): boolean {
 
 export function ProTag(): JSX.Element {
   return (
-    <span className="shrink-0 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+    <span className="shrink-0 font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
       Pro
     </span>
   )
@@ -205,7 +205,7 @@ export function FeaturesStep({
             >
               <h3
                 id={`onboarding-parts-${g.id}`}
-                className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground"
+                className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground"
               >
                 {g.name}
               </h3>

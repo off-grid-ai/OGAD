@@ -386,7 +386,7 @@ function VoiceSettingsTabBody(): React.JSX.Element {
   )
   const testVoiceError =
     testState === 'error' ? (
-      <p className="pb-2 text-[11px] text-red-400">
+      <p className="pb-2 text-xs text-red-400">
         Could not play this voice. Check your audio output and retry.
       </p>
     ) : null

@@ -169,7 +169,7 @@ export function SkillsPanel({
     <SidePanel ariaLabel="Skills" onClose={onClose} className="w-[30vw] min-w-[420px]">
       <div className="flex items-center justify-between border-b border-neutral-800 px-4 py-3">
         <div className="flex items-center gap-2 text-sm text-neutral-200">
-          <span className="rounded-sm bg-neutral-800 px-2 py-0.5 text-[10px] uppercase tracking-wide text-green-500">
+          <span className="rounded-sm bg-neutral-800 px-2 py-0.5 text-[11px] uppercase tracking-wide text-green-500">
             Skills
           </span>
           <span className="truncate">
@@ -207,7 +207,7 @@ export function SkillsPanel({
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {draft ? (
           <div className="flex flex-col gap-3">
-            <label className="text-[10px] uppercase tracking-wide text-neutral-500">
+            <label className="text-[11px] uppercase tracking-wide text-neutral-500">
               Name <span className="text-neutral-600">(invoke with /name)</span>
             </label>
             <input
@@ -217,7 +217,7 @@ export function SkillsPanel({
               placeholder="proofread"
               className="rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs text-neutral-200 placeholder-neutral-600 outline-none focus:border-green-500"
             />
-            <label className="text-[10px] uppercase tracking-wide text-neutral-500">
+            <label className="text-[11px] uppercase tracking-wide text-neutral-500">
               Description
             </label>
             <input
@@ -226,7 +226,7 @@ export function SkillsPanel({
               placeholder="What this skill does (shown in the / menu)"
               className="rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs text-neutral-200 placeholder-neutral-600 outline-none focus:border-green-500"
             />
-            <label className="text-[10px] uppercase tracking-wide text-neutral-500">
+            <label className="text-[11px] uppercase tracking-wide text-neutral-500">
               Instructions
             </label>
             <textarea
@@ -242,7 +242,7 @@ export function SkillsPanel({
             {isProBuild && (
               <>
                 <div className="mt-2 rounded-md border border-neutral-800 bg-neutral-900/30 p-3">
-                  <label className="text-[10px] uppercase tracking-wide text-neutral-500">
+                  <label className="text-[11px] uppercase tracking-wide text-neutral-500">
                     Automation{' '}
                     <span className="text-neutral-600">(optional — run this skill on its own)</span>
                   </label>
@@ -296,7 +296,7 @@ export function SkillsPanel({
 
                   {draft.triggerKind && (
                     <>
-                      <label className="mt-3 block text-[10px] uppercase tracking-wide text-neutral-500">
+                      <label className="mt-3 block text-[11px] uppercase tracking-wide text-neutral-500">
                         Action <span className="text-neutral-600">(what to do when it fires)</span>
                       </label>
                       <textarea

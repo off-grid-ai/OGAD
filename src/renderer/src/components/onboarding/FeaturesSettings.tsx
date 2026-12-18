@@ -59,18 +59,18 @@ function Row({
         <span className="flex items-center gap-2">
           <span
             id={nameId}
-            className={cn('text-[13px]', on ? 'text-neutral-200' : 'text-neutral-500')}
+            className={cn('text-sm', on ? 'text-neutral-200' : 'text-neutral-500')}
           >
             {t(row.name)}
           </span>
           {row.part && tierOf(row.part, 'desktop') === 'pro' ? <ProTag /> : null}
           {readiness?.ready ? (
-            <span className="font-mono text-[10px] uppercase tracking-widest text-green-500">
+            <span className="font-mono text-[11px] uppercase tracking-widest text-green-500">
               {t('Ready')}
             </span>
           ) : null}
         </span>
-        <span id={doesId} className="mt-0.5 block text-[11.5px] leading-relaxed text-neutral-500">
+        <span id={doesId} className="mt-0.5 block text-xs leading-relaxed text-neutral-500">
           {t(row.does)}
         </span>
       </span>
@@ -178,7 +178,7 @@ export function FeaturesSettings({
             >
               <h4
                 id={`features-${group.id}`}
-                className="mb-1 font-mono text-[10px] uppercase tracking-widest text-neutral-500"
+                className="mb-1 font-mono text-[11px] uppercase tracking-widest text-neutral-500"
               >
                 {t(group.name)}
               </h4>

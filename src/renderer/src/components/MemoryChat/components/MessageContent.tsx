@@ -27,7 +27,7 @@ function IncomingFileRowsComponent({
           className="mb-2 flex w-fit items-center gap-2 rounded-md border border-neutral-800 bg-neutral-900/40 px-2 py-1"
         >
           <LoadingDots size="small" />
-          <span className="max-w-[16rem] truncate text-[10px] text-neutral-400">
+          <span className="max-w-[16rem] truncate text-xs text-neutral-400">
             {incoming.name}
           </span>
         </motion.div>
@@ -46,7 +46,7 @@ function ArrivingFromPeerComponent({
       data-testid="arriving-from-peer"
       className="mb-5 flex flex-col items-end gap-1"
     >
-      <span className="text-[11px] text-neutral-400">Still arriving from your other device</span>
+      <span className="text-xs text-neutral-400">Still arriving from your other device</span>
       <IncomingFileRows files={files} />
     </div>
   )
@@ -100,7 +100,7 @@ function MessageAttachmentsComponent({
             disabled={!viewable}
             onClick={() => onOpenAttachment(attachment)}
             title={viewable ? 'Click to view' : undefined}
-            className="flex items-center gap-1 rounded-md bg-neutral-700/60 px-2 py-1 text-[10px] text-neutral-200 transition-colors enabled:cursor-pointer enabled:hover:bg-neutral-600/60"
+            className="flex items-center gap-1 rounded-md bg-neutral-700/60 px-2 py-1 text-xs text-neutral-200 transition-colors enabled:cursor-pointer enabled:hover:bg-neutral-600/60"
           >
             <Paperclip className="h-3 w-3 text-neutral-400" />
             <span className="max-w-[12rem] truncate">{attachment.name}</span>

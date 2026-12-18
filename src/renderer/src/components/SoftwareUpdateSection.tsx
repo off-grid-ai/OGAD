@@ -439,7 +439,7 @@ export function SoftwareUpdateSection(): React.ReactElement {
               <ProgressIndicator className="bg-emerald-500 duration-150" />
             </ProgressTrack>
           </Progress>
-          <div className="mt-1 text-[11px] tabular-nums text-neutral-600">
+          <div className="mt-1 text-xs tabular-nums text-neutral-600">
             {presentedProgress?.totalBytes !== undefined
               ? `${formatStorageBytes(presentedProgress.currentBytes)} / ${formatStorageBytes(presentedProgress.totalBytes)}`
               : 'Total size unavailable'}

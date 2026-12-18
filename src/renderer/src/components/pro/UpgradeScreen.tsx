@@ -315,7 +315,7 @@ export function UpgradeScreen({
 
           {/* Everything Pro includes — the other gated tabs */}
           <div className="mt-1 border-t border-neutral-800 pt-4">
-            <div className="mb-2 text-[10px] uppercase tracking-widest text-neutral-600">
+            <div className="mb-2 text-[11px] uppercase tracking-widest text-neutral-600">
               Everything in Pro
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-500">
@@ -338,7 +338,7 @@ export function UpgradeScreen({
         <aside className="flex flex-col gap-4 rounded-xl border border-neutral-800 bg-neutral-900/40 p-5 lg:sticky lg:top-0">
           {comingSoon ? (
             <>
-              <div className="text-[10px] uppercase tracking-widest text-neutral-500">
+              <div className="text-[11px] uppercase tracking-widest text-neutral-500">
                 You have Pro
               </div>
               <p className="text-sm leading-relaxed text-neutral-300">
@@ -346,7 +346,7 @@ export function UpgradeScreen({
                   ? `This feature is coming soon to Linux. ${linuxAvailable} are available now. Your license also works on Windows and macOS.`
                   : `Your license covers desktop and mobile - up to 5 devices. This feature is not on your ${deviceNoun()} yet.`}
               </p>
-              <p className="text-[11px] leading-relaxed text-neutral-600">
+              <p className="text-xs leading-relaxed text-neutral-600">
                 Core features work on your {deviceNoun()} today.
               </p>
               <div className="border-t border-neutral-800" />
@@ -364,7 +364,7 @@ export function UpgradeScreen({
                   <span className="block text-xs font-medium text-neutral-200">
                     Use Pro on Windows, Linux, or macOS
                   </span>
-                  <span className="mt-0.5 block text-[11px] leading-tight text-neutral-500">
+                  <span className="mt-0.5 block text-xs leading-tight text-neutral-500">
                     Install Off Grid AI Desktop on Windows, Linux, or macOS and use the same
                     license.
                   </span>
@@ -376,7 +376,7 @@ export function UpgradeScreen({
             <>
               {/* State platform availability before offering a purchase. */}
               {platformNotice && (
-                <div className="flex items-start gap-2 rounded-lg border border-neutral-700 bg-neutral-800/50 px-3 py-3 text-[11px] leading-relaxed text-neutral-300">
+                <div className="flex items-start gap-2 rounded-lg border border-neutral-700 bg-neutral-800/50 px-3 py-3 text-xs leading-relaxed text-neutral-300">
                   <Clock weight="fill" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-neutral-400" />
                   <span>
                     <span className="font-medium text-neutral-200">
@@ -391,7 +391,7 @@ export function UpgradeScreen({
               <LicenceNotice />
               {(!linux || !f || linuxFeatureAvailable) && (
                 <>
-                  <div className="text-[10px] uppercase tracking-widest text-neutral-500">
+                  <div className="text-[11px] uppercase tracking-widest text-neutral-500">
                     Unlock Pro
                   </div>
                   <Button
@@ -404,7 +404,7 @@ export function UpgradeScreen({
                   >
                     Get Pro <ArrowSquareOut weight="bold" className="h-4 w-4" />
                   </Button>
-                  <p className="text-[11px] leading-relaxed text-neutral-600">
+                  <p className="text-xs leading-relaxed text-neutral-600">
                     One-time purchase. Runs on your device, with no subscription, no cloud and no
                     account.
                   </p>
@@ -437,7 +437,7 @@ export function UpgradeScreen({
               <span className="block text-xs font-medium text-neutral-200">
                 {productAction({ product: 'mobile' }).label}
               </span>
-              <span className="mt-0.5 block text-[11px] leading-tight text-neutral-500">
+              <span className="mt-0.5 block text-xs leading-tight text-neutral-500">
                 {linux
                   ? 'Off Grid AI Mobile is available on your phone.'
                   : 'Your license covers your phone too. Install it, then scan the code in Sync to pair.'}
@@ -460,7 +460,7 @@ export function UpgradeScreen({
               <span className="block text-xs font-medium text-neutral-200">
                 {productAction({ product: 'extension' }).label}
               </span>
-              <span className="mt-0.5 block text-[11px] leading-tight text-neutral-500">
+              <span className="mt-0.5 block text-xs leading-tight text-neutral-500">
                 Chat, your vault and Scribe in your browser. Included in Pro.
               </span>
             </span>

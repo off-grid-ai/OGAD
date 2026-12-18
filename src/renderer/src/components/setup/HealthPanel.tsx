@@ -150,7 +150,7 @@ export function HealthPanel(): React.ReactElement {
             onClick={() => void freeEngine()}
             disabled={freeing}
             title="Stop the chat engine and free its model port (for LM Studio or another tool) without quitting the app"
-            className="text-[11px] text-neutral-500 transition-colors hover:text-white active:scale-95 disabled:opacity-50"
+            className="text-xs text-neutral-500 transition-colors hover:text-white active:scale-95 disabled:opacity-50"
           >
             <TextMorph as="span">{freeing ? 'Freeing...' : 'Free engine'}</TextMorph>
           </button>
@@ -207,10 +207,10 @@ export function HealthPanel(): React.ReactElement {
                     <StatusIcon status={c.status} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-mono text-[11px] text-neutral-200">{c.label}</div>
+                    <div className="truncate font-mono text-xs text-neutral-200">{c.label}</div>
                     {isModel && (
                       <div
-                        className="break-words text-[10px] text-neutral-500"
+                        className="break-words text-xs text-neutral-500"
                         title={backend?.detail}
                       >
                         {runtimeBackendLabel(backend)}
@@ -218,11 +218,11 @@ export function HealthPanel(): React.ReactElement {
                       </div>
                     )}
                     {c.detail && (
-                      <div className="truncate text-[10px] text-neutral-600">{c.detail}</div>
+                      <div className="truncate text-xs text-neutral-600">{c.detail}</div>
                     )}
                   </div>
                   {c.port && (
-                    <span className="shrink-0 font-mono text-[9px] text-neutral-600">
+                    <span className="shrink-0 font-mono text-xs text-neutral-600">
                       :{c.port}
                     </span>
                   )}
@@ -261,7 +261,7 @@ export function HealthPanel(): React.ReactElement {
         {restartError && (
           <div
             role="alert"
-            className="border-t border-neutral-800/60 px-4 py-2 text-[10px] text-neutral-300"
+            className="border-t border-neutral-800/60 px-4 py-2 text-xs text-neutral-300"
           >
             {restartError}
           </div>
@@ -270,14 +270,14 @@ export function HealthPanel(): React.ReactElement {
         {freeMsg && (
           <LiveStatus
             as="div"
-            className="border-t border-neutral-800/60 px-4 py-2 text-[10px] text-neutral-400"
+            className="border-t border-neutral-800/60 px-4 py-2 text-xs text-neutral-400"
           >
             {freeMsg}
           </LiveStatus>
         )}
 
         {health && (
-          <div className="border-t border-neutral-800/60 px-4 py-2 text-[10px] text-neutral-600">
+          <div className="border-t border-neutral-800/60 px-4 py-2 text-xs text-neutral-600">
             {health.ramGb} GB RAM
             {health.activeModelName ? ` · active: ${health.activeModelName}` : ''}
           </div>

@@ -22,7 +22,7 @@ function ImageMemoryRetryActionComponent({
   if (!retry) return null
   return (
     <div className="mt-2 flex items-center gap-2 border-t border-border pt-2">
-      <p className="min-w-0 flex-1 text-[10px] text-muted-foreground">
+      <p className="min-w-0 flex-1 text-xs text-muted-foreground">
         Running this model may make your {deviceNoun()} unresponsive.
       </p>
       <Button
@@ -74,7 +74,7 @@ function ArtifactCardComponent({
         <span className="block truncate text-xs text-neutral-200">{label}</span>
         {/* A finished artifact is its name; the icon says what kind it is. */}
         {building || artifact.partial ? (
-          <span className="block text-[11px] text-neutral-500">
+          <span className="block text-xs text-neutral-500">
             {building ? (
               <TextShimmer as="span">Building. Open to watch it render</TextShimmer>
             ) : (

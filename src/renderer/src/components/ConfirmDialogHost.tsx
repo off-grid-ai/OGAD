@@ -24,9 +24,9 @@ export function ConfirmDialogHost(): React.JSX.Element {
     >
       <AlertDialogPopup className="sm:max-w-md" aria-label={shown?.title}>
         <AlertDialogHeader>
-          <AlertDialogTitle className="text-[17px] font-normal">{shown?.title}</AlertDialogTitle>
+          <AlertDialogTitle className="text-base font-normal">{shown?.title}</AlertDialogTitle>
           {shown?.description && (
-            <AlertDialogDescription className="text-[13px] whitespace-pre-line">
+            <AlertDialogDescription className="text-sm whitespace-pre-line">
               {shown.description}
             </AlertDialogDescription>
           )}

@@ -386,7 +386,7 @@
 }
 
 .orbital-center-icon {
-  font-size: 36px;
+  font-size: 40px;
   filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.3));
 }
 
@@ -742,7 +742,7 @@
 .nav-btn {
   padding: 12px 32px;
   border-radius: 14px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -780,7 +780,7 @@
 /* Get Started button - extra special */
 .nav-btn-start {
   padding: 16px 40px;
-  font-size: 17px;
+  font-size: 16px;
   background: var(--gradient-primary);
   background-size: 200% 200%;
   animation: gradient-shift 3s ease infinite;

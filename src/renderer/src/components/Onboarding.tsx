@@ -305,7 +305,7 @@ export function Onboarding({ onComplete }: OnboardingProps): JSX.Element {
                   animate={{ opacity: 1, y: 0 }}
                   exit={reducedMotion ? undefined : { opacity: 0, y: -4 }}
                   transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-                  className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground"
+                  className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground"
                 >
                   {stepLabel(steps[currentStep]!.id)}
                 </motion.span>

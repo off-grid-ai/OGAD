@@ -34,7 +34,7 @@ function MemoryBar({
   const percent = budget > 0 ? Math.min(100, Math.round((used / budget) * 100)) : 100
   return (
     <div className="min-w-0 flex-1">
-      <div className="mb-1 flex items-baseline justify-between text-[10px] text-neutral-500">
+      <div className="mb-1 flex items-baseline justify-between text-xs text-neutral-500">
         <span className="uppercase tracking-widest">{label}</span>
         <span className={cn('tabular-nums', over ? 'text-red-400' : 'text-neutral-300')}>
           {used.toFixed(1)} / {budget.toFixed(1)} GB
@@ -75,13 +75,13 @@ function KeepLoadedRow({
         />
         <span className="min-w-0 flex-1 truncate text-xs text-neutral-200">{name}</span>
         {place && (
-          <span className="shrink-0 text-[10px] tabular-nums text-neutral-500">
+          <span className="shrink-0 text-xs tabular-nums text-neutral-500">
             {(place.gpuGb + place.ramGb).toFixed(1)} GB
             {place.nCpuMoe > 0 ? ' · experts on CPU' : ''}
           </span>
         )}
         {live && (
-          <Badge variant="outline" className={cn('shrink-0 text-[10px]', STATUS_TONE[live])}>
+          <Badge variant="outline" className={cn('shrink-0 text-xs', STATUS_TONE[live])}>
             {live}
           </Badge>
         )}
@@ -141,7 +141,7 @@ export function GatewayKeepLoaded(): React.ReactElement | null {
 
   if (!state) return null
   if (!state.candidates.length) {
-    return <p className="text-[11px] text-neutral-500">Download a chat model to keep it loaded.</p>
+    return <p className="text-xs text-neutral-500">Download a chat model to keep it loaded.</p>
   }
 
   const toggle = (id: string, checked: boolean): void =>
@@ -191,14 +191,14 @@ export function GatewayKeepLoaded(): React.ReactElement | null {
             budget={plan.ramBudgetGb}
             over={!fits && plan.reason === 'memory' && plan.ramUsedGb > plan.ramBudgetGb}
           />
-          <span className="text-[10px] tabular-nums text-neutral-500">
+          <span className="text-xs tabular-nums text-neutral-500">
             {plan.threadsTotal} threads
           </span>
         </div>
       )}
 
       {(plan?.message || routerMessage) && (
-        <p role="alert" className="flex items-center gap-1 text-[11px] text-red-400">
+        <p role="alert" className="flex items-center gap-1 text-xs text-red-400">
           <WarningIcon aria-hidden="true" />
           {dirty ? plan?.message : (routerMessage ?? plan?.message)}
         </p>

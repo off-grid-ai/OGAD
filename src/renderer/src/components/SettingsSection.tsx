@@ -50,9 +50,9 @@ export function SettingsSection(props: {
     >
       <CollapsibleTrigger className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-neutral-900/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-500/60">
         <span className="min-w-0">
-          <span className="block text-[13px] font-medium text-neutral-200">{props.title}</span>
+          <span className="block text-sm font-medium text-neutral-200">{props.title}</span>
           {props.summary ? (
-            <span className="mt-0.5 block truncate text-[11.5px] text-neutral-500">
+            <span className="mt-0.5 block truncate text-xs text-neutral-500">
               {props.summary}
             </span>
           ) : null}

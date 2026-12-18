@@ -4,7 +4,7 @@ import { Card } from '@offgrid/operator-ui/operator/coss/card'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
-const FIELD_LABEL = 'text-[10px] uppercase tracking-widest text-muted-foreground'
+const FIELD_LABEL = 'text-[11px] uppercase tracking-widest text-muted-foreground'
 const FIELD_CONTROL =
   'mt-2 w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs normal-case tracking-normal text-foreground outline-none transition-[border-color,box-shadow] duration-300 focus:border-primary focus:ring-[3px] focus:ring-primary/15'
 

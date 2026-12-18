@@ -114,8 +114,8 @@ export function SettingsCard({
                   <CaretLeft className="h-3 w-3" /> All settings
                 </span>
               ) : null}
-              <h3 className="text-[13px] font-medium text-white">{title}</h3>
-              {!open && <p className="mt-0.5 text-[11.5px] text-neutral-500">{summary}</p>}
+              <h3 className="text-sm font-medium text-white">{title}</h3>
+              {!open && <p className="mt-0.5 text-xs text-neutral-500">{summary}</p>}
             </div>
             <CaretDown
               className={cn(
@@ -187,8 +187,8 @@ export function ProPlaceholder({
               <LockKey weight="bold" className="h-3 w-3" /> Pro
             </Badge>
           )}
-          <h3 className="mb-0.5 pr-28 text-[13px] font-medium text-neutral-300">{title}</h3>
-          <p className="text-[11.5px] text-neutral-600">{description}</p>
+          <h3 className="mb-0.5 pr-28 text-sm font-medium text-neutral-300">{title}</h3>
+          <p className="text-xs text-neutral-600">{description}</p>
         </motion.div>
       )}
     </AnimatePresence>

@@ -63,7 +63,7 @@ export function SidebarNavigationMenu<Item extends { view: string; label: string
                 }
                 className={`group relative flex h-9 w-full items-center rounded-lg py-2 text-neutral-500 hover:bg-neutral-500/10 hover:text-white ${
                   expanded
-                    ? 'gap-2 px-3 text-left text-[10px] uppercase tracking-[0.14em]'
+                    ? 'gap-2 px-3 text-left text-[11px] uppercase tracking-[0.14em]'
                     : `justify-center px-0 ${activeItem && !open ? 'text-emerald-400' : ''}`
                 }`}
               >
@@ -71,7 +71,7 @@ export function SidebarNavigationMenu<Item extends { view: string; label: string
                   <>
                     <span className="min-w-0 flex-1 truncate">{group.label}</span>
                     {!open && activeItem ? (
-                      <span className="max-w-[7rem] truncate text-[9px] tracking-[0.08em] text-emerald-400">
+                      <span className="max-w-[7rem] truncate text-xs tracking-[0.08em] text-emerald-400">
                         {activeItem.label}
                       </span>
                     ) : null}

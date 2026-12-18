@@ -221,7 +221,7 @@ export function WorkspaceSettingsSection(): React.JSX.Element | null {
               </button>
             ))}
           </div>
-          <p className="mt-1 text-[11.5px] text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             {MODE_LABELS[settings.mode].detail} Deleting always asks.
           </p>
         </SettingsRow>

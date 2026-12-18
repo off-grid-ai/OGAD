@@ -131,7 +131,7 @@ export function WebSearchSettings(): React.JSX.Element {
 
       {needs === 'address' && (
         <label className="mt-3 block">
-          <span className="mb-1 block font-mono text-[10px] uppercase tracking-wide text-neutral-500">
+          <span className="mb-1 block font-mono text-[11px] uppercase tracking-wide text-neutral-500">
             {WEB_SEARCH_COPY.addressLabel}
           </span>
           <Input
@@ -164,7 +164,7 @@ export function WebSearchSettings(): React.JSX.Element {
           </div>
         ) : (
           <label className="mt-3 block">
-            <span className="mb-1 block font-mono text-[10px] uppercase tracking-wide text-neutral-500">
+            <span className="mb-1 block font-mono text-[11px] uppercase tracking-wide text-neutral-500">
               {WEB_SEARCH_COPY.keyLabel}
             </span>
             <Input

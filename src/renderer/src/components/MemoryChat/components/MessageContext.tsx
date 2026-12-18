@@ -92,12 +92,12 @@ function UnifiedContextSectionComponent({
   const others = indexed.filter((entry) => entry.item.kind !== 'attachment')
   return (
     <div className="mb-3">
-      <div className="mb-2 text-[10px] uppercase tracking-wide text-neutral-600">
+      <div className="mb-2 text-[11px] uppercase tracking-wide text-neutral-600">
         Sources ({items.length}) — cited as [S#]
       </div>
       {[...documentGroups].map(([name, group]) => (
         <div key={name} className="mb-2 overflow-hidden rounded-md border border-neutral-800">
-          <div className="truncate border-b border-neutral-800 px-2 py-1 text-[11px] font-medium text-neutral-300">
+          <div className="truncate border-b border-neutral-800 px-2 py-1 text-xs font-medium text-neutral-300">
             {name}
           </div>
           <ul className="divide-y divide-neutral-800/70">
@@ -106,7 +106,7 @@ function UnifiedContextSectionComponent({
                 <button
                   type="button"
                   onClick={() => openUnifiedContext(item, navigation, answer)}
-                  className="flex w-full items-baseline gap-2 px-2 py-1 text-left text-[11px] text-neutral-400 transition-colors hover:bg-green-500/5 hover:text-neutral-200"
+                  className="flex w-full items-baseline gap-2 px-2 py-1 text-left text-xs text-neutral-400 transition-colors hover:bg-green-500/5 hover:text-neutral-200"
                 >
                   <span className="shrink-0 font-semibold text-green-500">[S{index + 1}]</span>
                   <span className="shrink-0 text-neutral-500">
@@ -130,7 +130,7 @@ function UnifiedContextSectionComponent({
                 type="button"
                 onClick={() => openUnifiedContext(item, navigation, answer)}
                 title={`${item.kind} · ${item.surface}${item.title ? ` · ${item.title}` : ''}${replaySuffix}`}
-                className="flex flex-col gap-1 overflow-hidden rounded-md border border-neutral-800 p-2 text-left text-[11px] text-neutral-400 transition-colors hover:border-green-500"
+                className="flex flex-col gap-1 overflow-hidden rounded-md border border-neutral-800 p-2 text-left text-xs text-neutral-400 transition-colors hover:border-green-500"
               >
                 {item.kind === 'screen' && item.imagePath ? (
                   <img
@@ -144,12 +144,12 @@ function UnifiedContextSectionComponent({
                 ) : null}
                 <div className="flex items-center gap-1">
                   <span className="font-semibold text-green-500">[S{index + 1}]</span>
-                  <span className="rounded-sm border border-neutral-700 px-1 text-[9px] uppercase tracking-wide text-neutral-500">
+                  <span className="rounded-sm border border-neutral-700 px-1 text-[11px] uppercase tracking-wide text-neutral-500">
                     {item.kind}
                   </span>
                 </div>
                 <span className="line-clamp-2 text-neutral-300">{title}</span>
-                <span className="truncate text-[10px] text-neutral-600">
+                <span className="truncate text-xs text-neutral-600">
                   {item.surface}
                   {replaySuffix}
                 </span>
@@ -170,14 +170,14 @@ function SourceScoresSectionComponent({
   if (!sources?.length) return null
   return (
     <div className="mb-3">
-      <div className="mb-2 text-[10px] uppercase tracking-wide text-neutral-600">
+      <div className="mb-2 text-[11px] uppercase tracking-wide text-neutral-600">
         Sources ({sources.length})
       </div>
       <div className="overflow-hidden rounded-md border border-neutral-800 divide-y divide-neutral-900">
         {sources.slice(0, 8).map((source, index) => (
           <div
             key={`${source.name}-${index}`}
-            className="flex items-center gap-2 px-3 py-2 text-[11px] text-neutral-400"
+            className="flex items-center gap-2 px-3 py-2 text-xs text-neutral-400"
           >
             <span className="min-w-0 flex-1 truncate">{source.name}</span>
             <span className="shrink-0 text-neutral-600">{(source.score * 100).toFixed(0)}%</span>
@@ -198,7 +198,7 @@ function SummariesContextSectionComponent({
   if (!summaries?.length) return null
   return (
     <div className="mb-3">
-      <div className="mb-2 text-[10px] uppercase tracking-wide text-neutral-600">
+      <div className="mb-2 text-[11px] uppercase tracking-wide text-neutral-600">
         Related chats ({summaries.length})
       </div>
       <div className="overflow-hidden rounded-md border border-neutral-800 divide-y divide-neutral-900">
@@ -209,11 +209,11 @@ function SummariesContextSectionComponent({
             onClick={() => onNavigate?.(summary.session_id)}
             className="flex w-full items-baseline gap-2 px-3 py-2 text-left transition-colors hover:bg-neutral-900/60"
           >
-            <span className="line-clamp-2 min-w-0 flex-1 text-[11px] text-neutral-400">
+            <span className="line-clamp-2 min-w-0 flex-1 text-xs text-neutral-400">
               {summary.summary || summary.title || 'Chat'}
             </span>
             {summary.app_name ? (
-              <span className="shrink-0 text-[10px] text-neutral-600">{summary.app_name}</span>
+              <span className="shrink-0 text-xs text-neutral-600">{summary.app_name}</span>
             ) : null}
           </button>
         ))}
@@ -232,7 +232,7 @@ function EntitiesContextSectionComponent({
   if (!entities?.length) return null
   return (
     <div className="mb-3">
-      <div className="mb-2 text-[10px] uppercase tracking-wide text-neutral-600">
+      <div className="mb-2 text-[11px] uppercase tracking-wide text-neutral-600">
         Entities ({entities.length})
       </div>
       <div className="flex flex-wrap gap-1">
@@ -241,7 +241,7 @@ function EntitiesContextSectionComponent({
             key={entity.id || index}
             type="button"
             onClick={() => onNavigate?.(entity.id)}
-            className="rounded-md border border-neutral-800 px-2 py-1 text-[11px] text-neutral-400 transition-colors hover:border-green-500 hover:text-green-500"
+            className="rounded-md border border-neutral-800 px-2 py-1 text-xs text-neutral-400 transition-colors hover:border-green-500 hover:text-green-500"
           >
             {entity.name || 'Entity'}
           </button>

@@ -106,7 +106,7 @@ function EntityCardFull({
     >
       <div className="flex items-center gap-2 mb-2">
         <span className="font-semibold text-white">{entity.name}</span>
-        <span className="px-2 py-0.5 text-[10px] font-semibold uppercase rounded bg-neutral-800 text-neutral-400 border border-neutral-700">
+        <span className="px-2 py-0.5 text-[11px] font-semibold uppercase rounded bg-neutral-800 text-neutral-400 border border-neutral-700">
           {entity.type || 'Unknown'}
         </span>
       </div>
@@ -114,8 +114,8 @@ function EntityCardFull({
         <p className="text-sm text-neutral-300 leading-relaxed">{entity.summary}</p>
       )}
       <div className="flex items-center justify-between mt-3 pt-3 border-t border-neutral-800">
-        <span className="text-[10px] text-neutral-500">{formatTime(entity.updated_at)}</span>
-        <span className="text-[10px] text-neutral-400 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <span className="text-xs text-neutral-500">{formatTime(entity.updated_at)}</span>
+        <span className="text-xs text-neutral-400 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
           View Details
           <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
@@ -145,15 +145,15 @@ function EntityCard({
     >
       <div className="flex items-center gap-2">
         <span className="font-medium text-sm text-white truncate">{entity.name}</span>
-        <span className="px-2 py-0.5 text-[9px] font-semibold uppercase rounded bg-neutral-800 text-neutral-400">
+        <span className="px-2 py-0.5 text-[11px] font-semibold uppercase rounded bg-neutral-800 text-neutral-400">
           {entity.type || 'Unknown'}
         </span>
       </div>
       {entity.summary && (
-        <p className="text-[11px] text-neutral-400 line-clamp-1 mt-1">{entity.summary}</p>
+        <p className="text-xs text-neutral-400 line-clamp-1 mt-1">{entity.summary}</p>
       )}
       <div className="flex items-center gap-2 mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
-        <span className="text-[10px] text-neutral-400 flex items-center gap-1">
+        <span className="text-xs text-neutral-400 flex items-center gap-1">
           View details
           <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
@@ -178,7 +178,7 @@ function SectionActions({
     <>
       <AnimatedNumber
         value={count}
-        className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-neutral-700 text-neutral-300"
+        className="px-2 py-0.5 rounded-full text-xs font-medium bg-neutral-700 text-neutral-300"
       />
       <button
         onClick={onExpand}
@@ -530,7 +530,7 @@ export function ChatDetail({
                       </Empty>
                     )}
                     {entities.length > 3 && (
-                      <p className="text-[10px] text-neutral-500 text-center">
+                      <p className="text-xs text-neutral-500 text-center">
                         +{entities.length - 3} more
                       </p>
                     )}

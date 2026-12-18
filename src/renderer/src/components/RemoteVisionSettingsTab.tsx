@@ -490,7 +490,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
       >
         {/* The section header already names the group; one hint line carries the add action. */}
         <div className="flex items-center justify-between gap-3 py-1">
-          <p className="min-w-0 text-[11.5px] leading-snug text-neutral-500">
+          <p className="min-w-0 text-xs leading-snug text-neutral-500">
             Save model servers once, then switch between them when you need one.
           </p>
           <IconTip label="Add server">
@@ -571,7 +571,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
             </AnimatePresence>
           </div>
         ) : (
-          <p className="pb-1 text-[10px] text-neutral-600">No saved servers.</p>
+          <p className="pb-1 text-xs text-neutral-600">No saved servers.</p>
         )}
       </SettingsSection>
 
@@ -711,7 +711,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                 <button
                   type="button"
                   onClick={() => void window.api.openExternal(keyService.keyPage)}
-                  className="mt-1 text-[11px] text-green-500 hover:underline"
+                  className="mt-1 text-xs text-green-500 hover:underline"
                 >
                   Get a key
                 </button>
@@ -817,20 +817,20 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                             <span className="truncate">{catalogModelName(models, model.id)}</span>
                             <ModelCapabilityIcons model={remoteCapabilitySource(model)} />
                             {model.active ? (
-                              <span className="ml-auto shrink-0 text-[10px] text-green-500">
+                              <span className="ml-auto shrink-0 text-xs text-green-500">
                                 Running
                               </span>
                             ) : null}
                           </span>
                           {catalogModelName(models, model.id) !== model.id ? (
-                            <span className="block truncate text-[9px] text-neutral-600">
+                            <span className="block truncate text-xs text-neutral-600">
                               {model.id}
                             </span>
                           ) : null}
                         </button>
                       ))
                     ) : (
-                      <p className="px-2 py-3 text-[10px] text-neutral-600">No matching models.</p>
+                      <p className="px-2 py-3 text-xs text-neutral-600">No matching models.</p>
                     )}
                   </div>
                 ) : null}
@@ -924,7 +924,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
 
       <div className="mt-3 flex items-center justify-between gap-3 border-t border-neutral-800 pt-3">
         <div className="min-w-0 flex-1">
-          <LiveStatus className="text-[10px] text-neutral-500">{status}</LiveStatus>
+          <LiveStatus className="text-xs text-neutral-500">{status}</LiveStatus>
         </div>
         <button
           type="button"

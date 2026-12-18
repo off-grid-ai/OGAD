@@ -247,7 +247,7 @@ function AskCard({
                     : ask.kind === 'setup'
                       ? 'Set it up'
                       : 'Allow'}
-              <kbd className="ml-1 font-mono text-[10px] opacity-60">↵</kbd>
+              <kbd className="ml-1 font-mono text-xs opacity-60">↵</kbd>
             </Button>
             {ask.kind === 'folder' ? (
               <Button
@@ -297,7 +297,7 @@ function AskCard({
               onClick={no}
             >
               {ask.kind === 'folder' ? 'No' : ask.kind === 'setup' ? 'Not now' : "Don't"}
-              <kbd className="ml-1 font-mono text-[10px] opacity-60">esc</kbd>
+              <kbd className="ml-1 font-mono text-xs opacity-60">esc</kbd>
             </Button>
           </>
         ) : (
@@ -334,12 +334,12 @@ function RunCard({ run }: Readonly<{ run: LiveRun }>): React.JSX.Element {
       <div className="flex items-center gap-2 px-3 py-2 text-sm">
         <span className="font-mono text-primary">$</span>
         <code className="min-w-0 flex-1 truncate font-mono text-xs">{run.command}</code>
-        <span className="font-mono text-[11px] text-muted-foreground">
+        <span className="font-mono text-xs text-muted-foreground">
           {run.shown}
           {run.sandboxed ? '' : ' · no sandbox'}
         </span>
         <span
-          className={`font-mono text-[11px] ${run.ended ? 'text-muted-foreground' : 'text-primary'}`}
+          className={`font-mono text-xs ${run.ended ? 'text-muted-foreground' : 'text-primary'}`}
         >
           {status}
         </span>

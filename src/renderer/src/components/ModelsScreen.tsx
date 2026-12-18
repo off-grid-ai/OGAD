@@ -161,13 +161,13 @@ function Sel({
       <SelectTrigger
         size="sm"
         aria-label={prefix ? prefix.replace(/:\s*$/, '') : (allLabel ?? labelFor(value))}
-        className="min-h-0 w-auto min-w-0 gap-1 rounded px-2 py-1 text-[10px] sm:min-h-0 sm:text-[10px]"
+        className="min-h-0 w-auto min-w-0 gap-1 rounded px-2 py-1 text-xs sm:min-h-0 sm:text-xs"
       >
         <SelectValue>{(key: string) => `${prefix ?? ''}${labelFor(key)}`}</SelectValue>
       </SelectTrigger>
       <SelectPopup>
         {items.map((o) => (
-          <SelectItem key={o.key} value={o.key} className="text-[10px] sm:text-[10px]">
+          <SelectItem key={o.key} value={o.key} className="text-xs sm:text-xs">
             {o.label}
           </SelectItem>
         ))}
@@ -1216,11 +1216,11 @@ export function ModelsScreen({
     const downloadProgress = prog ? projectProgress(prog) : null
     const timeRemaining = downloadProgress ? downloadTimeRemaining(downloadProgress) : null
     const status = comingSoon ? (
-      <span className="text-[10px] text-neutral-500">Available after support is fully tested</span>
+      <span className="text-xs text-neutral-500">Available after support is fully tested</span>
     ) : isActive(m.id) || isInstalled ? null : downloading ? (
       // The percent is NOT in the button: a control whose meaning is "Cancel" is the one place
       // the card's main number should not live.
-      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1 gap-y-0.5 text-[10px] text-neutral-500">
+      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1 gap-y-0.5 text-xs text-neutral-500">
         <span className="text-neutral-300">
           {prog.status === 'queued' ? (
             'Queued'
@@ -1252,7 +1252,7 @@ export function ModelsScreen({
     ) : prog?.status === 'failed' ? (
       // A failure is a STATE of the action row, not a banner under it: reason here, one retry
       // control in the trailing actions.
-      <span className="min-w-0 text-[10px] text-red-400/90" title={prog.error} role="status">
+      <span className="min-w-0 text-xs text-red-400/90" title={prog.error} role="status">
         {downloadFailureText(prog.error)}{' '}
         {downloadFailureFix(prog.error) === 'privacy' && (
           <button
@@ -1301,13 +1301,13 @@ export function ModelsScreen({
           ? 'text-amber-400'
           : 'bg-neutral-800 text-neutral-500'
     return (
-      <span key={t} className={`rounded-sm px-1 py-px text-[8px] uppercase tracking-wide ${cls}`}>
+      <span key={t} className={`rounded-sm px-1 py-px text-[11px] uppercase tracking-wide ${cls}`}>
         {t}
       </span>
     )
   }
   const pickChip = (label: string): React.JSX.Element => (
-    <span className="shrink-0 rounded-sm bg-green-500 px-2 py-px text-[8px] font-semibold uppercase tracking-wide text-black">
+    <span className="shrink-0 rounded-sm bg-green-500 px-2 py-px text-[11px] font-semibold uppercase tracking-wide text-black">
       {label}
     </span>
   )
@@ -1417,9 +1417,9 @@ export function ModelsScreen({
     const metaLine = (
       <>
         {/* Wraps rather than cuts: the size line says what the download costs in full. */}
-        {meta && <div className="mt-0.5 text-[10px] leading-snug text-neutral-600">{meta}</div>}
+        {meta && <div className="mt-0.5 text-xs leading-snug text-neutral-600">{meta}</div>}
         {m.description && (
-          <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-neutral-400">
+          <p className="mt-1 line-clamp-2 text-xs leading-snug text-neutral-400">
             {m.description}
           </p>
         )}
@@ -1449,14 +1449,14 @@ export function ModelsScreen({
           tier === 'wontFit') && (
           <div className="flex flex-wrap items-center gap-1">
             {comingSoon && (
-              <span className="shrink-0 rounded-sm border border-amber-400/60 px-1 py-px text-[8px] uppercase tracking-wide text-amber-400">
+              <span className="shrink-0 rounded-sm border border-amber-400/60 px-1 py-px text-[11px] uppercase tracking-wide text-amber-400">
                 Coming soon
               </span>
             )}
             {recommended && (
               // Prominent FILLED emerald badge — the pick for this machine's RAM,
               // set apart from the outlined capability tags below.
-              <span className="flex shrink-0 items-center gap-0.5 rounded-sm bg-green-500 px-2 py-px text-[8px] font-semibold uppercase tracking-wide text-black">
+              <span className="flex shrink-0 items-center gap-0.5 rounded-sm bg-green-500 px-2 py-px text-[11px] font-semibold uppercase tracking-wide text-black">
                 <IconStarFilled className="h-2 w-2" /> Recommended for you
               </span>
             )}
@@ -1465,7 +1465,7 @@ export function ModelsScreen({
               <span
                 key={fact.label}
                 title={fact.title}
-                className={`rounded-sm px-1 py-px text-[8px] uppercase tracking-wide ${
+                className={`rounded-sm px-1 py-px text-[11px] uppercase tracking-wide ${
                   fact.tone === 'good'
                     ? 'border border-green-500/40 text-green-500'
                     : fact.tone === 'warn'
@@ -1478,7 +1478,7 @@ export function ModelsScreen({
             ))}
             {(tier === 'tight' || tier === 'wontFit') && (
               <span
-                className={`rounded-sm px-2 py-px text-[8px] uppercase tracking-wide ${
+                className={`rounded-sm px-2 py-px text-[11px] uppercase tracking-wide ${
                   tier === 'tight'
                     ? 'border border-amber-400/60 text-amber-400'
                     : 'border border-red-400/60 bg-red-400/10 text-red-400'
@@ -1499,7 +1499,7 @@ export function ModelsScreen({
     const availabilityNote = (
       <>
         {comingSoon && m.availabilityNote && (
-          <p className="text-[9px] leading-relaxed text-neutral-600">{m.availabilityNote}</p>
+          <p className="text-xs leading-relaxed text-neutral-600">{m.availabilityNote}</p>
         )}
       </>
     )
@@ -1510,7 +1510,7 @@ export function ModelsScreen({
     const actionIcons = (
       <div className="flex shrink-0 items-center gap-1">
         {comingSoon ? null : active ? (
-          <span className="flex items-center gap-1 text-[11px] text-green-500">
+          <span className="flex items-center gap-1 text-xs text-green-500">
             <IconCircleCheck className="h-3.5 w-3.5 shrink-0" />{' '}
             {/* A task model says the role it plays, and where: several are active at once. */}
             {(m.kind === 'computer_use' && taskRoles?.badges[m.id]) || 'Active'}
@@ -1523,7 +1523,7 @@ export function ModelsScreen({
             onClick={() => activateModel(m.id)}
             disabled={!!switching}
             aria-busy={switching === m.id || undefined}
-            className="flex items-center gap-1 rounded border border-neutral-700 px-2 py-0.5 text-[10px] text-neutral-300 transition-all duration-150 hover:border-green-500 hover:text-emerald-500 active:scale-95 disabled:opacity-40"
+            className="flex items-center gap-1 rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 transition-all duration-150 hover:border-green-500 hover:text-emerald-500 active:scale-95 disabled:opacity-40"
           >
             {switching === m.id ? (
               <>
@@ -1810,7 +1810,7 @@ export function ModelsScreen({
             label: kind === 'storage' ? 'Storage' : label,
             icon:
               kind === 'storage' ? (
-                <span className="flex items-center gap-1 text-[10px] uppercase tracking-wider">
+                <span className="flex items-center gap-1 text-[11px] uppercase tracking-wider">
                   <IconDatabase className="h-3 w-3" /> Storage
                   {/* Live counts: installed, transferring, queued, and failed. */}
                   <span className="ml-1 font-normal normal-case tracking-normal text-neutral-600">
@@ -1833,7 +1833,7 @@ export function ModelsScreen({
                   )}
                 </span>
               ) : (
-                <span className="text-[10px] uppercase tracking-wider">{label}</span>
+                <span className="text-[11px] uppercase tracking-wider">{label}</span>
               )
           }))}
         />
@@ -1859,17 +1859,17 @@ export function ModelsScreen({
             {searching && <IconLoader2 className="h-3.5 w-3.5 animate-spin text-neutral-500" />}
           </div>
           {switchError && <div role="alert" className="mb-3 text-xs text-neutral-300">{switchError}</div>}
-          <div className="mb-2 text-[10px] uppercase tracking-widest text-neutral-500">Recommended models</div>
+          <div className="mb-2 text-[11px] uppercase tracking-widest text-neutral-500">Recommended models</div>
           <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
             {embeddingChoices?.models.map((model) => (
               <div key={model.id} className="rounded-md border border-neutral-800 bg-neutral-900/40 p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2 text-sm text-neutral-200">{model.name}{model.badge && <span className="rounded border border-neutral-700 px-2 py-0.5 text-[9px] text-neutral-400">{model.badge}</span>}</div>
-                    <div className="mt-1 text-[11px] text-neutral-500">{model.detail}</div>
+                    <div className="flex items-center gap-2 text-sm text-neutral-200">{model.name}{model.badge && <span className="rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-400">{model.badge}</span>}</div>
+                    <div className="mt-1 text-xs text-neutral-500">{model.detail}</div>
                   </div>
                   {embeddingChoices.active === model.id ? (
-                    <span className="text-[10px] text-green-500">Active</span>
+                    <span className="text-xs text-green-500">Active</span>
                   ) : (
                     <div className="flex shrink-0 items-center gap-1">
                       {(() => {
@@ -1877,7 +1877,7 @@ export function ModelsScreen({
                         if (job && (job.status === 'queued' || job.status === 'downloading'))
                           return (
                             <>
-                              <span className="text-[10px] tabular-nums text-neutral-500">
+                              <span className="text-xs tabular-nums text-neutral-500">
                                 {job.status === 'queued' ? 'Queued' : `${Math.round(job.percent)}%`}
                               </span>
                               <IconTip label="Cancel">
@@ -1905,7 +1905,7 @@ export function ModelsScreen({
                         )
                       })()}
                       <button type="button" onClick={() => void chooseEmbedding(model.id)} disabled={switching !== null}
-                        className="shrink-0 rounded-md border border-neutral-700 px-3 py-1 text-[11px] text-neutral-300 transition-colors hover:border-green-500 hover:text-white focus-visible:outline focus-visible:outline-green-500">
+                        className="shrink-0 rounded-md border border-neutral-700 px-3 py-1 text-xs text-neutral-300 transition-colors hover:border-green-500 hover:text-white focus-visible:outline focus-visible:outline-green-500">
                         {switching === model.id ? 'Changing...' : 'Use'}
                       </button>
                     </div>
@@ -1916,18 +1916,18 @@ export function ModelsScreen({
           </div>
           {query.trim().length >= 2 && (
             <div className="mt-5">
-              <div className="mb-2 text-[10px] uppercase tracking-widest text-neutral-500">Hugging Face results</div>
+              <div className="mb-2 text-[11px] uppercase tracking-widest text-neutral-500">Hugging Face results</div>
               {!searching && hfResults.length === 0 && <p className="text-xs text-neutral-500">No compatible text embedding models found.</p>}
               <div role="list" aria-label="Embedding model search results" className="grid grid-cols-1 gap-2 lg:grid-cols-2">
                 {hfResults.map((model) => <div role="listitem" key={model.id} className="rounded-md border border-neutral-800 bg-neutral-900/40 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="truncate text-sm text-neutral-200" title={model.id}>{model.name}</div>
-                      <div className="mt-1 truncate text-[11px] text-neutral-500" title={model.id}>{model.id}</div>
+                      <div className="mt-1 truncate text-xs text-neutral-500" title={model.id}>{model.id}</div>
                     </div>
-                    {embeddingChoices?.active === model.id ? <span className="text-[10px] text-green-500">Active</span> :
+                    {embeddingChoices?.active === model.id ? <span className="text-xs text-green-500">Active</span> :
                       <button type="button" onClick={() => void chooseEmbedding(model.id)} disabled={switching !== null}
-                        className="shrink-0 rounded-md border border-neutral-700 px-3 py-1 text-[11px] text-neutral-300 transition-colors hover:border-green-500 hover:text-white focus-visible:outline focus-visible:outline-green-500 disabled:opacity-50">
+                        className="shrink-0 rounded-md border border-neutral-700 px-3 py-1 text-xs text-neutral-300 transition-colors hover:border-green-500 hover:text-white focus-visible:outline focus-visible:outline-green-500 disabled:opacity-50">
                         {switching === model.id ? 'Checking...' : 'Use'}
                       </button>}
                   </div>
@@ -1960,7 +1960,7 @@ export function ModelsScreen({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search models…"
-                  className="w-44 text-[10px]"
+                  className="w-44 text-xs"
                 />
                 {searching && (
                   <InputGroupAddon align="inline-end">
@@ -2010,7 +2010,7 @@ export function ModelsScreen({
                 </Button>
               </IconTip>
             )}
-            <span className="ml-auto text-[9px] text-muted-foreground">
+            <span className="ml-auto text-xs text-muted-foreground">
               <AnimatedNumber value={searchingMode ? displayed.length : displayedCatalog.length} />{' '}
               models
             </span>
@@ -2045,7 +2045,7 @@ export function ModelsScreen({
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -6 }}
                     transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                    className="ml-2 text-[9px] text-neutral-600"
+                    className="ml-2 text-xs text-neutral-600"
                   >
                     {USE_CASES.find((u) => u.id === useCase)?.blurb}
                   </motion.span>
@@ -2070,7 +2070,7 @@ export function ModelsScreen({
                     data-id={t}
                     aria-pressed={selectedTags.includes(t)}
                     onClick={() => setSelectedTags((cur) => toggleTag(cur, t))}
-                    className={`rounded-full border px-2 py-0.5 text-[9px] uppercase tracking-wide transition-[color,border-color,transform] duration-150 active:scale-95 ${
+                    className={`rounded-full border px-2 py-0.5 text-[11px] uppercase tracking-wide transition-[color,border-color,transform] duration-150 active:scale-95 ${
                       selectedTags.includes(t)
                         ? 'border-primary/60 text-primary'
                         : 'border-border text-muted-foreground hover:text-foreground'
@@ -2102,7 +2102,7 @@ export function ModelsScreen({
                 key="ready"
                 {...RISE}
                 role="status"
-                className="flex shrink-0 items-center gap-2 border-b border-green-500/20 bg-green-500/10 px-3 py-2 text-[10px] text-green-300"
+                className="flex shrink-0 items-center gap-2 border-b border-green-500/20 bg-green-500/10 px-3 py-2 text-xs text-green-300"
               >
                 <IconCircleCheck className="h-3.5 w-3.5 shrink-0" />
                 <span className="min-w-0 flex-1 truncate">{ready.name} is ready.</span>
@@ -2126,7 +2126,7 @@ export function ModelsScreen({
             )}
           </AnimatePresence>
           {switchError && (
-            <div className="shrink-0 border-b border-red-500/20 bg-red-500/10 px-3 py-2 text-[10px] text-red-300">
+            <div className="shrink-0 border-b border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-300">
               {switchError}
             </div>
           )}
@@ -2143,7 +2143,7 @@ export function ModelsScreen({
                           <EmptyMedia variant="icon">
                             <IconSearch />
                           </EmptyMedia>
-                          <EmptyTitle className="text-[15px] font-normal">No results</EmptyTitle>
+                          <EmptyTitle className="text-base font-normal">No results</EmptyTitle>
                           <EmptyDescription className="text-xs">
                             No results for &quot;{query}&quot;.
                           </EmptyDescription>
@@ -2225,7 +2225,7 @@ export function ModelsScreen({
                           <EmptyMedia variant="icon">
                             <IconSearch />
                           </EmptyMedia>
-                          <EmptyTitle className="text-[15px] font-normal">
+                          <EmptyTitle className="text-base font-normal">
                             No matching models
                           </EmptyTitle>
                           <EmptyDescription className="text-xs">
@@ -2319,7 +2319,7 @@ export function ModelsScreen({
                             size="xs"
                             variant="ghost"
                             onClick={() => setShowTooBig((shown) => !shown)}
-                            className="text-[10px] text-neutral-500"
+                            className="text-xs text-neutral-500"
                           >
                             {showTooBig
                               ? `Hide models too big for this ${deviceNoun()}`
@@ -2449,10 +2449,10 @@ export function ModelsScreen({
                   )}
                   {comingSoon && (
                     <div className="mt-3 rounded border border-amber-400/30 bg-amber-400/5 px-3 py-2">
-                      <p className="text-[9px] uppercase tracking-wide text-amber-400">
+                      <p className="text-[11px] uppercase tracking-wide text-amber-400">
                         Coming soon
                       </p>
-                      <p className="mt-1 text-[10px] leading-relaxed text-neutral-400">
+                      <p className="mt-1 text-xs leading-relaxed text-neutral-400">
                         {m.availabilityNote ?? 'Support is still being prepared and tested.'}
                       </p>
                     </div>
@@ -2564,7 +2564,7 @@ export function ModelsScreen({
                       .filter(([, v]) => v)
                       .map(([k, v]) => (
                         <div key={k} className={k === 'Download' ? 'col-span-3' : undefined}>
-                          <dt className="text-[9px] uppercase tracking-wide text-neutral-600">
+                          <dt className="text-[11px] uppercase tracking-wide text-neutral-600">
                             {k}
                           </dt>
                           <dd className="text-xs text-neutral-200">{v}</dd>
@@ -2573,7 +2573,7 @@ export function ModelsScreen({
                   </dl>
                   {quantChoices && (
                     <section aria-label="Quantization" className="mt-3">
-                      <p className="text-[9px] uppercase tracking-wide text-neutral-600">
+                      <p className="text-[11px] uppercase tracking-wide text-neutral-600">
                         Quantization
                       </p>
                       <div
@@ -2607,12 +2607,12 @@ export function ModelsScreen({
                                 <span className="block text-xs text-neutral-200">
                                   {option.quantLabel ?? option.quant ?? option.name}
                                 </span>
-                                <span className="block text-[10px] text-neutral-500">
+                                <span className="block text-xs text-neutral-500">
                                   {[option.quant, sizeLine(option)].filter(Boolean).join(' · ')}
                                 </span>
                               </span>
                               {optionState && (
-                                <span className="shrink-0 text-[9px] uppercase tracking-wide text-green-500">
+                                <span className="shrink-0 text-[11px] uppercase tracking-wide text-green-500">
                                   {optionState}
                                 </span>
                               )}
@@ -2629,7 +2629,7 @@ export function ModelsScreen({
                           window as { api?: { openExternal?: (u: string) => void } }
                         ).api?.openExternal?.(hfUrl)
                       }
-                      className="mt-3 flex items-center gap-1 text-[10px] text-green-500 transition-colors duration-150 hover:text-emerald-500"
+                      className="mt-3 flex items-center gap-1 text-xs text-green-500 transition-colors duration-150 hover:text-emerald-500"
                     >
                       <IconExternalLink className="h-3 w-3" /> View on Hugging Face
                     </button>
@@ -2642,15 +2642,15 @@ export function ModelsScreen({
                           aria-label="Kev model format"
                           className="mt-3 border-t border-neutral-800 pt-3"
                         >
-                          <h3 className="text-[10px] uppercase tracking-wide text-neutral-400">
+                          <h3 className="text-[11px] uppercase tracking-wide text-neutral-400">
                             Model format
                           </h3>
-                          <p className="mt-2 text-[10px] leading-relaxed text-neutral-400">
+                          <p className="mt-2 text-xs leading-relaxed text-neutral-400">
                             Kev uses the original {format.base} SafeTensors weights. The{' '}
                             {format.chat} GGUF chat model cannot be reused. GGUF contains quantized
                             weights for llama.cpp, while Kev loads SafeTensors through MLX or Torch.
                           </p>
-                          <p className="mt-2 text-[10px] leading-relaxed text-neutral-500">
+                          <p className="mt-2 text-xs leading-relaxed text-neutral-500">
                             One Qwen base: {format.baseSize} across {format.shards}, plus a{' '}
                             {format.adapterSize} Kev adapter. If the compatible SafeTensors base is
                             already on this device, Off Grid AI reuses it.
@@ -2666,7 +2666,7 @@ export function ModelsScreen({
                         aria-label="Available model files"
                         className="mt-3 border-t border-neutral-800 pt-3"
                       >
-                        <h3 className="mb-2 text-[10px] uppercase tracking-wide text-neutral-400">
+                        <h3 className="mb-2 text-[11px] uppercase tracking-wide text-neutral-400">
                           Sizes
                         </h3>
                         {detailFilesLoading && (
@@ -2709,10 +2709,10 @@ export function ModelsScreen({
                                 >
                                   <div className="min-w-0">
                                     {/* The size in words leads; the file name is for the curious. */}
-                                    <p className="text-[11px] text-neutral-200">
+                                    <p className="text-xs text-neutral-200">
                                       {guidance?.labels.join(' · ') || formatSize(file.sizeBytes)}
                                     </p>
-                                    <p className="mt-0.5 text-[10px] text-neutral-500">
+                                    <p className="mt-0.5 text-xs text-neutral-500">
                                       {[
                                         guidance?.labels.length ? formatSize(file.sizeBytes) : null,
                                         guidance?.fit === 'risky'
@@ -2727,7 +2727,7 @@ export function ModelsScreen({
                                         .filter(Boolean)
                                         .join(' · ')}
                                     </p>
-                                    <p className="mt-0.5 break-all text-[9px] text-neutral-600">
+                                    <p className="mt-0.5 break-all text-xs text-neutral-600">
                                       {file.fileName}
                                     </p>
                                   </div>
@@ -2761,7 +2761,7 @@ export function ModelsScreen({
                             size="xs"
                             variant="ghost"
                             onClick={() => setAllFiles((shown) => !shown)}
-                            className="mt-2 text-[10px] text-neutral-500"
+                            className="mt-2 text-xs text-neutral-500"
                           >
                             {allFiles ? 'Fewer sizes' : `All files (${detailFileGuidance.size})`}
                           </Button>

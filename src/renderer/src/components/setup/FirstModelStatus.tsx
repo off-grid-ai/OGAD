@@ -34,20 +34,20 @@ export function FirstModelStatus({
   if (!progress || progress.phase === 'select') return null
   if (progress.phase === 'error')
     return (
-      <p role="alert" className={`font-mono text-[11px] text-red-400 ${className}`}>
+      <p role="alert" className={`font-mono text-xs text-red-400 ${className}`}>
         {progress.message}
       </p>
     )
   if (progress.phase === 'done')
     return (
-      <p role="status" className={`font-mono text-[11px] text-green-500 ${className}`}>
+      <p role="status" className={`font-mono text-xs text-green-500 ${className}`}>
         {progress.message}
       </p>
     )
 
   const downloading = progress.phase === 'download' && typeof progress.percent === 'number'
   return (
-    <div role="status" className={`font-mono text-[11px] text-neutral-400 ${className}`}>
+    <div role="status" className={`font-mono text-xs text-neutral-400 ${className}`}>
       <div className="flex items-center justify-between gap-3">
         <TextShimmer as="span" className="truncate">
           {progress.message}

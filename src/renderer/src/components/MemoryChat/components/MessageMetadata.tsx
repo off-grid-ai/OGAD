@@ -73,7 +73,7 @@ function GenerationMetricsRowComponent({
   if (!parts.length && contextLabel === null) return null
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="contents">
-      <CollapsibleTrigger className="group flex items-center gap-1 text-left font-mono text-[10px] text-neutral-500 transition-colors hover:text-neutral-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-green-500">
+      <CollapsibleTrigger className="group flex items-center gap-1 text-left font-mono text-xs text-neutral-500 transition-colors hover:text-neutral-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-green-500">
         <Pulse className="h-3 w-3" aria-hidden="true" />
         <span>Generation details</span>
         <CaretDown
@@ -94,7 +94,7 @@ function GenerationMetricsRowComponent({
           className="font-mono"
         />
       ) : null}
-      <CollapsibleContent className="order-last min-w-0 max-w-full basis-full overflow-hidden font-mono text-[10px] text-neutral-500">
+      <CollapsibleContent className="order-last min-w-0 max-w-full basis-full overflow-hidden font-mono text-xs text-neutral-500">
         <p
           className="ml-1 mt-1 border-l border-neutral-800 pl-3 tabular-nums [overflow-wrap:anywhere]"
           data-testid="generation-metrics"
@@ -118,7 +118,7 @@ function ToolsSentDisclosureComponent({
   if (!names?.length) return null
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="contents">
-      <CollapsibleTrigger className="group flex items-center gap-1 text-left text-[10px] text-neutral-500 transition-colors hover:text-neutral-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-green-500">
+      <CollapsibleTrigger className="group flex items-center gap-1 text-left text-xs text-neutral-500 transition-colors hover:text-neutral-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-green-500">
         <Wrench className="h-3 w-3" aria-hidden="true" />
         <span>Tools sent in request ({names.length})</span>
         <CaretDown
@@ -126,7 +126,7 @@ function ToolsSentDisclosureComponent({
           aria-hidden="true"
         />
       </CollapsibleTrigger>
-      <CollapsibleContent className="order-last max-w-full basis-full text-[10px] text-neutral-500">
+      <CollapsibleContent className="order-last max-w-full basis-full text-xs text-neutral-500">
         <ul className="ml-1 mt-1 max-h-56 space-y-0.5 overflow-y-auto border-l border-neutral-800 pl-3">
           {names.map((name, index) => (
             <li key={`${name}:${index}`}>{name}</li>
@@ -149,7 +149,7 @@ function ResponseCutoffNoticeComponent({
     return (
       <div
         role="status"
-        className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-amber-500/20 pt-2 text-[11px] text-amber-400"
+        className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-amber-500/20 pt-2 text-xs text-amber-400"
       >
         <WarningCircle className="h-3 w-3 shrink-0" weight="fill" />
         <span>This chat is too long for tools, so the model answered without them.</span>
@@ -170,7 +170,7 @@ function ResponseCutoffNoticeComponent({
   return (
     <p
       role="status"
-      className="mt-2 flex items-start gap-1 border-t border-amber-500/20 pt-2 text-[11px] text-amber-400"
+      className="mt-2 flex items-start gap-1 border-t border-amber-500/20 pt-2 text-xs text-amber-400"
     >
       <WarningCircle className="mt-0.5 h-3 w-3 shrink-0" weight="fill" />
       {cutoff.maxTokens === undefined

@@ -168,10 +168,10 @@ export const ChatDraftInput = forwardRef<ChatDraftInputHandle, ChatDraftInputPro
                 value={matches[0]!.name}
                 className="rounded-md border border-border py-1 text-sm shadow-lg"
               >
-                <div className="flex items-center justify-between px-3 py-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+                <div className="flex items-center justify-between px-3 py-1 text-[11px] uppercase tracking-wide text-muted-foreground">
                   <span>Skills</span>
                   <span className="normal-case text-muted-foreground/80">
-                    <Kbd className="h-4 text-[10px]">Tab</Kbd> to complete
+                    <Kbd className="h-4 text-xs">Tab</Kbd> to complete
                   </span>
                 </div>
                 <PromptInputCommandList>
@@ -187,7 +187,7 @@ export const ChatDraftInput = forwardRef<ChatDraftInputHandle, ChatDraftInputPro
                           /<Highlight text={skill.name} query={query} />
                         </span>
                         {skill.description ? (
-                          <span className="line-clamp-1 text-[11px] text-muted-foreground">
+                          <span className="line-clamp-1 text-xs text-muted-foreground">
                             {skill.description}
                           </span>
                         ) : null}
@@ -236,10 +236,10 @@ export const ChatDraftInput = forwardRef<ChatDraftInputHandle, ChatDraftInputPro
           className="min-h-0 max-h-52 w-full resize-none overflow-y-auto rounded-none border-0 bg-transparent px-4 pt-3 pb-1 text-sm text-foreground placeholder:text-muted-foreground outline-none focus-visible:outline-none"
         />
         {busy ? (
-          <p className="px-4 pt-1 text-[10px] text-muted-foreground">
-            <Kbd className="h-4 text-[10px]">Enter</Kbd> to queue ·{' '}
+          <p className="px-4 pt-1 text-xs text-muted-foreground">
+            <Kbd className="h-4 text-xs">Enter</Kbd> to queue ·{' '}
             <KbdGroup>
-              <Kbd className="h-4 text-[10px]">⌘/Ctrl</Kbd>+<Kbd className="h-4 text-[10px]">Enter</Kbd>
+              <Kbd className="h-4 text-xs">⌘/Ctrl</Kbd>+<Kbd className="h-4 text-xs">Enter</Kbd>
             </KbdGroup>{' '}
             to send now
           </p>

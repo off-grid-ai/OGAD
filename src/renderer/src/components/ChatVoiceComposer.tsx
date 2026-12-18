@@ -128,7 +128,7 @@ export function ChatVoiceComposer({
   return (
     <div className="w-full px-3 py-2" aria-busy={phase === 'starting' || transcribing || undefined}>
       {onTurnModeChange ? null : (
-        <span className="mb-1 block text-[10px] uppercase tracking-wide text-primary">
+        <span className="mb-1 block text-[11px] uppercase tracking-wide text-primary">
           {VOICE_TURN_LABELS[turnMode].label}
         </span>
       )}

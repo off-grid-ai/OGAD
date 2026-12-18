@@ -165,7 +165,7 @@ function ConversationSidebarComponent({
                     style={{ transform: `translateY(${virtualRow.start}px)` }}
                   >
                     {row.kind === 'group' ? (
-                      <div className="px-1 py-1 text-[10px] uppercase tracking-wider text-neutral-600">
+                      <div className="px-1 py-1 text-[11px] uppercase tracking-wider text-neutral-600">
                         {row.label}
                       </div>
                     ) : (
@@ -197,7 +197,7 @@ function ConversationSidebarComponent({
                             row.conversation.last_role,
                             row.conversation.last_content
                           ) ? (
-                            <p className="mt-0.5 truncate text-[11px] text-neutral-500">
+                            <p className="mt-0.5 truncate text-xs text-neutral-500">
                               {chatListPreviewLine(
                                 row.conversation.last_role,
                                 row.conversation.last_content
@@ -205,11 +205,11 @@ function ConversationSidebarComponent({
                             </p>
                           ) : null}
                           <div className="mt-0.5 flex items-center gap-2">
-                            <span className="text-[10px] text-neutral-600">
+                            <span className="text-xs text-neutral-600">
                               {timeAgo(row.conversation.updated_at)}
                             </span>
                             {row.conversation.project_id && (
-                              <span className="text-[10px] text-green-500/70">project</span>
+                              <span className="text-xs text-green-500/70">project</span>
                             )}
                           </div>
                         </div>

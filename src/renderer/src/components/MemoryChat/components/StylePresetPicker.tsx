@@ -113,7 +113,7 @@ function StylePresetPickerComponent({
   return (
     <div className={compact ? 'mb-2 w-full' : 'mt-4 w-full'}>
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-[10px] uppercase tracking-wider text-neutral-600">Style</span>
+        <span className="text-[11px] uppercase tracking-wider text-neutral-600">Style</span>
         {activeStyle ? (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -161,7 +161,7 @@ function StylePresetPickerComponent({
               ) : (
                 <span className="absolute inset-0 bg-neutral-900" />
               )}
-              <span className="absolute inset-x-0 bottom-0 bg-black/70 px-2 py-2 text-left text-[11px] font-medium text-white">
+              <span className="absolute inset-x-0 bottom-0 bg-black/70 px-2 py-2 text-left text-xs font-medium text-white">
                 {style.name}
               </span>
               {selected ? (

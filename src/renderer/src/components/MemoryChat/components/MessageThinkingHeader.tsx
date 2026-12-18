@@ -32,7 +32,7 @@ function WebTaskStepFeed(): React.JSX.Element | null {
     return null
   }
   return (
-    <div className="max-w-[85%] space-y-0.5 border-l-2 border-neutral-800 pl-3 text-[11px] leading-4 text-neutral-500">
+    <div className="max-w-[85%] space-y-0.5 border-l-2 border-neutral-800 pl-3 text-xs leading-4 text-neutral-500">
       <AnimatePresence initial={false}>
         {steps.slice(-6).map((note, i) => (
           <motion.div
@@ -72,7 +72,7 @@ function MessageThinkingHeaderComponent({
           />
         ) : null}
         {showLiveActivity && activity ? (
-          <TextShimmer as="span" className="text-[11px]">
+          <TextShimmer as="span" className="text-xs">
             {activity}
           </TextShimmer>
         ) : null}

@@ -59,6 +59,23 @@
    * already uses (ui-balance §1).
    */
   --spacing: 4px;
+  /*
+   * Type in px on the same scale as mobile: 11 · 12 · 14 · 16 · 20 · 28 (+40). With rem at 15px
+   * the defaults rendered 11.25 / 13.1 / 15 / 16.9 / 18.75 / 22.5, six sizes no one chose.
+   */
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 28px;
+  --text-2xl--line-height: 1.15;
+  --text-3xl: 28px;
+  --text-3xl--line-height: 1.15;
+  --text-4xl: 40px;
+  --text-4xl--line-height: 1.15;
+  --text-5xl: 40px;
+  --text-5xl--line-height: 1.15;
   --animate-spotlight: spotlight 2s ease 0.75s 1 forwards;
   --animate-orbit: offgrid-orbit-circles calc(var(--duration) * 1s) linear infinite;
 
