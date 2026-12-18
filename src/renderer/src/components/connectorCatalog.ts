@@ -56,6 +56,17 @@ export interface CatalogEntry {
 }
 
 /** Where a connector's own app sends you back after sign-in on this computer. */
+/**
+ * Secrets of a connector added before its catalog entry moved to a hosted server: Slack was a
+ * local bot-token server. A saved one keeps its own token editor.
+ */
+export const LEGACY_STDIO_SECRETS: Record<string, CatalogSecret[]> = {
+  slack: [
+    { key: 'SLACK_BOT_TOKEN', label: 'Bot token', placeholder: 'xoxb-…' },
+    { key: 'SLACK_TEAM_ID', label: 'Team ID', placeholder: 'T0…' }
+  ]
+}
+
 export const OWN_APP_REDIRECT = `http://127.0.0.1:${MCP_OAUTH_REDIRECT_PORT}/callback`
 
 export const CATEGORY_ORDER: CatalogCategory[] = [

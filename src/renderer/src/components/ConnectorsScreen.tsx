@@ -27,6 +27,7 @@ import {
 } from '@tabler/icons-react'
 import {
   CONNECTOR_CATALOG,
+  LEGACY_STDIO_SECRETS,
   CATEGORY_ORDER,
   setupHintFor,
   type CatalogEntry
@@ -771,6 +772,12 @@ export function ConnectorsScreen(): ReactElement {
           const detail = detailId != null ? items.find((c) => c.id === detailId) : null
           if (detail) {
             const dcat = CONNECTOR_CATALOG.find((x) => x.name === detail.name)
+            const tokenSecrets =
+              dcat?.auth === 'token'
+                ? dcat.secrets
+                : dcat && detail.transport === 'stdio'
+                  ? LEGACY_STDIO_SECRETS[dcat.id]
+                  : undefined
             const dNotReady =
               dcat != null &&
               !dcat.ready &&
@@ -989,11 +996,11 @@ export function ConnectorsScreen(): ReactElement {
                     </div>
                   </form>
                 )}
-                {(editing || changingToken) && dcat?.auth === 'token' && dcat.secrets?.length ? (
+                {(editing || changingToken) && tokenSecrets?.length ? (
                   <div className="space-y-2">
                     {changingToken ? (
                       <ConnectorSecretsForm
-                        secrets={dcat.secrets}
+                        secrets={tokenSecrets}
                         connecting={testingId === detail.id}
                         onConnect={(values) => void changeToken(detail.id, values)}
                         onCancel={() => setChangingToken(false)}
@@ -1268,6 +1275,11 @@ export function ConnectorsScreen(): ReactElement {
                                       )}
                                     </p>
                                   )
+                                )}
+                                {errorFor[e.id] && (
+                                  <p className="text-[11px] leading-relaxed text-red-400/80">
+                                    {errorFor[e.id]}
+                                  </p>
                                 )}
                                 <ConnectorSecretsForm
                                   secrets={e.secrets ?? []}
