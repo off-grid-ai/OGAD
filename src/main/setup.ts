@@ -32,7 +32,7 @@ import {
   remainingModelDownloadBytes
 } from './models-manager'
 import { getAllActiveModals } from './active-models'
-import { getGatewayPort } from './model-server'
+import { gatewayState, getGatewayPort, liveGatewayModalities } from './model-server'
 import { remoteVisionModelId } from '../shared/remote-vision-server'
 import type {
   SystemHealthComponentContract,
@@ -126,11 +126,8 @@ export async function getChatHealth(): Promise<HealthComponent> {
 export async function getSystemHealth(): Promise<SystemHealth> {
   const activeModel = getActiveModel()
 
-  // Live probes (run in parallel): the authoritative chat record and the gateway.
-  const [chatHealth, gatewayHealth] = await Promise.all([
-    getChatHealth(),
-    pingJson(getGatewayPort())
-  ])
+  const chatHealth = await getChatHealth()
+  const gateway = gatewayState()
 
   // Image generation is checked in-process (no HTTP) so it works even if the
   // gateway is down.
@@ -146,10 +143,12 @@ export async function getSystemHealth(): Promise<SystemHealth> {
   const { videoGenerationStatus } = await import('./generated-videos/status')
   const video = videoGenerationStatus({ localOnly: true })
 
-  const gw = (gatewayHealth ?? {}) as { modalities?: Record<string, string> }
+  const modalities: Record<string, string> = gateway.listening
+    ? { ...(await liveGatewayModalities(image.available)) }
+    : {}
   const modality = (k: string): ComponentStatus => {
-    if (!gatewayHealth) return 'down'
-    const v = gw.modalities?.[k]
+    if (!gateway.listening) return 'down'
+    const v = modalities[k]
     return v === 'ready' ? 'ready' : v === 'not_installed' ? 'not_installed' : 'down'
   }
 
@@ -163,8 +162,8 @@ export async function getSystemHealth(): Promise<SystemHealth> {
     {
       id: 'gateway',
       label: 'Local gateway',
-      status: gatewayHealth ? 'ready' : 'down',
-      detail: gatewayHealth ? 'OpenAI-compatible API' : 'Not responding',
+      status: gateway.listening ? 'ready' : 'down',
+      detail: gateway.listening ? 'OpenAI-compatible API' : gateway.reason || 'Not running',
       port: getGatewayPort(),
       canRestart: true
     },
@@ -176,13 +175,13 @@ export async function getSystemHealth(): Promise<SystemHealth> {
     { id: 'embeddings', label: 'Embeddings (search/RAG)', status: modality('embeddings') },
     {
       id: 'transcription',
-      label: 'Speech to text',
+      label: 'Transcription',
       status: modality('transcription'),
       ...namedDetail(activeModals.transcription)
     },
     {
       id: 'speech',
-      label: 'Text to speech',
+      label: 'Voice',
       status: modality('speech'),
       ...namedDetail(activeModals.speech)
     },

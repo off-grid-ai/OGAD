@@ -59,7 +59,7 @@ it('places each backend choice with its model settings and saves the selected de
 
   // A single backend row has no section of its own: it sits in the open section beside it.
   await user.click(screen.getByRole('radio', { name: 'voice' }))
-  expect(screen.getByRole('combobox', { name: 'Speech backend' })).toBeTruthy()
+  expect(screen.getByRole('combobox', { name: 'Voice backend' })).toBeTruthy()
 
   await user.click(screen.getByRole('radio', { name: 'transcription' }))
   expect(screen.getByRole('combobox', { name: 'Transcription backend' })).toBeTruthy()

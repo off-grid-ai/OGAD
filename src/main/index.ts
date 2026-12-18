@@ -803,6 +803,16 @@ app.whenReady().then(async () => {
             if (!is.dev) module.startAutoUpdates()
           })
         )
+    },
+    {
+      name: 'linux.launchers.repair',
+      deadlineMs: 15_000,
+      lateEffect: 'keep',
+      run: async () => {
+        if (process.platform !== 'linux' || !process.env.APPIMAGE) return
+        const { repairAppImageLaunchers } = await import('./linux-launcher-repair')
+        await repairAppImageLaunchers()
+      }
     }
   ])
 

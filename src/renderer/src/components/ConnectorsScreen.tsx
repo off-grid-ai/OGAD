@@ -3,6 +3,14 @@ import { FEATURE_NAMES } from '@offgrid/features'
 import { ConnectorPullQueryField } from './ConnectorPullQueryField'
 import { flow } from '@renderer/lib/analytics'
 import { ConnectorSecretsForm } from './ConnectorSecretsForm'
+import { ConnectorApiKeyFields } from './ConnectorApiKeyFields'
+import { ConnectorEnvFields } from './ConnectorEnvFields'
+import {
+  BROWSER_SIGN_IN,
+  enteredEnvKeys,
+  type ConnectorSignIn,
+  type EnvKey
+} from './connector-sign-in'
 import {
   IconLoader2,
   IconPlus,
@@ -71,12 +79,15 @@ interface Connector {
   transport: 'stdio' | 'http'
   command: string | null
   args: string | null
+  env_keys?: string | null
   url: string | null
   enabled: number
   status: string
   status_detail: string | null
   /** Read live when asked; never synced into memory. */
   liveOnly?: boolean
+  /** The header its saved API key goes in; null when it signs in through the browser. */
+  apiKeyHeader?: string | null
   tools: string | null
   last_synced: number | null
   synced_count: number | null
@@ -158,6 +169,12 @@ function cleanError(detail: string): string {
   if (/ENOTFOUND|ECONNREFUSED|fetch failed|network/i.test(d)) return 'Could not reach the server.'
   return d.length > 140 ? d.slice(0, 140) + '…' : d
 }
+
+/** What the main process said, without the wrapper Electron puts around it. */
+const reasonOf = (error: unknown, fallback: string): string =>
+  error instanceof Error
+    ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+    : fallback
 
 function Badge({
   id,
@@ -376,6 +393,12 @@ export function ConnectorsScreen(): ReactElement {
   const [url, setUrl] = useState('')
   const [command, setCommand] = useState('')
   const [args, setArgs] = useState('')
+  const [signIn, setSignIn] = useState<ConnectorSignIn>(BROWSER_SIGN_IN)
+  const [addError, setAddError] = useState('')
+  const [savingCustom, setSavingCustom] = useState(false)
+  const [envKeys, setEnvKeys] = useState<EnvKey[]>([])
+  const [editEnvKeys, setEditEnvKeys] = useState<EnvKey[]>([])
+  const [editSignIn, setEditSignIn] = useState<ConnectorSignIn>(BROWSER_SIGN_IN)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -523,23 +546,51 @@ export function ConnectorsScreen(): ReactElement {
   }
 
   const addCustom = async (): Promise<void> => {
-    if (!name.trim()) return
+    if (!name.trim() || savingCustom) return
+    const withKey = transport === 'http' && signIn.method === 'key'
+    if (withKey && !signIn.value.trim()) {
+      setAddError('Paste the API key, or sign in through the browser.')
+      return
+    }
+    setAddError('')
+    setSavingCustom(true)
     // A connector the user typed in is always `custom`: its name never leaves.
     flow.step('connector_add', 'connector_picked', 'custom')
-    await api.mcpAdd?.({
-      name: name.trim(),
-      transport,
-      url: transport === 'http' ? url.trim() : undefined,
-      command: transport === 'stdio' ? command.trim() : undefined,
-      args: transport === 'stdio' && args.trim() ? args.trim().split(/\s+/) : undefined
-    })
+    let id: number | undefined
+    try {
+      id = await api.mcpAdd?.({
+        name: name.trim(),
+        transport,
+        url: transport === 'http' ? url.trim() : undefined,
+        command: transport === 'stdio' ? command.trim() : undefined,
+        args: transport === 'stdio' && args.trim() ? args.trim().split(/\s+/) : undefined
+      })
+      if (withKey) {
+        await api.mcpSetApiKey?.(id, { header: signIn.header, value: signIn.value })
+        // Nothing more to ask the person for, so the new connector is checked straight away. A
+        // failure shows on the connector itself, with the key to change.
+        await api.mcpTest?.(id)
+      } else if (transport === 'stdio') {
+        await persistConnectorSecrets(id, enteredEnvKeys(envKeys))
+      }
+    } catch (e) {
+      await removePendingConnector(id)
+      flow.finish('connector_add', 'failed', 'connect_failed')
+      setAddError(reasonOf(e, 'Could not add the connector.'))
+      return
+    } finally {
+      setSavingCustom(false)
+      void load()
+    }
     flow.finish('connector_add', 'done')
     setName('')
     setUrl('')
     setCommand('')
     setArgs('')
+    setSignIn(BROWSER_SIGN_IN)
+    setEnvKeys([])
     setAdding(false)
-    load()
+    if (withKey && id != null) setDetailId(id)
   }
 
   const test = async (id: number): Promise<void> => {
@@ -566,6 +617,10 @@ export function ConnectorsScreen(): ReactElement {
       command: c.command ?? '',
       args: c.args ? (JSON.parse(c.args) as string[]).join(' ') : ''
     })
+    setEditSignIn(
+      c.apiKeyHeader ? { method: 'key', header: c.apiKeyHeader, value: '' } : BROWSER_SIGN_IN
+    )
+    setEditEnvKeys([])
     setEditError('')
     setChangingToken(false)
     setConfirmRemove(false)
@@ -573,6 +628,29 @@ export function ConnectorsScreen(): ReactElement {
   }
   const saveEdit = async (c: Connector): Promise<void> => {
     setEditError('')
+    // A connector with a saved key keeps its key fields, even when renamed to a catalog name.
+    const custom =
+      c.transport === 'http' &&
+      (Boolean(c.apiKeyHeader) || !CONNECTOR_CATALOG.some((x) => x.name === c.name))
+    const key = custom && editSignIn.method === 'key' ? editSignIn : null
+    const newKey = Boolean(key?.value.trim())
+    const moved = edit.url.trim() !== c.url
+    // The saved key belongs to the old address and header, so a change to either asks for it again.
+    if (key && !newKey && (moved || key.header.trim() !== c.apiKeyHeader)) {
+      setEditError('Paste the API key for this address and header.')
+      return
+    }
+    // Check the header before anything is saved, so a refused one changes nothing.
+    if (key && newKey) {
+      if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/.test(key.header.trim() || 'Authorization')) {
+        setEditError('That header name is not valid.')
+        return
+      }
+      if (!/^[\x20-\x7e]+$/.test(key.value.trim())) {
+        setEditError('Enter the API key on one line.')
+        return
+      }
+    }
     try {
       await api.mcpUpdate?.(
         c.id,
@@ -584,11 +662,21 @@ export function ConnectorsScreen(): ReactElement {
               args: edit.args.trim() ? edit.args.trim().split(/\s+/) : []
             }
       )
+      if (key && newKey) {
+        await api.mcpSetApiKey?.(c.id, { header: key.header, value: key.value })
+      } else if (custom && !key && c.apiKeyHeader) {
+        await api.mcpSetApiKey?.(c.id, null)
+      }
+      const newEnvKeys = enteredEnvKeys(editEnvKeys)
+      if (c.transport === 'stdio' && Object.keys(newEnvKeys).length > 0) {
+        await persistConnectorSecrets(c.id, newEnvKeys)
+      }
       setEditing(false)
       window.dispatchEvent(new Event(CONNECTIONS_CHANGED_EVENT))
-      load()
+      if (newKey) await test(c.id)
+      else load()
     } catch (e) {
-      setEditError(e instanceof Error ? e.message : 'Could not save the changes.')
+      setEditError(reasonOf(e, 'Could not save the changes.'))
     }
   }
   const changeToken = async (id: number, values: Record<string, string>): Promise<void> => {
@@ -854,8 +942,24 @@ export function ConnectorsScreen(): ReactElement {
                           value={edit.args}
                           onChange={(args) => setEdit((p) => ({ ...p, args }))}
                         />
+                        {dcat ? null : (
+                          <ConnectorEnvFields
+                            value={editEnvKeys}
+                            onChange={setEditEnvKeys}
+                            savedKeys={
+                              detail.env_keys ? (JSON.parse(detail.env_keys) as string[]) : []
+                            }
+                          />
+                        )}
                       </>
                     )}
+                    {detail.transport === 'http' && (!dcat || detail.apiKeyHeader) ? (
+                      <ConnectorApiKeyFields
+                        value={editSignIn}
+                        onChange={setEditSignIn}
+                        saved={Boolean(detail.apiKeyHeader)}
+                      />
+                    ) : null}
                     <p className="text-[11px] leading-4 text-neutral-500">
                       A new address or command signs out of the old server. Test the connection
                       after saving.
@@ -914,12 +1018,14 @@ export function ConnectorsScreen(): ReactElement {
                   // opens the token form here, a signed-out account signs in again with Test.
                   <FailureNotice
                     error={detail.status_detail}
-                    context={{ auth: dcat?.auth === 'token' ? 'token' : 'oauth' }}
-                    onRetry={() =>
-                      dcat?.auth === 'token' && dcat.secrets?.length
-                        ? setChangingToken(true)
-                        : void test(detail.id)
-                    }
+                    context={{
+                      auth: dcat?.auth === 'token' || detail.apiKeyHeader ? 'token' : 'oauth'
+                    }}
+                    onRetry={() => {
+                      if (dcat?.auth === 'token' && dcat.secrets?.length) setChangingToken(true)
+                      else if (detail.apiKeyHeader) startEdit(detail)
+                      else void test(detail.id)
+                    }}
                   />
                 )}
 
@@ -1035,12 +1141,15 @@ export function ConnectorsScreen(): ReactElement {
                     ]}
                   />
                   {transport === 'http' ? (
-                    <input
-                      value={url}
-                      onChange={(e) => setUrl(e.target.value)}
-                      placeholder="https://mcp.example.com/endpoint"
-                      className="w-full rounded-md border border-neutral-800 bg-neutral-950 px-3 py-2 text-sm text-neutral-200 outline-none focus:border-neutral-600"
-                    />
+                    <>
+                      <input
+                        value={url}
+                        onChange={(e) => setUrl(e.target.value)}
+                        placeholder="https://mcp.example.com/endpoint"
+                        className="w-full rounded-md border border-neutral-800 bg-neutral-950 px-3 py-2 text-sm text-neutral-200 outline-none focus:border-neutral-600"
+                      />
+                      <ConnectorApiKeyFields value={signIn} onChange={setSignIn} />
+                    </>
                   ) : (
                     <>
                       <input
@@ -1050,14 +1159,22 @@ export function ConnectorsScreen(): ReactElement {
                         className="w-full rounded-md border border-neutral-800 bg-neutral-950 px-3 py-2 text-sm text-neutral-200 outline-none focus:border-neutral-600"
                       />
                       <ArgsTagsField value={args} onChange={setArgs} placeholder="args" />
+                      <ConnectorEnvFields value={envKeys} onChange={setEnvKeys} />
                     </>
+                  )}
+                  {addError && (
+                    <p role="alert" className="text-[11px] text-red-400/80">
+                      {addError}
+                    </p>
                   )}
                   <div className="flex items-center gap-2">
                     <button
                       onClick={addCustom}
-                      className="rounded-md bg-green-500 px-3 py-1.5 text-xs text-neutral-950 hover:bg-green-400"
+                      disabled={savingCustom}
+                      aria-busy={savingCustom || undefined}
+                      className="rounded-md bg-green-500 px-3 py-1.5 text-xs text-neutral-950 hover:bg-green-400 disabled:opacity-60"
                     >
-                      Add
+                      {savingCustom ? 'Adding…' : 'Add'}
                     </button>
                     <IconTip label="Cancel">
                       <Button

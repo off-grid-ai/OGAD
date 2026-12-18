@@ -28,8 +28,8 @@ export interface ProSettingsSlot {
 // Array order IS the render order in the Settings screen (between "Setup & health"
 // and "Data & privacy").
 export const PRO_SETTINGS_SLOTS: ProSettingsSlot[] = [
-  // Settings › Features: a Pro card, so the free build shows nothing here.
-  { id: 'features', delay: 0.125, placeholder: null },
+  // Settings › Features: core draws the stars; Pro draws the same card with its switches.
+  { id: 'features', delay: 0.12, placeholder: null, freeCard: true },
   {
     id: 'capture',
     delay: 0.14,

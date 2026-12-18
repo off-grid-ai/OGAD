@@ -11,7 +11,10 @@ import {
   cancelConnectorAuthorization,
   testConnector,
   setConnectorSecrets,
+  setConnectorApiKey,
+  connectorApiKeyHeader,
   callConnectorTool,
+  type ConnectorApiKey,
   type NewConnector,
   type ConnectorChanges
 } from './mcp'
@@ -26,7 +29,8 @@ export function setupMcpIpc(): void {
   ipcMain.handle('mcp:list', () =>
     listConnectors().map((c) => ({
       ...c,
-      liveOnly: getSecret(`connector:${c.id}:live-only`) === 'true'
+      liveOnly: getSecret(`connector:${c.id}:live-only`) === 'true',
+      apiKeyHeader: connectorApiKeyHeader(c.id)
     }))
   )
   ipcMain.handle('mcp:add', (_e, c: NewConnector) => addConnector(c))
@@ -41,6 +45,9 @@ export function setupMcpIpc(): void {
   ipcMain.handle('mcp:test', (_e, id: number) => testConnector(id))
   ipcMain.handle('mcp:set-secrets', (_e, id: number, values: Record<string, string>) =>
     setConnectorSecrets(id, values)
+  )
+  ipcMain.handle('mcp:set-api-key', (_e, id: number, key: ConnectorApiKey | null) =>
+    setConnectorApiKey(id, key)
   )
   ipcMain.handle('mcp:call', (_e, id: number, tool: string, args: unknown) =>
     callConnectorTool(id, tool, args)

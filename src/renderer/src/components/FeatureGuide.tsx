@@ -846,13 +846,13 @@ export function FeatureGuide({
           onClick={() =>
             window.dispatchEvent(
               new CustomEvent('og:navigate', {
-                detail: { view: 'settings', section: 'what-you-use' }
+                detail: { view: 'settings', section: 'features' }
               })
             )
           }
         >
           <SlidersHorizontalIcon className="h-4 w-4" />
-          What you use
+          Features
         </Button>
       }
     >

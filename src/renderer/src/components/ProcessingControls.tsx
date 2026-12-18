@@ -250,7 +250,7 @@ const BACKEND_ROW_LABELS: Record<BackendModality, string> = {
   image: 'Images',
   video: 'Videos',
   stt: 'Transcription',
-  tts: 'Speech',
+  tts: 'Voice',
   grounding: 'Grounding',
   decision: 'Decider',
   embeddings: 'Search embeddings'

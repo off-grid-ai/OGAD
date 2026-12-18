@@ -2,15 +2,14 @@
  * Onboarding's first two questions: what you want to do (groups), then which ones (parts). The
  * lists, names and tiers come from @offgrid/features; this file only draws them for the desktop.
  */
-import type { JSX } from 'react'
+import { createElement, type JSX } from 'react'
 import { t } from '@offgrid/i18n'
 import {
   onboardingGroups,
   partsFor,
   tierOf,
   type FeaturePart,
-  type OnboardingGroupId,
-  type Readiness
+  type OnboardingGroupId
 } from '@offgrid/features'
 import {
   BrainIcon,
@@ -39,12 +38,12 @@ import {
   UsersIcon,
   UsersThreeIcon,
   WaveformIcon,
-  type Icon
+  type Icon,
+  type IconProps
 } from '@phosphor-icons/react'
 import { PageHeader } from '@offgrid/operator-ui/operator/experience'
 import { cn } from '@renderer/lib/utils'
 import { BoostPromoLine } from '../BoostPromo'
-import { ReadinessNotice } from '../ReadinessNotice'
 import { LicenseActivation } from '../pro/UpgradeScreen'
 import { useProActive } from './useProActive'
 import { PicksLayout } from './PicksLayout'
@@ -87,7 +86,10 @@ const PART_ICONS: Record<string, Icon> = {
   sync: DevicesIcon
 }
 
-const partIcon = (id: string): Icon => PART_ICONS[id] ?? CircleIcon
+/** A part's own icon, the same in onboarding and in Settings. */
+export function PartIcon({ id, ...props }: Readonly<{ id: string } & IconProps>): JSX.Element {
+  return createElement(PART_ICONS[id] ?? CircleIcon, props)
+}
 
 const isPro = (part: FeaturePart): boolean => tierOf(part, PLATFORM) === 'pro'
 
@@ -97,7 +99,7 @@ function groupIsPro(id: OnboardingGroupId): boolean {
   return parts.length > 0 && parts.every(isPro)
 }
 
-function ProTag(): JSX.Element {
+export function ProTag(): JSX.Element {
   return (
     <span className="shrink-0 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
       Pro
@@ -208,7 +210,6 @@ export function FeaturesStep({
                 {g.name}
               </h3>
               {parts.map((p) => {
-                const Icon = partIcon(p.id)
                 const on = picks.parts.includes(p.id)
                 return (
                   <button
@@ -223,7 +224,7 @@ export function FeaturesStep({
                       'flex min-h-14 flex-1 items-center gap-3 px-4 py-2.5'
                     )}
                   >
-                    <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-foreground" />
+                    <PartIcon id={p.id} aria-hidden="true" className="h-4 w-4 shrink-0 text-foreground" />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2 text-sm text-foreground">
                         {p.name}
@@ -253,80 +254,5 @@ export function FeaturesStep({
         </div>
       ) : null}
     </PicksLayout>
-  )
-}
-
-/**
- * Settings → What you use: every group with its features, picked ones ticked. A change saves at
- * once and the menu and model setup follow it.
- */
-export function WhatYouUse({
-  picks,
-  onToggle,
-  readinessOf
-}: Readonly<{
-  picks: Picks
-  onToggle: (id: string) => void
-  /** Whether a picked use can run here, and its step when not. Null: nothing to say (not picked, or Pro without Pro). */
-  readinessOf?: (part: FeaturePart) => Readiness | null
-}>): JSX.Element {
-  return (
-    <div className="grid gap-5">
-      <p className="text-xs text-muted-foreground">
-        What you pick leads your menu and is checked in model setup. Everything else stays one click
-        away.
-      </p>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] items-start gap-x-4 gap-y-5">
-        {onboardingGroups(PLATFORM).map((g) => (
-          <section
-            key={g.id}
-            aria-labelledby={`what-you-use-${g.id}`}
-            className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2"
-          >
-            <h3
-              id={`what-you-use-${g.id}`}
-              className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground"
-            >
-              {g.name}
-            </h3>
-            {partsFor([g.id], PLATFORM).map((p) => {
-              const Icon = partIcon(p.id)
-              const on = picks.parts.includes(p.id)
-              const readiness = on ? (readinessOf?.(p) ?? null) : null
-              return (
-                <div
-                  key={p.id}
-                  className={cn(choice(on), 'grid min-w-0 grid-cols-[minmax(0,1fr)]')}
-                >
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={on}
-                    data-testid={`what-you-use-${p.id}`}
-                    onClick={() => onToggle(p.id)}
-                    className="flex items-center gap-3 rounded-xl px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-                  >
-                    <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-foreground" />
-                    <span className="flex min-w-0 flex-1 items-center gap-2 text-sm text-foreground">
-                      <span className="min-w-0 break-words">{p.name}</span>
-                      {isPro(p) ? <ProTag /> : null}
-                    </span>
-                    {readiness?.ready ? (
-                      <span className="shrink-0 font-mono text-[10px] uppercase tracking-widest text-green-500">
-                        {t('Ready')}
-                      </span>
-                    ) : null}
-                    <Tick on={on} size="h-4 w-4" />
-                  </button>
-                  {readiness && !readiness.ready ? (
-                    <ReadinessNotice readiness={readiness} className="px-3 pb-2 pl-10" />
-                  ) : null}
-                </div>
-              )
-            })}
-          </section>
-        ))}
-      </div>
-    </div>
   )
 }

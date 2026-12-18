@@ -1,5 +1,5 @@
 // What this computer has for each kind of model, in the shared readiness terms (@offgrid/features
-// DeviceModels): read from the same calls the Active models panel makes, so "What you use" and that
+// DeviceModels): read from the same calls the Active models panel makes, so Settings › Features and that
 // panel never disagree about what is ready.
 import type { DeviceModels } from '@offgrid/features'
 import { modelCapabilities, type CapabilitySource } from '@offgrid/models'

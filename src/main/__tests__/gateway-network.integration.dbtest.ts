@@ -12,7 +12,7 @@ process.env.OFFGRID_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-ga
 const { getSetting, saveSetting } = await import('../database')
 const { connectGatewayNetworkSetting, gatewayOnNetwork, setGatewayOnNetwork } =
   await import('../gateway-network')
-const { gatewayBindHost, startModelServer, stopModelServer } = await import('../model-server')
+const { gatewayBindHost, gatewayState, startModelServer, stopModelServer } = await import('../model-server')
 
 const lanAddress = Object.values(os.networkInterfaces())
   .flatMap((addresses) => addresses ?? [])
@@ -65,8 +65,21 @@ describe('the saved gateway network switch', () => {
       await expect(setGatewayOnNetwork(true)).rejects.toThrow(`Gateway port ${port} is taken`)
       expect(getSetting(GATEWAY_ON_NETWORK_SETTING, true)).toBe(false)
       expect(gatewayBindHost()).toBe('127.0.0.1')
+      // The reason reaches System health until the gateway listens again.
+      const state = gatewayState()
+      expect(state.listening || state.reason.includes(String(port))).toBe(true)
     } finally {
       await new Promise<void>((resolve) => holder.close(() => resolve()))
     }
+  })
+})
+
+// System health shows this: the fact itself, so a busy app is never called down.
+describe('whether the gateway is up', () => {
+  it('follows the port it holds', async () => {
+    stopModelServer()
+    expect(gatewayState().listening).toBe(false)
+    await startModelServer(0)
+    expect(gatewayState()).toEqual({ listening: true, reason: '' })
   })
 })

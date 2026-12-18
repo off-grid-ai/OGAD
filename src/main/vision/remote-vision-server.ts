@@ -261,9 +261,7 @@ export function getActiveRemoteVisionServerForModality(
 ): (StoredRemoteVisionServer & { apiKey: string; selectedModel: string }) | null {
   const active = selectedServer(readStored(), modality)
   const selectedModel = active?.mediaModels?.[modality]
-  return active &&
-    selectedModel &&
-    (modality !== 'video' || ['ogad', 'openrouter'].includes(active.provider))
+  return active && selectedModel
     ? { ...active, apiKey: serverApiKey(active.id), selectedModel }
     : null
 }
@@ -551,13 +549,6 @@ export async function testRemoteVisionServer(
       const relayed = parseRemoteVisionModelId(id)
       if (relayed && ownServers.has(relayed.serverId)) return []
       const kind = entry.kind
-      if (
-        (kind === 'video' ||
-          (Array.isArray(entry.architecture?.output_modalities) &&
-            entry.architecture.output_modalities.includes('video'))) &&
-        !['ogad', 'openrouter'].includes(provider)
-      )
-        return []
       const outputs = Array.isArray(entry.architecture?.output_modalities)
         ? entry.architecture.output_modalities
         : []

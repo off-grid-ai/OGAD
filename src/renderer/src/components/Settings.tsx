@@ -12,7 +12,7 @@ import { Section } from '@offgrid/operator-ui/operator/experience'
 import { PageShell } from './PageShell'
 import { Badge } from '@offgrid/operator-ui/operator/coss/badge'
 import { SetupPanel } from './setup/SetupPanel'
-import { WhatYouUseSettings } from './onboarding/WhatYouUseSettings'
+import { FeaturesSettings } from './onboarding/FeaturesSettings'
 import { PerformancePackPanel } from './setup/PerformancePackPanel'
 import { EngineUpdatesSection } from './setup/EngineUpdatesSection'
 import { StoragePanel } from './setup/StoragePanel'
@@ -41,7 +41,6 @@ import { WorkspaceSettingsSection } from './files-terminal/WorkspaceSettingsSect
 export { ModelPipelineSection } from './ProcessingControls'
 
 const SETTINGS_SECTION_TITLES: Record<string, string> = {
-  'what-you-use': 'What you use',
   setup: 'Setup & health',
   permissions: 'Setup & health',
   performance: 'Engines',
@@ -157,6 +156,7 @@ export function Settings({
   const registeredSections = getRegisteredSettingsSections()
   const captureSection = registeredSections.find((section) => section.id === 'capture')
   const CaptureContribution = captureSection?.component
+  const FeaturesContribution = registeredSections.find(({ id }) => id === 'features')?.component
   // God is Pro: its settings card comes from Pro through a slot, looked up once per opening.
   const [GodSettings] = useState(() => getSlot(SLOTS.godSettings))
   const [appVersion, setAppVersion] = useState('')
@@ -217,13 +217,8 @@ export function Settings({
             onOpenIdChange={(title) => onSectionChange?.(title ? sectionIdOf(title) : null)}
           >
             {/* Each section is a collapsed-by-default accordion (SettingsCard). */}
-            <SettingsCard
-              title="What you use"
-              summary="Pick what you use. It leads your menu and model setup."
-              delay={0.12}
-            >
-              <WhatYouUseSettings />
-            </SettingsCard>
+            {/* Pro draws the same card with its on/off switches. */}
+            {FeaturesContribution ? <FeaturesContribution /> : <FeaturesSettings />}
 
             <SettingsCard
               title="Setup & health"
@@ -324,7 +319,7 @@ export function Settings({
               placeholders. Slot list, order, and placeholder copy live in
               proSettingsCatalog — core owns the inert shell, pro owns the logic. */}
             {PRO_SETTINGS_SLOTS.filter(
-              (slot) => slot.id !== 'capture' && slot.id !== 'proactive'
+              (slot) => !['features', 'capture', 'proactive'].includes(slot.id)
             ).map((slot) => {
               const section = registeredSections.find((s) => s.id === slot.id)
               if (section && proComingSoon && slot.id !== 'pro-plan') {
