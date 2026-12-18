@@ -181,7 +181,8 @@ export function standardMessageBubbleClass(message: ChatMessage, editing: boolea
     return `rounded-2xl bg-foreground/[0.06] px-4 py-3 text-sm leading-relaxed ${width} text-neutral-100`
   }
   const color = message.role === 'user' ? 'text-neutral-100' : 'text-neutral-200'
-  return `py-1 text-sm leading-relaxed ${width} ${color}`
+  // chat-measure caps prose lines at 68ch (ui-balance §5); code and tables keep the full width.
+  return `chat-measure py-1 text-sm leading-relaxed ${width} ${color}`
 }
 
 /**

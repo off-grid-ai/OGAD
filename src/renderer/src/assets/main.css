@@ -1040,3 +1040,23 @@ code {
   * {
   letter-spacing: normal !important;
 }
+
+/* Fitts (ui-balance §7): an icon button may draw at 24 or 28px, but its hit area is at least 32px.
+   ::before is free on buttons (alive.css uses ::after for the light and the press wave). */
+:where([data-slot='button'][data-size='icon-xs'], [data-slot='button'][data-size='icon-sm']) {
+  position: relative;
+}
+:where([data-slot='button'][data-size='icon-xs'])::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+:where([data-slot='button'][data-size='icon-sm'])::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+}
+
+/* Reading measure (ui-balance §5): chat prose stops at 68 characters a line. Code blocks,
+   tables and images keep the column's full width, so nothing scrolls that did not before. */
+.chat-measure :where(p, li, blockquote, h1, h2, h3, h4, h5, h6) { max-width: 68ch; }
