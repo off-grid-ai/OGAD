@@ -3,6 +3,7 @@ import { FEATURE_NAMES } from '@offgrid/features'
 import { ConnectorPullQueryField } from './ConnectorPullQueryField'
 import { flow } from '@renderer/lib/analytics'
 import { ConnectorSecretsForm } from './ConnectorSecretsForm'
+import { ConnectorOwnAppSteps } from './ConnectorOwnAppSteps'
 import { ConnectorApiKeyFields } from './ConnectorApiKeyFields'
 import { ConnectorEnvFields } from './ConnectorEnvFields'
 import {
@@ -26,6 +27,7 @@ import {
 } from '@tabler/icons-react'
 import {
   CONNECTOR_CATALOG,
+  LEGACY_STDIO_SECRETS,
   CATEGORY_ORDER,
   setupHintFor,
   type CatalogEntry
@@ -538,7 +540,8 @@ export function ConnectorsScreen(): ReactElement {
   }
 
   const onConnect = (entry: CatalogEntry): void => {
-    if (entry.auth === 'token' && entry.secrets?.length) {
+    // A token to paste, or the keys of your own app (Slack): ask for them before connecting.
+    if (entry.secrets?.length) {
       setTokenFor(entry)
     } else {
       void doConnect(entry, {})
@@ -769,6 +772,12 @@ export function ConnectorsScreen(): ReactElement {
           const detail = detailId != null ? items.find((c) => c.id === detailId) : null
           if (detail) {
             const dcat = CONNECTOR_CATALOG.find((x) => x.name === detail.name)
+            const tokenSecrets =
+              dcat?.auth === 'token'
+                ? dcat.secrets
+                : dcat && detail.transport === 'stdio'
+                  ? LEGACY_STDIO_SECRETS[dcat.id]
+                  : undefined
             const dNotReady =
               dcat != null &&
               !dcat.ready &&
@@ -987,11 +996,11 @@ export function ConnectorsScreen(): ReactElement {
                     </div>
                   </form>
                 )}
-                {(editing || changingToken) && dcat?.auth === 'token' && dcat.secrets?.length ? (
+                {(editing || changingToken) && tokenSecrets?.length ? (
                   <div className="space-y-2">
                     {changingToken ? (
                       <ConnectorSecretsForm
-                        secrets={dcat.secrets}
+                        secrets={tokenSecrets}
                         connecting={testingId === detail.id}
                         onConnect={(values) => void changeToken(detail.id, values)}
                         onCancel={() => setChangingToken(false)}
@@ -1244,19 +1253,32 @@ export function ConnectorsScreen(): ReactElement {
                             {/* The "disabled" badge beside the name is the one indicator here. */}
                             {e.ready && tokenFor?.id === e.id ? (
                               <div className="space-y-2">
-                                {(setupHintFor(e.id) || e.docsUrl) && (
-                                  <p className="text-[11px] leading-relaxed text-neutral-500">
-                                    {setupHintFor(e.id)}{' '}
-                                    {e.docsUrl && (
-                                      <a
-                                        href={e.docsUrl}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="text-green-500 hover:underline"
-                                      >
-                                        How to get this →
-                                      </a>
-                                    )}
+                                {e.ownAppSteps ? (
+                                  <ConnectorOwnAppSteps
+                                    service={e.name}
+                                    steps={e.ownAppSteps}
+                                    docsUrl={e.docsUrl}
+                                  />
+                                ) : (
+                                  (setupHintFor(e.id) || e.docsUrl) && (
+                                    <p className="text-[11px] leading-relaxed text-neutral-500">
+                                      {setupHintFor(e.id)}{' '}
+                                      {e.docsUrl && (
+                                        <a
+                                          href={e.docsUrl}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="text-green-500 hover:underline"
+                                        >
+                                          How to get this →
+                                        </a>
+                                      )}
+                                    </p>
+                                  )
+                                )}
+                                {errorFor[e.id] && (
+                                  <p className="text-[11px] leading-relaxed text-red-400/80">
+                                    {errorFor[e.id]}
                                   </p>
                                 )}
                                 <ConnectorSecretsForm

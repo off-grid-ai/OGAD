@@ -649,8 +649,8 @@ export interface AnalyticsInstallOptions {
 }
 
 let installed = false
-/** Away this long, the session ends: `app_backgrounded` and `session_summary` go. */
-const SESSION_IDLE_MS = 5 * 60 * 1000
+/** Away this long, the session ends: `app_backgrounded` and `session_summary` go. PostHog's own session rule. */
+const SESSION_IDLE_MS = 30 * 60 * 1000
 
 /**
  * Wire analytics into the app at ready: IPC, observers, crash capture, the shutdown flush and the
@@ -715,7 +715,8 @@ export function installAnalytics(options: AnalyticsInstallOptions): void {
       if (BrowserWindow.getFocusedWindow()) return
       analytics().setForeground(false)
       analytics().sessionBlurred()
-      if (idleTimer) clearTimeout(idleTimer)
+      // Already away: a window hiding later keeps the deadline from when you left.
+      if (idleTimer) return
       idleTimer = setTimeout(() => {
         idleTimer = undefined
         analytics().endSession()

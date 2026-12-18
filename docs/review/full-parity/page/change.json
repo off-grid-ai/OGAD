@@ -1,0 +1,1517 @@
+{
+ "title": "Full parity: phone reads what your computers know",
+ "verdict": "",
+ "lenses": [
+  {
+   "name": "Tech",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Design",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Product",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Business",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Quality",
+   "verdict": "GO",
+   "line": ""
+  }
+ ],
+ "map": [],
+ "collides": [
+  "Agents",
+  "Vault",
+  "Documents"
+ ],
+ "platforms": [
+  {
+   "name": "Linux",
+   "shown": true
+  },
+  {
+   "name": "Android",
+   "shown": true
+  },
+  {
+   "name": "iPhone",
+   "shown": true
+  },
+  {
+   "name": "Mac",
+   "shown": false
+  }
+ ],
+ "missing": [
+  {
+   "name": "Day memory \u00b7 Android",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Day memory \u00b7 iPhone",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Day memory \u00b7 Linux",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Model library \u00b7 Mac",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Model library \u00b7 Linux",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Model library \u00b7 iPhone",
+   "why": "not shot yet"
+  },
+  {
+   "name": "Model library \u00b7 Android",
+   "why": "not shot yet"
+  }
+ ],
+ "noScreen": [],
+ "proven": [
+  "Checked, not a copy: {'match': 'memory-sync', 'why': 'Desktop adapter: reads the local database and calls the shared memoryDayId / memoryDayOf rules.'}",
+  "Checked, not a copy: {'match': 'reflection-sync', 'why': 'Desktop adapter: calls shared reflectionDayId and the shared DayReflection shape.'}"
+ ],
+ "graph": {
+  "concepts": [
+   {
+    "key": "memory",
+    "name": "Day memory",
+    "does": "Screen memory, an auto-journal, time tracking and clipboard history, kept on your computer",
+    "files": 87,
+    "tests": 75,
+    "rows": [
+     "#34 All memory scope works",
+     "#83 Screen capture permission path",
+     "#84 Capture disabled means no capture",
+     "#85 OCR creates searchable memory",
+     "#86 Sensitive or excluded apps are omitted",
+     "#87 Replay timeline renders",
+     "#88 Replay playback uses media server",
+     "#89 Replay navigation preserves target",
+     "#90 Unified search finds each source",
+     "#91 Search filters and sort apply",
+     "#92 Day briefing renders",
+     "#93 Day links open correct records",
+     "#94 Delete all removes capture corpus",
+     "#117 Clipboard records text",
+     "#118 Clipboard deduplicates repeated copy",
+     "#119 Clipboard records images and files",
+     "#120 Clipboard live refresh keeps valid selection",
+     "#121 Clipboard restore text",
+     "#122 Clipboard restore file",
+     "#123 Clipboard popup hotkey",
+     "#124 Clipboard retention applies",
+     "#125 Create and unlock vault",
+     "#126 Vault item types round-trip",
+     "#127 Vault copy actions",
+     "#128 Vault recovery and backup",
+     "#132 Settings survive relaunch",
+     "#146 Model ports are single-owner",
+     "#149 Large seeded collections stay usable",
+     "#151 Keyboard focus is visible"
+    ]
+   },
+   {
+    "key": "sync",
+    "name": "Devices and sync",
+    "does": "Chats, files and models move between your devices over your own Wi-Fi, encrypted",
+    "files": 454,
+    "tests": 299,
+    "rows": [
+     "#76 Expired connector becomes error",
+     "#194 A failed incoming transfer starts over instead of resuming itself"
+    ]
+   },
+   {
+    "key": "meetings",
+    "name": "Meetings",
+    "does": "Zoom, Meet and Teams, recorded and transcribed on your computer, with no bot in the call",
+    "files": 39,
+    "tests": 31,
+    "rows": [
+     "#90 Unified search finds each source",
+     "#93 Day links open correct records",
+     "#95 Meeting detection is truthful",
+     "#96 Manual meeting recording",
+     "#97 Meeting transcript and summary",
+     "#98 Meeting survives relaunch",
+     "#99 Global dictation hotkey",
+     "#100 Dictation pastes at cursor",
+     "#101 Dictation paste failure is visible",
+     "#102 Dictation engine selection",
+     "#103 Import media for transcription",
+     "#104 Voice retention settings apply",
+     "#105 Speak assistant reply",
+     "#106 Mic and TTS stop cleanly",
+     "#111 Action items are extracted",
+     "#114 Notifications open their target",
+     "#156 What it does for you reads the shared guide"
+    ]
+   },
+   {
+    "key": "dictation",
+    "name": "Dictation",
+    "does": "Dictate into any app, and nothing leaves your computer",
+    "files": 30,
+    "tests": 16,
+    "rows": [
+     "#95 Meeting detection is truthful",
+     "#96 Manual meeting recording",
+     "#97 Meeting transcript and summary",
+     "#98 Meeting survives relaunch",
+     "#99 Global dictation hotkey",
+     "#100 Dictation pastes at cursor",
+     "#101 Dictation paste failure is visible",
+     "#102 Dictation engine selection",
+     "#103 Import media for transcription",
+     "#104 Voice retention settings apply",
+     "#105 Speak assistant reply",
+     "#106 Mic and TTS stop cleanly",
+     "#53 Chat-mode dictation to composer",
+     "#54 Chat-mode dictation on litert"
+    ]
+   },
+   {
+    "key": "models",
+    "name": "Model library",
+    "does": "",
+    "files": 177,
+    "tests": 204,
+    "rows": [
+     "#12 Onboarding resumes after relaunch",
+     "#17 Text model downloads",
+     "#18 Vision model downloads",
+     "#19 Speech model downloads",
+     "#20 TTS model downloads",
+     "#21 Image model downloads",
+     "#22 Multiple downloads queue",
+     "#23 Delete does not cancel another download",
+     "#24 Offline download fails clearly",
+     "#25 Interrupted download recovers",
+     "#26 Truncated GGUF is rejected",
+     "#27 Disk write failure does not crash",
+     "#28 Active text model survives relaunch",
+     "#29 Active modal models survive relaunch",
+     "#30 Deleting active model clears selection",
+     "#31 Models use desktop density",
+     "#133 Storage usage is truthful",
+     "#148 Low disk space is handled",
+     "#4 Download a text (GGUF) model",
+     "#5 Downloaded model shows Downloaded indicator",
+     "#6 Model info / credibility shown on the card",
+     "#7 Download a vision model (mmproj)",
+     "#8 Downloads badge count matches manager",
+     "#9 Download an STT (whisper) model",
+     "#10 Download a second whisper model",
+     "#11 Download a TTS (voice) model",
+     "#12 Download an image model",
+     "#13 Download a LARGE text model",
+     "#14 Download a litert model",
+     "#15 Delete does not cancel another download",
+     "#16 Concurrent / queued downloads",
+     "#17 Download with NO network",
+     "#18 Interrupted download recovers after relaunch",
+     "#19 Truncated file not listed as ready",
+     "#20 Kill mid-extraction recovers",
+     "#21 Retry a failed image extraction",
+     "#22 Download an embedding model (first KB use)",
+     "#86 Whisper not resident on download",
+     "#95 Whisper blocked then freed then retried",
+     "#104 Switch active model mid-chat",
+     "#109 Stale TTS pressure cleared on delete",
+     "#110 Delete mid-playback does not kill audio",
+     "#157 Empty state: no models",
+     "#168 Downloaded models survive relaunch",
+     "#169 Active model selection survives relaunch",
+     "#171 Download entries survive relaunch",
+     "#181 Upgrade-over-install keeps data + loading mode",
+     "#187 Queued downloads survive app kill",
+     "#188 Litert download warning is device-aware (BOTH screens)",
+     "#189 TTS download respects the concurrency cap",
+     "#192 Mic during a background STT download is not a loader"
+    ]
+   }
+  ],
+  "places": [
+   {
+    "key": "shared",
+    "name": "Shared rules",
+    "path": "shared",
+    "n": 153,
+    "live": {
+     "branch": "feature/full-parity",
+     "files": [
+      "shared/packages/rag/src/remote-replay.ts",
+      "shared/packages/sync/src/control-center-data.ts",
+      "shared/packages/sync/src/index.ts",
+      "shared/packages/sync/src/meeting-sync.ts",
+      "shared/packages/sync/src/memory-sync.ts",
+      "shared/packages/sync/src/op-store-sqlite.ts",
+      "shared/packages/sync/src/reflection-sync.ts"
+     ]
+    }
+   },
+   {
+    "key": "desktop",
+    "name": "Desktop",
+    "path": "desktop",
+    "n": 50,
+    "live": null
+   },
+   {
+    "key": "desktop-pro",
+    "name": "Desktop Pro",
+    "path": "desktop/pro",
+    "n": 176,
+    "live": {
+     "branch": "feature/full-parity",
+     "files": [
+      "desktop/pro/main/replay-gateway.ts",
+      "desktop/pro/main/sync-ipc.ts",
+      "desktop/pro/main/sync/memory-sync.ts",
+      "desktop/pro/main/sync/reflection-sync.ts",
+      "desktop/pro/main/sync/state-bridge.ts",
+      "desktop/pro/main/sync/synced-entities.ts",
+      "desktop/pro/renderer/screens/DayView.tsx"
+     ]
+    }
+   },
+   {
+    "key": "mobile",
+    "name": "Mobile",
+    "path": "mobile",
+    "n": 205,
+    "live": {
+     "branch": "feature/full-parity",
+     "files": [
+      "mobile/src/services/dictationKeyboard.ts"
+     ]
+    }
+   },
+   {
+    "key": "mobile-pro",
+    "name": "Mobile Pro",
+    "path": "mobile/pro",
+    "n": 191,
+    "live": {
+     "branch": "feature/full-parity",
+     "files": [
+      "mobile/pro/memory/meetingStore.ts",
+      "mobile/pro/memory/pairedReplay.ts",
+      "mobile/pro/notes/useNoteDictation.ts",
+      "mobile/pro/sync/mobileStateMaterializer.ts",
+      "mobile/pro/sync/syncPreferences.ts",
+      "mobile/pro/ui/MemoryScreens/MeetingScreen.tsx",
+      "mobile/pro/ui/MemoryScreens/MeetingsScreen.tsx",
+      "mobile/pro/ui/MemoryScreens/ReplayScreen.tsx"
+     ]
+    }
+   },
+   {
+    "key": "extension",
+    "name": "Extension",
+    "path": "extension",
+    "n": 12,
+    "live": null
+   }
+  ],
+  "edges": [
+   {
+    "c": "memory",
+    "s": "shared",
+    "n": 4,
+    "layers": {
+     "owner": 4
+    },
+    "tests": 2,
+    "files": [
+     "shared/packages/rag/src/remote-replay.ts",
+     "shared/packages/sync/src/clipboard-history.ts",
+     "shared/packages/sync/src/clipboard-sync-coordinator.ts",
+     "shared/packages/sync/src/clipboard.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "memory",
+    "s": "desktop",
+    "n": 13,
+    "layers": {
+     "owner": 5,
+     "logic": 5,
+     "view": 3
+    },
+    "tests": 25,
+    "files": [
+     "desktop/packages/clipboard/src/adapters/electron.ts",
+     "desktop/packages/clipboard/src/engine.ts",
+     "desktop/packages/clipboard/src/fuzzy-search.ts",
+     "desktop/packages/clipboard/src/index.ts",
+     "desktop/packages/clipboard/src/types.ts",
+     "desktop/src/main/ogcapture-serve.ts",
+     "desktop/src/main/vision/capture-sources.ts",
+     "desktop/src/main/vision/computer-use-display-capture.ts",
+     "desktop/src/main/vision/focused-input.ts",
+     "desktop/src/shared/ogcapture-url.ts",
+     "desktop/src/renderer/src/components/MemoryChat/components/ToolMessageTimelineRow.tsx",
+     "desktop/src/renderer/src/lib/clipboard-write.ts",
+     "desktop/src/renderer/src/lib/focus-modality.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "memory",
+    "s": "desktop-pro",
+    "n": 49,
+    "layers": {
+     "logic": 28,
+     "view": 21
+    },
+    "tests": 38,
+    "files": [
+     "desktop/pro/main/capture-admission-policy.ts",
+     "desktop/pro/main/capture-interaction-port.ts",
+     "desktop/pro/main/capture-ipc.ts",
+     "desktop/pro/main/capture-permission.ts",
+     "desktop/pro/main/capture-pipeline-lifecycle.ts",
+     "desktop/pro/main/capture-policy.ts",
+     "desktop/pro/main/capture-scheduler.ts",
+     "desktop/pro/main/capture-wake.ts",
+     "desktop/pro/main/clipboard-desktop-shortcut.ts",
+     "desktop/pro/main/clipboard-file-write.ts",
+     "desktop/pro/main/clipboard-search.ts",
+     "desktop/pro/main/clipboard-settings.ts",
+     "desktop/pro/main/clipboard-store.ts",
+     "desktop/pro/main/clipboard.ts",
+     "desktop/pro/main/crm/capture-frame-discovery-service.ts",
+     "desktop/pro/main/crm/capture-frame-discovery.ts",
+     "desktop/pro/main/crm/capture-frames.ts",
+     "desktop/pro/main/crm/capture-input-budget.ts",
+     "desktop/pro/main/crm/capture-retry-policy.ts",
+     "desktop/pro/main/crm/replay.ts",
+     "desktop/pro/main/demo-work-blocks.ts",
+     "desktop/pro/main/focus.ts",
+     "desktop/pro/main/meeting-frame-timeline.ts",
+     "desktop/pro/main/replay-gateway.ts",
+     "desktop/pro/main/replay-tool.ts",
+     "desktop/pro/shared/capture-excluded-apps.ts",
+     "desktop/pro/shared/capture-processing-window.ts",
+     "desktop/pro/shared/clipboard-origin.ts",
+     "desktop/pro/renderer/CaptureExclusionsPanel.tsx",
+     "desktop/pro/renderer/CaptureFailureRecovery.tsx",
+     "desktop/pro/renderer/CaptureToggle.tsx",
+     "desktop/pro/renderer/capture-interaction-reporter.ts",
+     "desktop/pro/renderer/components/clipboard/ClipOriginBadge.tsx",
+     "desktop/pro/renderer/components/clipboard/ClipPreview.tsx",
+     "desktop/pro/renderer/components/clipboard/ClipRow.tsx",
+     "desktop/pro/renderer/components/clipboard/ClipTags.tsx",
+     "desktop/pro/renderer/components/clipboard/ClipTypeFilters.tsx",
+     "desktop/pro/renderer/components/clipboard/ClipTypeIcon.tsx",
+     "desktop/pro/renderer/components/clipboard/ClipboardSettingsPanel.tsx",
+     "desktop/pro/renderer/components/clipboard/clipboardUtil.ts",
+     "desktop/pro/renderer/components/clipboard/quickPasteNotice.ts",
+     "desktop/pro/renderer/lib/day-timeline.ts",
+     "desktop/pro/renderer/screens/ClipboardPopup.tsx",
+     "desktop/pro/renderer/screens/ClipboardScreen.tsx",
+     "desktop/pro/renderer/screens/DayView.tsx",
+     "desktop/pro/renderer/screens/MeetingFrameTimeline.tsx",
+     "desktop/pro/renderer/screens/ReplayScreen.tsx",
+     "desktop/pro/renderer/screens/replay-index.ts",
+     "desktop/pro/renderer/use-capture-control.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "memory",
+    "s": "mobile",
+    "n": 8,
+    "layers": {
+     "engine": 6,
+     "logic": 1,
+     "view": 1
+    },
+    "tests": 7,
+    "files": [
+     "mobile/android/app/src/main/java/ai/offgridmobile/clipboard/ProcessTextActivity.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/clipboard/ProcessTextHandoffStore.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/clipboard/SyncClipboardModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/clipboard/SyncClipboardPackage.kt",
+     "mobile/ios/SyncClipboardModule.m",
+     "mobile/ios/SyncClipboardModule.swift",
+     "mobile/src/services/sync/nativeClipboard.ts",
+     "mobile/src/hooks/useFocusTrigger.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "memory",
+    "s": "mobile-pro",
+    "n": 11,
+    "layers": {
+     "logic": 6,
+     "view": 5
+    },
+    "tests": 0,
+    "files": [
+     "mobile/pro/memory/pairedReplay.ts",
+     "mobile/pro/sync/clipboardDeliveryStore.ts",
+     "mobile/pro/sync/clipboardHistoryStore.ts",
+     "mobile/pro/sync/clipboardPreferences.ts",
+     "mobile/pro/sync/clipboardSyncService.ts",
+     "mobile/pro/vault/vaultClipboard.ts",
+     "mobile/pro/ui/ClipboardScreen/index.tsx",
+     "mobile/pro/ui/ClipboardScreen/styles.ts",
+     "mobile/pro/ui/MemoryScreens/ReplayScreen.tsx",
+     "mobile/pro/ui/SyncScreen/ClipboardPermissionGuideSheet.tsx",
+     "mobile/pro/ui/task-card/replayTimeline.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "memory",
+    "s": "extension",
+    "n": 2,
+    "layers": {
+     "logic": 2
+    },
+    "tests": 3,
+    "files": [
+     "browser-extension/src/shared/agent/capture-guard.ts",
+     "browser-extension/src/shared/writing/focused.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "sync",
+    "s": "shared",
+    "n": 128,
+    "layers": {
+     "owner": 128
+    },
+    "tests": 79,
+    "files": [
+     "shared/packages/sync/src/action-approval.ts",
+     "shared/packages/sync/src/adapters/node-discovery.ts",
+     "shared/packages/sync/src/adapters/node-tcp.ts",
+     "shared/packages/sync/src/adapters/rn-discovery.ts",
+     "shared/packages/sync/src/adapters/rn-tcp.ts",
+     "shared/packages/sync/src/ambient-delivery-status.ts",
+     "shared/packages/sync/src/ambient-directory-rules.ts",
+     "shared/packages/sync/src/ambient-directory-source.ts",
+     "shared/packages/sync/src/ambient-share-policy.ts",
+     "shared/packages/sync/src/attachment-kind.ts",
+     "shared/packages/sync/src/cap.ts",
+     "shared/packages/sync/src/chat-content.ts",
+     "shared/packages/sync/src/chat-queue.ts",
+     "shared/packages/sync/src/chat-stream-orchestrator.ts",
+     "shared/packages/sync/src/chat-stream.ts",
+     "shared/packages/sync/src/chat-thread.ts",
+     "shared/packages/sync/src/clipboard-history.ts",
+     "shared/packages/sync/src/clipboard-sync-coordinator.ts",
+     "shared/packages/sync/src/clipboard.ts",
+     "shared/packages/sync/src/completed-transfer-history.ts",
+     "shared/packages/sync/src/composite-discovery.ts",
+     "shared/packages/sync/src/computer-task.ts",
+     "shared/packages/sync/src/control-center-data.ts",
+     "shared/packages/sync/src/control-center.ts",
+     "shared/packages/sync/src/controlled-file-sync.ts",
+     "shared/packages/sync/src/controlled-file-trace.ts",
+     "shared/packages/sync/src/crypto/index.ts",
+     "shared/packages/sync/src/crypto/nacl-util.ts",
+     "shared/packages/sync/src/discoverability-health.ts",
+     "shared/packages/sync/src/discovery/address-rules.ts",
+     "shared/packages/sync/src/discovery/advertisable-address.ts",
+     "shared/packages/sync/src/discovery/connectable-host.ts",
+     "shared/packages/sync/src/discovery/index.ts",
+     "shared/packages/sync/src/discovery/local-address-watch.ts",
+     "shared/packages/sync/src/engine.ts",
+     "shared/packages/sync/src/file-notifications.ts",
+     "shared/packages/sync/src/gateway-access.ts",
+     "shared/packages/sync/src/generated-image.ts",
+     "shared/packages/sync/src/generated-video.ts",
+     "shared/packages/sync/src/index.ts",
+     "shared/packages/sync/src/keyed-serial-queue.ts",
+     "shared/packages/sync/src/knowledge-document-sync.ts",
+     "shared/packages/sync/src/knowledge-document-transfer-reservations.ts",
+     "shared/packages/sync/src/meeting-sync.ts",
+     "shared/packages/sync/src/membership-revocation.ts",
+     "shared/packages/sync/src/memory-sync.ts",
+     "shared/packages/sync/src/mesh-admission.ts",
+     "shared/packages/sync/src/message-context.ts",
+     "shared/packages/sync/src/model-package-state.ts",
+     "shared/packages/sync/src/model-package-transfer.ts",
+     "shared/packages/sync/src/model-transfer-jobs.ts",
+     "shared/packages/sync/src/model-transfer-picker.ts",
+     "shared/packages/sync/src/multi-transport.ts",
+     "shared/packages/sync/src/network-endpoint.ts",
+     "shared/packages/sync/src/note-file-sync.ts",
+     "shared/packages/sync/src/op-store-migration.ts",
+     "shared/packages/sync/src/op-store-sqlite.ts",
+     "shared/packages/sync/src/oplog.ts",
+     "shared/packages/sync/src/orchestrator.ts",
+     "shared/packages/sync/src/pairing-code.ts",
+     "shared/packages/sync/src/pairing-qr.ts",
+     "shared/packages/sync/src/pairing/attempt.ts",
+     "shared/packages/sync/src/pairing/crypto-v2.ts",
+     "shared/packages/sync/src/pairing/entitlement.ts",
+     "shared/packages/sync/src/pairing/index.ts",
+     "shared/packages/sync/src/peer-link-service.ts",
+     "shared/packages/sync/src/peer-link.ts",
+     "shared/packages/sync/src/peer-refusal.ts",
+     "shared/packages/sync/src/peer-sharing-state.ts",
+     "shared/packages/sync/src/personal-mesh-activation.ts",
+     "shared/packages/sync/src/personal-mesh-entitlement.ts",
+     "shared/packages/sync/src/personal-mesh-gossip.ts",
+     "shared/packages/sync/src/portable/bundle.ts",
+     "shared/packages/sync/src/portable/engine.ts",
+     "shared/packages/sync/src/portable/index.ts",
+     "shared/packages/sync/src/portable/merge.ts",
+     "shared/packages/sync/src/portable/types.ts",
+     "shared/packages/sync/src/protocol/index.ts",
+     "shared/packages/sync/src/protocol/validation.ts",
+     "shared/packages/sync/src/queue-activity.ts"
+    ],
+    "more": 48
+   },
+   {
+    "c": "sync",
+    "s": "desktop",
+    "n": 8,
+    "layers": {
+     "logic": 7,
+     "view": 1
+    },
+    "tests": 15,
+    "files": [
+     "desktop/src/main/linux-launcher-repair.ts",
+     "desktop/src/main/pairing-payload.ts",
+     "desktop/src/main/project-document-transfers.ts",
+     "desktop/src/main/sync-knowledge-document.ts",
+     "desktop/src/main/sync-mutation.ts",
+     "desktop/src/main/sync-shared-file.ts",
+     "desktop/src/shared/project-document-transfer.ts",
+     "desktop/src/renderer/src/lib/sync-hooks.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "sync",
+    "s": "desktop-pro",
+    "n": 74,
+    "layers": {
+     "logic": 67,
+     "view": 7
+    },
+    "tests": 74,
+    "files": [
+     "desktop/pro/main/crm/action-approval-sync.ts",
+     "desktop/pro/main/crm/capture-frame-discovery-service.ts",
+     "desktop/pro/main/crm/capture-frame-discovery.ts",
+     "desktop/pro/main/identity-discovery.ts",
+     "desktop/pro/main/notes/sync-port.ts",
+     "desktop/pro/main/sync-ipc.ts",
+     "desktop/pro/main/sync/ambient-file-watcher.ts",
+     "desktop/pro/main/sync/blob-channel-host.ts",
+     "desktop/pro/main/sync/blob-frame-cipher.ts",
+     "desktop/pro/main/sync/blob-http-upload-sink.ts",
+     "desktop/pro/main/sync/chat-stream-service.ts",
+     "desktop/pro/main/sync/coalesced-invalidation-publisher.ts",
+     "desktop/pro/main/sync/controlled-file-trace.ts",
+     "desktop/pro/main/sync/desktop-model-control.ts",
+     "desktop/pro/main/sync/device-invalidation.ts",
+     "desktop/pro/main/sync/feature-switches-sync.ts",
+     "desktop/pro/main/sync/file-transfer-service.ts",
+     "desktop/pro/main/sync/gateway-access-mesh.ts",
+     "desktop/pro/main/sync/image-header-size.ts",
+     "desktop/pro/main/sync/keygen-personal-mesh-registry.ts",
+     "desktop/pro/main/sync/knowledge-document-sync-service.ts",
+     "desktop/pro/main/sync/knowledge-document-transfer.ts",
+     "desktop/pro/main/sync/lan-address.ts",
+     "desktop/pro/main/sync/macos-proximity.ts",
+     "desktop/pro/main/sync/membership-replacement-store.ts",
+     "desktop/pro/main/sync/memory-sync.ts",
+     "desktop/pro/main/sync/model-control-mesh.ts",
+     "desktop/pro/main/sync/model-settings-sync.ts",
+     "desktop/pro/main/sync/model-transfer-job-store.ts",
+     "desktop/pro/main/sync/model-transfer-service.ts",
+     "desktop/pro/main/sync/note-file-store.ts",
+     "desktop/pro/main/sync/note-file-sync-service.ts",
+     "desktop/pro/main/sync/note-file-transfer.ts",
+     "desktop/pro/main/sync/pairing-code-store.ts",
+     "desktop/pro/main/sync/pairing-entitlement.ts",
+     "desktop/pro/main/sync/peer-sharing-service.ts",
+     "desktop/pro/main/sync/personal-mesh-registry-cache.ts",
+     "desktop/pro/main/sync/reconciliation-invalidation.ts",
+     "desktop/pro/main/sync/reflection-sync.ts",
+     "desktop/pro/main/sync/shared-file-forwarding.ts",
+     "desktop/pro/main/sync/shared-file-integrity.ts",
+     "desktop/pro/main/sync/shared-file-preview-cache.ts",
+     "desktop/pro/main/sync/shared-file-preview.ts",
+     "desktop/pro/main/sync/shared-file-sync-service.ts",
+     "desktop/pro/main/sync/shared-file-transfer.ts",
+     "desktop/pro/main/sync/state-bridge.ts",
+     "desktop/pro/main/sync/style-guide-sync-service.ts",
+     "desktop/pro/main/sync/sync-prefs.ts",
+     "desktop/pro/main/sync/sync-service.ts",
+     "desktop/pro/main/sync/sync-startup-coordinator.ts",
+     "desktop/pro/main/sync/sync-store.ts",
+     "desktop/pro/main/sync/synced-entities.ts",
+     "desktop/pro/main/sync/tailnet-peers.ts",
+     "desktop/pro/main/sync/task-control-sync.ts",
+     "desktop/pro/main/sync/task-guidance-mesh.ts",
+     "desktop/pro/main/sync/task-run-projection.ts",
+     "desktop/pro/main/sync/task-step-projection.ts",
+     "desktop/pro/main/sync/task-tool-mesh.ts",
+     "desktop/pro/main/sync/task-visual-step-projection.ts",
+     "desktop/pro/main/sync/tcp-probe.ts",
+     "desktop/pro/main/sync/tool-grant-mesh.ts",
+     "desktop/pro/main/sync/transfer-file-reader.ts",
+     "desktop/pro/main/sync/transfer-history-store.ts",
+     "desktop/pro/main/sync/vault-sync-service.ts",
+     "desktop/pro/main/sync/windows-firewall.ts",
+     "desktop/pro/main/video/studio/sync.ts",
+     "desktop/pro/main/writing/writing-sync.ts",
+     "desktop/pro/renderer/chat-sync.ts",
+     "desktop/pro/renderer/components/PairedBrowserList.tsx",
+     "desktop/pro/renderer/components/SyncCategoryAction.tsx",
+     "desktop/pro/renderer/components/god/GodTwinCompanion.tsx",
+     "desktop/pro/renderer/settings-sync.tsx",
+     "desktop/pro/renderer/sync-state.ts",
+     "desktop/pro/renderer/sync-status-store.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "sync",
+    "s": "mobile",
+    "n": 66,
+    "layers": {
+     "engine": 28,
+     "logic": 31,
+     "view": 7
+    },
+    "tests": 124,
+    "files": [
+     "mobile/android/app/src/main/java/ai/offgridmobile/clipboard/SyncClipboardModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/clipboard/SyncClipboardPackage.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/directory/SyncDirectorySourceModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/directory/SyncDirectorySourcePackage.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/downloads/SyncDownloadsModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/downloads/SyncDownloadsPackage.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/screenshot/SyncScreenshotModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/screenshot/SyncScreenshotPackage.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/sync/BlobChannelModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/sync/BlobChannelPackage.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/sync/BlobCrypto.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/sync/BlobFrameCipher.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/sync/BlobServer.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/sync/BlobUploader.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/sync/MeshResidencyModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/sync/MeshResidencyPackage.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/sync/MeshResidencyService.kt",
+     "mobile/ios/MeshResidencyModule.m",
+     "mobile/ios/MeshResidencyModule.swift",
+     "mobile/ios/SyncClipboardModule.m",
+     "mobile/ios/SyncClipboardModule.swift",
+     "mobile/ios/SyncDirectorySourceModule.m",
+     "mobile/ios/SyncDirectorySourceModule.swift",
+     "mobile/ios/SyncProximityModule.m",
+     "mobile/ios/SyncProximityModule.swift",
+     "mobile/ios/SyncScreenshotModule.m",
+     "mobile/ios/SyncScreenshotModule.swift",
+     "mobile/ios/VaultAutofillShared/CredentialIdentitySync.swift",
+     "mobile/src/services/loadPolicySync.ts",
+     "mobile/src/services/modelManager/imageSync.ts",
+     "mobile/src/services/modelManager/imageTransfer.ts",
+     "mobile/src/services/modelManager/transferAdmission.ts",
+     "mobile/src/services/modelManager/visionRepairMessage.ts",
+     "mobile/src/services/modelManager/visionRepairService.ts",
+     "mobile/src/services/modelManager/visionRepairSource.ts",
+     "mobile/src/services/modelThinkingSync.ts",
+     "mobile/src/services/networkDiscovery.ts",
+     "mobile/src/services/pairedComputerSearch.ts",
+     "mobile/src/services/sync/byteCodec.ts",
+     "mobile/src/services/sync/chatStreamTools.ts",
+     "mobile/src/services/sync/discovery.ts",
+     "mobile/src/services/sync/engine.ts",
+     "mobile/src/services/sync/fileChecksum.ts",
+     "mobile/src/services/sync/knowledgeDocument.ts",
+     "mobile/src/services/sync/knowledgeDocumentTransfer.ts",
+     "mobile/src/services/sync/localDevice.ts",
+     "mobile/src/services/sync/messageContext.ts",
+     "mobile/src/services/sync/mutation.ts",
+     "mobile/src/services/sync/nativeBlobChannel.ts",
+     "mobile/src/services/sync/nativeClipboard.ts",
+     "mobile/src/services/sync/nativeDirectorySource.ts",
+     "mobile/src/services/sync/nativeMeshResidency.ts",
+     "mobile/src/services/sync/nativeProximity.ts",
+     "mobile/src/services/sync/nativeScreenshot.ts",
+     "mobile/src/services/sync/nativeSync.ts",
+     "mobile/src/services/sync/supersedeSyncedReplies.ts",
+     "mobile/src/stores/syncIdentityStore.ts",
+     "mobile/src/utils/remoteAutoDiscovery.ts",
+     "mobile/src/utils/visionRepair.ts",
+     "mobile/src/components/PairedComputerResults.tsx",
+     "mobile/src/components/PairedComputerSearchFooter.tsx",
+     "mobile/src/components/VisionRepairAdviceCard.tsx",
+     "mobile/src/hooks/useKnowledgeDocumentTransfers.ts",
+     "mobile/src/hooks/useOpenSync.ts",
+     "mobile/src/hooks/usePairedComputerSearch.ts",
+     "mobile/src/screens/HomeScreen/hooks/useLANDiscovery.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "sync",
+    "s": "mobile-pro",
+    "n": 172,
+    "layers": {
+     "logic": 127,
+     "view": 45
+    },
+    "tests": 1,
+    "files": [
+     "mobile/pro/mcp/companionTaskMesh.ts",
+     "mobile/pro/mcp/companionTaskMeshLogic.ts",
+     "mobile/pro/mcp/pairing.ts",
+     "mobile/pro/memory/pairedReplay.ts",
+     "mobile/pro/modelTransferMetrics.ts",
+     "mobile/pro/sync/ambientApprovalResults.ts",
+     "mobile/pro/sync/ambientDelivery.ts",
+     "mobile/pro/sync/ambientDeliveryLedger.ts",
+     "mobile/pro/sync/ambientGrantRevocation.ts",
+     "mobile/pro/sync/ambientSharePersistence.ts",
+     "mobile/pro/sync/ambientShareProjections.ts",
+     "mobile/pro/sync/ambientShareService.ts",
+     "mobile/pro/sync/announcedMeshRoute.ts",
+     "mobile/pro/sync/availableSyncIds.ts",
+     "mobile/pro/sync/capacityReplacementApi.ts",
+     "mobile/pro/sync/capacityReplacementState.ts",
+     "mobile/pro/sync/chatProjectionRepair.ts",
+     "mobile/pro/sync/chatStreamService.ts",
+     "mobile/pro/sync/clipboardDeliveryStore.ts",
+     "mobile/pro/sync/clipboardHistoryStore.ts",
+     "mobile/pro/sync/clipboardPreferences.ts",
+     "mobile/pro/sync/clipboardSyncService.ts",
+     "mobile/pro/sync/coalescedPersistence.ts",
+     "mobile/pro/sync/controlledFileTrace.ts",
+     "mobile/pro/sync/deviceAddress.ts",
+     "mobile/pro/sync/deviceCapPolicy.ts",
+     "mobile/pro/sync/directEntitlementActivation.ts",
+     "mobile/pro/sync/discoverabilityControl.ts",
+     "mobile/pro/sync/discoverabilityPreference.ts",
+     "mobile/pro/sync/downloadDirectorySyncSource.ts",
+     "mobile/pro/sync/embeddingModelTransferAdapter.ts",
+     "mobile/pro/sync/entitlementActivation.ts",
+     "mobile/pro/sync/entitlementHostBootstrap.ts",
+     "mobile/pro/sync/entitlementReconciliationLifecycle.ts",
+     "mobile/pro/sync/explicitSharedFileSource.ts",
+     "mobile/pro/sync/featureSwitchesSyncService.ts",
+     "mobile/pro/sync/fileCompletionNotificationService.ts",
+     "mobile/pro/sync/fileTransferService.ts",
+     "mobile/pro/sync/forgetDeviceRules.ts",
+     "mobile/pro/sync/forgetUnregisteredDevice.ts",
+     "mobile/pro/sync/gossipedRouteReconnect.ts",
+     "mobile/pro/sync/imageModelReceiveAdapter.ts",
+     "mobile/pro/sync/imageModelTransferAdapter.ts",
+     "mobile/pro/sync/keygenPersonalMeshRegistry.ts",
+     "mobile/pro/sync/knowledgeDocumentSyncService.ts",
+     "mobile/pro/sync/knowledgeDocumentTransfer.ts",
+     "mobile/pro/sync/knownSyncDevice.ts",
+     "mobile/pro/sync/latePairSharedFileBackfill.ts",
+     "mobile/pro/sync/licenceRevalidationBudget.ts",
+     "mobile/pro/sync/licensedInstall.ts",
+     "mobile/pro/sync/localSharedFileScan.ts",
+     "mobile/pro/sync/localSyncDevice.ts",
+     "mobile/pro/sync/manualMeshConnection.ts",
+     "mobile/pro/sync/manualMeshEndpoint.ts",
+     "mobile/pro/sync/membershipRevocationPersistence.ts",
+     "mobile/pro/sync/meshAdmission.ts",
+     "mobile/pro/sync/meshResidency.ts",
+     "mobile/pro/sync/mobileModelSource.ts",
+     "mobile/pro/sync/mobileSharedFileCoordinator.ts",
+     "mobile/pro/sync/mobileSharedFileDelivery.ts",
+     "mobile/pro/sync/mobileSharedFileDescriptors.ts",
+     "mobile/pro/sync/mobileSharedFileForwarding.ts",
+     "mobile/pro/sync/mobileSharedFileIntegrity.ts",
+     "mobile/pro/sync/mobileStateMaterializer.ts",
+     "mobile/pro/sync/modelPackageSink.ts",
+     "mobile/pro/sync/modelReceiveProgress.ts",
+     "mobile/pro/sync/modelTransferJobs.ts",
+     "mobile/pro/sync/modelTransferService.ts",
+     "mobile/pro/sync/modelTransferSourceCatalog.ts",
+     "mobile/pro/sync/modelTransferSourceTypes.ts",
+     "mobile/pro/sync/modelTransferTypes.ts",
+     "mobile/pro/sync/noteFileSyncService.ts",
+     "mobile/pro/sync/noteFileTransfer.ts",
+     "mobile/pro/sync/notificationCenter.ts",
+     "mobile/pro/sync/opLogIdentityMigration.ts",
+     "mobile/pro/sync/opStoreDriver.ts",
+     "mobile/pro/sync/pairBySweep.ts",
+     "mobile/pro/sync/pairedGatewayAdoption.ts",
+     "mobile/pro/sync/pairingCodeService.ts",
+     "mobile/pro/sync/pairingEntitlementAuthority.ts"
+    ],
+    "more": 92
+   },
+   {
+    "c": "sync",
+    "s": "extension",
+    "n": 6,
+    "layers": {
+     "logic": 3,
+     "view": 3
+    },
+    "tests": 6,
+    "files": [
+     "browser-extension/src/shared/desktop/chat-sync.ts",
+     "browser-extension/src/shared/desktop/pairing-end.ts",
+     "browser-extension/src/shared/vault/pairing.ts",
+     "browser-extension/src/sidepanel/DesktopPairing.tsx",
+     "browser-extension/src/sidepanel/DesktopPairingStates.tsx",
+     "browser-extension/src/sidepanel/vault/VaultTransfer.tsx"
+    ],
+    "more": 0
+   },
+   {
+    "c": "meetings",
+    "s": "shared",
+    "n": 2,
+    "layers": {
+     "owner": 2
+    },
+    "tests": 0,
+    "files": [
+     "shared/packages/rag/src/records/meeting.ts",
+     "shared/packages/sync/src/meeting-sync.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "meetings",
+    "s": "desktop",
+    "n": 2,
+    "layers": {
+     "logic": 1,
+     "view": 1
+    },
+    "tests": 7,
+    "files": [
+     "desktop/src/main/extension-bridge/browser-meeting.ts",
+     "desktop/src/renderer/src/useMeetingRecorder.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "meetings",
+    "s": "desktop-pro",
+    "n": 30,
+    "layers": {
+     "logic": 19,
+     "view": 11
+    },
+    "tests": 23,
+    "files": [
+     "desktop/pro/main/meeting-activity.ts",
+     "desktop/pro/main/meeting-autostop.ts",
+     "desktop/pro/main/meeting-classify.ts",
+     "desktop/pro/main/meeting-controller.ts",
+     "desktop/pro/main/meeting-detect.ts",
+     "desktop/pro/main/meeting-export.ts",
+     "desktop/pro/main/meeting-frame-timeline.ts",
+     "desktop/pro/main/meeting-frames.ts",
+     "desktop/pro/main/meeting-media-health.ts",
+     "desktop/pro/main/meeting-native.ts",
+     "desktop/pro/main/meeting-recorder-preload.ts",
+     "desktop/pro/main/meeting-relevance.ts",
+     "desktop/pro/main/meeting-service.ts",
+     "desktop/pro/main/meeting-substance.ts",
+     "desktop/pro/main/meeting-tool.ts",
+     "desktop/pro/main/meeting-voices.ts",
+     "desktop/pro/main/meetings.ts",
+     "desktop/pro/shared/god/god-meetings.ts",
+     "desktop/pro/shared/meeting-speakers.ts",
+     "desktop/pro/renderer/screens/MeetingActivitySection.tsx",
+     "desktop/pro/renderer/screens/MeetingChat.tsx",
+     "desktop/pro/renderer/screens/MeetingDuringCall.tsx",
+     "desktop/pro/renderer/screens/MeetingFrameTimeline.tsx",
+     "desktop/pro/renderer/screens/MeetingSpeakers.tsx",
+     "desktop/pro/renderer/screens/MeetingTranscript.tsx",
+     "desktop/pro/renderer/screens/MeetingsCalendar.tsx",
+     "desktop/pro/renderer/screens/MeetingsScreen.tsx",
+     "desktop/pro/renderer/screens/meeting-days.ts",
+     "desktop/pro/renderer/screens/meeting-document.ts",
+     "desktop/pro/renderer/screens/use-meeting-frames.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "meetings",
+    "s": "mobile-pro",
+    "n": 3,
+    "layers": {
+     "logic": 1,
+     "view": 2
+    },
+    "tests": 0,
+    "files": [
+     "mobile/pro/memory/meetingStore.ts",
+     "mobile/pro/ui/MemoryScreens/MeetingScreen.tsx",
+     "mobile/pro/ui/MemoryScreens/MeetingsScreen.tsx"
+    ],
+    "more": 0
+   },
+   {
+    "c": "meetings",
+    "s": "extension",
+    "n": 2,
+    "layers": {
+     "logic": 2
+    },
+    "tests": 1,
+    "files": [
+     "browser-extension/src/background/meeting-watch.ts",
+     "browser-extension/src/shared/meeting/live-call.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "dictation",
+    "s": "shared",
+    "n": 1,
+    "layers": {
+     "owner": 1
+    },
+    "tests": 0,
+    "files": [
+     "shared/packages/writing/src/dictation.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "dictation",
+    "s": "desktop",
+    "n": 1,
+    "layers": {
+     "view": 1
+    },
+    "tests": 1,
+    "files": [
+     "desktop/src/renderer/src/components/DictationOverlay.tsx"
+    ],
+    "more": 0
+   },
+   {
+    "c": "dictation",
+    "s": "desktop-pro",
+    "n": 22,
+    "layers": {
+     "logic": 20,
+     "view": 2
+    },
+    "tests": 14,
+    "files": [
+     "desktop/pro/main/dictation/app-names.ts",
+     "desktop/pro/main/dictation/controller.ts",
+     "desktop/pro/main/dictation/disfluency.ts",
+     "desktop/pro/main/dictation/formatting.ts",
+     "desktop/pro/main/dictation/hotkey/push-to-talk.ts",
+     "desktop/pro/main/dictation/hotkey/toggle.ts",
+     "desktop/pro/main/dictation/hotkey/types.ts",
+     "desktop/pro/main/dictation/interpret-hotkey.ts",
+     "desktop/pro/main/dictation/ipc.ts",
+     "desktop/pro/main/dictation/language.ts",
+     "desktop/pro/main/dictation/media.ts",
+     "desktop/pro/main/dictation/overlay.ts",
+     "desktop/pro/main/dictation/recordings-store.ts",
+     "desktop/pro/main/dictation/recover-state.ts",
+     "desktop/pro/main/dictation/screen-terms.ts",
+     "desktop/pro/main/dictation/sinks/format-dictation.ts",
+     "desktop/pro/main/dictation/sinks/memory-ingest.ts",
+     "desktop/pro/main/dictation/sinks/paste-at-cursor.ts",
+     "desktop/pro/main/dictation/sinks/types.ts",
+     "desktop/pro/main/dictation/voice-rules.ts",
+     "desktop/pro/renderer/components/voice/DictationReadiness.tsx",
+     "desktop/pro/renderer/components/voice/useDictationCheck.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "dictation",
+    "s": "mobile",
+    "n": 5,
+    "layers": {
+     "engine": 3,
+     "logic": 2
+    },
+    "tests": 1,
+    "files": [
+     "mobile/android/app/src/main/java/ai/offgridmobile/dictation/DictationInputMethodService.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/dictation/DictationKeyboardModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/dictation/DictationTaskService.kt",
+     "mobile/src/services/dictationKeyboard.ts",
+     "mobile/src/services/quickDictationModel.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "dictation",
+    "s": "mobile-pro",
+    "n": 1,
+    "layers": {
+     "logic": 1
+    },
+    "tests": 0,
+    "files": [
+     "mobile/pro/notes/useNoteDictation.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "models",
+    "s": "shared",
+    "n": 18,
+    "layers": {
+     "owner": 18
+    },
+    "tests": 8,
+    "files": [
+     "shared/packages/i18n/src/catalog.ts",
+     "shared/packages/models/src/boost-promo.ts",
+     "shared/packages/models/src/catalog-chat.ts",
+     "shared/packages/models/src/catalog-computer-use.ts",
+     "shared/packages/models/src/catalog-image.ts",
+     "shared/packages/models/src/catalog-source.ts",
+     "shared/packages/models/src/catalog-speech.ts",
+     "shared/packages/models/src/catalog-video.ts",
+     "shared/packages/models/src/catalog.ts",
+     "shared/packages/models/src/download.ts",
+     "shared/packages/models/src/fastest-settings-mobile.ts",
+     "shared/packages/models/src/fastest-settings.ts",
+     "shared/packages/models/src/recommend-image.ts",
+     "shared/packages/models/src/remote-catalog.ts",
+     "shared/packages/policy/src/catalog.ts",
+     "shared/packages/speech/src/catalog.ts",
+     "shared/packages/sync/src/sync-sharing-catalog.ts",
+     "shared/packages/writing/src/engine/rules/catalog.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "models",
+    "s": "desktop",
+    "n": 26,
+    "layers": {
+     "logic": 13,
+     "view": 12,
+     "data": 1
+    },
+    "tests": 53,
+    "files": [
+     "desktop/src/main/active-models-logic.ts",
+     "desktop/src/main/active-models.ts",
+     "desktop/src/main/best-settings.ts",
+     "desktop/src/main/browser/browser-downloads.ts",
+     "desktop/src/main/downloaded-models.ts",
+     "desktop/src/main/embedding-setup-download.ts",
+     "desktop/src/main/models/catalog-logic.ts",
+     "desktop/src/main/models/download-error.ts",
+     "desktop/src/main/models/download-pump.ts",
+     "desktop/src/main/models/download-queue.ts",
+     "desktop/src/main/models/download-verify.ts",
+     "desktop/src/main/models/remote-catalog.ts",
+     "desktop/src/shared/best-settings.ts",
+     "desktop/src/renderer/src/components/ActiveModelSlot.tsx",
+     "desktop/src/renderer/src/components/BestSettingsCard.tsx",
+     "desktop/src/renderer/src/components/BoostPromo.tsx",
+     "desktop/src/renderer/src/components/connectorCatalog.ts",
+     "desktop/src/renderer/src/components/explore/presetCatalog.ts",
+     "desktop/src/renderer/src/components/pro/proCatalog.ts",
+     "desktop/src/renderer/src/components/pro/proSettingsCatalog.ts",
+     "desktop/src/renderer/src/components/quickConnectionCatalog.ts",
+     "desktop/src/renderer/src/hooks/useActiveModelSummary.ts",
+     "desktop/src/renderer/src/hooks/useModelDownloadProgress.ts",
+     "desktop/src/renderer/src/lib/download-label.ts",
+     "desktop/src/renderer/src/lib/download-progress.ts",
+     "desktop/catalog/models.json"
+    ],
+    "more": 0
+   },
+   {
+    "c": "models",
+    "s": "desktop-pro",
+    "n": 1,
+    "layers": {
+     "logic": 1
+    },
+    "tests": 2,
+    "files": [
+     "desktop/pro/main/god/god-character-downloads.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "models",
+    "s": "mobile",
+    "n": 126,
+    "layers": {
+     "engine": 27,
+     "logic": 76,
+     "view": 22,
+     "data": 1
+    },
+    "tests": 139,
+    "files": [
+     "mobile/android/app/src/main/java/ai/offgridmobile/bundledmodel/BundledModelModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/bundledmodel/BundledModelPackage.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/DownloadCompleteBroadcastReceiver.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/DownloadDao.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/DownloadDatabase.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/DownloadEntity.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/DownloadEventBridge.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/DownloadManagerModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/DownloadManagerPackage.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/DownloadUiState.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/WorkerDownload.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/download/WorkerDownloadStore.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/downloads/SyncDownloadsModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/downloads/SyncDownloadsPackage.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/enginepack/EnginePackBoot.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/enginepack/EnginePackModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/enginepack/EnginePackPackage.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/enginepack/EnginePackStore.kt",
+     "mobile/ios/AssetPacks/chat_mmproj.json",
+     "mobile/ios/AssetPacks/chat_model.json",
+     "mobile/ios/BundledModelDownloader/DownloaderExtension.swift",
+     "mobile/ios/BundledModelModule.m",
+     "mobile/ios/BundledModelModule.swift",
+     "mobile/ios/DownloadManagerModule.m",
+     "mobile/ios/DownloadManagerModule.swift",
+     "mobile/ios/OffgridMobile/Download/DownloadManagerModule.m",
+     "mobile/ios/OffgridMobileTests/DownloadManagerModuleTests.swift",
+     "mobile/src/services/activeDownloadPersistence.ts",
+     "mobile/src/services/activeModelService/index.ts",
+     "mobile/src/services/activeModelService/loaders.ts",
+     "mobile/src/services/activeModelService/memory.ts",
+     "mobile/src/services/activeModelService/resolveModel.ts",
+     "mobile/src/services/activeModelService/selectedTextModel.ts",
+     "mobile/src/services/activeModelService/snapshot.ts",
+     "mobile/src/services/activeModelService/types.ts",
+     "mobile/src/services/activeModelService/utils.ts",
+     "mobile/src/services/arrivingChatModel.ts",
+     "mobile/src/services/autoSetupCatalog.ts",
+     "mobile/src/services/autoSetupImageCatalogProvider.ts",
+     "mobile/src/services/backgroundDownloadService.ts",
+     "mobile/src/services/backgroundDownloadTypes.ts",
+     "mobile/src/services/bundledModel/index.ts",
+     "mobile/src/services/bundledModel/model.ts",
+     "mobile/src/services/bundledModel/port.ts",
+     "mobile/src/services/bundledModel/rule.ts",
+     "mobile/src/services/coreMLModelBrowser.ts",
+     "mobile/src/services/devicePicks.ts",
+     "mobile/src/services/downloadHydration.ts",
+     "mobile/src/services/downloadPersistence.ts",
+     "mobile/src/services/enginePacks/index.ts",
+     "mobile/src/services/enginePacks/manifest.ts",
+     "mobile/src/services/enginePacks/running.ts",
+     "mobile/src/services/fastestSettings.ts",
+     "mobile/src/services/huggingFaceModelBrowser.ts",
+     "mobile/src/services/huggingface.ts",
+     "mobile/src/services/imageDownloadActions.ts",
+     "mobile/src/services/imageDownloadQnn.ts",
+     "mobile/src/services/imageModelDownloadOwner.ts",
+     "mobile/src/services/imageModelDownloadTypes.ts",
+     "mobile/src/services/modelCatalogFiles.ts",
+     "mobile/src/services/modelDownloadService/index.ts",
+     "mobile/src/services/modelDownloadService/providers/embeddingProvider.ts",
+     "mobile/src/services/modelDownloadService/providers/imageProvider.ts",
+     "mobile/src/services/modelDownloadService/providers/sttProvider.ts",
+     "mobile/src/services/modelDownloadService/providers/textProvider.ts",
+     "mobile/src/services/modelDownloadService/registerProviders.ts",
+     "mobile/src/services/modelDownloadService/storeStatus.ts",
+     "mobile/src/services/modelDownloadService/types.ts",
+     "mobile/src/services/modelDownloadService/uniformId.ts",
+     "mobile/src/services/modelDownloadService/useModelDownloads.ts",
+     "mobile/src/services/modelManager/collapseDuplicateFileRows.ts",
+     "mobile/src/services/modelManager/copyFile.ts",
+     "mobile/src/services/modelManager/download.ts",
+     "mobile/src/services/modelManager/downloadHelpers.ts",
+     "mobile/src/services/modelManager/imageSync.ts",
+     "mobile/src/services/modelManager/imageTransfer.ts",
+     "mobile/src/services/modelManager/importLocalModel.ts",
+     "mobile/src/services/modelManager/index.ts",
+     "mobile/src/services/modelManager/reconcileStoredPaths.ts",
+     "mobile/src/services/modelManager/restore.ts"
+    ],
+    "more": 46
+   },
+   {
+    "c": "models",
+    "s": "mobile-pro",
+    "n": 4,
+    "layers": {
+     "logic": 4
+    },
+    "tests": 0,
+    "files": [
+     "mobile/pro/audio/ttsDownloadActions.ts",
+     "mobile/pro/audio/ttsDownloadProvider.ts",
+     "mobile/pro/sync/downloadDirectorySyncSource.ts",
+     "mobile/pro/sync/modelTransferSourceCatalog.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "models",
+    "s": "extension",
+    "n": 2,
+    "layers": {
+     "logic": 2
+    },
+    "tests": 2,
+    "files": [
+     "browser-extension/src/background/catalogs.ts",
+     "browser-extension/src/shared/i18n/catalog-request.ts"
+    ],
+    "more": 0
+   }
+  ],
+  "platforms": [
+   {
+    "name": "Linux",
+    "n": 3,
+    "by": {
+     "memory": [],
+     "sync": [],
+     "meetings": [
+      "desktop-meetings"
+     ],
+     "dictation": [],
+     "models": []
+    },
+    "first": "desktop-day"
+   },
+   {
+    "name": "Android",
+    "n": 6,
+    "by": {
+     "memory": [],
+     "sync": [],
+     "meetings": [
+      "mobile-meetings",
+      "mobile-meeting"
+     ],
+     "dictation": [],
+     "models": []
+    },
+    "first": "mobile-day"
+   },
+   {
+    "name": "iPhone",
+    "n": 6,
+    "by": {
+     "memory": [],
+     "sync": [],
+     "meetings": [
+      "mobile-meetings",
+      "mobile-meeting"
+     ],
+     "dictation": [],
+     "models": []
+    },
+    "first": "mobile-day"
+   }
+  ],
+  "pedges": [
+   {
+    "s": "shared",
+    "p": "iPhone"
+   },
+   {
+    "s": "shared",
+    "p": "Android"
+   },
+   {
+    "s": "desktop",
+    "p": "Linux"
+   },
+   {
+    "s": "desktop-pro",
+    "p": "Linux"
+   },
+   {
+    "s": "mobile",
+    "p": "iPhone"
+   },
+   {
+    "s": "mobile",
+    "p": "Android"
+   },
+   {
+    "s": "mobile-pro",
+    "p": "iPhone"
+   },
+   {
+    "s": "mobile-pro",
+    "p": "Android"
+   }
+  ],
+  "collides": [
+   {
+    "a": "sync",
+    "b": "vault",
+    "name": "Vault",
+    "n": 24,
+    "files": [
+     "mobile/pro/sync/vaultSyncService.ts",
+     "mobile/pro/sync/pairingSecretStore.ts",
+     "shared/packages/sync/src/vault-hold.ts",
+     "shared/packages/sync/src/vault-sync.ts",
+     "shared/packages/sync/src/vault-totp.ts"
+    ]
+   },
+   {
+    "a": "sync",
+    "b": "documents",
+    "name": "Documents",
+    "n": 15,
+    "files": [
+     "mobile/pro/sync/pairingTrustDocument.ts",
+     "desktop/src/main/sync-knowledge-document.ts",
+     "mobile/pro/sync/knowledgeDocumentTransfer.ts",
+     "mobile/src/services/sync/knowledgeDocument.ts",
+     "shared/packages/sync/src/transfer/knowledge.ts"
+    ]
+   },
+   {
+    "a": "sync",
+    "b": "licensing",
+    "name": "Pro licensing",
+    "n": 14,
+    "files": [
+     "mobile/pro/sync/licensedInstall.ts",
+     "mobile/pro/sync/entitlementActivation.ts",
+     "mobile/pro/sync/entitlementHostBootstrap.ts",
+     "desktop/pro/main/sync/pairing-entitlement.ts",
+     "mobile/pro/sync/keygenPersonalMeshRegistry.ts"
+    ]
+   },
+   {
+    "a": "sync",
+    "b": "text",
+    "name": "Text models",
+    "n": 12,
+    "files": [
+     "desktop/pro/renderer/chat-sync.ts",
+     "mobile/pro/sync/chatStreamService.ts",
+     "shared/packages/sync/src/chat-queue.ts",
+     "shared/packages/sync/src/chat-stream.ts",
+     "shared/packages/sync/src/chat-thread.ts"
+    ]
+   },
+   {
+    "a": "models",
+    "b": "agents",
+    "name": "Agents",
+    "n": 11,
+    "files": [
+     "mobile/src/hooks/useDownloads.ts",
+     "mobile/src/hooks/useSttDownloadState.ts",
+     "mobile/src/hooks/useActiveModelStatus.ts",
+     "shared/packages/models/src/catalog-computer-use.ts",
+     "desktop/src/renderer/src/hooks/useActiveModelSummary.ts"
+    ]
+   },
+   {
+    "a": "sync",
+    "b": "notes",
+    "name": "Notes",
+    "n": 9,
+    "files": [
+     "desktop/pro/main/notes/sync-port.ts",
+     "mobile/pro/sync/noteFileTransfer.ts",
+     "mobile/pro/sync/noteFileSyncService.ts",
+     "desktop/pro/main/sync/note-file-store.ts",
+     "shared/packages/sync/src/note-file-sync.ts"
+    ]
+   }
+  ],
+  "inside": [
+   {
+    "a": "memory",
+    "b": "sync",
+    "n": 16,
+    "files": [
+     "mobile/ios/SyncClipboardModule.m",
+     "mobile/pro/memory/pairedReplay.ts",
+     "mobile/ios/SyncClipboardModule.swift",
+     "shared/packages/sync/src/clipboard.ts",
+     "mobile/pro/sync/clipboardPreferences.ts"
+    ],
+    "inside": true
+   },
+   {
+    "a": "sync",
+    "b": "models",
+    "n": 11,
+    "files": [
+     "mobile/src/services/modelManager/imageSync.ts",
+     "mobile/pro/sync/modelTransferSourceCatalog.ts",
+     "mobile/pro/sync/downloadDirectorySyncSource.ts",
+     "shared/packages/sync/src/sync-sharing-catalog.ts",
+     "mobile/src/services/modelManager/imageTransfer.ts"
+    ],
+    "inside": true
+   },
+   {
+    "a": "memory",
+    "b": "meetings",
+    "n": 2,
+    "files": [
+     "desktop/pro/main/meeting-frame-timeline.ts",
+     "desktop/pro/renderer/screens/MeetingFrameTimeline.tsx"
+    ],
+    "inside": true
+   }
+  ],
+  "calls": [
+   {
+    "id": "desktop-reflect-others",
+    "title": "Desktop Reflect shows only this computer",
+    "kind": "product",
+    "s": "desktop",
+    "screen": "desktop-reflect"
+   },
+   {
+    "id": "ios-limits",
+    "title": "What iPhone cannot do",
+    "kind": "platform",
+    "s": "mobile",
+    "screen": "mobile-day"
+   },
+   {
+    "id": "phone-no-capture",
+    "title": "The phone reads, it does not capture",
+    "kind": "product",
+    "s": "mobile",
+    "screen": "mobile-search"
+   }
+  ]
+ }
+}

@@ -9,6 +9,7 @@ import {
   CONNECTOR_CATALOG,
   CATEGORY_ORDER,
   CONNECTOR_SETUP_HINTS,
+  OWN_APP_REDIRECT,
   setupHintFor
 } from '../../components/connectorCatalog'
 
@@ -104,6 +105,26 @@ describe('CONNECTOR_CATALOG', () => {
   })
 })
 
+describe('Slack — its hosted server, with your own Slack app', () => {
+  it('signs in to mcp.slack.com with the Client ID and secret you paste', () => {
+    const slack = CONNECTOR_CATALOG.find((e) => e.id === 'slack')!
+    expect(slack).toMatchObject({
+      transport: 'http',
+      url: 'https://mcp.slack.com/mcp',
+      auth: 'oauth',
+      ready: true
+    })
+    expect(slack.secrets?.map((s) => s.key)).toEqual(['OAUTH_CLIENT_ID', 'OAUTH_CLIENT_SECRET'])
+  })
+
+  it('walks you through making the app, with the address to copy in one step', () => {
+    const steps = CONNECTOR_CATALOG.find((e) => e.id === 'slack')!.ownAppSteps!
+    expect(steps.filter((s) => s.includes('{redirect}'))).toHaveLength(1)
+    expect(steps.join(' ')).toMatch(/Model Context Protocol/)
+    expect(OWN_APP_REDIRECT).toBe('http://127.0.0.1:33418/callback')
+  })
+})
+
 describe('CONNECTOR_SETUP_HINTS — catalog data, out of the view', () => {
   it('every hint id is a real catalog connector (no orphan hints)', () => {
     const ids = new Set(CONNECTOR_CATALOG.map((e) => e.id))
@@ -113,7 +134,7 @@ describe('CONNECTOR_SETUP_HINTS — catalog data, out of the view', () => {
   })
 
   it('setupHintFor returns the hint for a known id, undefined otherwise', () => {
-    expect(setupHintFor('slack')).toMatch(/Bot User OAuth Token/)
+    expect(setupHintFor('discord')).toMatch(/Bot/)
     expect(setupHintFor('gmail')).toBeUndefined() // OAuth connector, no manual hint
     expect(setupHintFor('does-not-exist')).toBeUndefined()
   })

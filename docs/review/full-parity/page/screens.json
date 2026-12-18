@@ -1,0 +1,248 @@
+[
+ {
+  "id": "mobile-day",
+  "name": "Day",
+  "group": "Day",
+  "step": "day",
+  "what": "Journals from each of your computers, labelled by name; meetings; links to Reflect and Replay",
+  "file": "mobile/screens/day-iphone.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Full parity beta",
+    "at": "2026-12-18T07:20:00Z",
+    "file": "mobile/screens/day-iphone.jpg",
+    "android": "mobile/screens/day-android.jpg"
+   }
+  ],
+  "platform": "iPhone",
+  "surface": "mobile",
+  "calls": [
+   {
+    "id": "ios-limits",
+    "kind": "platform",
+    "title": "What iPhone cannot do",
+    "what": "iOS stops apps serving in the background, and keyboards cannot use the microphone.",
+    "risk": "On iPhone the Gateway works only while the app is open, and the dictation keyboard has to open the app to listen. Android does both fully.",
+    "rec": "Ship with both limits named on screen where they apply. No workaround exists on iOS.",
+    "recommended": "ship",
+    "files": [],
+    "options": [
+     {
+      "id": "ship",
+      "label": "Ship with the limits shown"
+     },
+     {
+      "id": "hide",
+      "label": "Hide both on iPhone"
+     }
+    ]
+   }
+  ],
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-meetings",
+  "name": "Meetings",
+  "group": "Meetings",
+  "step": "meetings",
+  "what": "Meetings recorded on your computers, once transcribed",
+  "file": "mobile/screens/meetings-iphone.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Full parity beta",
+    "at": "2026-12-18T07:20:00Z",
+    "file": "mobile/screens/meetings-iphone.jpg",
+    "android": "mobile/screens/meetings-android.jpg"
+   }
+  ],
+  "platform": "iPhone",
+  "surface": "mobile",
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-meeting",
+  "name": "Meeting",
+  "group": "Meetings",
+  "step": "meeting",
+  "what": "Summary and searchable transcript, with the computer it was recorded on",
+  "file": "mobile/screens/meeting-iphone.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Full parity beta",
+    "at": "2026-12-18T07:20:00Z",
+    "file": "mobile/screens/meeting-iphone.jpg",
+    "android": "mobile/screens/meeting-android.jpg"
+   }
+  ],
+  "platform": "iPhone",
+  "surface": "mobile",
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-reflect-day",
+  "name": "Reflect, day",
+  "group": "Reflect",
+  "step": "reflect",
+  "what": "Where your time went today, from all your computers",
+  "file": "mobile/screens/reflect-day-iphone.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Full parity beta",
+    "at": "2026-12-18T07:20:00Z",
+    "file": "mobile/screens/reflect-day-iphone.jpg",
+    "android": "mobile/screens/reflect-day-android.jpg"
+   }
+  ],
+  "platform": "iPhone",
+  "surface": "mobile",
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-reflect-week",
+  "name": "Reflect, week",
+  "group": "Reflect",
+  "step": "reflect-week",
+  "what": "The week by day, from all your computers",
+  "file": "mobile/screens/reflect-week-iphone.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Full parity beta",
+    "at": "2026-12-18T07:20:00Z",
+    "file": "mobile/screens/reflect-week-iphone.jpg",
+    "android": "mobile/screens/reflect-week-android.jpg"
+   }
+  ],
+  "platform": "iPhone",
+  "surface": "mobile",
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "mobile-search",
+  "name": "Search",
+  "group": "Search",
+  "step": "search",
+  "what": "One search over synced memory, chats and notes; each hit says where it came from",
+  "file": "mobile/screens/search-iphone.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Full parity beta",
+    "at": "2026-12-18T07:20:00Z",
+    "file": "mobile/screens/search-iphone.jpg",
+    "android": "mobile/screens/search-android.jpg"
+   }
+  ],
+  "platform": "iPhone",
+  "surface": "mobile",
+  "calls": [
+   {
+    "id": "phone-no-capture",
+    "kind": "product",
+    "title": "The phone reads, it does not capture",
+    "what": "Per your steer: no screen capture and no call recording on the phone. Replay, Reflect, Meetings and Day on the phone show what your computers captured.",
+    "risk": "A phone-only user sees empty Replay and Reflect, with a Pair button to fill them.",
+    "rec": "Keep as built.",
+    "recommended": "keep",
+    "files": [],
+    "options": [
+     {
+      "id": "keep",
+      "label": "Keep"
+     },
+     {
+      "id": "change",
+      "label": "Change"
+     }
+    ]
+   }
+  ],
+  "checks": "OGAM \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-day",
+  "name": "Day",
+  "group": "Day",
+  "step": "day",
+  "what": "Journal shows what you did on your other computers",
+  "file": "desktop/screens/day-mac.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Full parity beta",
+    "at": "2026-12-18T07:20:00Z",
+    "file": "desktop/screens/day-mac.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-meetings",
+  "name": "Meetings",
+  "group": "Meetings",
+  "step": "meetings",
+  "what": "Recorded meetings; these travel to the phone once transcribed",
+  "file": "desktop/screens/meetings-mac.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Full parity beta",
+    "at": "2026-12-18T07:20:00Z",
+    "file": "desktop/screens/meetings-mac.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "checks": "OGAD \u00b7 CI not run"
+ },
+ {
+  "id": "desktop-reflect",
+  "name": "Reflect",
+  "group": "Reflect",
+  "step": "reflect",
+  "what": "This computer's own time; it sends each day to your phone",
+  "file": "desktop/screens/reflect-mac.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Full parity beta",
+    "at": "2026-12-18T07:20:00Z",
+    "file": "desktop/screens/reflect-mac.jpg"
+   }
+  ],
+  "platform": "Linux",
+  "surface": "desktop",
+  "calls": [
+   {
+    "id": "desktop-reflect-others",
+    "kind": "product",
+    "title": "Desktop Reflect shows only this computer",
+    "what": "Each computer sends its Reflect day to the phone. The phone adds them up across computers. The desktop Reflect screen still reads only its own capture.",
+    "risk": "Someone with two computers sees the full picture on the phone but half of it on either computer.",
+    "rec": "Show the other computers' days on desktop Reflect too, the way Day already shows their journals. Small: the data is already synced.",
+    "recommended": "build",
+    "files": [
+     "desktop/pro/renderer/screens/ReflectScreen.tsx",
+     "desktop/pro/main/sync/reflection-sync.ts"
+    ],
+    "options": [
+     {
+      "id": "build",
+      "label": "Add it to desktop Reflect"
+     },
+     {
+      "id": "later",
+      "label": "Next beta"
+     }
+    ]
+   }
+  ],
+  "checks": "OGAD \u00b7 CI not run"
+ }
+]

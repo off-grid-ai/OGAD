@@ -1,0 +1,116 @@
+{
+ "title": "Full parity: phone reads what your computers know",
+ "features": [],
+ "concepts": [
+  "memory",
+  "sync",
+  "meetings",
+  "dictation",
+  "models"
+ ],
+ "reviews": [
+  {
+   "dir": "mobile/docs/review/full-parity",
+   "surface": "mobile",
+   "platform": "iPhone"
+  },
+  {
+   "dir": "desktop/docs/review/full-parity",
+   "surface": "desktop",
+   "platform": "Linux"
+  }
+ ],
+ "require": {
+  "memory": [
+   "Android",
+   "iPhone",
+   "Linux"
+  ],
+  "meetings": [
+   "Android",
+   "iPhone",
+   "Linux"
+  ]
+ },
+ "cleared": [
+  {
+   "match": "memory-sync",
+   "why": "Desktop adapter: reads the local database and calls the shared memoryDayId / memoryDayOf rules."
+  },
+  {
+   "match": "reflection-sync",
+   "why": "Desktop adapter: calls shared reflectionDayId and the shared DayReflection shape."
+  }
+ ],
+ "calls": [
+  {
+   "id": "desktop-reflect-others",
+   "screen": "desktop-reflect",
+   "kind": "product",
+   "title": "Desktop Reflect shows only this computer",
+   "what": "Each computer sends its Reflect day to the phone. The phone adds them up across computers. The desktop Reflect screen still reads only its own capture.",
+   "risk": "Someone with two computers sees the full picture on the phone but half of it on either computer.",
+   "rec": "Show the other computers' days on desktop Reflect too, the way Day already shows their journals. Small: the data is already synced.",
+   "recommended": "build",
+   "options": [
+    {
+     "id": "build",
+     "label": "Add it to desktop Reflect"
+    },
+    {
+     "id": "later",
+     "label": "Next beta"
+    }
+   ],
+   "files": [
+    "desktop/pro/renderer/screens/ReflectScreen.tsx",
+    "desktop/pro/main/sync/reflection-sync.ts"
+   ],
+   "surface": "desktop"
+  },
+  {
+   "id": "ios-limits",
+   "screen": "mobile-day",
+   "kind": "platform",
+   "title": "What iPhone cannot do",
+   "what": "iOS stops apps serving in the background, and keyboards cannot use the microphone.",
+   "risk": "On iPhone the Gateway works only while the app is open, and the dictation keyboard has to open the app to listen. Android does both fully.",
+   "rec": "Ship with both limits named on screen where they apply. No workaround exists on iOS.",
+   "recommended": "ship",
+   "options": [
+    {
+     "id": "ship",
+     "label": "Ship with the limits shown"
+    },
+    {
+     "id": "hide",
+     "label": "Hide both on iPhone"
+    }
+   ],
+   "files": [],
+   "surface": "mobile"
+  },
+  {
+   "id": "phone-no-capture",
+   "screen": "mobile-search",
+   "kind": "product",
+   "title": "The phone reads, it does not capture",
+   "what": "Per your steer: no screen capture and no call recording on the phone. Replay, Reflect, Meetings and Day on the phone show what your computers captured.",
+   "risk": "A phone-only user sees empty Replay and Reflect, with a Pair button to fill them.",
+   "rec": "Keep as built.",
+   "recommended": "keep",
+   "options": [
+    {
+     "id": "keep",
+     "label": "Keep"
+    },
+    {
+     "id": "change",
+     "label": "Change"
+    }
+   ],
+   "files": [],
+   "surface": "mobile"
+  }
+ ]
+}

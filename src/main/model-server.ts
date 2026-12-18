@@ -99,6 +99,7 @@ import {
   ollamaMirror,
   specialistModelEntries,
   installedTextModelEntries,
+  embeddingModelEntry,
   installedImageModelEntries,
   leadWithActiveChatModel,
   liveChatCapabilities,
@@ -2111,7 +2112,8 @@ async function handleModelsList(
     ...images,
     ...videos,
     ...speech,
-    ...transcription
+    ...transcription,
+    embeddingModelEntry(DEFAULT_EMBEDDER.model, now)
   ]
   const requested = outputModalities
     ?.split(',')
@@ -2123,7 +2125,9 @@ async function handleModelsList(
           requested.includes(
             entry.kind === 'video' || entry.kind === 'speech' || entry.kind === 'image'
               ? entry.kind
-              : 'text'
+              : entry.kind === 'embedding'
+                ? 'embeddings'
+                : 'text'
           )
         )
       : data
