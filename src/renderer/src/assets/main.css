@@ -52,6 +52,13 @@
 @source "../../../../pro/renderer";
 
 @theme {
+  /*
+   * One spacing step = 4px, whatever the root font size. The main window roots rem at 15px
+   * (skin.css), so Tailwind's default 0.25rem step was 3.75px: gap-2 rendered 7.5px, p-4 15px.
+   * Pinned in px, every gap and padding lands on the 4 · 8 · 12 · 16 · 24 · 32 grid that mobile
+   * already uses (ui-balance §1).
+   */
+  --spacing: 4px;
   --animate-spotlight: spotlight 2s ease 0.75s 1 forwards;
   --animate-orbit: offgrid-orbit-circles calc(var(--duration) * 1s) linear infinite;
 
@@ -451,7 +458,7 @@ button:disabled,
 /* The inline-code box is for code in running text. Inside a code block it would box every line. */
 :not(pre) > code {
   font-weight: 600;
-  padding: 3px 5px;
+  padding: 2px 4px;
   border-radius: 2px;
   background-color: var(--color-background-mute);
 }
@@ -555,7 +562,7 @@ code {
   line-height: 16px;
   color: var(--ev-c-text-2);
   font-weight: 600;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .text {
@@ -564,7 +571,7 @@ code {
   font-weight: 700;
   line-height: 32px;
   text-align: center;
-  margin: 0 10px;
+  margin: 0 8px;
   padding: 16px 0;
 }
 
@@ -594,14 +601,14 @@ code {
 .actions {
   display: flex;
   padding-top: 32px;
-  margin: -6px;
+  margin: -4px;
   flex-wrap: wrap;
   justify-content: flex-start;
 }
 
 .action {
   flex-shrink: 0;
-  padding: 6px;
+  padding: 4px;
 }
 
 .action a {
@@ -629,9 +636,9 @@ code {
 
 .versions {
   position: absolute;
-  bottom: 30px;
+  bottom: 32px;
   margin: 0 auto;
-  padding: 15px 0;
+  padding: 16px 0;
   font-family: 'Menlo', 'Lucida Console', monospace;
   display: inline-flex;
   overflow: hidden;
