@@ -565,6 +565,8 @@ export async function testRemoteVisionServer(
       // An Off Grid gateway older than OpenRouter's fields says tools in its capabilities.
       if (capabilities.includes('tools') && !supportedParameters.includes('tools'))
         supportedParameters.push('tools')
+      // The search model a gateway lists is for its own embeddings, never a chat choice.
+      if (kind === 'embedding') return []
       const role: RemoteVisionTaskRole | undefined =
         kind === 'grounding_specialist'
           ? 'grounding'
