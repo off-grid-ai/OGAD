@@ -108,7 +108,9 @@ export function makeOAuthProvider(
       return loadJson('tokens')
     },
     saveTokens(t: unknown): void {
-      setSecret(skey('tokens'), JSON.stringify(t))
+      if (!setSecret(skey('tokens'), JSON.stringify(t))) {
+        throw new Error('Signed in, but this computer could not store the sign-in securely. Try again.')
+      }
       pendingCode = null
       pkce.complete()
       clearLegacyVerifier()
