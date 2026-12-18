@@ -130,7 +130,7 @@ export function ConversationTitleActions({
             <motion.p
               key="rename-error"
               role="alert"
-              className="mt-1 text-[10px] text-destructive"
+              className="mt-1 text-xs text-destructive"
               initial={reduceMotion ? false : { opacity: 0, y: -4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}

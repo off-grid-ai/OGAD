@@ -53,7 +53,7 @@ export function EmbeddingRebuildNotice(): React.JSX.Element | null {
       <div
         role="status"
         aria-live="polite"
-        className="absolute inset-x-0 top-0 z-40 flex items-center justify-center gap-2 border-b border-primary/30 bg-card/90 px-4 py-1.5 font-mono text-meta text-primary"
+        className="absolute inset-x-0 top-0 z-40 flex items-center justify-center gap-2 border-b border-primary/30 bg-card/90 px-4 py-2 font-mono text-meta text-primary"
       >
         <span>Previous embedding model and search index restored.</span>
         <Button variant="ghost" size="xs" onClick={() => setStatus(null)} className="h-5">
@@ -66,7 +66,7 @@ export function EmbeddingRebuildNotice(): React.JSX.Element | null {
       <div
         role="status"
         aria-live="assertive"
-        className="absolute inset-x-0 top-0 z-40 flex items-center justify-center gap-2 border-b border-destructive/30 bg-card/90 px-4 py-1.5 font-mono text-meta text-destructive"
+        className="absolute inset-x-0 top-0 z-40 flex items-center justify-center gap-2 border-b border-destructive/30 bg-card/90 px-4 py-2 font-mono text-meta text-destructive"
       >
         <WarningCircle size={13} aria-hidden />
         <span className="min-w-0">
@@ -85,7 +85,7 @@ export function EmbeddingRebuildNotice(): React.JSX.Element | null {
       role="status"
       aria-live="polite"
       aria-busy="true"
-      className="absolute inset-x-0 top-0 z-40 flex items-center justify-center gap-2 border-b border-border bg-card/90 px-4 py-1.5 font-mono text-meta text-foreground/80"
+      className="absolute inset-x-0 top-0 z-40 flex items-center justify-center gap-2 border-b border-border bg-card/90 px-4 py-2 font-mono text-meta text-foreground/80"
     >
       <span>
         {status.phase === 'preparing'

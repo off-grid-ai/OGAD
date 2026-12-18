@@ -98,7 +98,7 @@ function VariantNavigationComponent({
   if (count <= 1) return null
   const index = message.threadVersions?.index ?? message.variantIndex ?? 0
   return (
-    <span className="flex items-center gap-1 text-[11px] text-neutral-500">
+    <span className="flex items-center gap-1 text-xs text-neutral-500">
       <Button
         variant="ghost"
         size="icon-xs"
@@ -174,7 +174,7 @@ function AssistantMessageActionsComponent({
         <p
           role="status"
           aria-live="polite"
-          className="basis-full text-[11px] leading-4 text-muted-foreground"
+          className="basis-full text-xs leading-4 text-muted-foreground"
         >
           Getting a voice ready
           {speechDownload.totalBytes ? ` · ${formatStorageBytes(speechDownload.totalBytes)}` : ''}
@@ -182,7 +182,7 @@ function AssistantMessageActionsComponent({
         </p>
       ) : null}
       {speechError ? (
-        <p role="alert" className="basis-full text-[11px] leading-4 text-red-400">
+        <p role="alert" className="basis-full text-xs leading-4 text-red-400">
           {speechError}
         </p>
       ) : null}
@@ -200,7 +200,7 @@ function MessageTimeComponent({
   })
   const ms = message.generationTimeMs
   return (
-    <span className="font-mono text-[11px] tabular-nums text-neutral-500">
+    <span className="font-mono text-xs tabular-nums text-neutral-500">
       {time}
       {ms !== undefined ? (
         <AnimatedNumber value={ms} format={formatGenerationTime} className="ml-2 text-green-500" />

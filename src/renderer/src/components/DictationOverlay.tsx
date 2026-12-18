@@ -313,9 +313,9 @@ export function DictationOverlay(): React.JSX.Element | null {
 
   // The window stays transparent; only the pill is a surface, sized to the fixed 460×168 overlay.
   return (
-    <div className="flex h-screen w-screen items-stretch justify-center bg-transparent p-1.5">
+    <div className="flex h-screen w-screen items-stretch justify-center bg-transparent p-2">
       <div
-        className={`relative w-full overflow-hidden rounded-2xl border border-border bg-background/90 px-3 py-2 shadow-2xl backdrop-blur [&_section]:space-y-1.5 [&_p[aria-label^=Interim]]:leading-snug`}
+        className={`relative w-full overflow-hidden rounded-2xl border border-border bg-background/90 px-3 py-2 shadow-2xl backdrop-blur [&_section]:space-y-1 [&_p[aria-label^=Interim]]:leading-snug`}
       >
         <VoiceCapture
           phase={error ? 'error' : phase}

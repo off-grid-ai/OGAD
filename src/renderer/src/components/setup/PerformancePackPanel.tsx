@@ -149,7 +149,7 @@ export function PerformancePackPanel({
               : 'You can use the app during the download or skip this step.'}
           </p>
           {!installed && status.needBytes !== undefined ? (
-            <p className={`mt-1 text-[11px] ${shortOfSpace ? 'text-red-400' : 'text-neutral-500'}`}>
+            <p className={`mt-1 text-xs ${shortOfSpace ? 'text-red-400' : 'text-neutral-500'}`}>
               Needs {formatStorageBytes(status.needBytes)} free
               {status.freeBytes !== undefined
                 ? ` (this drive has ${formatStorageBytes(status.freeBytes)})`
@@ -170,27 +170,27 @@ export function PerformancePackPanel({
           {status.error ? <p className="mt-2 text-xs text-red-400">{status.error}</p> : null}
         </div>
       </div>
-      <div className="mt-2.5 divide-y divide-neutral-900">
+      <div className="mt-2 divide-y divide-neutral-900">
         {GPU_COMPONENTS.map((component) => (
-          <div key={component.name} className="flex items-center justify-between gap-3 py-2.5">
+          <div key={component.name} className="flex items-center justify-between gap-3 py-3">
             <div className="min-w-0">
               <p className="text-xs text-neutral-200">{component.name}</p>
-              <p className="text-[11px] text-neutral-500">{component.detail}</p>
+              <p className="text-xs text-neutral-500">{component.detail}</p>
             </div>
             <span
-              className={`shrink-0 text-[11px] ${installed ? 'text-green-500' : 'text-neutral-500'}`}
+              className={`shrink-0 text-xs ${installed ? 'text-green-500' : 'text-neutral-500'}`}
             >
               {installed ? 'Ready' : 'Included'}
             </span>
           </div>
         ))}
       </div>
-      <p className="mt-2 text-[11px] text-neutral-500">
+      <p className="mt-2 text-xs text-neutral-500">
         Voice replies and search use separate GPU settings.
       </p>
       {status.downloadedBytes > 0 && !installed && !working ? (
-        <div className="mt-2.5">
-          <div className="mb-1 flex justify-between text-[11px] text-neutral-400">
+        <div className="mt-2">
+          <div className="mb-1 flex justify-between text-xs text-neutral-400">
             <TextMorph as="span">{status.phase === 'paused' ? 'Paused' : 'Downloading'}</TextMorph>
             <span>
               <AnimatedNumber value={status.downloadedBytes} format={formatStorageBytes} /> /{' '}
@@ -204,7 +204,7 @@ export function PerformancePackPanel({
           </Progress>
         </div>
       ) : null}
-      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         {!installed && !working ? (
           <IconTip label={packActionLabel}>
             <Button

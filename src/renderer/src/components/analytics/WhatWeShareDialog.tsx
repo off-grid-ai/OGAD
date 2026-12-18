@@ -43,7 +43,7 @@ export function WhatWeShareDialog({
             >
               We share
             </h3>
-            <ul className="space-y-1.5">
+            <ul className="space-y-1">
               {WE_SHARE.map((item) => (
                 <li key={item} className="flex gap-2">
                   <Check aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
@@ -59,7 +59,7 @@ export function WhatWeShareDialog({
             >
               We never share
             </h3>
-            <ul className="space-y-1.5">
+            <ul className="space-y-1">
               {WE_NEVER_SHARE.map((item) => (
                 <li key={item} className="flex gap-2">
                   <X aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" />

@@ -38,7 +38,7 @@ export function ConnectorApiKeyFields({
       />
       {value.method === 'key' ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1fr]">
-          <label className="block space-y-1 text-[11px] text-neutral-500">
+          <label className="block space-y-1 text-xs text-neutral-500">
             API key
             <span className="relative block">
               <input
@@ -64,7 +64,7 @@ export function ConnectorApiKeyFields({
               </IconTip>
             </span>
           </label>
-          <label className="block space-y-1 text-[11px] text-neutral-500">
+          <label className="block space-y-1 text-xs text-neutral-500">
             Header
             <input
               autoComplete="off"

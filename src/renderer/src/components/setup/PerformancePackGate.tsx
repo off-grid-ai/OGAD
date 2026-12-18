@@ -55,7 +55,7 @@ export function PerformancePackGate({
   return (
     <div className="fixed inset-0 flex items-center justify-center p-6">
       <div className="relative z-10 w-full max-w-xl">
-        <p className="mb-3 font-mono text-[10px] uppercase tracking-widest text-green-500">
+        <p className="mb-3 font-mono text-[11px] uppercase tracking-widest text-green-500">
           Optional setup
         </p>
         <PerformancePackPanel onSkip={dismiss} />

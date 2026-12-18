@@ -56,7 +56,7 @@ function ImageLightboxContent({
         </h2>
         {/* Its own provider: the lightbox also opens from surfaces mounted outside the app shell. */}
         <TooltipProvider delayDuration={300}>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
             {actions}
             <Tooltip>
               <TooltipTrigger asChild>

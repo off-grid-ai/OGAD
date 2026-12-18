@@ -91,7 +91,7 @@ export function ChatDocuments({
             size="sm"
             aria-label={label}
             title={label}
-            className="h-8 gap-1.5 rounded-full px-2.5 text-[11px]"
+            className="h-8 gap-1 rounded-full px-3 text-xs"
           />
         }
       >
@@ -112,7 +112,7 @@ export function ChatDocuments({
                 >
                   {row.name}
                 </div>
-                <div className="truncate text-[11px] text-muted-foreground">{stateLine(row)}</div>
+                <div className="truncate text-xs text-muted-foreground">{stateLine(row)}</div>
               </div>
               <TooltipProvider delayDuration={300}>
                 <Tooltip>

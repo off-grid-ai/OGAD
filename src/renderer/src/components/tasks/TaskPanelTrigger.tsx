@@ -64,7 +64,7 @@ export function TaskPanelTrigger({
                 transition={
                   reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 500, damping: 26 }
                 }
-                className="absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-amber-500 px-1 text-center text-[9px] font-semibold leading-4 text-neutral-950"
+                className="absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-amber-500 px-1 text-center text-xs font-semibold leading-4 text-neutral-950"
               >
                 {count > 9 ? '9+' : count}
               </motion.span>

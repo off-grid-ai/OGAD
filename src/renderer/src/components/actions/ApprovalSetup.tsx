@@ -4,7 +4,7 @@ import { Card } from '@offgrid/operator-ui/operator/coss/card'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
-const FIELD_LABEL = 'text-[10px] uppercase tracking-widest text-muted-foreground'
+const FIELD_LABEL = 'text-[11px] uppercase tracking-widest text-muted-foreground'
 const FIELD_CONTROL =
   'mt-2 w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-xs normal-case tracking-normal text-foreground outline-none transition-[border-color,box-shadow] duration-300 focus:border-primary focus:ring-[3px] focus:ring-primary/15'
 
@@ -96,7 +96,7 @@ export function ApprovalSetup({
             </span>
             <div>
               <p className={FIELD_LABEL}>Review action</p>
-              <h2 id={`approval-setup-${record.id}`} className="mt-1.5 text-base text-foreground">
+              <h2 id={`approval-setup-${record.id}`} className="mt-1 text-base text-foreground">
                 Add the final details, then start it in Chat
               </h2>
               <p className="mt-1 text-sm leading-relaxed text-neutral-500">

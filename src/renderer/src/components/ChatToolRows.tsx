@@ -97,7 +97,7 @@ function documentsEntry(
     result: (
       <ul className="divide-y divide-border/60 text-sm">
         {entry.documents.map((document) => (
-          <li key={document.name} className="flex flex-wrap items-baseline gap-x-2 py-1.5">
+          <li key={document.name} className="flex flex-wrap items-baseline gap-x-2 py-2">
             <span className="min-w-0 truncate text-foreground">{document.name}</span>
             <span className="text-xs text-muted-foreground">
               {document.whole
@@ -155,7 +155,7 @@ function FoldedResult({ content }: Readonly<{ content: string }>): React.JSX.Ele
   const [open, setOpen] = useState(false)
   if (content.length <= LONG_RESULT_CHARS) return <ChatMarkdown content={content} />
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1">
       <div
         className={
           open
@@ -193,8 +193,8 @@ function SearchPassageList({
         return (
           <li key={key}>
             <Collapsible open={open === key} onOpenChange={(next) => setOpen(next ? key : null)}>
-              <CollapsibleTrigger className="group flex w-full min-w-0 items-baseline gap-1.5 py-1.5 text-left text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
-                <span className="shrink-0 rounded-sm bg-muted px-1 font-mono text-[10px] leading-4 tabular-nums">
+              <CollapsibleTrigger className="group flex w-full min-w-0 items-baseline gap-1 py-2 text-left text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+                <span className="shrink-0 rounded-sm bg-muted px-1 font-mono text-xs leading-4 tabular-nums">
                   {passage.id}
                 </span>
                 <span className="min-w-0 max-w-[45%] shrink truncate text-foreground">
@@ -681,7 +681,7 @@ export function ChatToolRows({
         {details ? <FoldedResult content={details} /> : null}
         <ComputerUseStepDetails details={linkedTask?.stepDetails} />
         {linkedTask ? (
-          <div className="flex flex-wrap items-start gap-1.5">
+          <div className="flex flex-wrap items-start gap-1">
             <TaskDetailsToggle
               open={taskWorkspaceOpen}
               onToggle={() =>
@@ -739,7 +739,7 @@ export function ChatToolRows({
         <CollapsibleContent className="offgrid-smooth-collapsible -ml-3 overflow-clip pl-3">
           {/* The panel clips while it animates open; an 8px gutter (-ml-2 out, pl-2 back in) keeps
               the timeline dots' glow inside the clip instead of cut off on the left. */}
-          <div className="[&>[data-slot=collapsible]>[data-slot=collapsible-panel]>div]:pb-1 [&>[data-slot=collapsible]>[data-slot=collapsible-panel]>div]:pt-2.5 [&>[data-slot=collapsible]>[data-slot=collapsible-trigger]]:hidden [&>[data-slot=collapsible]>[data-slot=collapsible-panel]]:-ml-2 [&>[data-slot=collapsible]>[data-slot=collapsible-panel]>div]:pl-2">
+          <div className="[&>[data-slot=collapsible]>[data-slot=collapsible-panel]>div]:pb-1 [&>[data-slot=collapsible]>[data-slot=collapsible-panel]>div]:pt-3 [&>[data-slot=collapsible]>[data-slot=collapsible-trigger]]:hidden [&>[data-slot=collapsible]>[data-slot=collapsible-panel]]:-ml-2 [&>[data-slot=collapsible]>[data-slot=collapsible-panel]>div]:pl-2">
             <ToolTimeline
               entries={entries}
               state={workState}
@@ -781,7 +781,7 @@ function WorkTrigger({
   return (
     <CollapsibleTrigger
       aria-label={label}
-      className="group inline-flex h-7 max-w-full items-center gap-1.5 rounded-md border border-border/60 bg-card/50 pl-2 pr-1.5 text-[12px] font-medium text-muted-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.03)] transition-[color,background-color,border-color,transform] duration-150 ease-out hover:border-border hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.97] data-[state=open]:border-border data-[state=open]:text-foreground motion-reduce:transition-none motion-reduce:active:scale-100"
+      className="group inline-flex h-7 max-w-full items-center gap-1 rounded-md border border-border/60 bg-card/50 pl-2 pr-2 text-xs font-medium text-muted-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.03)] transition-[color,background-color,border-color,transform] duration-150 ease-out hover:border-border hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.97] data-[state=open]:border-border data-[state=open]:text-foreground motion-reduce:transition-none motion-reduce:active:scale-100"
     >
       {STATE_GLYPHS[state]}
       {state === 'working' && !reduceMotion ? (
@@ -795,7 +795,7 @@ function WorkTrigger({
         // A single step needs no tally. The count is visual; the name stays the state alone.
         <span
           aria-hidden="true"
-          className="rounded-sm bg-muted px-1 font-mono text-[10px] leading-4 tabular-nums text-muted-foreground transition-colors group-hover:text-foreground"
+          className="rounded-sm bg-muted px-1 font-mono text-xs leading-4 tabular-nums text-muted-foreground transition-colors group-hover:text-foreground"
         >
           {count}
         </span>

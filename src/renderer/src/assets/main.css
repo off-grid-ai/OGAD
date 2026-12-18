@@ -52,6 +52,30 @@
 @source "../../../../pro/renderer";
 
 @theme {
+  /*
+   * One spacing step = 4px, whatever the root font size. The main window roots rem at 15px
+   * (skin.css), so Tailwind's default 0.25rem step was 3.75px: gap-2 rendered 7.5px, p-4 15px.
+   * Pinned in px, every gap and padding lands on the 4 · 8 · 12 · 16 · 24 · 32 grid that mobile
+   * already uses (ui-balance §1).
+   */
+  --spacing: 4px;
+  /*
+   * Type in px on the same scale as mobile: 11 · 12 · 14 · 16 · 20 · 28 (+40). With rem at 15px
+   * the defaults rendered 11.25 / 13.1 / 15 / 16.9 / 18.75 / 22.5, six sizes no one chose.
+   */
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 28px;
+  --text-2xl--line-height: 1.15;
+  --text-3xl: 28px;
+  --text-3xl--line-height: 1.15;
+  --text-4xl: 40px;
+  --text-4xl--line-height: 1.15;
+  --text-5xl: 40px;
+  --text-5xl--line-height: 1.15;
   --animate-spotlight: spotlight 2s ease 0.75s 1 forwards;
   --animate-orbit: offgrid-orbit-circles calc(var(--duration) * 1s) linear infinite;
 
@@ -451,7 +475,7 @@ button:disabled,
 /* The inline-code box is for code in running text. Inside a code block it would box every line. */
 :not(pre) > code {
   font-weight: 600;
-  padding: 3px 5px;
+  padding: 2px 4px;
   border-radius: 2px;
   background-color: var(--color-background-mute);
 }
@@ -555,7 +579,7 @@ code {
   line-height: 16px;
   color: var(--ev-c-text-2);
   font-weight: 600;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .text {
@@ -564,7 +588,7 @@ code {
   font-weight: 700;
   line-height: 32px;
   text-align: center;
-  margin: 0 10px;
+  margin: 0 8px;
   padding: 16px 0;
 }
 
@@ -594,14 +618,14 @@ code {
 .actions {
   display: flex;
   padding-top: 32px;
-  margin: -6px;
+  margin: -4px;
   flex-wrap: wrap;
   justify-content: flex-start;
 }
 
 .action {
   flex-shrink: 0;
-  padding: 6px;
+  padding: 4px;
 }
 
 .action a {
@@ -629,9 +653,9 @@ code {
 
 .versions {
   position: absolute;
-  bottom: 30px;
+  bottom: 32px;
   margin: 0 auto;
-  padding: 15px 0;
+  padding: 16px 0;
   font-family: 'Menlo', 'Lucida Console', monospace;
   display: inline-flex;
   overflow: hidden;
@@ -1016,3 +1040,23 @@ code {
   * {
   letter-spacing: normal !important;
 }
+
+/* Fitts (ui-balance §7): an icon button may draw at 24 or 28px, but its hit area is at least 32px.
+   ::before is free on buttons (alive.css uses ::after for the light and the press wave). */
+:where([data-slot='button'][data-size='icon-xs'], [data-slot='button'][data-size='icon-sm']) {
+  position: relative;
+}
+:where([data-slot='button'][data-size='icon-xs'])::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+:where([data-slot='button'][data-size='icon-sm'])::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+}
+
+/* Reading measure (ui-balance §5): chat prose stops at 68 characters a line. Code blocks,
+   tables and images keep the column's full width, so nothing scrolls that did not before. */
+.chat-measure :where(p, li, blockquote, h1, h2, h3, h4, h5, h6) { max-width: 68ch; }

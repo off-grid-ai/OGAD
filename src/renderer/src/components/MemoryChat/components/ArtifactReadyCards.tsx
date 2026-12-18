@@ -46,14 +46,14 @@ function ReadyCard({
       <button
         type="button"
         onClick={() => onOpen(ready)}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors hover:bg-neutral-900"
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-md px-3 py-3 text-left transition-colors hover:bg-neutral-900"
       >
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-neutral-800 bg-neutral-900 text-green-500">
           <Icon className="h-4 w-4" aria-hidden="true" />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-xs text-neutral-100">{label}</span>
-          <span className="block truncate text-[11px] text-neutral-500">
+          <span className="block truncate text-xs text-neutral-500">
             Ready{ready.chatTitle ? ` · ${ready.chatTitle}` : ''}
           </span>
         </span>

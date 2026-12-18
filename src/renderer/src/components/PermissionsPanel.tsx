@@ -54,7 +54,7 @@ function PermissionRow({
           <>
             {description}
             {!granted && instructions ? (
-              <span className="mt-1 block text-[11px] text-muted-foreground/80">
+              <span className="mt-1 block text-xs text-muted-foreground/80">
                 {instructions}
               </span>
             ) : null}
@@ -175,7 +175,7 @@ export function PermissionsPanel({
       <div className="mt-3 flex items-center justify-between gap-3 border-t border-border/50 pt-4">
         <LiveStatus
           as="span"
-          className="font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground"
+          className="font-mono text-[11px] uppercase tracking-[0.22em] text-muted-foreground"
         >
           {screenRecordingRestartRequired
             ? 'Restart required'

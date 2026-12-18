@@ -25,7 +25,7 @@ export function ConnectorEnvFields({
 }): React.JSX.Element {
   return (
     <div className="space-y-1">
-      <p className="text-[11px] text-neutral-500">
+      <p className="text-xs text-neutral-500">
         API keys{savedKeys.length > 0 ? ` · saved: ${savedKeys.join(', ')}` : ''}
       </p>
       <KeyValue masked trim={false} value={value} onValueChange={onChange}>

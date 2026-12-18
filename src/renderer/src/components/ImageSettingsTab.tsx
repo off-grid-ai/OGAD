@@ -297,7 +297,7 @@ function ImageSettingsTabBody(): React.JSX.Element {
               }}
               onBlur={() => persist('imgSeed', seed)}
               placeholder="random"
-              className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-2 py-1.5 text-neutral-200 placeholder-neutral-700 outline-none focus:border-green-500"
+              className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-2 py-2 text-neutral-200 placeholder-neutral-700 outline-none focus:border-green-500"
             />
           </label>
         </div>
@@ -317,14 +317,14 @@ function ImageSettingsTabBody(): React.JSX.Element {
               }}
               onBlur={() => persist('imgNegative', negativePrompt)}
               rows={3}
-              className="w-full resize-none rounded-md border border-neutral-800 bg-neutral-900 px-2 py-1.5 text-neutral-200 outline-none focus:border-green-500"
+              className="w-full resize-none rounded-md border border-neutral-800 bg-neutral-900 px-2 py-2 text-neutral-200 outline-none focus:border-green-500"
             />
           </label>
 
           <label className="flex cursor-pointer items-center justify-between gap-8 py-1">
             <span className="min-w-0">
-              <span className="block text-[13px] text-neutral-200">Enhance prompts</span>
-              <span className="mt-1 block text-[11.5px] leading-relaxed text-neutral-500">
+              <span className="block text-sm text-neutral-200">Enhance prompts</span>
+              <span className="mt-1 block text-xs leading-relaxed text-neutral-500">
                 Let the local chat model add useful visual detail before generation.
               </span>
             </span>

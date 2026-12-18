@@ -25,7 +25,7 @@ export function ChatThinkingBlock({
 }: Readonly<ChatThinkingBlockProps>): ReactElement {
   return (
     <Collapsible defaultOpen={live} className={cn('w-full max-w-[85%]', className)}>
-      <CollapsibleTrigger className="group inline-flex w-fit max-w-full flex-none items-center justify-start gap-1.5 whitespace-nowrap text-[11px] text-neutral-500 transition-colors hover:text-neutral-300">
+      <CollapsibleTrigger className="group inline-flex w-fit max-w-full flex-none items-center justify-start gap-1 whitespace-nowrap text-xs text-neutral-500 transition-colors hover:text-neutral-300">
         <Brain className="h-3 w-3 shrink-0 text-neutral-600" aria-hidden="true" />
         {live ? (
           <TextShimmer as="span" className="whitespace-nowrap">
