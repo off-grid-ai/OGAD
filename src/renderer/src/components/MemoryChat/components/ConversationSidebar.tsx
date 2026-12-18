@@ -86,7 +86,7 @@ function ConversationSidebarComponent({
     <aside className="h-full overflow-hidden border-r border-neutral-900">
       <div className="flex h-full min-w-0 flex-col">
         {/* One row: search beside the new-chat action, so the list starts higher. */}
-        <div className="flex items-center gap-1.5 px-2 pb-2 pt-3">
+        <div className="flex items-center gap-1 px-2 pb-2 pt-3">
           {conversationCount > 0 ? (
             <InputGroup className="min-w-0 flex-1 text-xs">
               <InputGroupAddon>
@@ -181,7 +181,7 @@ function ConversationSidebarComponent({
                           }
                         }}
                         data-active={activeConversationId === row.conversation.id}
-                        className={`group flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors ${
+                        className={`group flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-left transition-colors ${
                           activeConversationId === row.conversation.id
                             ? 'border-neutral-800 bg-neutral-900'
                             : 'border-transparent hover:bg-neutral-900/50'

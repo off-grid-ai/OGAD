@@ -9,7 +9,7 @@ export const NoticeMessageRow = memo(function NoticeMessageRow({
   if (text === 'Compacted') {
     return (
       <div className="mb-2 flex items-start" aria-live="polite">
-        <span className="rounded-sm border border-neutral-800 px-2.5 py-2 text-[11px] text-neutral-500">
+        <span className="rounded-sm border border-neutral-800 px-3 py-2 text-[11px] text-neutral-500">
           Compacted conversation to make room for more messages.
         </span>
       </div>

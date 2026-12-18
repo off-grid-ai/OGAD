@@ -86,7 +86,7 @@ export function StartupNotice(): React.JSX.Element {
           animate={{ opacity: 1, y: 0 }}
           exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
           transition={{ duration: reduceMotion ? 0 : 0.4, ease: EASE }}
-          className={`pointer-events-none absolute inset-x-0 top-0 z-50 flex items-center justify-center gap-2 px-4 py-1.5 font-mono text-[11px] ${
+          className={`pointer-events-none absolute inset-x-0 top-0 z-50 flex items-center justify-center gap-2 px-4 py-2 font-mono text-[11px] ${
             phase === 'failed'
               ? 'bg-red-950/90 text-red-200'
               : phase === 'degraded'

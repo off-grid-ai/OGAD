@@ -685,9 +685,9 @@ export function SettingsPanel({
   const content = (
     <>
       {!embedded ? (
-        <div className="flex items-center justify-between border-b border-neutral-800 px-4 py-2.5">
+        <div className="flex items-center justify-between border-b border-neutral-800 px-4 py-3">
           <div className="flex items-center gap-2 text-sm text-neutral-200">
-            <span className="rounded-sm bg-neutral-800 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-green-500">
+            <span className="rounded-sm bg-neutral-800 px-2 py-0.5 text-[10px] uppercase tracking-wide text-green-500">
               Settings
             </span>
           </div>

@@ -544,7 +544,7 @@ function FollowAlong({
             segments={segments}
             currentTime={currentTime}
             onSeek={onSeek}
-            className="gap-x-1.5 text-[14px] leading-relaxed font-light break-words"
+            className="gap-x-1 text-[14px] leading-relaxed font-light break-words"
           >
             {(segment, index) => (
               <TranscriptionSegment
@@ -591,7 +591,7 @@ function VoiceActions({
             variant="ghost"
             onClick={onCycleSpeed}
             aria-label={`Playback speed ${speed}x`}
-            className={`w-auto min-w-7 px-1.5 font-mono text-[10px] text-muted-foreground tabular-nums hover:text-foreground ${pressable}`}
+            className={`w-auto min-w-7 px-2 font-mono text-[10px] text-muted-foreground tabular-nums hover:text-foreground ${pressable}`}
           >
             <GlyphSwap swapKey={String(speed)}>{speed}x</GlyphSwap>
           </Button>

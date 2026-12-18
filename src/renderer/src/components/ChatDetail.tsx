@@ -78,7 +78,7 @@ const markdownComponents: Components = {
     <h1 className="mb-2 text-base font-semibold text-white">{children}</h1>
   ),
   h2: ({ children }: { children?: React.ReactNode }) => (
-    <h2 className="mb-1.5 text-sm font-semibold text-white">{children}</h2>
+    <h2 className="mb-1 text-sm font-semibold text-white">{children}</h2>
   ),
   h3: ({ children }: { children?: React.ReactNode }) => (
     <h3 className="mb-1 text-sm font-semibold text-white">{children}</h3>
@@ -145,7 +145,7 @@ function EntityCard({
     >
       <div className="flex items-center gap-2">
         <span className="font-medium text-sm text-white truncate">{entity.name}</span>
-        <span className="px-1.5 py-0.5 text-[9px] font-semibold uppercase rounded bg-neutral-800 text-neutral-400">
+        <span className="px-2 py-0.5 text-[9px] font-semibold uppercase rounded bg-neutral-800 text-neutral-400">
           {entity.type || 'Unknown'}
         </span>
       </div>
@@ -182,7 +182,7 @@ function SectionActions({
       />
       <button
         onClick={onExpand}
-        className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-700/50 transition-colors"
+        className="p-2 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-700/50 transition-colors"
         title={isExpanded ? 'Collapse' : 'Expand'}
       >
         {isExpanded ? (

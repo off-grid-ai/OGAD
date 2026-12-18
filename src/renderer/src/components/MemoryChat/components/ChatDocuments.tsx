@@ -91,7 +91,7 @@ export function ChatDocuments({
             size="sm"
             aria-label={label}
             title={label}
-            className="h-8 gap-1.5 rounded-full px-2.5 text-[11px]"
+            className="h-8 gap-1 rounded-full px-3 text-[11px]"
           />
         }
       >

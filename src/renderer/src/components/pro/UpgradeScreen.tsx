@@ -104,7 +104,7 @@ export function LicenceNotice(): React.ReactElement | null {
     <div
       role="status"
       data-testid="licence-notice"
-      className="og-guide-in flex flex-col gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2.5"
+      className="og-guide-in flex flex-col gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-3"
     >
       <span className="text-xs leading-relaxed text-neutral-200">{line.text}</span>
       <LicenceActions actions={line.actions} />
@@ -165,7 +165,7 @@ export function LicenseActivation(): React.ReactElement {
 
   return (
     <div className="flex w-full flex-col items-stretch gap-2">
-      <label className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-neutral-500">
+      <label className="flex items-center gap-1 text-[11px] uppercase tracking-wide text-neutral-500">
         <Key weight="bold" className="h-3.5 w-3.5" /> Already bought Pro? Enter your license key
       </label>
       <div className="flex gap-2">
@@ -318,11 +318,11 @@ export function UpgradeScreen({
             <div className="mb-2 text-[10px] uppercase tracking-widest text-neutral-600">
               Everything in Pro
             </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-neutral-500">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-500">
               {PRO_FEATURES.map((x) => (
                 <span
                   key={x.route}
-                  className={`flex items-center gap-1.5 ${x.route === f?.route ? 'text-emerald-600 dark:text-emerald-400' : ''}`}
+                  className={`flex items-center gap-1 ${x.route === f?.route ? 'text-emerald-600 dark:text-emerald-400' : ''}`}
                 >
                   <span
                     className={`h-1 w-1 rounded-full ${x.route === f?.route ? 'bg-green-400' : 'bg-neutral-600'}`}
@@ -352,7 +352,7 @@ export function UpgradeScreen({
               <div className="border-t border-neutral-800" />
               <button
                 onClick={() => openExternal(withUtm(OFF_GRID_WEBSITE_URL, 'upgrade-website'))}
-                className="group flex items-center gap-3 rounded-lg border border-neutral-800 bg-neutral-900/40 px-3 py-2.5 text-left transition-colors hover:border-green-500/30"
+                className="group flex items-center gap-3 rounded-lg border border-neutral-800 bg-neutral-900/40 px-3 py-3 text-left transition-colors hover:border-green-500/30"
               >
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-neutral-700 bg-neutral-800 transition-colors group-hover:border-green-500/30">
                   <Desktop
@@ -376,7 +376,7 @@ export function UpgradeScreen({
             <>
               {/* State platform availability before offering a purchase. */}
               {platformNotice && (
-                <div className="flex items-start gap-2 rounded-lg border border-neutral-700 bg-neutral-800/50 px-3 py-2.5 text-[11px] leading-relaxed text-neutral-300">
+                <div className="flex items-start gap-2 rounded-lg border border-neutral-700 bg-neutral-800/50 px-3 py-3 text-[11px] leading-relaxed text-neutral-300">
                   <Clock weight="fill" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-neutral-400" />
                   <span>
                     <span className="font-medium text-neutral-200">
@@ -425,7 +425,7 @@ export function UpgradeScreen({
           <div className="border-t border-neutral-800" />
           <button
             onClick={() => openExternal(withUtm(OFF_GRID_MOBILE_URL, 'upgrade-mobile'))}
-            className="group flex items-center gap-3 rounded-lg border border-neutral-800 bg-neutral-900/40 px-3 py-2.5 text-left transition-colors hover:border-green-500/30"
+            className="group flex items-center gap-3 rounded-lg border border-neutral-800 bg-neutral-900/40 px-3 py-3 text-left transition-colors hover:border-green-500/30"
           >
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-neutral-700 bg-neutral-800 transition-colors group-hover:border-green-500/30">
               <DeviceMobile
@@ -448,7 +448,7 @@ export function UpgradeScreen({
           {/* The browser extension is part of Pro: the store for this computer's default browser. */}
           <button
             onClick={() => void window.api.getExtension?.()}
-            className="group flex items-center gap-3 rounded-lg border border-neutral-800 bg-neutral-900/40 px-3 py-2.5 text-left transition-colors hover:border-green-500/30"
+            className="group flex items-center gap-3 rounded-lg border border-neutral-800 bg-neutral-900/40 px-3 py-3 text-left transition-colors hover:border-green-500/30"
           >
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-neutral-700 bg-neutral-800 transition-colors group-hover:border-green-500/30">
               <PuzzlePiece

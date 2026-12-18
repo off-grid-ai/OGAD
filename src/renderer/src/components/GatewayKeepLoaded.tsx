@@ -67,7 +67,7 @@ function KeepLoadedRow({
 }): React.ReactElement {
   return (
     <li>
-      <label className="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900/40 px-3 py-1.5 transition-colors hover:border-green-500/40">
+      <label className="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900/40 px-3 py-2 transition-colors hover:border-green-500/40">
         <Checkbox
           aria-label={`Keep ${name} loaded`}
           checked={checked}
@@ -161,7 +161,7 @@ export function GatewayKeepLoaded(): React.ReactElement | null {
 
   return (
     <div className="space-y-3">
-      <ul aria-label="Models to keep loaded" className="grid gap-1.5 2xl:grid-cols-2">
+      <ul aria-label="Models to keep loaded" className="grid gap-1 2xl:grid-cols-2">
         {state.candidates.map((model) => {
           const checked = draft.includes(model.id)
           return (
@@ -198,7 +198,7 @@ export function GatewayKeepLoaded(): React.ReactElement | null {
       )}
 
       {(plan?.message || routerMessage) && (
-        <p role="alert" className="flex items-center gap-1.5 text-[11px] text-red-400">
+        <p role="alert" className="flex items-center gap-1 text-[11px] text-red-400">
           <WarningIcon aria-hidden="true" />
           {dirty ? plan?.message : (routerMessage ?? plan?.message)}
         </p>

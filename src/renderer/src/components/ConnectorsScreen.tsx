@@ -230,7 +230,7 @@ function ConnectorConnectControls({
 
   return (
     <div className="flex shrink-0 flex-col items-end gap-1">
-      <div className="flex gap-1.5">
+      <div className="flex gap-1">
         <button
           onClick={onConnect}
           disabled={byoBlocked || connecting}
@@ -241,7 +241,7 @@ function ConnectorConnectControls({
                 ? 'Opens your browser to sign in'
                 : undefined
           }
-          className="flex h-7 items-center gap-1.5 rounded-md border border-neutral-700 px-2.5 text-xs text-neutral-200 transition-all duration-150 hover:border-green-500 hover:text-green-500 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-700 disabled:hover:text-neutral-200"
+          className="flex h-7 items-center gap-1 rounded-md border border-neutral-700 px-3 text-xs text-neutral-200 transition-all duration-150 hover:border-green-500 hover:text-green-500 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-700 disabled:hover:text-neutral-200"
         >
           {connecting ? (
             <>
@@ -338,7 +338,7 @@ function ArgsTagsField({
           {label}
         </TagsInputLabel>
       ) : null}
-      <TagsInputList className="min-h-9 border-neutral-800 bg-neutral-950 px-2 py-1.5 transition-[border-color,box-shadow] duration-300 focus-within:border-neutral-600 focus-within:ring-0">
+      <TagsInputList className="min-h-9 border-neutral-800 bg-neutral-950 px-2 py-2 transition-[border-color,box-shadow] duration-300 focus-within:border-neutral-600 focus-within:ring-0">
         {args.map((arg, index) => (
           <TagsInputItem
             key={`${index}:${arg}`}
@@ -840,7 +840,7 @@ export function ConnectorsScreen(): ReactElement {
                         </IconTip>
                         <button
                           onClick={() => toggle(detail.id, !detail.enabled)}
-                          className={`rounded-md px-2.5 py-1 text-xs ${detail.enabled ? 'text-green-500' : 'text-neutral-500'} hover:bg-neutral-800`}
+                          className={`rounded-md px-3 py-1 text-xs ${detail.enabled ? 'text-green-500' : 'text-neutral-500'} hover:bg-neutral-800`}
                         >
                           {detail.enabled ? 'On' : 'Off'}
                         </button>
@@ -884,7 +884,7 @@ export function ConnectorsScreen(): ReactElement {
                     <div className="flex gap-1">
                       <button
                         onClick={() => setConfirmRemove(false)}
-                        className="rounded-md px-2.5 py-1 text-xs text-neutral-300 hover:bg-neutral-800"
+                        className="rounded-md px-3 py-1 text-xs text-neutral-300 hover:bg-neutral-800"
                       >
                         Keep
                       </button>
@@ -894,7 +894,7 @@ export function ConnectorsScreen(): ReactElement {
                           await remove(detail.id)
                           setDetailId(null)
                         }}
-                        className="rounded-md bg-red-500/90 px-2.5 py-1 text-xs text-neutral-950 hover:bg-red-400"
+                        className="rounded-md bg-red-500/90 px-3 py-1 text-xs text-neutral-950 hover:bg-red-400"
                       >
                         Remove
                       </button>
@@ -968,7 +968,7 @@ export function ConnectorsScreen(): ReactElement {
                     <div className="flex items-center gap-2">
                       <button
                         type="submit"
-                        className="rounded-md bg-green-500 px-3 py-1.5 text-xs text-neutral-950 hover:bg-green-400"
+                        className="rounded-md bg-green-500 px-3 py-2 text-xs text-neutral-950 hover:bg-green-400"
                       >
                         Save
                       </button>
@@ -1073,7 +1073,7 @@ export function ConnectorsScreen(): ReactElement {
                         Nothing yet. Sync, or pull something specific.
                       </p>
                     ) : (
-                      <div className="space-y-1.5">
+                      <div className="space-y-1">
                         {syncedItems.map((it) => (
                           <div key={it.id} className="flex items-start gap-2 text-xs">
                             <span className="shrink-0 text-neutral-600">{it.ts.slice(5, 16)}</span>
@@ -1098,7 +1098,7 @@ export function ConnectorsScreen(): ReactElement {
                   {/* Tools (narrow side column) */}
                   {dtools.length > 0 && (
                     <section className="lg:col-span-1">
-                      <h3 className="mb-1.5 text-[11px] uppercase tracking-wide text-neutral-500">
+                      <h3 className="mb-1 text-[11px] uppercase tracking-wide text-neutral-500">
                         Tools · {dtools.length}
                       </h3>
                       <div className="flex flex-wrap gap-1">
@@ -1106,7 +1106,7 @@ export function ConnectorsScreen(): ReactElement {
                           <span
                             key={t.name}
                             title={t.description}
-                            className="rounded-sm bg-neutral-800 px-1.5 py-0.5 text-[10px] text-neutral-400"
+                            className="rounded-sm bg-neutral-800 px-2 py-0.5 text-[10px] text-neutral-400"
                           >
                             {toolLabel(t.name)}
                           </span>
@@ -1172,7 +1172,7 @@ export function ConnectorsScreen(): ReactElement {
                       onClick={addCustom}
                       disabled={savingCustom}
                       aria-busy={savingCustom || undefined}
-                      className="rounded-md bg-green-500 px-3 py-1.5 text-xs text-neutral-950 hover:bg-green-400 disabled:opacity-60"
+                      className="rounded-md bg-green-500 px-3 py-2 text-xs text-neutral-950 hover:bg-green-400 disabled:opacity-60"
                     >
                       {savingCustom ? 'Adding…' : 'Add'}
                     </button>
@@ -1210,7 +1210,7 @@ export function ConnectorsScreen(): ReactElement {
                             <div className="flex items-center gap-3">
                               <Badge id={e.id} color={e.color} letter={e.letter} />
                               <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex items-center gap-1">
                                   <span className="text-sm text-neutral-100">{e.name}</span>
                                   {!e.ready && (
                                     <span className="rounded-sm bg-neutral-800 px-1 py-0.5 text-[9px] uppercase tracking-wide text-neutral-500">

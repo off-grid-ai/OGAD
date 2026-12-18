@@ -535,7 +535,7 @@
 .search-results {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .search-result {
@@ -740,7 +740,7 @@
 }
 
 .nav-btn {
-  padding: 14px 32px;
+  padding: 12px 32px;
   border-radius: 14px;
   font-size: 15px;
   font-weight: 600;

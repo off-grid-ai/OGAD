@@ -400,7 +400,7 @@ export function PermissionGate({ children }: PermissionGateProps): React.JSX.Ele
                 className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-neutral-400"
               >
                 {['Chat', 'Vision', 'Images', 'Voice', 'Transcription'].map((c) => (
-                  <span key={c} className="flex items-center gap-1.5">
+                  <span key={c} className="flex items-center gap-1">
                     <span className="h-1 w-1 rounded-full bg-green-500" />
                     {c}
                   </span>
@@ -577,7 +577,7 @@ function SetupNudge({
                   <ProgressIndicator />
                 </ProgressTrack>
               </Progress>
-              <div className="mt-1.5 tabular-nums text-muted-foreground">
+              <div className="mt-1 tabular-nums text-muted-foreground">
                 {presentedProgress.totalBytes !== undefined
                   ? `${formatStorageBytes(presentedProgress.currentBytes)} / ${formatStorageBytes(presentedProgress.totalBytes)}`
                   : 'Total size unavailable'}

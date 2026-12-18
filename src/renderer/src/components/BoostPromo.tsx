@@ -87,7 +87,7 @@ export function BoostPromo({
       initial={reduceMotion ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: reduceMotion ? 0 : 0.3, ease: [0.16, 1, 0.3, 1] }}
-      className={`flex items-center gap-3 rounded-xl border border-border/60 bg-card/50 py-2.5 pl-4 pr-2 backdrop-blur-xl ${className ?? ''}`}
+      className={`flex items-center gap-3 rounded-xl border border-border/60 bg-card/50 py-3 pl-4 pr-2 backdrop-blur-xl ${className ?? ''}`}
     >
       <CloudIcon className="h-4 w-4 shrink-0 text-primary" aria-hidden />
       <p className="min-w-0 flex-1 truncate text-sm text-foreground">

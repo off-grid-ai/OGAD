@@ -89,7 +89,7 @@ function ReactionPill({
       aria-label={`Reacted ${emoji}`}
       title="Reacted"
       style={delayMs > 0 ? { animationDelay: `${delayMs}ms` } : undefined}
-      className="og-reaction rounded-full border border-border bg-background px-1.5 py-0.5 text-sm leading-none shadow-sm"
+      className="og-reaction rounded-full border border-border bg-background px-2 py-0.5 text-sm leading-none shadow-sm"
     >
       {emoji}
     </span>
@@ -110,7 +110,7 @@ function Reactions({
   if (!emojis?.length) return null
   const first = (sentAt ?? 0) + firstReactionPauseMs(messageId)
   return (
-    <span className="-mt-2.5 mr-2 flex gap-1 self-end">
+    <span className="-mt-2 mr-2 flex gap-1 self-end">
       {emojis.map((emoji, index) => (
         // Each one after the first a moment after the one before it.
         <ReactionPill key={emoji} emoji={emoji} dueAt={first + index * 300} />
@@ -416,7 +416,7 @@ function VoiceMessageRow({
     )
   }
   return (
-    <div className={`my-2 flex flex-col gap-1.5 ${alignment}`}>
+    <div className={`my-2 flex flex-col gap-1 ${alignment}`}>
       {body}
       {message.role === 'user' ? (
         <Reactions emojis={message.reactions} messageId={message.id} sentAt={message.createdAt} />
@@ -673,7 +673,7 @@ function StandardMessageRow({
           <Reactions emojis={message.reactions} messageId={message.id} sentAt={message.createdAt} />
         ) : null}
         {message.role === 'user' ? (
-          <div className="mt-1.5 flex items-center justify-end gap-2 pr-1">
+          <div className="mt-1 flex items-center justify-end gap-2 pr-1">
             <VariantNavigation
               message={message}
               noun="question"
@@ -957,7 +957,7 @@ function VideoCardSlot({
       </div>
     )
   return (
-    <div className="mb-2 flex flex-col gap-2.5">
+    <div className="mb-2 flex flex-col gap-2">
       <ChatVideoPreview path={videoPath} />
       {VideoActions ? <VideoActions messageId={messageId} videoPath={videoPath} /> : null}
     </div>

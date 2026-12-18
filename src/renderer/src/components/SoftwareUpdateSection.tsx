@@ -413,7 +413,7 @@ export function SoftwareUpdateSection(): React.ReactElement {
       ) : null}
       {status && <LiveStatus className="mt-2 text-xs text-neutral-500">{status}</LiveStatus>}
       {downloadProgress && downloadProgress.status !== 'failed' ? (
-        <div className="mt-3 border border-neutral-800 bg-neutral-950/40 px-3 py-2.5">
+        <div className="mt-3 border border-neutral-800 bg-neutral-950/40 px-3 py-3">
           <div className="flex items-center justify-between gap-3 text-xs text-neutral-400">
             <span>
               {downloadProgress.status === 'completed'
@@ -439,7 +439,7 @@ export function SoftwareUpdateSection(): React.ReactElement {
               <ProgressIndicator className="bg-emerald-500 duration-150" />
             </ProgressTrack>
           </Progress>
-          <div className="mt-1.5 text-[11px] tabular-nums text-neutral-600">
+          <div className="mt-1 text-[11px] tabular-nums text-neutral-600">
             {presentedProgress?.totalBytes !== undefined
               ? `${formatStorageBytes(presentedProgress.currentBytes)} / ${formatStorageBytes(presentedProgress.totalBytes)}`
               : 'Total size unavailable'}

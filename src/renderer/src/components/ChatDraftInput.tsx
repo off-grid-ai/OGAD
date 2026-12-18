@@ -181,7 +181,7 @@ export const ChatDraftInput = forwardRef<ChatDraftInputHandle, ChatDraftInputPro
                         key={skill.name}
                         value={skill.name}
                         onSelect={() => completeSkill(skill)}
-                        className="flex-col items-start gap-0.5 rounded-none px-3 py-1.5"
+                        className="flex-col items-start gap-0.5 rounded-none px-3 py-2"
                       >
                         <span className="text-primary">
                           /<Highlight text={skill.name} query={query} />
@@ -233,10 +233,10 @@ export const ChatDraftInput = forwardRef<ChatDraftInputHandle, ChatDraftInputPro
                     ? `Ask about “${activeProjectName}”…`
                     : 'Ask anything…'
           }
-          className="min-h-0 max-h-52 w-full resize-none overflow-y-auto rounded-none border-0 bg-transparent px-3.5 pt-3 pb-1 text-sm text-foreground placeholder:text-muted-foreground outline-none focus-visible:outline-none"
+          className="min-h-0 max-h-52 w-full resize-none overflow-y-auto rounded-none border-0 bg-transparent px-4 pt-3 pb-1 text-sm text-foreground placeholder:text-muted-foreground outline-none focus-visible:outline-none"
         />
         {busy ? (
-          <p className="px-3.5 pt-1 text-[10px] text-muted-foreground">
+          <p className="px-4 pt-1 text-[10px] text-muted-foreground">
             <Kbd className="h-4 text-[10px]">Enter</Kbd> to queue ·{' '}
             <KbdGroup>
               <Kbd className="h-4 text-[10px]">⌘/Ctrl</Kbd>+<Kbd className="h-4 text-[10px]">Enter</Kbd>

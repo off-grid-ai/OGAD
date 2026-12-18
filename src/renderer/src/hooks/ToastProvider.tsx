@@ -66,7 +66,7 @@ export function ToastProvider({ children }: { children: ReactNode }): React.Reac
             key={toast.id}
             role={toast.tone === 'error' ? 'alert' : 'status'}
             data-tone={toast.tone}
-            className="pointer-events-auto flex items-center gap-3 rounded-md border border-neutral-800 bg-neutral-900/95 px-3.5 py-2 font-mono text-xs text-neutral-200 shadow-xl backdrop-blur"
+            className="pointer-events-auto flex items-center gap-3 rounded-md border border-neutral-800 bg-neutral-900/95 px-4 py-2 font-mono text-xs text-neutral-200 shadow-xl backdrop-blur"
           >
             {toast.tone === 'error' ? (
               <WarningCircleIcon className="h-4 w-4 shrink-0 text-red-400" />

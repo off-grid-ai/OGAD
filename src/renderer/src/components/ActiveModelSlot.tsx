@@ -171,7 +171,7 @@ export function ActiveModelSlot(props: {
       aria-label={next.label}
       disabled={!actionable}
       onClick={next.onAct}
-      className="relative h-6 gap-1 overflow-hidden px-1.5 text-amber-400 hover:text-amber-300"
+      className="relative h-6 gap-1 overflow-hidden px-2 text-amber-400 hover:text-amber-300"
     >
       {status}
       <span>{next.label}</span>

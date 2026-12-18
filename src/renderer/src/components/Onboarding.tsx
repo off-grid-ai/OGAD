@@ -274,7 +274,7 @@ export function Onboarding({ onComplete }: OnboardingProps): JSX.Element {
             aria-valuetext={`Step ${currentStep + 1} of ${steps.length}: ${stepLabel(steps[currentStep]!.id)}`}
             className="flex flex-col items-center gap-2"
           >
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               {steps.map(({ id }, index) => (
                 <motion.span
                   key={id}

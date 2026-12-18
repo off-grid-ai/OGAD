@@ -28,7 +28,7 @@ function Chip({
   label: string
 }>): React.JSX.Element {
   return (
-    <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-background py-0.5 pl-2.5 pr-1 font-mono text-xs">
+    <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-background py-0.5 pl-3 pr-1 font-mono text-xs">
       <span className="truncate">{children}</span>
       <Button
         type="button"
@@ -62,7 +62,7 @@ function AddText({
   }
   return (
     <form
-      className="mt-2 flex items-center gap-1.5"
+      className="mt-2 flex items-center gap-1"
       onSubmit={(e) => {
         e.preventDefault()
         submit()
@@ -73,7 +73,7 @@ function AddText({
         onChange={(e) => setValue(e.target.value)}
         placeholder={placeholder}
         aria-label={label}
-        className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-3 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
       <Button
         type="submit"
@@ -211,7 +211,7 @@ export function WorkspaceSettingsSection(): React.JSX.Element | null {
                 aria-checked={settings.mode === mode}
                 title={MODE_LABELS[mode].detail}
                 onClick={() => save({ ...settings, mode })}
-                className={`rounded-md px-2 py-1.5 text-xs transition-colors duration-150 ${
+                className={`rounded-md px-2 py-2 text-xs transition-colors duration-150 ${
                   settings.mode === mode
                     ? 'bg-primary/15 text-primary'
                     : 'text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -221,7 +221,7 @@ export function WorkspaceSettingsSection(): React.JSX.Element | null {
               </button>
             ))}
           </div>
-          <p className="mt-1.5 text-[11.5px] text-muted-foreground">
+          <p className="mt-1 text-[11.5px] text-muted-foreground">
             {MODE_LABELS[settings.mode].detail} Deleting always asks.
           </p>
         </SettingsRow>
@@ -230,7 +230,7 @@ export function WorkspaceSettingsSection(): React.JSX.Element | null {
           label="Commands that run without asking"
           hint="Matched by how a command starts. Deleting and admin commands always ask."
         >
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1">
             {settings.commandRules.map((rule) => (
               <Chip
                 key={rule}
@@ -250,7 +250,7 @@ export function WorkspaceSettingsSection(): React.JSX.Element | null {
 
         {settings.fileRules.length ? (
           <SettingsRow label="File changes that run without asking">
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1">
               {settings.fileRules.map((rule) => (
                 <Chip
                   key={`${rule.op}:${rule.folder}`}
@@ -295,7 +295,7 @@ export function WorkspaceSettingsSection(): React.JSX.Element | null {
           label="Never look in"
           hint="Off Grid AI won't open these, even inside a shared folder."
         >
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1">
             {settings.blocked.map((folder) => (
               <Chip
                 key={folder}

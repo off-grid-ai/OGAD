@@ -297,7 +297,7 @@ function ImageSettingsTabBody(): React.JSX.Element {
               }}
               onBlur={() => persist('imgSeed', seed)}
               placeholder="random"
-              className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-2 py-1.5 text-neutral-200 placeholder-neutral-700 outline-none focus:border-green-500"
+              className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-2 py-2 text-neutral-200 placeholder-neutral-700 outline-none focus:border-green-500"
             />
           </label>
         </div>
@@ -317,7 +317,7 @@ function ImageSettingsTabBody(): React.JSX.Element {
               }}
               onBlur={() => persist('imgNegative', negativePrompt)}
               rows={3}
-              className="w-full resize-none rounded-md border border-neutral-800 bg-neutral-900 px-2 py-1.5 text-neutral-200 outline-none focus:border-green-500"
+              className="w-full resize-none rounded-md border border-neutral-800 bg-neutral-900 px-2 py-2 text-neutral-200 outline-none focus:border-green-500"
             />
           </label>
 

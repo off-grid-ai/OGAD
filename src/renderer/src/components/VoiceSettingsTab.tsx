@@ -522,7 +522,7 @@ function VoiceSettingsTabBody(): React.JSX.Element {
           <div
             role="status"
             aria-live="polite"
-            className="mb-2 flex items-center gap-2 rounded-md border border-neutral-800 bg-neutral-900/40 px-3.5 py-2.5 text-xs text-neutral-400"
+            className="mb-2 flex items-center gap-2 rounded-md border border-neutral-800 bg-neutral-900/40 px-4 py-3 text-xs text-neutral-400"
           >
             <LoadingDots />
             <TextShimmer as="span">
@@ -533,7 +533,7 @@ function VoiceSettingsTabBody(): React.JSX.Element {
           <div
             role="status"
             aria-live="polite"
-            className="mb-2 flex items-center gap-2 rounded-md border border-neutral-800 bg-neutral-900/40 px-3.5 py-2.5 text-xs text-neutral-400"
+            className="mb-2 flex items-center gap-2 rounded-md border border-neutral-800 bg-neutral-900/40 px-4 py-3 text-xs text-neutral-400"
           >
             <LoadingDots />
             Downloading {voiceLanguageLabel} audio

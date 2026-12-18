@@ -80,7 +80,7 @@ function RuntimeResidencySection(): React.ReactElement {
             <label
               key={row.modality}
               data-disabled={row.locked || undefined}
-              className="group flex cursor-pointer items-start justify-between gap-4 py-2.5 data-disabled:cursor-not-allowed"
+              className="group flex cursor-pointer items-start justify-between gap-4 py-3 data-disabled:cursor-not-allowed"
             >
               <span className="min-w-0">
                 <span className="block text-sm text-neutral-200 transition-colors group-hover:text-foreground">
@@ -171,7 +171,7 @@ export function ModelPipelineSection(): React.ReactElement {
         {rows.map((row) => (
           <label
             key={row.key}
-            className="group flex cursor-pointer items-start justify-between gap-4 py-2.5"
+            className="group flex cursor-pointer items-start justify-between gap-4 py-3"
           >
             <span className="min-w-0">
               <span className="block text-sm text-neutral-200 transition-colors group-hover:text-foreground">
@@ -211,7 +211,7 @@ export function ModelPipelineSection(): React.ReactElement {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.4, ease, delay: index * 0.05 }}
-                className={`rounded px-1.5 py-0.5 tabular-nums transition-colors duration-300 ${live.running.includes(job) ? 'bg-emerald-500/15 text-emerald-400' : 'bg-neutral-800 text-neutral-400'}`}
+                className={`rounded px-2 py-0.5 tabular-nums transition-colors duration-300 ${live.running.includes(job) ? 'bg-emerald-500/15 text-emerald-400' : 'bg-neutral-800 text-neutral-400'}`}
               >
                 {job.label}
                 {live.queued.includes(job) ? ' · queued' : ''}

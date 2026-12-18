@@ -165,7 +165,7 @@ export function RetryTaskButton({
                 <button
                   type="button"
                   aria-label="Continue from a saved plan step"
-                  className="h-6 border border-l-0 border-neutral-700 px-1.5 text-neutral-400 transition-colors hover:border-green-500 hover:text-green-500 focus-visible:border-green-500 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="h-6 border border-l-0 border-neutral-700 px-2 text-neutral-400 transition-colors hover:border-green-500 hover:text-green-500 focus-visible:border-green-500 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <CaretDown aria-hidden className="size-3" />
                 </button>
@@ -195,7 +195,7 @@ export function RetryTaskButton({
       (!reasonInTooltip &&
         resolvedAvailability?.available === false &&
         resolvedAvailability.reason) ? (
-        <p role="alert" className="mt-1.5 text-[10px] text-red-500">
+        <p role="alert" className="mt-1 text-[10px] text-red-500">
           {failure ?? resolvedAvailability?.reason}
         </p>
       ) : null}

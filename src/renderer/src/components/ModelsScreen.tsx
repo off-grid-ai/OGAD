@@ -1220,7 +1220,7 @@ export function ModelsScreen({
     ) : isActive(m.id) || isInstalled ? null : downloading ? (
       // The percent is NOT in the button: a control whose meaning is "Cancel" is the one place
       // the card's main number should not live.
-      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[10px] text-neutral-500">
+      <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1 gap-y-0.5 text-[10px] text-neutral-500">
         <span className="text-neutral-300">
           {prog.status === 'queued' ? (
             'Queued'
@@ -1307,7 +1307,7 @@ export function ModelsScreen({
     )
   }
   const pickChip = (label: string): React.JSX.Element => (
-    <span className="shrink-0 rounded-sm bg-green-500 px-1.5 py-px text-[8px] font-semibold uppercase tracking-wide text-black">
+    <span className="shrink-0 rounded-sm bg-green-500 px-2 py-px text-[8px] font-semibold uppercase tracking-wide text-black">
       {label}
     </span>
   )
@@ -1456,7 +1456,7 @@ export function ModelsScreen({
             {recommended && (
               // Prominent FILLED emerald badge — the pick for this machine's RAM,
               // set apart from the outlined capability tags below.
-              <span className="flex shrink-0 items-center gap-0.5 rounded-sm bg-green-500 px-1.5 py-px text-[8px] font-semibold uppercase tracking-wide text-black">
+              <span className="flex shrink-0 items-center gap-0.5 rounded-sm bg-green-500 px-2 py-px text-[8px] font-semibold uppercase tracking-wide text-black">
                 <IconStarFilled className="h-2 w-2" /> Recommended for you
               </span>
             )}
@@ -1478,7 +1478,7 @@ export function ModelsScreen({
             ))}
             {(tier === 'tight' || tier === 'wontFit') && (
               <span
-                className={`rounded-sm px-1.5 py-px text-[8px] uppercase tracking-wide ${
+                className={`rounded-sm px-2 py-px text-[8px] uppercase tracking-wide ${
                   tier === 'tight'
                     ? 'border border-amber-400/60 text-amber-400'
                     : 'border border-red-400/60 bg-red-400/10 text-red-400'
@@ -1650,13 +1650,13 @@ export function ModelsScreen({
           data-state={active ? 'selected' : undefined}
           className="group align-middle transition-colors"
         >
-          <TableCell className="whitespace-normal py-1.5">
+          <TableCell className="whitespace-normal py-2">
             {nameRow}
             {metaLine}
           </TableCell>
           {/* Labels, then whatever the model is doing (downloading, failed, needs a part): one
               column, since a separate Status column stood empty on almost every row. */}
-          <TableCell className="whitespace-normal py-1.5">
+          <TableCell className="whitespace-normal py-2">
             {badgeRow}
             {availabilityNote}
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 empty:hidden">
@@ -1665,7 +1665,7 @@ export function ModelsScreen({
             </div>
             {downloading ? <div className="mt-1">{progressBar}</div> : null}
           </TableCell>
-          <TableCell className="py-1.5">
+          <TableCell className="py-2">
             <div className="flex items-center justify-end gap-1">
               {actionIcons}
               {detailsButton}
@@ -1688,7 +1688,7 @@ export function ModelsScreen({
         className="group relative"
       >
         <Card
-          className={`h-full gap-1.5 p-2.5 transition-shadow duration-300 ${active ? ACTIVE_RING : ''}`}
+          className={`h-full gap-1 p-3 transition-shadow duration-300 ${active ? ACTIVE_RING : ''}`}
         >
           {/* Title row: name and meta on the left, the actions trailing on the same line. */}
           <div className="flex items-start justify-between gap-2">
@@ -1810,7 +1810,7 @@ export function ModelsScreen({
             label: kind === 'storage' ? 'Storage' : label,
             icon:
               kind === 'storage' ? (
-                <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider">
+                <span className="flex items-center gap-1 text-[10px] uppercase tracking-wider">
                   <IconDatabase className="h-3 w-3" /> Storage
                   {/* Live counts: installed, transferring, queued, and failed. */}
                   <span className="ml-1 font-normal normal-case tracking-normal text-neutral-600">
@@ -1865,7 +1865,7 @@ export function ModelsScreen({
               <div key={model.id} className="rounded-md border border-neutral-800 bg-neutral-900/40 p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2 text-sm text-neutral-200">{model.name}{model.badge && <span className="rounded border border-neutral-700 px-1.5 py-0.5 text-[9px] text-neutral-400">{model.badge}</span>}</div>
+                    <div className="flex items-center gap-2 text-sm text-neutral-200">{model.name}{model.badge && <span className="rounded border border-neutral-700 px-2 py-0.5 text-[9px] text-neutral-400">{model.badge}</span>}</div>
                     <div className="mt-1 text-[11px] text-neutral-500">{model.detail}</div>
                   </div>
                   {embeddingChoices.active === model.id ? (
@@ -1905,7 +1905,7 @@ export function ModelsScreen({
                         )
                       })()}
                       <button type="button" onClick={() => void chooseEmbedding(model.id)} disabled={switching !== null}
-                        className="shrink-0 rounded-md border border-neutral-700 px-2.5 py-1 text-[11px] text-neutral-300 transition-colors hover:border-green-500 hover:text-white focus-visible:outline focus-visible:outline-green-500">
+                        className="shrink-0 rounded-md border border-neutral-700 px-3 py-1 text-[11px] text-neutral-300 transition-colors hover:border-green-500 hover:text-white focus-visible:outline focus-visible:outline-green-500">
                         {switching === model.id ? 'Changing...' : 'Use'}
                       </button>
                     </div>
@@ -1927,7 +1927,7 @@ export function ModelsScreen({
                     </div>
                     {embeddingChoices?.active === model.id ? <span className="text-[10px] text-green-500">Active</span> :
                       <button type="button" onClick={() => void chooseEmbedding(model.id)} disabled={switching !== null}
-                        className="shrink-0 rounded-md border border-neutral-700 px-2.5 py-1 text-[11px] text-neutral-300 transition-colors hover:border-green-500 hover:text-white focus-visible:outline focus-visible:outline-green-500 disabled:opacity-50">
+                        className="shrink-0 rounded-md border border-neutral-700 px-3 py-1 text-[11px] text-neutral-300 transition-colors hover:border-green-500 hover:text-white focus-visible:outline focus-visible:outline-green-500 disabled:opacity-50">
                         {switching === model.id ? 'Checking...' : 'Use'}
                       </button>}
                   </div>
@@ -1950,7 +1950,7 @@ export function ModelsScreen({
       {activeKind !== 'storage' && activeKind !== 'embedding' && (activeKind !== 'video' || isPro) && (
         <div className="flex min-h-0 flex-1 flex-col">
           {/* Filter bar */}
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-neutral-800/60 py-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-neutral-800/60 py-2">
             {searchEnabled && (
               <InputGroup data-focus-surface="models-search" className="w-auto rounded">
                 <InputGroupAddon>
@@ -2029,7 +2029,7 @@ export function ModelsScreen({
 
           {/* Use-case chips (text only, browse mode) */}
           {activeKind === 'text' && !searchingMode && (
-            <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-neutral-800/40 py-1.5">
+            <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-neutral-800/40 py-2">
               <Segmented
                 label="Use case"
                 size="sm"
@@ -2057,7 +2057,7 @@ export function ModelsScreen({
           {/* Capability-tag chips (all tabs, browse mode) — Light / Photoreal / Fast /
               Anime … A chip narrows the list to models carrying every selected tag. */}
           {!searchingMode && availableTags.length > 0 && (
-            <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-neutral-800/40 py-1.5">
+            <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-neutral-800/40 py-2">
               {/* One hover light glides from chip to chip (the collections chapter's rows). */}
               <AnimatedBackground
                 enableHover={hoverMotion}
@@ -2102,7 +2102,7 @@ export function ModelsScreen({
                 key="ready"
                 {...RISE}
                 role="status"
-                className="flex shrink-0 items-center gap-2 border-b border-green-500/20 bg-green-500/10 px-3 py-1.5 text-[10px] text-green-300"
+                className="flex shrink-0 items-center gap-2 border-b border-green-500/20 bg-green-500/10 px-3 py-2 text-[10px] text-green-300"
               >
                 <IconCircleCheck className="h-3.5 w-3.5 shrink-0" />
                 <span className="min-w-0 flex-1 truncate">{ready.name} is ready.</span>
@@ -2126,7 +2126,7 @@ export function ModelsScreen({
             )}
           </AnimatePresence>
           {switchError && (
-            <div className="shrink-0 border-b border-red-500/20 bg-red-500/10 px-3 py-1.5 text-[10px] text-red-300">
+            <div className="shrink-0 border-b border-red-500/20 bg-red-500/10 px-3 py-2 text-[10px] text-red-300">
               {switchError}
             </div>
           )}
@@ -2476,7 +2476,7 @@ export function ModelsScreen({
                           closeDetail()
                         }}
                         disabled={!!switching}
-                        className="rounded border border-neutral-700 px-3 py-1.5 text-xs text-white transition-all duration-150 hover:border-green-500 hover:text-emerald-500 active:scale-95 disabled:opacity-50"
+                        className="rounded border border-neutral-700 px-3 py-2 text-xs text-white transition-all duration-150 hover:border-green-500 hover:text-emerald-500 active:scale-95 disabled:opacity-50"
                       >
                         Use this model
                       </button>
@@ -2498,7 +2498,7 @@ export function ModelsScreen({
                       )}
                     </>
                   ) : downloading ? (
-                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
                       <div className="flex items-center gap-2">
                         {downloadStatus}
                         <IconTip label="Cancel">
@@ -2520,7 +2520,7 @@ export function ModelsScreen({
                       {downloadStatus}
                       <button
                         onClick={() => retryDownload(m.id)}
-                        className="flex shrink-0 items-center gap-1 rounded border border-neutral-700 px-3 py-1.5 text-xs text-white transition-all duration-150 hover:border-green-500 hover:text-emerald-500 active:scale-95"
+                        className="flex shrink-0 items-center gap-1 rounded border border-neutral-700 px-3 py-2 text-xs text-white transition-all duration-150 hover:border-green-500 hover:text-emerald-500 active:scale-95"
                       >
                         <IconRefresh className="h-3.5 w-3.5" /> Retry
                       </button>
@@ -2550,7 +2550,7 @@ export function ModelsScreen({
                           detailFileGuidance.get(file.fileName)?.labels.includes('Recommended')
                         )
                       }
-                      className="flex items-center gap-1 rounded border border-neutral-700 px-3 py-1.5 text-xs text-white transition-all duration-150 hover:border-green-500 hover:text-emerald-500 active:scale-95"
+                      className="flex items-center gap-1 rounded border border-neutral-700 px-3 py-2 text-xs text-white transition-all duration-150 hover:border-green-500 hover:text-emerald-500 active:scale-95"
                     >
                       <IconDownload className="h-3.5 w-3.5" /> Download
                     </button>
@@ -2579,7 +2579,7 @@ export function ModelsScreen({
                       <div
                         role="radiogroup"
                         aria-label="Quantization"
-                        className="mt-1.5 space-y-1.5"
+                        className="mt-1 space-y-1"
                       >
                         {quantChoices.map((option) => {
                           const chosen = option.id === m.id

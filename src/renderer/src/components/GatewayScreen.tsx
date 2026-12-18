@@ -154,7 +154,7 @@ function GatewayModeControl(): React.ReactElement | null {
     label,
     icon: (
       <IconTip label={tip}>
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-1">
           {icon}
           {label}
         </span>
@@ -325,7 +325,7 @@ export function GatewayScreen(): React.ReactElement {
                   title={e.note}
                   className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900/40 px-3 py-2 text-left transition-colors hover:border-green-500/40"
                 >
-                  <span className="shrink-0 rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400">
+                  <span className="shrink-0 rounded bg-neutral-800 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
                     {e.method}
                   </span>
                   <span className="shrink-0 text-xs text-neutral-200">{e.label}</span>

@@ -833,7 +833,7 @@ export function AIRequestLogs({
                 >
                   <span className="sr-only">Loading activity...</span>
                   {Array.from({ length: 5 }, (_, index) => (
-                    <div key={index} className="space-y-1.5">
+                    <div key={index} className="space-y-1">
                       <Skeleton className="h-2.5 w-1/3" />
                       <Skeleton className="h-3.5" style={{ width: `${82 - index * 9}%` }} />
                       <Skeleton className="h-2.5 w-1/2" />
@@ -939,7 +939,7 @@ export function AIRequestLogs({
                                 query={debouncedSearch.trim()}
                               />
                             </span>
-                            <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+                            <span className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
                               <span
                                 aria-hidden
                                 className={`size-1.5 shrink-0 rounded-full ${STATUS_DOT[row.status] ?? 'bg-muted-foreground/50'}`}

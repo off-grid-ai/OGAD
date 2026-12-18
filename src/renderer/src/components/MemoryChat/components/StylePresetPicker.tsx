@@ -134,7 +134,7 @@ function StylePresetPickerComponent({
       </div>
       <AnimatedGroup
         preset="slide"
-        className={`grid w-full grid-cols-2 gap-2.5 sm:grid-cols-4 ${compact ? 'lg:grid-cols-8' : ''}`}
+        className={`grid w-full grid-cols-2 gap-2 sm:grid-cols-4 ${compact ? 'lg:grid-cols-8' : ''}`}
       >
         {presets.map((style) => {
           const thumb = styleThumbs[styleKey(style.name)]
@@ -161,7 +161,7 @@ function StylePresetPickerComponent({
               ) : (
                 <span className="absolute inset-0 bg-neutral-900" />
               )}
-              <span className="absolute inset-x-0 bottom-0 bg-black/70 px-2 py-1.5 text-left text-[11px] font-medium text-white">
+              <span className="absolute inset-x-0 bottom-0 bg-black/70 px-2 py-2 text-left text-[11px] font-medium text-white">
                 {style.name}
               </span>
               {selected ? (

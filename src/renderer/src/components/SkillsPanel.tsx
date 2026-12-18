@@ -167,9 +167,9 @@ export function SkillsPanel({
 
   return (
     <SidePanel ariaLabel="Skills" onClose={onClose} className="w-[30vw] min-w-[420px]">
-      <div className="flex items-center justify-between border-b border-neutral-800 px-4 py-2.5">
+      <div className="flex items-center justify-between border-b border-neutral-800 px-4 py-3">
         <div className="flex items-center gap-2 text-sm text-neutral-200">
-          <span className="rounded-sm bg-neutral-800 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-green-500">
+          <span className="rounded-sm bg-neutral-800 px-2 py-0.5 text-[10px] uppercase tracking-wide text-green-500">
             Skills
           </span>
           <span className="truncate">
@@ -215,7 +215,7 @@ export function SkillsPanel({
               value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
               placeholder="proofread"
-              className="rounded-md border border-neutral-800 bg-neutral-900 px-3 py-1.5 text-xs text-neutral-200 placeholder-neutral-600 outline-none focus:border-green-500"
+              className="rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs text-neutral-200 placeholder-neutral-600 outline-none focus:border-green-500"
             />
             <label className="text-[10px] uppercase tracking-wide text-neutral-500">
               Description
@@ -224,7 +224,7 @@ export function SkillsPanel({
               value={draft.description}
               onChange={(e) => setDraft({ ...draft, description: e.target.value })}
               placeholder="What this skill does (shown in the / menu)"
-              className="rounded-md border border-neutral-800 bg-neutral-900 px-3 py-1.5 text-xs text-neutral-200 placeholder-neutral-600 outline-none focus:border-green-500"
+              className="rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs text-neutral-200 placeholder-neutral-600 outline-none focus:border-green-500"
             />
             <label className="text-[10px] uppercase tracking-wide text-neutral-500">
               Instructions
@@ -234,7 +234,7 @@ export function SkillsPanel({
               onChange={(e) => setDraft({ ...draft, instructions: e.target.value })}
               placeholder="The instructions the model follows when this skill is invoked…"
               rows={14}
-              className="resize-none rounded-md border border-neutral-800 bg-neutral-900 px-3 py-1.5 text-xs leading-relaxed text-neutral-200 placeholder-neutral-600 outline-none focus:border-green-500"
+              className="resize-none rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs leading-relaxed text-neutral-200 placeholder-neutral-600 outline-none focus:border-green-500"
             />
 
             {/* Automation (trigger → action) is a Pro feature — hidden in the free
@@ -268,7 +268,7 @@ export function SkillsPanel({
                       value={draft.triggerConfig}
                       onChange={(e) => setDraft({ ...draft, triggerConfig: e.target.value })}
                       placeholder="08:00"
-                      className="mt-2 w-full rounded-md border border-neutral-800 bg-neutral-900 px-3 py-1.5 text-xs text-neutral-200 placeholder-neutral-600 outline-none focus:border-green-500"
+                      className="mt-2 w-full rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs text-neutral-200 placeholder-neutral-600 outline-none focus:border-green-500"
                     />
                   )}
                   {draft.triggerKind === 'keyword' && (
@@ -276,7 +276,7 @@ export function SkillsPanel({
                       value={draft.triggerConfig}
                       onChange={(e) => setDraft({ ...draft, triggerConfig: e.target.value })}
                       placeholder="invoice, payment, contract"
-                      className="mt-2 w-full rounded-md border border-neutral-800 bg-neutral-900 px-3 py-1.5 text-xs text-neutral-200 placeholder-neutral-600 outline-none focus:border-green-500"
+                      className="mt-2 w-full rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs text-neutral-200 placeholder-neutral-600 outline-none focus:border-green-500"
                     />
                   )}
                   {draft.triggerKind === 'event' && (
@@ -304,7 +304,7 @@ export function SkillsPanel({
                         onChange={(e) => setDraft({ ...draft, action: e.target.value })}
                         placeholder="Summarize the new invoice and draft a reply to send for approval…"
                         rows={3}
-                        className="mt-2 w-full resize-none rounded-md border border-neutral-800 bg-neutral-900 px-3 py-1.5 text-xs leading-relaxed text-neutral-200 placeholder-neutral-600 outline-none focus:border-green-500"
+                        className="mt-2 w-full resize-none rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs leading-relaxed text-neutral-200 placeholder-neutral-600 outline-none focus:border-green-500"
                       />
                       <label className="mt-3 flex cursor-pointer items-center gap-3 text-xs text-neutral-400">
                         <Switch
@@ -325,13 +325,13 @@ export function SkillsPanel({
                 <button
                   disabled={busy || !draft.name.trim()}
                   onClick={save}
-                  className="rounded-md bg-green-600 px-3 py-1.5 text-xs text-white transition-colors hover:bg-green-500 disabled:opacity-40"
+                  className="rounded-md bg-green-600 px-3 py-2 text-xs text-white transition-colors hover:bg-green-500 disabled:opacity-40"
                 >
                   Save
                 </button>
                 <button
                   onClick={() => setDraft(null)}
-                  className="rounded-md border border-neutral-700 px-3 py-1.5 text-xs text-neutral-400 transition-colors hover:text-neutral-200"
+                  className="rounded-md border border-neutral-700 px-3 py-2 text-xs text-neutral-400 transition-colors hover:text-neutral-200"
                 >
                   Cancel
                 </button>
@@ -358,7 +358,7 @@ export function SkillsPanel({
             <EmptyContent>
               <button
                 onClick={() => setDraft({ ...BLANK })}
-                className="rounded-md border border-neutral-700 px-3 py-1.5 text-xs text-neutral-300 transition-colors hover:border-green-500 hover:text-green-500"
+                className="rounded-md border border-neutral-700 px-3 py-2 text-xs text-neutral-300 transition-colors hover:border-green-500 hover:text-green-500"
               >
                 Create your first skill
               </button>

@@ -33,7 +33,7 @@ export function SettingsRow({
   ) : null
   if (inline) {
     return (
-      <div className="flex items-center justify-between gap-4 py-2.5 first:pt-1">
+      <div className="flex items-center justify-between gap-4 py-3 first:pt-1">
         <div className="min-w-0 flex-1">
           {title}
           {description}
@@ -44,7 +44,7 @@ export function SettingsRow({
     )
   }
   return (
-    <div className="py-2.5 first:pt-1">
+    <div className="py-3 first:pt-1">
       {title}
       {description}
       <div className="mt-2">{children}</div>

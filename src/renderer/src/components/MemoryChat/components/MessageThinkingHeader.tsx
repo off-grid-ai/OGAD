@@ -62,7 +62,7 @@ function MessageThinkingHeaderComponent({
     const activity = activityLabel(message.activity)
     const showLiveActivity = hasLiveStreamActivity(message)
     return (
-      <div className="mb-1.5 flex flex-col gap-1.5">
+      <div className="mb-1 flex flex-col gap-1">
         {showLiveActivity && !timeline ? <LoadingDots /> : null}
         {message.reasoning?.trim() ? (
           <ChatThinkingBlock
@@ -97,7 +97,7 @@ function MessageThinkingHeaderComponent({
       className={
         supporting && !timeline
           ? // The same box a tool row uses. This pill sits BETWEEN tool rows in a tool-calling turn,
-          // and at px-3.5/py-2.5 it was visibly fatter than the rows either side of it, so a
+          // and at px-4/py-3 it was visibly fatter than the rows either side of it, so a
           // sequence of reasoning and calls read as two competing shapes rather than one list.
           'rounded-sm border border-neutral-800 bg-neutral-900/40 px-2 py-1'
           : 'mb-1'

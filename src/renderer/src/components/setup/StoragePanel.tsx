@@ -469,7 +469,7 @@ export function StoragePanel(): React.ReactElement {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-                    className="flex items-center gap-3 py-1.5"
+                    className="flex items-center gap-3 py-2"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[11px] text-neutral-300">
@@ -477,7 +477,7 @@ export function StoragePanel(): React.ReactElement {
                         {companionDownloadLabel(d.currentFile) && (
                           // A companion-only fetch (e.g. adding a vision projector to a model
                           // already on disk) — say so, or it reads as a full re-download.
-                          <span className="ml-1.5 rounded-sm border border-emerald-300/40 px-1 py-px text-[9px] uppercase tracking-wide text-emerald-300">
+                          <span className="ml-1 rounded-sm border border-emerald-300/40 px-1 py-px text-[9px] uppercase tracking-wide text-emerald-300">
                             {companionDownloadLabel(d.currentFile)} only
                           </span>
                         )}
@@ -538,7 +538,7 @@ export function StoragePanel(): React.ReactElement {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-                  className="flex items-center gap-3 py-1.5"
+                  className="flex items-center gap-3 py-2"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[11px] text-neutral-300">{d.modelName}</div>
@@ -601,7 +601,7 @@ export function StoragePanel(): React.ReactElement {
                 const active = group.find((m) => m.active)
                 return (
                   <div key={kind}>
-                    <div className="mb-1.5 flex items-center gap-2">
+                    <div className="mb-1 flex items-center gap-2">
                       <span className="text-[9px] font-medium uppercase tracking-widest text-neutral-500">
                         {modelKindLabel(kind)}
                       </span>
@@ -614,7 +614,7 @@ export function StoragePanel(): React.ReactElement {
                       )}
                       <div className="h-px flex-1 bg-neutral-800/50" />
                     </div>
-                    <div className="grid grid-cols-2 gap-1.5 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+                    <div className="grid grid-cols-2 gap-1 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
                       <AnimatePresence initial={false}>
                         {group.map((m) => {
                           // Every model type has an "active" pick — activate any non-active one.
@@ -627,7 +627,7 @@ export function StoragePanel(): React.ReactElement {
                               animate={{ opacity: 1, y: 0 }}
                               exit={{ opacity: 0 }}
                               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-                              className={`group flex h-7 items-center gap-2 rounded border px-2.5 transition-colors duration-150 hover:border-neutral-700 ${m.active ? 'border-green-500/50 bg-green-500/5' : 'border-neutral-800/60 bg-neutral-900/30'}`}
+                              className={`group flex h-7 items-center gap-2 rounded border px-3 transition-colors duration-150 hover:border-neutral-700 ${m.active ? 'border-green-500/50 bg-green-500/5' : 'border-neutral-800/60 bg-neutral-900/30'}`}
                             >
                               {m.active && supportsModelSettings(m.kind) && (
                                 <div className="h-1.5 w-1.5 shrink-0 rounded-full bg-green-500" />
@@ -640,7 +640,7 @@ export function StoragePanel(): React.ReactElement {
                                 <button
                                   onClick={() => use(m.id, m.kind)}
                                   disabled={busy === m.id}
-                                  className="hidden shrink-0 rounded border border-neutral-700 px-1.5 text-[9px] leading-4 text-neutral-300 transition-all duration-150 hover:border-green-500 hover:text-emerald-500 active:scale-95 disabled:opacity-40 group-hover:block"
+                                  className="hidden shrink-0 rounded border border-neutral-700 px-2 text-[9px] leading-4 text-neutral-300 transition-all duration-150 hover:border-green-500 hover:text-emerald-500 active:scale-95 disabled:opacity-40 group-hover:block"
                                 >
                                   {busy === m.id ? '…' : 'Use'}
                                 </button>
@@ -686,15 +686,15 @@ export function StoragePanel(): React.ReactElement {
         </div>
 
         {info?.dataUsage && info.dataUsage.some((d) => d.bytes > 0 || d.count > 0) && (
-          <div className="border-t border-neutral-800/40 px-4 py-2.5">
-            <div className="mb-1.5 text-[9px] font-medium uppercase tracking-widest text-neutral-500">
+          <div className="border-t border-neutral-800/40 px-4 py-3">
+            <div className="mb-1 text-[9px] font-medium uppercase tracking-widest text-neutral-500">
               Other data
             </div>
-            <div className="grid grid-cols-2 gap-1.5 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-1 xl:grid-cols-4">
               {info.dataUsage.map((d) => (
                 <div
                   key={d.id}
-                  className="flex h-7 items-center gap-2 rounded border border-neutral-800/60 bg-neutral-900/30 px-2.5"
+                  className="flex h-7 items-center gap-2 rounded border border-neutral-800/60 bg-neutral-900/30 px-3"
                 >
                   <span className="min-w-0 flex-1 truncate text-[11px] text-neutral-200">
                     {d.label}
@@ -709,7 +709,7 @@ export function StoragePanel(): React.ReactElement {
         )}
 
         {info && info.orphans.length > 0 && (
-          <div className="flex items-center justify-between border-t border-neutral-800/60 px-4 py-2.5">
+          <div className="flex items-center justify-between border-t border-neutral-800/60 px-4 py-3">
             <span className="text-[11px] text-neutral-500">
               {info.orphans.length} unused file{info.orphans.length > 1 ? 's' : ''} ·{' '}
               {formatStorageBytes(orphanBytes)}

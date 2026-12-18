@@ -120,7 +120,7 @@ function UnifiedContextSectionComponent({
         </div>
       ))}
       {others.length ? (
-        <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-1 lg:grid-cols-3">
           {others.map(({ item, index }) => {
             const title = item.title && item.title !== item.surface ? item.title : item.snippet
             const replaySuffix = item.kind === 'screen' ? ' · open in Replay →' : ''
@@ -142,7 +142,7 @@ function UnifiedContextSectionComponent({
                     fetchPriority="low"
                   />
                 ) : null}
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1">
                   <span className="font-semibold text-green-500">[S{index + 1}]</span>
                   <span className="rounded-sm border border-neutral-700 px-1 text-[9px] uppercase tracking-wide text-neutral-500">
                     {item.kind}
@@ -177,7 +177,7 @@ function SourceScoresSectionComponent({
         {sources.slice(0, 8).map((source, index) => (
           <div
             key={`${source.name}-${index}`}
-            className="flex items-center gap-2 px-2.5 py-1.5 text-[11px] text-neutral-400"
+            className="flex items-center gap-2 px-3 py-2 text-[11px] text-neutral-400"
           >
             <span className="min-w-0 flex-1 truncate">{source.name}</span>
             <span className="shrink-0 text-neutral-600">{(source.score * 100).toFixed(0)}%</span>
@@ -207,7 +207,7 @@ function SummariesContextSectionComponent({
             key={summary.session_id || index}
             type="button"
             onClick={() => onNavigate?.(summary.session_id)}
-            className="flex w-full items-baseline gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-neutral-900/60"
+            className="flex w-full items-baseline gap-2 px-3 py-2 text-left transition-colors hover:bg-neutral-900/60"
           >
             <span className="line-clamp-2 min-w-0 flex-1 text-[11px] text-neutral-400">
               {summary.summary || summary.title || 'Chat'}
@@ -290,7 +290,7 @@ function ContextDisclosureComponent({
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
         </svg>
       </CollapsibleTrigger>
-      <CollapsibleContent className="mt-1.5 max-h-[400px] max-w-full overflow-y-auto rounded-md border border-neutral-800 bg-neutral-900/40 p-4 text-sm">
+      <CollapsibleContent className="mt-1 max-h-[400px] max-w-full overflow-y-auto rounded-md border border-neutral-800 bg-neutral-900/40 p-4 text-sm">
         <UnifiedContextSection items={context.unified} navigation={navigation} answer={answer} />
         <SourceScoresSection sources={context.sources} />
         <SummariesContextSection

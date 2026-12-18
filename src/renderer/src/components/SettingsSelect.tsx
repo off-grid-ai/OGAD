@@ -103,7 +103,7 @@ export function SettingsSelect<T extends string>({
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="truncate">{option.label}</span>
                   {option.meta ? (
-                    <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
                       {option.meta}
                     </span>
                   ) : null}

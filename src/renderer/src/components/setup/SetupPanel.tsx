@@ -103,7 +103,7 @@ function VideoRuntimeRecovery({
 }): React.ReactElement | null {
   if (!issue) return null
   return (
-    <div className="mt-2 space-y-1.5 text-[11px] text-neutral-400" role="status">
+    <div className="mt-2 space-y-1 text-[11px] text-neutral-400" role="status">
       <p>{issue}</p>
       <div className="flex gap-2">
         <Button
@@ -381,7 +381,7 @@ export function SetupPanel({ onConfigured, hideHealth }: SetupPanelProps): React
                     <Row
                       htmlFor={selectable ? `${selectionId}-${it.kind}` : undefined}
                       className={cn(
-                        'flex items-center gap-3 py-2.5',
+                        'flex items-center gap-3 py-3',
                         !selectable || running || loadingPlan ? 'cursor-default' : 'cursor-pointer'
                       )}
                     >
@@ -428,7 +428,7 @@ export function SetupPanel({ onConfigured, hideHealth }: SetupPanelProps): React
               </AnimatePresence>
             </ul>
             {plan.items.some((item) => item.files?.length) && (
-              <details className="mt-1.5 text-[10px] text-neutral-500">
+              <details className="mt-1 text-[10px] text-neutral-500">
                 <summary className="w-fit cursor-pointer transition-colors hover:text-foreground">
                   Required files
                 </summary>
@@ -449,12 +449,12 @@ export function SetupPanel({ onConfigured, hideHealth }: SetupPanelProps): React
               </details>
             )}
             {plan.embeddingNote && (
-              <div className="mt-1.5 text-[11.5px] leading-snug text-neutral-500">
+              <div className="mt-1 text-[11.5px] leading-snug text-neutral-500">
                 {plan.embeddingNote}
               </div>
             )}
             {plan.videoNote && (
-              <div className="mt-1.5 text-[11.5px] leading-snug text-neutral-500">
+              <div className="mt-1 text-[11.5px] leading-snug text-neutral-500">
                 {plan.videoNote}
               </div>
             )}
@@ -467,11 +467,11 @@ export function SetupPanel({ onConfigured, hideHealth }: SetupPanelProps): React
               }}
             />
             {picked && picked.length > 1 ? (
-              <div className="mt-1.5 text-[11.5px] leading-snug text-neutral-500">
+              <div className="mt-1 text-[11.5px] leading-snug text-neutral-500">
                 Checked for what you picked. Add the rest any time.
               </div>
             ) : null}
-            <div className="mt-1.5 text-[11.5px] leading-snug text-neutral-500">
+            <div className="mt-1 text-[11.5px] leading-snug text-neutral-500">
               Only checked models download. Each video model includes all required files. Your saved
               active choices stay unchanged.
             </div>

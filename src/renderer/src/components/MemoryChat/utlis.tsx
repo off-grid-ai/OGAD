@@ -174,11 +174,11 @@ export function standardMessageBubbleClass(message: ChatMessage, editing: boolea
       ? IMAGE_MESSAGE_COLUMN_WIDTH
       : 'max-w-full'
   if (message.context?.taskGuidance) {
-    return `rounded-md border border-green-500/50 bg-green-500/5 px-3.5 py-2.5 text-sm leading-relaxed text-foreground ${width}`
+    return `rounded-md border border-green-500/50 bg-green-500/5 px-4 py-3 text-sm leading-relaxed text-foreground ${width}`
   }
   if (message.role === 'user' && width === 'max-w-full') {
     // The preview's user turn: a soft rounded surface, so the two voices read apart at a glance.
-    return `rounded-2xl bg-foreground/[0.06] px-4 py-2.5 text-sm leading-relaxed ${width} text-neutral-100`
+    return `rounded-2xl bg-foreground/[0.06] px-4 py-3 text-sm leading-relaxed ${width} text-neutral-100`
   }
   const color = message.role === 'user' ? 'text-neutral-100' : 'text-neutral-200'
   return `py-1 text-sm leading-relaxed ${width} ${color}`
@@ -198,10 +198,10 @@ export function messageContentClass(message: ChatMessage, editing: boolean): str
   // Attachments ride inside the same bubble as the words; only an editor or a picture is wide.
   const wide = Boolean(editing || message.image)
   if (message.context?.taskGuidance) {
-    return `${flow} ${bubble} group-[.is-user]:rounded-md group-[.is-user]:bg-green-500/5 group-[.is-user]:px-3.5 group-[.is-user]:py-2.5 group-[.is-user]:text-foreground`
+    return `${flow} ${bubble} group-[.is-user]:rounded-md group-[.is-user]:bg-green-500/5 group-[.is-user]:px-4 group-[.is-user]:py-3 group-[.is-user]:text-foreground`
   }
   if (!wide) {
-    return `${flow} ${bubble} group-[.is-user]:rounded-2xl group-[.is-user]:bg-foreground/[0.06] group-[.is-user]:px-4 group-[.is-user]:py-2.5 group-[.is-user]:text-neutral-100`
+    return `${flow} ${bubble} group-[.is-user]:rounded-2xl group-[.is-user]:bg-foreground/[0.06] group-[.is-user]:px-4 group-[.is-user]:py-3 group-[.is-user]:text-neutral-100`
   }
   return `${flow} ${bubble} group-[.is-user]:rounded-none group-[.is-user]:bg-transparent group-[.is-user]:px-0 group-[.is-user]:py-1 group-[.is-user]:text-neutral-100`
 }

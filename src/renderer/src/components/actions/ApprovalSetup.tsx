@@ -96,7 +96,7 @@ export function ApprovalSetup({
             </span>
             <div>
               <p className={FIELD_LABEL}>Review action</p>
-              <h2 id={`approval-setup-${record.id}`} className="mt-1.5 text-base text-foreground">
+              <h2 id={`approval-setup-${record.id}`} className="mt-1 text-base text-foreground">
                 Add the final details, then start it in Chat
               </h2>
               <p className="mt-1 text-sm leading-relaxed text-neutral-500">

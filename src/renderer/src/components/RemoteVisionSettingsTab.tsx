@@ -587,7 +587,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
               label="Use a cloud model"
               hint="With your own API key. Your messages go to the service you pick."
             >
-              <div role="group" aria-label="Cloud model services" className="flex flex-wrap gap-1.5">
+              <div role="group" aria-label="Cloud model services" className="flex flex-wrap gap-1">
                 {/* Our own cloud leads, with what it saves next to the others. */}
                 <Button
                   type="button"
@@ -647,7 +647,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                   setStatus('Not saved.')
                 }}
                 placeholder="e.g., Home server"
-                className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-2.5 py-1.5 text-xs text-neutral-200 outline-none placeholder:text-neutral-600 focus-visible:border-green-500"
+                className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs text-neutral-200 outline-none placeholder:text-neutral-600 focus-visible:border-green-500"
               />
             </Row>
             <Row
@@ -679,7 +679,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                   setStatus('Not tested.')
                 }}
                 placeholder="https://models.example"
-                className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-2.5 py-1.5 text-xs text-neutral-200 outline-none placeholder:text-neutral-600 focus-visible:border-green-500"
+                className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs text-neutral-200 outline-none placeholder:text-neutral-600 focus-visible:border-green-500"
               />
             </Row>
             <Row
@@ -705,7 +705,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                 placeholder={
                   form.hasApiKey ? 'Stored key - enter a new value to replace it' : 'API key'
                 }
-                className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-2.5 py-1.5 text-xs text-neutral-200 outline-none placeholder:text-neutral-600 focus-visible:border-green-500"
+                className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs text-neutral-200 outline-none placeholder:text-neutral-600 focus-visible:border-green-500"
               />
               {keyService && !form.hasApiKey ? (
                 <button
@@ -787,7 +787,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                   }}
                   placeholder="Search models"
                   autoComplete="off"
-                  className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-2.5 py-1.5 text-xs text-neutral-200 outline-none placeholder:text-neutral-600 focus-visible:border-green-500"
+                  className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs text-neutral-200 outline-none placeholder:text-neutral-600 focus-visible:border-green-500"
                 />
                 {showModels ? (
                   <div className="mt-1 max-h-56 overflow-y-auto border border-neutral-800 bg-neutral-950 p-1">
@@ -811,9 +811,9 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                               catalogModelName(models, model.id)
                             )
                           }}
-                          className="block w-full px-2 py-1.5 text-left text-xs text-neutral-300 hover:bg-neutral-900 hover:text-white"
+                          className="block w-full px-2 py-2 text-left text-xs text-neutral-300 hover:bg-neutral-900 hover:text-white"
                         >
-                          <span className="flex items-center gap-1.5">
+                          <span className="flex items-center gap-1">
                             <span className="truncate">{catalogModelName(models, model.id)}</span>
                             <ModelCapabilityIcons model={remoteCapabilitySource(model)} />
                             {model.active ? (
@@ -930,7 +930,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
           type="button"
           onClick={() => void test()}
           disabled={busy}
-          className="rounded-md border border-neutral-700 px-3 py-1.5 text-xs text-neutral-300 hover:border-neutral-600 hover:text-white disabled:opacity-40"
+          className="rounded-md border border-neutral-700 px-3 py-2 text-xs text-neutral-300 hover:border-neutral-600 hover:text-white disabled:opacity-40"
         >
           Test connection
         </button>
@@ -938,7 +938,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
           type="button"
           onClick={() => void save()}
           disabled={busy}
-          className="rounded-md border border-green-500 px-3 py-1.5 text-xs text-green-500 hover:bg-green-500/10 disabled:opacity-40"
+          className="rounded-md border border-green-500 px-3 py-2 text-xs text-green-500 hover:bg-green-500/10 disabled:opacity-40"
         >
           Save
         </button>

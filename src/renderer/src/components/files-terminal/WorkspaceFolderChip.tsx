@@ -67,7 +67,7 @@ export function WorkspaceFolderChip({
                 : 'Share a folder with Off Grid AI'
           }
           title={allowAll ? 'Allow everything is on: nothing asks in this chat' : undefined}
-          className={`h-8 max-w-[12rem] gap-1.5 rounded-full transition-colors ${allowAll ? 'border-destructive/70 bg-destructive/10 text-destructive' : all.length ? 'border-primary/60 text-primary' : 'text-muted-foreground'}`}
+          className={`h-8 max-w-[12rem] gap-1 rounded-full transition-colors ${allowAll ? 'border-destructive/70 bg-destructive/10 text-destructive' : all.length ? 'border-primary/60 text-primary' : 'text-muted-foreground'}`}
         >
           <Icon className="size-3.5 shrink-0" />
           <span className="truncate">{allowAll ? 'Allow everything' : label}</span>
@@ -87,7 +87,7 @@ export function WorkspaceFolderChip({
             return (
               <div
                 key={folder}
-                className="group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
+                className="group flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-accent"
               >
                 <FolderSimple className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1">

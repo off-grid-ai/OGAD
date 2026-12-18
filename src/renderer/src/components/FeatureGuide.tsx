@@ -552,7 +552,7 @@ export function AskPane({
                     key={s}
                     type="button"
                     onClick={() => void ask(s)}
-                    className="rounded-full border border-neutral-800 px-3 py-1.5 text-sm text-neutral-300 transition-colors hover:border-green-500/60 hover:text-neutral-100"
+                    className="rounded-full border border-neutral-800 px-3 py-2 text-sm text-neutral-300 transition-colors hover:border-green-500/60 hover:text-neutral-100"
                   >
                     {s}
                   </button>
@@ -560,7 +560,7 @@ export function AskPane({
               </div>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {firstLook.map((t) => (
-                  <figure key={t.id} className="grid content-start gap-1.5">
+                  <figure key={t.id} className="grid content-start gap-1">
                     <MediaFrame topic={t} height="h-40" onClick={() => onShow(t.id)} />
                     {/* Each feature links straight to where it is used, not only to its preview. */}
                     <figcaption className="flex min-w-0 items-center justify-between gap-2">
@@ -603,7 +603,7 @@ export function AskPane({
                               type="button"
                               disabled={waiting}
                               onClick={() => void ask(pick.label, false, pick.id)}
-                              className="flex items-center gap-3 px-4 py-2.5 text-left text-neutral-200 transition-colors hover:bg-white/5 active:bg-white/10 disabled:opacity-50"
+                              className="flex items-center gap-3 px-4 py-3 text-left text-neutral-200 transition-colors hover:bg-white/5 active:bg-white/10 disabled:opacity-50"
                               data-testid={`guide-pick-${pick.id}`}
                             >
                               <span className="min-w-0 flex-1">{pick.label}</span>
@@ -626,7 +626,7 @@ export function AskPane({
                               type="button"
                               disabled={waiting}
                               onClick={() => void ask(next.label, false, next.id)}
-                              className="rounded-full border border-white/10 px-3 py-1.5 text-left text-xs text-neutral-300 transition-colors hover:bg-white/5 hover:text-neutral-100 active:bg-white/10 disabled:opacity-50"
+                              className="rounded-full border border-white/10 px-3 py-2 text-left text-xs text-neutral-300 transition-colors hover:bg-white/5 hover:text-neutral-100 active:bg-white/10 disabled:opacity-50"
                               data-testid={`guide-next-${next.id}`}
                             >
                               {next.label}
@@ -735,7 +735,7 @@ function NavRow({
       onClick={onClick}
       aria-current={active ? 'true' : undefined}
       className={cn(
-        'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors',
+        'flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm transition-colors',
         active
           ? 'bg-green-500/10 text-neutral-100'
           : 'text-neutral-400 hover:bg-white/[0.04] hover:text-neutral-100'
@@ -783,7 +783,7 @@ export function FeatureGuide({
             <section key={group.id} aria-labelledby={`guide-${group.id}`}>
               <h2
                 id={`guide-${group.id}`}
-                className="pb-1.5 pl-2 font-mono text-[10px] uppercase tracking-widest text-neutral-500"
+                className="pb-2 pl-2 font-mono text-[10px] uppercase tracking-widest text-neutral-500"
               >
                 {group.title}
               </h2>

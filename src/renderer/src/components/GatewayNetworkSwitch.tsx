@@ -35,7 +35,7 @@ export function GatewayNetworkSwitch(): React.ReactElement {
 
   return (
     <div className="space-y-2 text-xs">
-      <label className="flex w-fit cursor-pointer items-center gap-2.5">
+      <label className="flex w-fit cursor-pointer items-center gap-2">
         <Switch
           checked={on ?? true}
           disabled={on === null || busy}

@@ -65,7 +65,7 @@ function ArtifactCardComponent({
     <button
       type="button"
       onClick={() => onOpen(artifact)}
-      className="mt-2 flex w-full min-w-64 items-center gap-3 rounded-md border border-neutral-800 bg-neutral-900/60 px-3 py-2.5 text-left transition-colors hover:border-green-500/60"
+      className="mt-2 flex w-full min-w-64 items-center gap-3 rounded-md border border-neutral-800 bg-neutral-900/60 px-3 py-3 text-left transition-colors hover:border-green-500/60"
     >
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-neutral-800 bg-neutral-950 text-green-500">
         <Icon className="h-4 w-4" aria-hidden="true" />
@@ -100,9 +100,9 @@ function AskCardComponent({
 }>): React.JSX.Element | null {
   if (!ask) return null
   return (
-    <div className="mt-2 flex flex-col gap-1.5">
+    <div className="mt-2 flex flex-col gap-1">
       <p className="text-xs text-neutral-400">{ask.question}</p>
-      <AnimatedGroup preset="slide" className="flex flex-wrap gap-1.5">
+      <AnimatedGroup preset="slide" className="flex flex-wrap gap-1">
         {ask.options.map((option) => {
           const active = selected.includes(option)
           const className = active
@@ -113,7 +113,7 @@ function AskCardComponent({
               key={option}
               type="button"
               onClick={() => onSelect(option, active)}
-              className={`rounded-md border px-2.5 py-1 text-xs transition-colors ${className}`}
+              className={`rounded-md border px-3 py-1 text-xs transition-colors ${className}`}
             >
               {option}
             </button>

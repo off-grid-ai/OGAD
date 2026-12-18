@@ -46,7 +46,7 @@ function ReadyCard({
       <button
         type="button"
         onClick={() => onOpen(ready)}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors hover:bg-neutral-900"
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-md px-3 py-3 text-left transition-colors hover:bg-neutral-900"
       >
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-neutral-800 bg-neutral-900 text-green-500">
           <Icon className="h-4 w-4" aria-hidden="true" />

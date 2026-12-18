@@ -48,7 +48,7 @@ export function SettingsSection(props: {
       }}
       className="group mb-2 rounded-md border border-neutral-800 bg-neutral-950/40"
     >
-      <CollapsibleTrigger className="flex w-full items-start justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-neutral-900/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-500/60">
+      <CollapsibleTrigger className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-neutral-900/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-500/60">
         <span className="min-w-0">
           <span className="block text-[13px] font-medium text-neutral-200">{props.title}</span>
           {props.summary ? (
@@ -63,7 +63,7 @@ export function SettingsSection(props: {
         />
       </CollapsibleTrigger>
       <CollapsibleContent className="offgrid-smooth-collapsible overflow-hidden">
-        <div className="border-t border-neutral-900 px-3.5 pb-2 pt-2">
+        <div className="border-t border-neutral-900 px-4 pb-2 pt-2">
           {/* The rows arrive as one block, the way every section does in the preview. */}
           <Section>{props.children}</Section>
         </div>

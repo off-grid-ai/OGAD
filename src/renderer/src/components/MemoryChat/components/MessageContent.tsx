@@ -44,7 +44,7 @@ function ArrivingFromPeerComponent({
     <div
       role="status"
       data-testid="arriving-from-peer"
-      className="mb-5 flex flex-col items-end gap-1.5"
+      className="mb-5 flex flex-col items-end gap-1"
     >
       <span className="text-[11px] text-neutral-400">Still arriving from your other device</span>
       <IncomingFileRows files={files} />
@@ -62,7 +62,7 @@ function MessageAttachmentsComponent({
   onOpenImage: (image: OpenImage) => void
 }>): React.JSX.Element {
   return (
-    <div className="mb-2 flex flex-wrap gap-1.5">
+    <div className="mb-2 flex flex-wrap gap-1">
       {attachments.map((attachment, index) => {
         if (attachment.kind === 'image' && attachment.path) {
           const source = captureUrlForPath(attachment.path)
@@ -145,9 +145,9 @@ function MessageEditorComponent({
           if (event.key === 'Escape') onCancel()
         }}
         rows={Math.min(10, Math.max(5, text.split('\n').length + 1))}
-        className="w-full resize-none rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-sm text-neutral-100 outline-none focus:border-green-500"
+        className="w-full resize-none rounded-md border border-neutral-700 bg-neutral-900 px-2 py-2 text-sm text-neutral-100 outline-none focus:border-green-500"
       />
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1">
         <button
           type="button"
           onClick={() => onSave(messageId, text)}

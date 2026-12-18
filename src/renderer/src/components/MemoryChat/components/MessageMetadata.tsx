@@ -73,7 +73,7 @@ function GenerationMetricsRowComponent({
   if (!parts.length && contextLabel === null) return null
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="contents">
-      <CollapsibleTrigger className="group flex items-center gap-1.5 text-left font-mono text-[10px] text-neutral-500 transition-colors hover:text-neutral-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-green-500">
+      <CollapsibleTrigger className="group flex items-center gap-1 text-left font-mono text-[10px] text-neutral-500 transition-colors hover:text-neutral-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-green-500">
         <Pulse className="h-3 w-3" aria-hidden="true" />
         <span>Generation details</span>
         <CaretDown
@@ -118,7 +118,7 @@ function ToolsSentDisclosureComponent({
   if (!names?.length) return null
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="contents">
-      <CollapsibleTrigger className="group flex items-center gap-1.5 text-left text-[10px] text-neutral-500 transition-colors hover:text-neutral-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-green-500">
+      <CollapsibleTrigger className="group flex items-center gap-1 text-left text-[10px] text-neutral-500 transition-colors hover:text-neutral-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-green-500">
         <Wrench className="h-3 w-3" aria-hidden="true" />
         <span>Tools sent in request ({names.length})</span>
         <CaretDown
@@ -170,7 +170,7 @@ function ResponseCutoffNoticeComponent({
   return (
     <p
       role="status"
-      className="mt-2 flex items-start gap-1.5 border-t border-amber-500/20 pt-2 text-[11px] text-amber-400"
+      className="mt-2 flex items-start gap-1 border-t border-amber-500/20 pt-2 text-[11px] text-amber-400"
     >
       <WarningCircle className="mt-0.5 h-3 w-3 shrink-0" weight="fill" />
       {cutoff.maxTokens === undefined

@@ -119,7 +119,7 @@ export function GatewayApiKeysSettings(): React.JSX.Element {
       <div className="flex items-center justify-between gap-3">
         {/* One control for one setting: the switch is the state and the way to change it. A pill
           beside a larger "Turn off authentication" button said the same thing twice. */}
-        <label className="flex w-fit cursor-pointer items-center gap-2.5">
+        <label className="flex w-fit cursor-pointer items-center gap-2">
           <Switch
             checked={settings.enabled}
             disabled={busy}

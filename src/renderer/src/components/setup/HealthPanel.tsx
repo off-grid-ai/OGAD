@@ -172,7 +172,7 @@ export function HealthPanel(): React.ReactElement {
         {!health ? (
           // Shaped like the component grid that replaces it.
           <div
-            className="grid grid-cols-1 gap-1.5 p-3 sm:grid-cols-2 lg:grid-cols-3"
+            className="grid grid-cols-1 gap-1 p-3 sm:grid-cols-2 lg:grid-cols-3"
             aria-busy="true"
           >
             <p className="sr-only">Checking components…</p>
@@ -181,7 +181,7 @@ export function HealthPanel(): React.ReactElement {
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-1.5 p-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-1 p-3 sm:grid-cols-2 lg:grid-cols-3">
             {health.components.map((c) => {
               const runtimeId = c.id === 'vision' ? 'chat' : c.id
               const isModel = [
@@ -200,7 +200,7 @@ export function HealthPanel(): React.ReactElement {
                   key={c.id}
                   role="status"
                   aria-label={c.label}
-                  className="group flex items-center gap-2.5 rounded border border-neutral-800/60 bg-neutral-900/30 px-2.5 py-2 transition-colors duration-150 hover:border-neutral-700"
+                  className="group flex items-center gap-2 rounded border border-neutral-800/60 bg-neutral-900/30 px-3 py-2 transition-colors duration-150 hover:border-neutral-700"
                 >
                   {/* On the label's line: the details under it can wrap (design doc principle 6). */}
                   <span className="flex h-4 shrink-0 items-center self-start">

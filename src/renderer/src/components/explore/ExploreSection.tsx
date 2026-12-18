@@ -101,7 +101,7 @@ export function ExploreSection({
                           {REQUIREMENT_LABEL[preset.requires]}
                         </Badge>
                       ) : preset.readiness === 'robust' ? (
-                        <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                        <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
                           <span className="h-1 w-1 rounded-full bg-primary" />
                           Ready to run
                         </span>
@@ -129,7 +129,7 @@ export function ExploreSection({
       href={requestUrl}
       target="_blank"
       rel="noreferrer"
-      className="mt-6 inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-primary"
+      className="mt-6 inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-primary"
     >
       Not seeing what you need? Request a capability
       <ArrowRight className="h-3 w-3" />

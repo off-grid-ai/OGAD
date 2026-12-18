@@ -195,7 +195,7 @@ export function WebSearchSettings(): React.JSX.Element {
           <span
             role="status"
             data-testid="web-search-result"
-            className="flex min-w-0 items-center gap-1.5 text-xs"
+            className="flex min-w-0 items-center gap-1 text-xs"
           >
             {check.result.ok ? (
               <CheckCircle size={14} weight="fill" className="shrink-0 text-green-500" aria-hidden />

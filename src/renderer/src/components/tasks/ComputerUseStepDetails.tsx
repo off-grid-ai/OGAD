@@ -35,7 +35,7 @@ function DetailBlock({
   return (
     <div>
       <p className="text-[10px] uppercase tracking-widest text-muted-foreground">{label}</p>
-      <pre className="mt-1.5 max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-[10px] leading-relaxed text-muted-foreground">
+      <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-[10px] leading-relaxed text-muted-foreground">
         {value}
       </pre>
     </div>
@@ -56,7 +56,7 @@ export function ComputerUseStepDetails({
   return (
     <>
       <div className="mt-3 space-y-0.5 border-t border-border pt-3">
-        <p className="mb-1.5 text-[10px] uppercase tracking-widest text-muted-foreground">
+        <p className="mb-1 text-[10px] uppercase tracking-widest text-muted-foreground">
           Computer Use details
         </p>
         {details.map((detail, index) => {
@@ -73,7 +73,7 @@ export function ComputerUseStepDetails({
           return (
             <Collapsible key={`${detail.stepId}:${detail.at}:${index}`}>
               <CollapsibleTrigger
-                className="group flex w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-xs text-muted-foreground transition-colors duration-300 hover:bg-foreground/[0.035] hover:text-foreground data-[state=open]:text-foreground"
+                className="group flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs text-muted-foreground transition-colors duration-300 hover:bg-foreground/[0.035] hover:text-foreground data-[state=open]:text-foreground"
                 aria-label={`Computer Use step ${index + 1}: ${stepSummary}, ${detail.phase ?? detail.execution?.status ?? 'recorded'}`}
               >
                 <span className="min-w-0 flex-1 truncate transition-transform duration-300 group-hover:translate-x-0.5">
@@ -92,7 +92,7 @@ export function ComputerUseStepDetails({
                   aria-hidden="true"
                 />
               </CollapsibleTrigger>
-              <CollapsibleContent className="ml-1.5 space-y-3 border-l border-border py-3 pl-4">
+              <CollapsibleContent className="ml-1 space-y-3 border-l border-border py-3 pl-4">
                 {showScreenshots && screenshotIsLocal && detail.screenshot?.path ? (
                   <button
                     type="button"
