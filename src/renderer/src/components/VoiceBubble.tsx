@@ -536,7 +536,7 @@ function FollowAlong({
           transition={{ duration: reduceMotion ? 0.15 : 0.4, ease }}
           className="mt-3 space-y-2 border-t border-border/50 pt-3"
         >
-          <p className="font-mono text-[10px] tracking-[0.22em] text-muted-foreground uppercase">
+          <p className="font-mono text-[11px] tracking-[0.22em] text-muted-foreground uppercase">
             Follow along
           </p>
           {/* Phrases follow the playhead; a click seeks there (timings are estimated). */}
@@ -544,7 +544,7 @@ function FollowAlong({
             segments={segments}
             currentTime={currentTime}
             onSeek={onSeek}
-            className="gap-x-1.5 text-[14px] leading-relaxed font-light break-words"
+            className="gap-x-1 text-sm leading-relaxed font-light break-words"
           >
             {(segment, index) => (
               <TranscriptionSegment
@@ -591,7 +591,7 @@ function VoiceActions({
             variant="ghost"
             onClick={onCycleSpeed}
             aria-label={`Playback speed ${speed}x`}
-            className={`w-auto min-w-7 px-1.5 font-mono text-[10px] text-muted-foreground tabular-nums hover:text-foreground ${pressable}`}
+            className={`w-auto min-w-7 px-2 font-mono text-xs text-muted-foreground tabular-nums hover:text-foreground ${pressable}`}
           >
             <GlyphSwap swapKey={String(speed)}>{speed}x</GlyphSwap>
           </Button>
@@ -961,7 +961,7 @@ export const VoiceBubble: React.FC<VoiceBubbleProps> = ({
             seekTo={seekTo}
           />
 
-          <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums @2xs:ml-0">
+          <span className="ml-auto shrink-0 font-mono text-xs text-muted-foreground tabular-nums @2xs:ml-0">
             <span className="text-foreground">{formatDuration(currentTime)}</span>
             <span className="mx-1 text-muted-foreground/50">/</span>
             {formatDuration(totalDuration)}
@@ -988,7 +988,7 @@ export const VoiceBubble: React.FC<VoiceBubbleProps> = ({
           {playbackError ? (
             <div
               role="alert"
-              className="mt-3 border-t border-destructive/30 pt-2 text-[11.5px] leading-relaxed text-destructive"
+              className="mt-3 border-t border-destructive/30 pt-2 text-xs leading-relaxed text-destructive"
             >
               {playbackError}
             </div>

@@ -20,7 +20,7 @@ export function SettingsRow({
   // Title, one line on what it does, then the control: the same reading order on every row.
   const title = (
     <div className="flex items-baseline justify-between gap-4">
-      <label htmlFor={controlId} className="text-[13px] text-neutral-200">
+      <label htmlFor={controlId} className="text-sm text-neutral-200">
         {label}
       </label>
       {value !== undefined ? (
@@ -29,11 +29,11 @@ export function SettingsRow({
     </div>
   )
   const description = hint ? (
-    <p className="mt-0.5 text-[11.5px] leading-snug text-neutral-500">{hint}</p>
+    <p className="mt-0.5 text-xs leading-snug text-neutral-500">{hint}</p>
   ) : null
   if (inline) {
     return (
-      <div className="flex items-center justify-between gap-4 py-2.5 first:pt-1">
+      <div className="flex items-center justify-between gap-4 py-3 first:pt-1">
         <div className="min-w-0 flex-1">
           {title}
           {description}
@@ -44,7 +44,7 @@ export function SettingsRow({
     )
   }
   return (
-    <div className="py-2.5 first:pt-1">
+    <div className="py-3 first:pt-1">
       {title}
       {description}
       <div className="mt-2">{children}</div>

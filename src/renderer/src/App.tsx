@@ -1292,7 +1292,7 @@ function AppContent(): React.JSX.Element {
           <span
             aria-label={`${notificationCount} unread notifications`}
             className={cn(
-              'z-10 flex h-4 min-w-4 items-center justify-center border border-green-500 bg-green-500 px-1 font-mono text-[9px] leading-none text-black',
+              'z-10 flex h-4 min-w-4 items-center justify-center border border-green-500 bg-green-500 px-1 font-mono text-xs leading-none text-black',
               sidebarOpen ? 'relative' : 'absolute right-0 top-0'
             )}
           >
@@ -1337,7 +1337,7 @@ function AppContent(): React.JSX.Element {
           onClick={() =>
             rec.warningSecondsLeft > 0 ? rec.keepAlive() : rec.recording && rec.stop()
           }
-          className="absolute left-1/2 top-4 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-red-500/40 bg-neutral-900/95 px-3.5 py-1.5 font-mono text-xs text-neutral-200 shadow-xl backdrop-blur hover:border-red-500"
+          className="absolute left-1/2 top-4 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-red-500/40 bg-neutral-900/95 px-4 py-2 font-mono text-xs text-neutral-200 shadow-xl backdrop-blur hover:border-red-500"
         >
           {rec.busy ? (
             <>
@@ -1372,7 +1372,7 @@ function AppContent(): React.JSX.Element {
       {(updateReady || keptEngineReady) && (
         <div className="absolute right-4 top-4 z-50 flex flex-col items-end gap-2">
           {updateReady && (
-            <div className="flex items-center gap-3 rounded-md border border-green-500/40 bg-neutral-900/95 px-3.5 py-2 font-mono text-xs text-neutral-200 shadow-xl backdrop-blur">
+            <div className="flex items-center gap-3 rounded-md border border-green-500/40 bg-neutral-900/95 px-4 py-2 font-mono text-xs text-neutral-200 shadow-xl backdrop-blur">
               <IconDownload className="h-4 w-4 text-green-500" />
               <span>Update {updateReady} is ready</span>
               <button
@@ -1392,7 +1392,7 @@ function AppContent(): React.JSX.Element {
                   }
                 }}
                 disabled={installing}
-                className="flex items-center gap-1.5 rounded-sm border border-green-500/50 bg-green-500/10 px-2.5 py-1 text-emerald-400 hover:bg-green-500/20 disabled:opacity-60"
+                className="flex items-center gap-1 rounded-sm border border-green-500/50 bg-green-500/10 px-3 py-1 text-emerald-400 hover:bg-green-500/20 disabled:opacity-60"
               >
                 {installing ? (
                   <>
@@ -1407,7 +1407,7 @@ function AppContent(): React.JSX.Element {
           {/* A newer llama.cpp for the gateway's kept models. They keep serving on the old one
               until the person restarts them, so no answer is cut off. */}
           {keptEngineReady && (
-            <div className="flex items-center gap-3 rounded-md border border-green-500/40 bg-neutral-900/95 px-3.5 py-2 font-mono text-xs text-neutral-200 shadow-xl backdrop-blur">
+            <div className="flex items-center gap-3 rounded-md border border-green-500/40 bg-neutral-900/95 px-4 py-2 font-mono text-xs text-neutral-200 shadow-xl backdrop-blur">
               <IconDownload className="h-4 w-4 text-green-500" />
               <span>Engine update ready for kept models</span>
               <button
@@ -1427,7 +1427,7 @@ function AppContent(): React.JSX.Element {
                   }
                 }}
                 disabled={restartingKept}
-                className="flex items-center gap-1.5 rounded-sm border border-green-500/50 bg-green-500/10 px-2.5 py-1 text-emerald-400 hover:bg-green-500/20 disabled:opacity-60"
+                className="flex items-center gap-1 rounded-sm border border-green-500/50 bg-green-500/10 px-3 py-1 text-emerald-400 hover:bg-green-500/20 disabled:opacity-60"
               >
                 {restartingKept ? (
                   <>
@@ -1495,8 +1495,8 @@ function AppContent(): React.JSX.Element {
                     title={`Back (${primaryModifier()}+[)`}
                     data-slot="button"
                     className={cn(
-                      'flex items-center justify-center gap-1.5 rounded-lg border border-neutral-800 bg-neutral-800/40 text-neutral-300 hover:border-neutral-700 hover:bg-neutral-800 hover:text-white disabled:opacity-30 disabled:hover:bg-neutral-800/40',
-                      sidebarOpen ? 'flex-1 px-2 py-1.5' : 'h-9 w-9'
+                      'flex items-center justify-center gap-1 rounded-lg border border-neutral-800 bg-neutral-800/40 text-neutral-300 hover:border-neutral-700 hover:bg-neutral-800 hover:text-white disabled:opacity-30 disabled:hover:bg-neutral-800/40',
+                      sidebarOpen ? 'flex-1 px-2 py-2' : 'h-9 w-9'
                     )}
                   >
                     <IconArrowLeft className="h-4 w-4 shrink-0" />
@@ -1508,7 +1508,7 @@ function AppContent(): React.JSX.Element {
                       aria-label="Forward"
                       title={`Forward (${primaryModifier()}+])`}
                       data-slot="button"
-                      className="flex items-center justify-center rounded-lg border border-neutral-800 bg-neutral-800/40 px-2 py-1.5 text-neutral-300 hover:border-neutral-700 hover:bg-neutral-800 hover:text-white disabled:opacity-30 disabled:hover:bg-neutral-800/40"
+                      className="flex items-center justify-center rounded-lg border border-neutral-800 bg-neutral-800/40 px-2 py-2 text-neutral-300 hover:border-neutral-700 hover:bg-neutral-800 hover:text-white disabled:opacity-30 disabled:hover:bg-neutral-800/40"
                     >
                       <IconArrowRight className="h-4 w-4 shrink-0" />
                     </button>
@@ -1531,7 +1531,7 @@ function AppContent(): React.JSX.Element {
                   <div
                     aria-hidden={!sidebarOpen}
                     className={cn(
-                      'px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-500',
+                      'px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500',
                       !sidebarOpen && 'invisible'
                     )}
                   >

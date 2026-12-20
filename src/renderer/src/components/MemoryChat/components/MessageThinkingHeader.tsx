@@ -32,7 +32,7 @@ function WebTaskStepFeed(): React.JSX.Element | null {
     return null
   }
   return (
-    <div className="max-w-[85%] space-y-0.5 border-l-2 border-neutral-800 pl-3 text-[11px] leading-4 text-neutral-500">
+    <div className="max-w-[85%] space-y-0.5 border-l-2 border-neutral-800 pl-3 text-xs leading-4 text-neutral-500">
       <AnimatePresence initial={false}>
         {steps.slice(-6).map((note, i) => (
           <motion.div
@@ -62,7 +62,7 @@ function MessageThinkingHeaderComponent({
     const activity = activityLabel(message.activity)
     const showLiveActivity = hasLiveStreamActivity(message)
     return (
-      <div className="mb-1.5 flex flex-col gap-1.5">
+      <div className="mb-1 flex flex-col gap-1">
         {showLiveActivity && !timeline ? <LoadingDots /> : null}
         {message.reasoning?.trim() ? (
           <ChatThinkingBlock
@@ -72,7 +72,7 @@ function MessageThinkingHeaderComponent({
           />
         ) : null}
         {showLiveActivity && activity ? (
-          <TextShimmer as="span" className="text-[11px]">
+          <TextShimmer as="span" className="text-xs">
             {activity}
           </TextShimmer>
         ) : null}
@@ -97,7 +97,7 @@ function MessageThinkingHeaderComponent({
       className={
         supporting && !timeline
           ? // The same box a tool row uses. This pill sits BETWEEN tool rows in a tool-calling turn,
-          // and at px-3.5/py-2.5 it was visibly fatter than the rows either side of it, so a
+          // and at px-4/py-3 it was visibly fatter than the rows either side of it, so a
           // sequence of reasoning and calls read as two competing shapes rather than one list.
           'rounded-sm border border-neutral-800 bg-neutral-900/40 px-2 py-1'
           : 'mb-1'

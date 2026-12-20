@@ -154,7 +154,7 @@ function GatewayModeControl(): React.ReactElement | null {
     label,
     icon: (
       <IconTip label={tip}>
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-1">
           {icon}
           {label}
         </span>
@@ -271,7 +271,7 @@ export function GatewayScreen(): React.ReactElement {
                 <CopyButton text={`${BASE}/v1`} />
               </InputGroupAddon>
             </InputGroup>
-            <p className="mt-2 text-[11px] text-neutral-500">
+            <p className="mt-2 text-xs text-neutral-500">
               Headless: run with <code className="text-neutral-300">--server-only</code>.
             </p>
           </Section>
@@ -325,11 +325,11 @@ export function GatewayScreen(): React.ReactElement {
                   title={e.note}
                   className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900/40 px-3 py-2 text-left transition-colors hover:border-green-500/40"
                 >
-                  <span className="shrink-0 rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400">
+                  <span className="shrink-0 rounded bg-neutral-800 px-2 py-0.5 text-xs font-medium text-emerald-400">
                     {e.method}
                   </span>
                   <span className="shrink-0 text-xs text-neutral-200">{e.label}</span>
-                  <code className="min-w-0 truncate text-[11px] text-neutral-500">{e.path}</code>
+                  <code className="min-w-0 truncate text-xs text-neutral-500">{e.path}</code>
                 </button>
               ))}
             </AnimatedGroup>

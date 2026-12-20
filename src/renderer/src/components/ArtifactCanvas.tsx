@@ -581,7 +581,7 @@ else { __ogShow('No React component found — define a component named App or a 
         </div>
         {/* Its own provider: the canvas can open outside the app shell's provider. */}
         <TooltipProvider delayDuration={300}>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button

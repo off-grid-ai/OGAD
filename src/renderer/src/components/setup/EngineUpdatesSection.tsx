@@ -92,18 +92,18 @@ export function EngineUpdatesSection(): React.ReactElement | null {
         }
       />
       {busy ? (
-        <p role="status" aria-busy="true" className="mt-2 text-[11px] text-neutral-500">
+        <p role="status" aria-busy="true" className="mt-2 text-xs text-neutral-500">
           <TextShimmer as="span">{phaseText(status)}</TextShimmer>
         </p>
       ) : (
         <LiveStatus
-          className={`mt-2 text-[11px] ${status.phase === 'failed' ? 'text-red-400' : 'text-neutral-500'}`}
+          className={`mt-2 text-xs ${status.phase === 'failed' ? 'text-red-400' : 'text-neutral-500'}`}
         >
           {phaseText(status)}
         </LiveStatus>
       )}
       {installed.length ? (
-        <p className="mt-1 text-[11px] text-neutral-500">
+        <p className="mt-1 text-xs text-neutral-500">
           {installedLabels(installed).join(' · ')}
         </p>
       ) : null}

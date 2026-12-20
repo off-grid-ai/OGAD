@@ -35,7 +35,7 @@ export function GatewayNetworkSwitch(): React.ReactElement {
 
   return (
     <div className="space-y-2 text-xs">
-      <label className="flex w-fit cursor-pointer items-center gap-2.5">
+      <label className="flex w-fit cursor-pointer items-center gap-2">
         <Switch
           checked={on ?? true}
           disabled={on === null || busy}
@@ -48,7 +48,7 @@ export function GatewayNetworkSwitch(): React.ReactElement {
             : 'Other devices on your network can use these models'}
         </span>
       </label>
-      <p className="text-[11px] text-neutral-500">
+      <p className="text-xs text-neutral-500">
         {on === false
           ? 'Phones and other computers cannot connect. The app and the browser extension still work.'
           : 'Off Grid AI on your phone finds this computer on the same Wi-Fi.'}

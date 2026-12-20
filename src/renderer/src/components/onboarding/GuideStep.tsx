@@ -77,7 +77,7 @@ export function AnalyticsOptIn({
   return (
     <div className="min-w-0">
       {/* The box sits on the label's line; the sentence under it starts where the label does. */}
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2">
         <Checkbox
           id="onboarding-share-analytics"
           checked={checked}
@@ -211,7 +211,7 @@ export function GuideStep({
               ))}
             </ul>
             <div
-              className="mt-auto grid gap-1.5 text-xs text-muted-foreground"
+              className="mt-auto grid gap-1 text-xs text-muted-foreground"
               data-testid="onboarding-where"
             >
               <p className="flex items-start gap-2 text-foreground">

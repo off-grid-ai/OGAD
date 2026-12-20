@@ -128,7 +128,7 @@ export function ChatVoiceComposer({
   return (
     <div className="w-full px-3 py-2" aria-busy={phase === 'starting' || transcribing || undefined}>
       {onTurnModeChange ? null : (
-        <span className="mb-1 block text-[10px] uppercase tracking-wide text-primary">
+        <span className="mb-1 block text-[11px] uppercase tracking-wide text-primary">
           {VOICE_TURN_LABELS[turnMode].label}
         </span>
       )}
@@ -168,7 +168,7 @@ export function ChatVoiceComposer({
         />
       </AutoHeight>
       {subscribeLiveTranscript ? (
-        <LiveTranscript subscribe={subscribeLiveTranscript} className="pt-1.5" />
+        <LiveTranscript subscribe={subscribeLiveTranscript} className="pt-2" />
       ) : null}
     </div>
   )
@@ -196,7 +196,7 @@ export function VoiceModeControl({
             size="sm"
             aria-pressed="false"
             onClick={onToggle}
-            className="h-8 gap-1.5 rounded-full text-neutral-400"
+            className="h-8 gap-1 rounded-full text-neutral-400"
           >
             <SpeakerHigh className="h-3.5 w-3.5" /> Voice
           </Button>
@@ -220,7 +220,7 @@ export function VoiceModeControl({
             size="sm"
             aria-pressed="true"
             onClick={onToggle}
-            className="h-[30px] gap-1.5 rounded-none px-2.5 hover:bg-green-500/10 hover:text-primary"
+            className="h-[30px] gap-1 rounded-none px-3 hover:bg-green-500/10 hover:text-primary"
           >
             <SpeakerHigh className="h-3.5 w-3.5" /> Voice
             <X className="h-3.5 w-3.5 opacity-70" />

@@ -158,7 +158,7 @@ function AskCard({
           : 'border-border opacity-70'
       }`}
     >
-      <div className="flex items-start gap-2 px-3 pt-2.5 text-sm">
+      <div className="flex items-start gap-2 px-3 pt-3 text-sm">
         <span className="mt-0.5">{icon}</span>
         <span className="min-w-0 flex-1 leading-snug">{title}</span>
       </div>
@@ -180,10 +180,10 @@ function AskCard({
               // The app's mono face set on the field itself: a form control does not take it from
               // the utility class alone in every theme.
               style={{ fontFamily: 'var(--og-font-mono)' }}
-              className="w-full resize-none rounded-lg border border-border bg-background px-2.5 py-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="w-full resize-none rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           ) : (
-            <pre className="whitespace-pre-wrap break-all rounded-lg border border-border bg-background px-2.5 py-2 font-mono text-xs">
+            <pre className="whitespace-pre-wrap break-all rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs">
               {draft}
             </pre>
           )}
@@ -195,7 +195,7 @@ function AskCard({
         </div>
       ) : null}
       {ask.kind === 'setup' ? (
-        <ul className="mx-3 mt-2 space-y-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs">
+        <ul className="mx-3 mt-2 space-y-1 rounded-lg border border-border bg-background px-3 py-2 text-xs">
           {ask.items.map((item) => (
             <li key={item} className="break-words">
               {item}
@@ -204,7 +204,7 @@ function AskCard({
         </ul>
       ) : null}
       {ask.kind === 'manage' && ask.items.length > 1 ? (
-        <ul className="mx-3 mt-2 max-h-28 overflow-auto rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-muted-foreground">
+        <ul className="mx-3 mt-2 max-h-28 overflow-auto rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs text-muted-foreground">
           {ask.items.slice(0, 40).map((item) => (
             <li key={item} className="truncate">
               {item}
@@ -217,7 +217,7 @@ function AskCard({
         {ask.kind === 'command' && ask.description ? <p>{ask.description}</p> : null}
         {ask.kind === 'command'
           ? ask.reasons.map((reason) => (
-              <p key={reason} className="flex items-center gap-1.5">
+              <p key={reason} className="flex items-center gap-1">
                 <Warning className="size-3.5 shrink-0" /> {reason}
               </p>
             ))
@@ -226,7 +226,7 @@ function AskCard({
         {ask.kind === 'setup' ? <p>{ask.undo}</p> : null}
         {ask.kind === 'folder' ? <p>It can list and open files there. Changes still ask.</p> : null}
       </div>
-      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-border px-3 py-2">
+      <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-border px-3 py-2">
         {pending ? (
           <>
             <Button
@@ -247,7 +247,7 @@ function AskCard({
                     : ask.kind === 'setup'
                       ? 'Set it up'
                       : 'Allow'}
-              <kbd className="ml-1 font-mono text-[10px] opacity-60">↵</kbd>
+              <kbd className="ml-1 font-mono text-xs opacity-60">↵</kbd>
             </Button>
             {ask.kind === 'folder' ? (
               <Button
@@ -297,7 +297,7 @@ function AskCard({
               onClick={no}
             >
               {ask.kind === 'folder' ? 'No' : ask.kind === 'setup' ? 'Not now' : "Don't"}
-              <kbd className="ml-1 font-mono text-[10px] opacity-60">esc</kbd>
+              <kbd className="ml-1 font-mono text-xs opacity-60">esc</kbd>
             </Button>
           </>
         ) : (
@@ -334,12 +334,12 @@ function RunCard({ run }: Readonly<{ run: LiveRun }>): React.JSX.Element {
       <div className="flex items-center gap-2 px-3 py-2 text-sm">
         <span className="font-mono text-primary">$</span>
         <code className="min-w-0 flex-1 truncate font-mono text-xs">{run.command}</code>
-        <span className="font-mono text-[11px] text-muted-foreground">
+        <span className="font-mono text-xs text-muted-foreground">
           {run.shown}
           {run.sandboxed ? '' : ' · no sandbox'}
         </span>
         <span
-          className={`font-mono text-[11px] ${run.ended ? 'text-muted-foreground' : 'text-primary'}`}
+          className={`font-mono text-xs ${run.ended ? 'text-muted-foreground' : 'text-primary'}`}
         >
           {status}
         </span>

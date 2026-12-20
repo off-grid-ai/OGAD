@@ -80,7 +80,7 @@ export function WorkspaceToolDetail({
     return (
       <div className="space-y-2">
         <div className="overflow-hidden rounded-lg border border-border">
-          <div className="border-b border-border px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
+          <div className="border-b border-border px-3 py-2 font-mono text-xs text-muted-foreground">
             {head.join(' · ')}
           </div>
           <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all bg-background px-3 py-2 font-mono text-xs text-muted-foreground">

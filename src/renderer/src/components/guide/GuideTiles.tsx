@@ -101,7 +101,7 @@ export function GuideTiles({
           <span className="truncate text-sm text-foreground">
             {topic.label}
             {topic.pro ? (
-              <span className="ml-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+              <span className="ml-2 font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
                 Pro
               </span>
             ) : null}

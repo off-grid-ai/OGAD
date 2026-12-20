@@ -151,7 +151,7 @@
     "@electron/asar": "3.4.1",
     "@memlab/api": "^2.0.6",
     "@offgrid/executorch-speech": "file:../executorch-speech",
-    "@offgrid/operator-ui": "github:off-grid-ai/ui-library#ec036a4fa06027443c59238c3081f3944dc8728a",
+    "@offgrid/operator-ui": "github:off-grid-ai/ui-library#02dda1501217cd5ffad74250adb1f940f08daf01",
     "@phosphor-icons/react": "^2.1.10",
     "@playwright/test": "^1.61.1",
     "@scure/bip39": "^2.2.0",

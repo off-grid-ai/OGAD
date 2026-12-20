@@ -67,14 +67,14 @@ export function WorkspaceFolderChip({
                 : 'Share a folder with Off Grid AI'
           }
           title={allowAll ? 'Allow everything is on: nothing asks in this chat' : undefined}
-          className={`h-8 max-w-[12rem] gap-1.5 rounded-full transition-colors ${allowAll ? 'border-destructive/70 bg-destructive/10 text-destructive' : all.length ? 'border-primary/60 text-primary' : 'text-muted-foreground'}`}
+          className={`h-8 max-w-[12rem] gap-1 rounded-full transition-colors ${allowAll ? 'border-destructive/70 bg-destructive/10 text-destructive' : all.length ? 'border-primary/60 text-primary' : 'text-muted-foreground'}`}
         >
           <Icon className="size-3.5 shrink-0" />
           <span className="truncate">{allowAll ? 'Allow everything' : label}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72">
-        <DropdownMenuLabel className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+        <DropdownMenuLabel className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
           Folders it can use
         </DropdownMenuLabel>
         {all.length === 0 ? (
@@ -87,12 +87,12 @@ export function WorkspaceFolderChip({
             return (
               <div
                 key={folder}
-                className="group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
+                className="group flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-accent"
               >
                 <FolderSimple className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{baseName(folder)}</span>
-                  <span className="block truncate font-mono text-[10px] text-muted-foreground">
+                  <span className="block truncate font-mono text-xs text-muted-foreground">
                     {everyChat ? 'Every chat' : 'This chat'} · {folder}
                   </span>
                 </span>
@@ -125,7 +125,7 @@ export function WorkspaceFolderChip({
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuSeparator />
-        <DropdownMenuLabel className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+        <DropdownMenuLabel className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
           Before changes
         </DropdownMenuLabel>
         {(Object.keys(MODE_LABELS) as PermissionMode[]).map((mode) => (

@@ -150,7 +150,7 @@ export function HealthPanel(): React.ReactElement {
             onClick={() => void freeEngine()}
             disabled={freeing}
             title="Stop the chat engine and free its model port (for LM Studio or another tool) without quitting the app"
-            className="text-[11px] text-neutral-500 transition-colors hover:text-white active:scale-95 disabled:opacity-50"
+            className="text-xs text-neutral-500 transition-colors hover:text-white active:scale-95 disabled:opacity-50"
           >
             <TextMorph as="span">{freeing ? 'Freeing...' : 'Free engine'}</TextMorph>
           </button>
@@ -172,7 +172,7 @@ export function HealthPanel(): React.ReactElement {
         {!health ? (
           // Shaped like the component grid that replaces it.
           <div
-            className="grid grid-cols-1 gap-1.5 p-3 sm:grid-cols-2 lg:grid-cols-3"
+            className="grid grid-cols-1 gap-1 p-3 sm:grid-cols-2 lg:grid-cols-3"
             aria-busy="true"
           >
             <p className="sr-only">Checking components…</p>
@@ -181,7 +181,7 @@ export function HealthPanel(): React.ReactElement {
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-1.5 p-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-1 p-3 sm:grid-cols-2 lg:grid-cols-3">
             {health.components.map((c) => {
               const runtimeId = c.id === 'vision' ? 'chat' : c.id
               const isModel = [
@@ -200,17 +200,17 @@ export function HealthPanel(): React.ReactElement {
                   key={c.id}
                   role="status"
                   aria-label={c.label}
-                  className="group flex items-center gap-2.5 rounded border border-neutral-800/60 bg-neutral-900/30 px-2.5 py-2 transition-colors duration-150 hover:border-neutral-700"
+                  className="group flex items-center gap-2 rounded border border-neutral-800/60 bg-neutral-900/30 px-3 py-2 transition-colors duration-150 hover:border-neutral-700"
                 >
                   {/* On the label's line: the details under it can wrap (design doc principle 6). */}
                   <span className="flex h-4 shrink-0 items-center self-start">
                     <StatusIcon status={c.status} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-mono text-[11px] text-neutral-200">{c.label}</div>
+                    <div className="truncate font-mono text-xs text-neutral-200">{c.label}</div>
                     {isModel && (
                       <div
-                        className="break-words text-[10px] text-neutral-500"
+                        className="break-words text-xs text-neutral-500"
                         title={backend?.detail}
                       >
                         {runtimeBackendLabel(backend)}
@@ -218,11 +218,11 @@ export function HealthPanel(): React.ReactElement {
                       </div>
                     )}
                     {c.detail && (
-                      <div className="truncate text-[10px] text-neutral-600">{c.detail}</div>
+                      <div className="truncate text-xs text-neutral-600">{c.detail}</div>
                     )}
                   </div>
                   {c.port && (
-                    <span className="shrink-0 font-mono text-[9px] text-neutral-600">
+                    <span className="shrink-0 font-mono text-xs text-neutral-600">
                       :{c.port}
                     </span>
                   )}
@@ -261,7 +261,7 @@ export function HealthPanel(): React.ReactElement {
         {restartError && (
           <div
             role="alert"
-            className="border-t border-neutral-800/60 px-4 py-2 text-[10px] text-neutral-300"
+            className="border-t border-neutral-800/60 px-4 py-2 text-xs text-neutral-300"
           >
             {restartError}
           </div>
@@ -270,14 +270,14 @@ export function HealthPanel(): React.ReactElement {
         {freeMsg && (
           <LiveStatus
             as="div"
-            className="border-t border-neutral-800/60 px-4 py-2 text-[10px] text-neutral-400"
+            className="border-t border-neutral-800/60 px-4 py-2 text-xs text-neutral-400"
           >
             {freeMsg}
           </LiveStatus>
         )}
 
         {health && (
-          <div className="border-t border-neutral-800/60 px-4 py-2 text-[10px] text-neutral-600">
+          <div className="border-t border-neutral-800/60 px-4 py-2 text-xs text-neutral-600">
             {health.ramGb} GB RAM
             {health.activeModelName ? ` · active: ${health.activeModelName}` : ''}
           </div>

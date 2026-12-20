@@ -127,7 +127,7 @@ export function ActionGateDock({
         return (
           <motion.div key={request.actionId} {...arrive}>
             <Card data-testid="gate-card" className="gap-0 p-4 text-sm">
-              <div className="text-[10px] uppercase tracking-widest text-muted-foreground">
+              <div className="text-[11px] uppercase tracking-widest text-muted-foreground">
                 Approval needed
               </div>
               <div className="mt-2 font-medium text-foreground">{presentation.title}</div>

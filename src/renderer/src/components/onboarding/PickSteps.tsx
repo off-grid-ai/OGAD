@@ -101,7 +101,7 @@ function groupIsPro(id: OnboardingGroupId): boolean {
 
 export function ProTag(): JSX.Element {
   return (
-    <span className="shrink-0 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+    <span className="shrink-0 font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
       Pro
     </span>
   )
@@ -205,7 +205,7 @@ export function FeaturesStep({
             >
               <h3
                 id={`onboarding-parts-${g.id}`}
-                className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground"
+                className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground"
               >
                 {g.name}
               </h3>
@@ -221,7 +221,7 @@ export function FeaturesStep({
                     onClick={() => onToggle(p.id)}
                     className={cn(
                       choice(on),
-                      'flex min-h-14 flex-1 items-center gap-3 px-4 py-2.5'
+                      'flex min-h-14 flex-1 items-center gap-3 px-4 py-3'
                     )}
                   >
                     <PartIcon id={p.id} aria-hidden="true" className="h-4 w-4 shrink-0 text-foreground" />

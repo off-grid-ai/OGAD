@@ -86,7 +86,7 @@ function ConversationSidebarComponent({
     <aside className="h-full overflow-hidden border-r border-neutral-900">
       <div className="flex h-full min-w-0 flex-col">
         {/* One row: search beside the new-chat action, so the list starts higher. */}
-        <div className="flex items-center gap-1.5 px-2 pb-2 pt-3">
+        <div className="flex items-center gap-1 px-2 pb-2 pt-3">
           {conversationCount > 0 ? (
             <InputGroup className="min-w-0 flex-1 text-xs">
               <InputGroupAddon>
@@ -165,7 +165,7 @@ function ConversationSidebarComponent({
                     style={{ transform: `translateY(${virtualRow.start}px)` }}
                   >
                     {row.kind === 'group' ? (
-                      <div className="px-1 py-1 text-[10px] uppercase tracking-wider text-neutral-600">
+                      <div className="px-1 py-1 text-[11px] uppercase tracking-wider text-neutral-600">
                         {row.label}
                       </div>
                     ) : (
@@ -181,7 +181,7 @@ function ConversationSidebarComponent({
                           }
                         }}
                         data-active={activeConversationId === row.conversation.id}
-                        className={`group flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors ${
+                        className={`group flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-left transition-colors ${
                           activeConversationId === row.conversation.id
                             ? 'border-neutral-800 bg-neutral-900'
                             : 'border-transparent hover:bg-neutral-900/50'
@@ -197,7 +197,7 @@ function ConversationSidebarComponent({
                             row.conversation.last_role,
                             row.conversation.last_content
                           ) ? (
-                            <p className="mt-0.5 truncate text-[11px] text-neutral-500">
+                            <p className="mt-0.5 truncate text-xs text-neutral-500">
                               {chatListPreviewLine(
                                 row.conversation.last_role,
                                 row.conversation.last_content
@@ -205,11 +205,11 @@ function ConversationSidebarComponent({
                             </p>
                           ) : null}
                           <div className="mt-0.5 flex items-center gap-2">
-                            <span className="text-[10px] text-neutral-600">
+                            <span className="text-xs text-neutral-600">
                               {timeAgo(row.conversation.updated_at)}
                             </span>
                             {row.conversation.project_id && (
-                              <span className="text-[10px] text-green-500/70">project</span>
+                              <span className="text-xs text-green-500/70">project</span>
                             )}
                           </div>
                         </div>

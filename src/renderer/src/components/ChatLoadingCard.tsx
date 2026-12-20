@@ -17,7 +17,7 @@ export function ChatLoadingCard({ label }: ChatLoadingCardProps): ReactElement {
     )
   }
   return (
-    <div className="flex items-center gap-2 rounded-md border border-neutral-800 bg-neutral-900/40 px-3.5 py-2.5">
+    <div className="flex items-center gap-2 rounded-md border border-neutral-800 bg-neutral-900/40 px-4 py-3">
       <LoadingDots />
       <span className="text-xs" role="status" aria-live="polite">
         <TextShimmer as="span">{label}</TextShimmer>
