@@ -212,7 +212,7 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
   {
     id: 'chime-scheduler',
     name: 'Chime Scheduler',
-    blurb: 'Schedule posts to Instagram, Facebook, LinkedIn, X and more',
+    blurb: 'Schedule Instagram, Facebook and X posts',
     category: 'Communication',
     color: '#0A66C2',
     letter: 'C',
