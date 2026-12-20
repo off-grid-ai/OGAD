@@ -30,12 +30,12 @@
   },
   "sd": {
     "repo": "leejet/stable-diffusion.cpp",
-    "ref": "master-1266-da36a8e",
-    "commit": "da36a8e152bca4e6fcf10a9c11af5445082b1067",
+    "ref": "master-1127-79dc7ca",
+    "commit": "79dc7ca9074d79419a46380cdb95a4524db9b74c",
     "sha256": {
-      "win-cuda": "d8798dad2d6badc28f52ee4b8179df44e8cd70cd5bdb2610cb2f0dc7dca46d44",
-      "win-vulkan": "e69d8e7c373b6881cea1c31779c5957b05da5b06ee6389d8e61810053e3c7da4",
-      "win-cpu": "f9c116ec84d3975222b1f183f526584802ad5b63efcf760c2ad36720b57bb0d8"
+      "win-cuda": "984b6e22803df7cf8ddff968c6e7abbb026b06f326e1d00471b484e59f891f2b",
+      "win-vulkan": "cc504eabda2001367ab21d752b27da60a884e7c5c61f84d79e006b5ea4e5dc9f",
+      "win-cpu": "345d3ab72eec70c23f29cd3414a4403f8ee4d706811cd04b92e3b3ac9c75edbb"
     }
   },
   "whisper": {
@@ -74,17 +74,17 @@
     }
   },
   "mlx": {
-    "version": "0.32.5",
+    "version": "0.32.4",
     "wheels": {
       "mlx": {
-        "name": "mlx-0.32.5-cp312-cp312-macosx_14_0_arm64.whl",
-        "url": "https://files.pythonhosted.org/packages/e1/54/f82a1fe2a82f105ab97233963a2070b40210cc6e7ffad840fcb70befa1b5/mlx-0.32.5-cp312-cp312-macosx_14_0_arm64.whl",
-        "sha256": "d3564cd8286642ce93d74f7a303899c15a45705278766a09c34fa155da4489c4"
+        "name": "mlx-0.32.4-cp312-cp312-macosx_14_0_arm64.whl",
+        "url": "https://files.pythonhosted.org/packages/69/b0/e726ce51e1b445e4ed08c2d0e036a01c7532f4d1a856328da546a6f883bd/mlx-0.32.4-cp312-cp312-macosx_14_0_arm64.whl",
+        "sha256": "ff1d7be54758ea3a875b8fe54eff13bed17ad9566505e301f5d7851bf869680f"
       },
       "mlx-metal": {
-        "name": "mlx_metal-0.32.5-py3-none-macosx_14_0_arm64.whl",
-        "url": "https://files.pythonhosted.org/packages/82/9f/de0f97f5f59cef6335c5a22ce9f262da0f1743f70e7ab080286f5fb3bdee/mlx_metal-0.32.5-py3-none-macosx_14_0_arm64.whl",
-        "sha256": "c662c3543b9c5da2cbe121269cdf099d14447a48dac2d4d3e96965df3629c787"
+        "name": "mlx_metal-0.32.4-py3-none-macosx_14_0_arm64.whl",
+        "url": "https://files.pythonhosted.org/packages/77/24/7e5b7ed5d28abacab4577c7a8dd1fca6e9058504f5f95ae4333c09420e2e/mlx_metal-0.32.4-py3-none-macosx_14_0_arm64.whl",
+        "sha256": "8019b2db622599267d66cc168b2f0dbf5af929790a6c3b3913e00eabc42a7947"
       }
     }
   },
@@ -123,12 +123,12 @@
   "archives": {
     "release": "native-deps-2026-09",
     "mac-native": {
-      "name": "ogad-mac-native-20261219-r68.tar.gz",
-      "sha256": "1fc1cc8b0c38db6c0c63fdd7dd26f24c3192607601c91057ad805f3193c29244"
+      "name": "ogad-mac-native-20261220-r69.tar.gz",
+      "sha256": "2047431d552b2ff2ee1d399cec9106bff3fd625c62976de21ada17a1443fcfb8"
     },
     "linux-native": {
-      "name": "ogad-linux-native-x64-20261219-r68.tar.gz",
-      "sha256": "9f406beb614b071f2ceaca6e11481349ba6c7470eded43438b25a71619e0558e"
+      "name": "ogad-linux-native-x64-20261220-r69.tar.gz",
+      "sha256": "c95ae24686710eb96ba35932a17a8e30b9f33797999358abafafdd09279a35c1"
     },
     "linux-sd-cuda": {
       "name": "ogad-sd-master-1127-79dc7ca-linux-x64-cuda12.8-multiarch-20261124-r43.tar.gz",
