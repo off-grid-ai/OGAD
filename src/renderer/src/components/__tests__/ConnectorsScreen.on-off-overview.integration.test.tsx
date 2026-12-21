@@ -143,6 +143,29 @@ describe('Connected list: On/Off at a glance', () => {
     window.dispatchEvent(new Event(CONNECTIONS_CHANGED_EVENT))
     await waitFor(() => expect(screen.queryByText('Wiki')).toBeNull())
     await user.click(screen.getByRole('button', { name: 'Done' }))
+    // Done ends picking: no checkbox, no toolbar, and the row opens again.
+    expect(screen.queryByRole('checkbox', { name: 'Select Team notes' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull()
     expect(screen.getByRole('switch', { name: 'Team notes on' })).toBeTruthy()
+  })
+
+  it('tells the other connection views when a connection is turned on or off', async () => {
+    install()
+    const { ConnectorsScreen } = await import('../ConnectorsScreen')
+    const user = userEvent.setup()
+    let told = 0
+    const listen = (): void => {
+      told += 1
+    }
+    window.addEventListener(CONNECTIONS_CHANGED_EVENT, listen)
+    render(<ConnectorsScreen />)
+
+    await user.click(await screen.findByRole('switch', { name: 'Wiki on' }))
+    await waitFor(() => expect(told).toBe(1))
+    await user.click(screen.getByRole('button', { name: 'Select' }))
+    await user.click(screen.getByRole('button', { name: 'Select all' }))
+    await user.click(screen.getByRole('button', { name: 'Turn off' }))
+    await waitFor(() => expect(told).toBe(2))
+    window.removeEventListener(CONNECTIONS_CHANGED_EVENT, listen)
   })
 })

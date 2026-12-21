@@ -616,9 +616,14 @@ export function ConnectorsScreen(): ReactElement {
       load()
     }
   }
+  // On/Off changes what every connections view shows (Quick connections too): tell them all,
+  // and this screen reloads on the same event.
+  const connectionsChanged = (): void => {
+    window.dispatchEvent(new Event(CONNECTIONS_CHANGED_EVENT))
+  }
   const toggle = async (id: number, enabled: boolean): Promise<void> => {
     await api.mcpSetEnabled?.(id, enabled)
-    load()
+    connectionsChanged()
   }
   // Pick several connections and turn them on or off at once.
   const [selecting, setSelecting] = useState(false)
@@ -649,7 +654,7 @@ export function ConnectorsScreen(): ReactElement {
     } finally {
       setBulkBusy(false)
       endSelecting()
-      load()
+      connectionsChanged()
     }
   }
   const remove = async (id: number): Promise<void> => {
