@@ -38,21 +38,23 @@ export const flow = {
   }
 }
 
-/** Report an uncaught renderer error. Main scrubs it and sends it only with Crash reports on. */
-export function installRendererErrorReporting(target: Window = window): void {
-  const report = (error: unknown): void => {
-    const reportError = bridge()?.reportError
-    if (!reportError) return
-    const value =
-      error instanceof Error
-        ? { name: error.name, message: error.message, stack: error.stack }
-        : { name: 'Error', message: String(error) }
-    try {
-      reportError(value)
-    } catch {
-      /* reporting must never throw */
-    }
+/** Report a renderer error. Main scrubs it and sends it only with Crash reports on. */
+export function reportRendererError(error: unknown): void {
+  const reportError = bridge()?.reportError
+  if (!reportError) return
+  const value =
+    error instanceof Error
+      ? { name: error.name, message: error.message, stack: error.stack }
+      : { name: 'Error', message: String(error) }
+  try {
+    reportError(value)
+  } catch {
+    /* reporting must never throw */
   }
-  target.addEventListener('error', (event) => report(event.error ?? event.message))
-  target.addEventListener('unhandledrejection', (event) => report(event.reason))
+}
+
+/** Report every uncaught renderer error. */
+export function installRendererErrorReporting(target: Window = window): void {
+  target.addEventListener('error', (event) => reportRendererError(event.error ?? event.message))
+  target.addEventListener('unhandledrejection', (event) => reportRendererError(event.reason))
 }

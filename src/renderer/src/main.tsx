@@ -30,6 +30,7 @@ import { CSPProvider } from '@base-ui/react/csp-provider'
 import { createRoot } from 'react-dom/client'
 import { AliveProvider } from '@offgrid/operator-ui/operator/alive'
 import App from './App'
+import { ScreenErrorBoundary } from './components/ScreenErrorBoundary'
 import { TooltipProvider } from './components/ui/tooltip'
 import { AppLanguageRoot } from './components/AppLanguageRoot'
 import { AIRequestLogs } from './components/AIRequestLogs'
@@ -120,7 +121,10 @@ void applyAppLanguage()
                   <AppBackground />
                   <TooltipProvider delayDuration={300}>
                     <AppLanguageRoot>
-                      <App />
+                      {/* Last line of defence: an error outside any screen never leaves a black window. */}
+                      <ScreenErrorBoundary>
+                        <App />
+                      </ScreenErrorBoundary>
                       <ConfirmDialogHost />
                     </AppLanguageRoot>
                   </TooltipProvider>
