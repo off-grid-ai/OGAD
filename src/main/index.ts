@@ -233,6 +233,12 @@ async function createWindow(): Promise<void> {
       )
     }
   )
+  // A crashed or killed window would stay black: log why and load it again.
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    writeDiagnosticLog('renderer', 'process.gone', { ...details }, 'error')
+    if (details.reason === 'clean-exit' || mainWindow.isDestroyed()) return
+    mainWindow.webContents.reload()
+  })
   mainWindow.on('closed', () => {
     if (rendererLoadRetry) clearTimeout(rendererLoadRetry)
   })
@@ -1039,4 +1045,3 @@ app.on('before-quit', (event) => {
     app.quit()
   })()
 })
-
