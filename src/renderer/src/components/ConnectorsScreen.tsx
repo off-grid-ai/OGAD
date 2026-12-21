@@ -43,6 +43,8 @@ import { FailureNotice } from './FailureNotice'
 import { Button } from './ui/button'
 import { GlyphSwap, IconTip } from './IconTip'
 import { Skeleton } from '@offgrid/operator-ui/operator/coss/skeleton'
+import { Switch } from '@offgrid/operator-ui/operator/animate/switch'
+import { Checkbox } from '@offgrid/operator-ui/operator/animate/checkbox'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   TagsInput,
@@ -336,9 +338,7 @@ function ArgsTagsField({
       className="w-full gap-1"
     >
       {label ? (
-        <TagsInputLabel className="text-xs font-normal text-neutral-500">
-          {label}
-        </TagsInputLabel>
+        <TagsInputLabel className="text-xs font-normal text-neutral-500">{label}</TagsInputLabel>
       ) : null}
       <TagsInputList className="min-h-9 border-neutral-800 bg-neutral-950 px-2 py-2 transition-[border-color,box-shadow] duration-300 focus-within:border-neutral-600 focus-within:ring-0">
         {args.map((arg, index) => (
@@ -608,6 +608,31 @@ export function ConnectorsScreen(): ReactElement {
   const toggle = async (id: number, enabled: boolean): Promise<void> => {
     await api.mcpSetEnabled?.(id, enabled)
     load()
+  }
+  // Pick several connections and turn them on or off at once.
+  const [selecting, setSelecting] = useState(false)
+  const [picked, setPicked] = useState<Set<number>>(() => new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const pick = (id: number, on: boolean): void =>
+    setPicked((prev) => {
+      const next = new Set(prev)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  const endSelecting = (): void => {
+    setSelecting(false)
+    setPicked(new Set())
+  }
+  const setPickedEnabled = async (enabled: boolean): Promise<void> => {
+    setBulkBusy(true)
+    try {
+      await Promise.all([...picked].map((id) => api.mcpSetEnabled?.(id, enabled)))
+    } finally {
+      setBulkBusy(false)
+      endSelecting()
+      load()
+    }
   }
   const remove = async (id: number): Promise<void> => {
     await api.mcpRemove?.(id)
@@ -1067,9 +1092,7 @@ export function ConnectorsScreen(): ReactElement {
                     />
                   </div>
                 )}
-                {syncMsg && (
-                  <p className="text-xs leading-relaxed text-neutral-400">{syncMsg}</p>
-                )}
+                {syncMsg && <p className="text-xs leading-relaxed text-neutral-400">{syncMsg}</p>}
 
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                   {/* Synced data — the meat (wide) */}
@@ -1299,9 +1322,61 @@ export function ConnectorsScreen(): ReactElement {
               {/* INSTALLED (Connected) */}
               {tab !== 'disconnected' && (
                 <section>
-                  <h2 className="mb-3 text-[11px] uppercase tracking-widest text-neutral-500">
-                    Connected
-                  </h2>
+                  <div className="mb-3 flex min-h-7 items-center gap-2">
+                    <h2 className="flex-1 text-[11px] uppercase tracking-widest text-neutral-500">
+                      Connected
+                    </h2>
+                    {items.length > 1 &&
+                      (selecting ? (
+                        <>
+                          <span className="text-xs text-neutral-500">{picked.size} selected</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPicked(
+                                picked.size === items.length
+                                  ? new Set()
+                                  : new Set(items.map((c) => c.id))
+                              )
+                            }
+                            className="rounded-md px-2 py-1 text-xs text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
+                          >
+                            {picked.size === items.length ? 'Select none' : 'Select all'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={picked.size === 0 || bulkBusy}
+                            onClick={() => void setPickedEnabled(false)}
+                            className="rounded-md border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
+                          >
+                            Turn off
+                          </button>
+                          <button
+                            type="button"
+                            disabled={picked.size === 0 || bulkBusy}
+                            onClick={() => void setPickedEnabled(true)}
+                            className="rounded-md bg-green-500 px-2 py-1 text-xs text-neutral-950 hover:bg-green-400 disabled:opacity-40"
+                          >
+                            Turn on
+                          </button>
+                          <button
+                            type="button"
+                            onClick={endSelecting}
+                            className="rounded-md px-2 py-1 text-xs text-neutral-500 hover:bg-neutral-800 hover:text-neutral-200"
+                          >
+                            Done
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setSelecting(true)}
+                          className="rounded-md px-2 py-1 text-xs text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
+                        >
+                          Select
+                        </button>
+                      ))}
+                  </div>
                   {loading && items.length === 0 ? (
                     <div className="space-y-2" aria-busy="true" aria-label="Loading connections">
                       {[0, 1, 2].map((i) => (
@@ -1324,48 +1399,78 @@ export function ConnectorsScreen(): ReactElement {
                             !cat.ready &&
                             !(c.tools && c.tools !== '[]' && c.url?.startsWith('offgrid-'))
                           return (
-                            <motion.button
+                            <motion.div
                               key={c.id}
                               layout
                               initial={{ opacity: 0, y: 6 }}
                               animate={{ opacity: 1, y: 0 }}
                               exit={{ opacity: 0 }}
                               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-                              onClick={() => openDetail(c)}
-                              className={`flex w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-neutral-800/40 ${notReady ? 'opacity-55' : ''}`}
+                              className={`flex w-full items-center gap-3 pr-3 transition-colors hover:bg-neutral-800/40 ${notReady ? 'opacity-55' : ''}`}
                             >
-                              {cat ? (
-                                <Badge id={cat.id} color={cat.color} letter={cat.letter} />
-                              ) : (
-                                <div className="h-9 w-9 shrink-0" />
+                              {selecting && (
+                                <span className="pl-3">
+                                  <Checkbox
+                                    aria-label={`Select ${c.name}`}
+                                    checked={picked.has(c.id)}
+                                    onCheckedChange={(next) => pick(c.id, next === true)}
+                                  />
+                                </span>
                               )}
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-2">
-                                  <span className="text-sm text-neutral-100">{c.name}</span>
-                                  {notReady ? (
-                                    <span className="rounded-sm bg-neutral-800 px-1 py-0.5 text-[11px] uppercase tracking-wide text-neutral-500">
-                                      disabled · preview
-                                    </span>
-                                  ) : c.status === 'ok' ? (
-                                    <span className="flex items-center gap-1 text-xs text-green-500">
-                                      <IconCircleCheck className="h-3.5 w-3.5" /> connected
-                                    </span>
-                                  ) : c.status === 'error' ? (
-                                    <span className="flex items-center gap-1 text-xs text-red-400">
-                                      <IconAlertTriangle className="h-3.5 w-3.5" /> error
-                                    </span>
-                                  ) : (
-                                    <span className="text-xs text-neutral-600">not tested</span>
-                                  )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  selecting ? pick(c.id, !picked.has(c.id)) : openDetail(c)
+                                }
+                                className="flex min-w-0 flex-1 items-center gap-3 py-2 pl-3 text-left"
+                              >
+                                {cat ? (
+                                  <Badge id={cat.id} color={cat.color} letter={cat.letter} />
+                                ) : (
+                                  <div className="h-9 w-9 shrink-0" />
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-sm text-neutral-100">{c.name}</span>
+                                    {notReady ? (
+                                      <span className="rounded-sm bg-neutral-800 px-1 py-0.5 text-[11px] uppercase tracking-wide text-neutral-500">
+                                        disabled · preview
+                                      </span>
+                                    ) : c.status === 'ok' ? (
+                                      <span className="flex items-center gap-1 text-xs text-green-500">
+                                        <IconCircleCheck className="h-3.5 w-3.5" /> connected
+                                      </span>
+                                    ) : c.status === 'error' ? (
+                                      <span className="flex items-center gap-1 text-xs text-red-400">
+                                        <IconAlertTriangle className="h-3.5 w-3.5" /> error
+                                      </span>
+                                    ) : (
+                                      <span className="text-xs text-neutral-600">not tested</span>
+                                    )}
+                                  </div>
+                                  <div className="text-xs text-neutral-500">
+                                    {notReady
+                                      ? 'Integration not verified yet'
+                                      : `${c.synced_count ?? 0} items synced · last ${fmtAgo(c.last_synced)}`}
+                                  </div>
                                 </div>
-                                <div className="text-xs text-neutral-500">
-                                  {notReady
-                                    ? 'Integration not verified yet'
-                                    : `${c.synced_count ?? 0} items synced · last ${fmtAgo(c.last_synced)}`}
-                                </div>
-                              </div>
+                              </button>
+                              {!notReady && (
+                                <label className="flex shrink-0 cursor-pointer items-center gap-2 text-xs">
+                                  <span
+                                    className={c.enabled ? 'text-green-500' : 'text-neutral-500'}
+                                  >
+                                    {c.enabled ? 'On' : 'Off'}
+                                  </span>
+                                  <Switch
+                                    aria-label={`${c.name} on`}
+                                    checked={!!c.enabled}
+                                    onCheckedChange={(next) => void toggle(c.id, next)}
+                                  />
+                                </label>
+                              )}
                               <IconChevronRight className="h-4 w-4 shrink-0 text-neutral-600" />
-                            </motion.button>
+                            </motion.div>
                           )
                         })}
                       </AnimatePresence>

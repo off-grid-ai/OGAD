@@ -1,0 +1,113 @@
+// @vitest-environment jsdom
+
+/**
+ * The Connected list shows each connection's On/Off and turns it on or off in place, and several
+ * picked together are turned on or off at once (Wyckson, 2026-12-21).
+ *
+ * The real connectors screen runs; the main-process connector service is the only fake, keeping
+ * its connections in memory behind the preload API. The test reads what the screen shows and
+ * what the service holds afterwards.
+ */
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it } from 'vitest'
+
+afterEach(() => cleanup())
+
+interface Row {
+  id: number
+  name: string
+  transport: 'http'
+  command: null
+  args: null
+  url: string
+  enabled: number
+  status: string
+  status_detail: null
+  tools: string
+  last_synced: null
+  synced_count: number
+}
+
+const rows: Row[] = []
+const row = (id: number, name: string, enabled: number): Row => ({
+  id,
+  name,
+  transport: 'http',
+  command: null,
+  args: null,
+  url: `https://${id}.example.test/mcp`,
+  enabled,
+  status: 'ok',
+  status_detail: null,
+  tools: JSON.stringify([{ name: 'search' }]),
+  last_synced: null,
+  synced_count: 0
+})
+
+function install(): void {
+  rows.splice(0, rows.length, row(1, 'Team notes', 1), row(2, 'Bug tracker', 0), row(3, 'Wiki', 0))
+  ;(window as unknown as { api: unknown }).api = {
+    mcpList: async () => rows.map((r) => ({ ...r })),
+    mcpSetEnabled: async (id: number, enabled: boolean) => {
+      rows.find((r) => r.id === id)!.enabled = enabled ? 1 : 0
+    }
+  }
+}
+
+const enabledOf = (name: string): number => rows.find((r) => r.name === name)!.enabled
+
+describe('Connected list: On/Off at a glance', () => {
+  it('shows each connection On or Off and switches one without opening it', async () => {
+    install()
+    const { ConnectorsScreen } = await import('../ConnectorsScreen')
+    const user = userEvent.setup()
+    render(<ConnectorsScreen />)
+
+    const notes = await screen.findByRole('switch', { name: 'Team notes on' })
+    const bugs = screen.getByRole('switch', { name: 'Bug tracker on' })
+    expect(notes.getAttribute('aria-checked')).toBe('true')
+    expect(bugs.getAttribute('aria-checked')).toBe('false')
+
+    await user.click(bugs)
+    await waitFor(() => expect(enabledOf('Bug tracker')).toBe(1))
+    await waitFor(() =>
+      expect(
+        screen.getByRole('switch', { name: 'Bug tracker on' }).getAttribute('aria-checked')
+      ).toBe('true')
+    )
+    // Still on the list: the switch did not open the connection.
+    expect(screen.getByRole('button', { name: 'Select' })).toBeTruthy()
+  })
+
+  it('turns several picked connections on at once, and leaves the rest alone', async () => {
+    install()
+    const { ConnectorsScreen } = await import('../ConnectorsScreen')
+    const user = userEvent.setup()
+    render(<ConnectorsScreen />)
+
+    await user.click(await screen.findByRole('button', { name: 'Select' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Bug tracker' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Wiki' }))
+    expect(screen.getByText('2 selected')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: 'Turn on' }))
+    await waitFor(() => expect(enabledOf('Bug tracker')).toBe(1))
+    expect(enabledOf('Wiki')).toBe(1)
+    expect(enabledOf('Team notes')).toBe(1)
+    // The picking ends once it is done.
+    await waitFor(() => expect(screen.queryByText(/selected$/)).toBeNull())
+  })
+
+  it('Select all then Turn off turns every connection off', async () => {
+    install()
+    const { ConnectorsScreen } = await import('../ConnectorsScreen')
+    const user = userEvent.setup()
+    render(<ConnectorsScreen />)
+
+    await user.click(await screen.findByRole('button', { name: 'Select' }))
+    await user.click(screen.getByRole('button', { name: 'Select all' }))
+    await user.click(screen.getByRole('button', { name: 'Turn off' }))
+    await waitFor(() => expect(rows.every((r) => r.enabled === 0)).toBe(true))
+  })
+})
