@@ -143,6 +143,17 @@ const LOGO_SLUGS: Record<string, string> = {
 
 /** Where a custom server lives, in a word: its host for a web server, its program for a local one.
  *  The full address (paths, query strings) and argument list stay in Edit. */
+/**
+ * A connection whose catalog entry is still a preview stays off: no switch, no bulk on.
+ * A verified internal local provider can supply working tools without that third-party server.
+ */
+function isPreviewOnly(c: Pick<Connector, 'name' | 'tools' | 'url'>): boolean {
+  const cat = CONNECTOR_CATALOG.find((x) => x.name === c.name)
+  return (
+    cat != null && !cat.ready && !(c.tools && c.tools !== '[]' && c.url?.startsWith('offgrid-'))
+  )
+}
+
 function serverHost(connector: Pick<Connector, 'transport' | 'url' | 'command'>): string {
   if (connector.transport === 'http') {
     try {
@@ -613,6 +624,9 @@ export function ConnectorsScreen(): ReactElement {
   const [selecting, setSelecting] = useState(false)
   const [picked, setPicked] = useState<Set<number>>(() => new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
+  const switchable = items.filter((c) => !isPreviewOnly(c))
+  // Picked rows that still exist: a connection removed meanwhile no longer counts.
+  const pickedCount = switchable.filter((c) => picked.has(c.id)).length
   const pick = (id: number, on: boolean): void =>
     setPicked((prev) => {
       const next = new Set(prev)
@@ -627,7 +641,11 @@ export function ConnectorsScreen(): ReactElement {
   const setPickedEnabled = async (enabled: boolean): Promise<void> => {
     setBulkBusy(true)
     try {
-      await Promise.all([...picked].map((id) => api.mcpSetEnabled?.(id, enabled)))
+      // Only what can be switched: a preview connection never turns on from here.
+      const ids = new Set(switchable.map((c) => c.id))
+      await Promise.all(
+        [...picked].filter((id) => ids.has(id)).map((id) => api.mcpSetEnabled?.(id, enabled))
+      )
     } finally {
       setBulkBusy(false)
       endSelecting()
@@ -1326,26 +1344,26 @@ export function ConnectorsScreen(): ReactElement {
                     <h2 className="flex-1 text-[11px] uppercase tracking-widest text-neutral-500">
                       Connected
                     </h2>
-                    {items.length > 1 &&
+                    {(switchable.length > 1 || selecting) &&
                       (selecting ? (
                         <>
-                          <span className="text-xs text-neutral-500">{picked.size} selected</span>
+                          <span className="text-xs text-neutral-500">{pickedCount} selected</span>
                           <button
                             type="button"
                             onClick={() =>
                               setPicked(
-                                picked.size === items.length
+                                pickedCount === switchable.length
                                   ? new Set()
-                                  : new Set(items.map((c) => c.id))
+                                  : new Set(switchable.map((c) => c.id))
                               )
                             }
                             className="rounded-md px-2 py-1 text-xs text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
                           >
-                            {picked.size === items.length ? 'Select none' : 'Select all'}
+                            {pickedCount === switchable.length ? 'Select none' : 'Select all'}
                           </button>
                           <button
                             type="button"
-                            disabled={picked.size === 0 || bulkBusy}
+                            disabled={pickedCount === 0 || bulkBusy}
                             onClick={() => void setPickedEnabled(false)}
                             className="rounded-md border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
                           >
@@ -1353,7 +1371,7 @@ export function ConnectorsScreen(): ReactElement {
                           </button>
                           <button
                             type="button"
-                            disabled={picked.size === 0 || bulkBusy}
+                            disabled={pickedCount === 0 || bulkBusy}
                             onClick={() => void setPickedEnabled(true)}
                             className="rounded-md bg-green-500 px-2 py-1 text-xs text-neutral-950 hover:bg-green-400 disabled:opacity-40"
                           >
@@ -1392,12 +1410,7 @@ export function ConnectorsScreen(): ReactElement {
                       <AnimatePresence initial={false}>
                         {items.map((c) => {
                           const cat = CONNECTOR_CATALOG.find((x) => x.name === c.name)
-                          // Preview catalog entries stay disabled. A verified internal local provider
-                          // can supply working tools without that catalog's third-party server.
-                          const notReady =
-                            cat != null &&
-                            !cat.ready &&
-                            !(c.tools && c.tools !== '[]' && c.url?.startsWith('offgrid-'))
+                          const notReady = isPreviewOnly(c)
                           return (
                             <motion.div
                               key={c.id}
@@ -1408,7 +1421,8 @@ export function ConnectorsScreen(): ReactElement {
                               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
                               className={`flex w-full items-center gap-3 pr-3 transition-colors hover:bg-neutral-800/40 ${notReady ? 'opacity-55' : ''}`}
                             >
-                              {selecting && (
+                              {selecting && notReady && <span className="w-7 pl-3" />}
+                              {selecting && !notReady && (
                                 <span className="pl-3">
                                   <Checkbox
                                     aria-label={`Select ${c.name}`}
@@ -1420,7 +1434,9 @@ export function ConnectorsScreen(): ReactElement {
                               <button
                                 type="button"
                                 onClick={() =>
-                                  selecting ? pick(c.id, !picked.has(c.id)) : openDetail(c)
+                                  selecting && !notReady
+                                    ? pick(c.id, !picked.has(c.id))
+                                    : openDetail(c)
                                 }
                                 className="flex min-w-0 flex-1 items-center gap-3 py-2 pl-3 text-left"
                               >

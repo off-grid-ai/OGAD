@@ -11,6 +11,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
+import { CONNECTIONS_CHANGED_EVENT } from '../useQuickConnection'
 
 afterEach(() => cleanup())
 
@@ -82,6 +83,7 @@ describe('Connected list: On/Off at a glance', () => {
 
   it('turns several picked connections on at once, and leaves the rest alone', async () => {
     install()
+    rows.find((r) => r.name === 'Team notes')!.enabled = 0
     const { ConnectorsScreen } = await import('../ConnectorsScreen')
     const user = userEvent.setup()
     render(<ConnectorsScreen />)
@@ -94,7 +96,8 @@ describe('Connected list: On/Off at a glance', () => {
     await user.click(screen.getByRole('button', { name: 'Turn on' }))
     await waitFor(() => expect(enabledOf('Bug tracker')).toBe(1))
     expect(enabledOf('Wiki')).toBe(1)
-    expect(enabledOf('Team notes')).toBe(1)
+    // Not picked, so untouched.
+    expect(enabledOf('Team notes')).toBe(0)
     // The picking ends once it is done.
     await waitFor(() => expect(screen.queryByText(/selected$/)).toBeNull())
   })
@@ -109,5 +112,37 @@ describe('Connected list: On/Off at a glance', () => {
     await user.click(screen.getByRole('button', { name: 'Select all' }))
     await user.click(screen.getByRole('button', { name: 'Turn off' }))
     await waitFor(() => expect(rows.every((r) => r.enabled === 0)).toBe(true))
+  })
+
+  it('a preview connection gets no switch and is never turned on by Select all', async () => {
+    install()
+    // Discord is in the catalog as a preview: not ready yet.
+    rows.push({ ...row(4, 'Discord', 0), url: 'https://discord.example.test/mcp' })
+    const { ConnectorsScreen } = await import('../ConnectorsScreen')
+    const user = userEvent.setup()
+    render(<ConnectorsScreen />)
+
+    await user.click(await screen.findByRole('button', { name: 'Select' }))
+    expect(screen.queryByRole('switch', { name: 'Discord on' })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: 'Select Discord' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Select all' }))
+    await user.click(screen.getByRole('button', { name: 'Turn on' }))
+    await waitFor(() => expect(enabledOf('Wiki')).toBe(1))
+    expect(enabledOf('Discord')).toBe(0)
+  })
+
+  it('keeps Done in reach when only one connection is left while selecting', async () => {
+    install()
+    const { ConnectorsScreen } = await import('../ConnectorsScreen')
+    const user = userEvent.setup()
+    render(<ConnectorsScreen />)
+
+    await user.click(await screen.findByRole('button', { name: 'Select' }))
+    // Two connections go away elsewhere (another screen removed them); the list reloads.
+    rows.splice(1, 2)
+    window.dispatchEvent(new Event(CONNECTIONS_CHANGED_EVENT))
+    await waitFor(() => expect(screen.queryByText('Wiki')).toBeNull())
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.getByRole('switch', { name: 'Team notes on' })).toBeTruthy()
   })
 })
