@@ -16,6 +16,9 @@ export function setupArtifactPreviewIpc(): void {
         trackedOwners.delete(ownerId)
         revokeArtifactPreviewsForOwner(ownerId)
       })
+      // A crashed page is loaded again in the same WebContents, so its cleanup never ran:
+      // its previews go with the crash, or they would count against it forever.
+      event.sender.on('render-process-gone', () => revokeArtifactPreviewsForOwner(ownerId))
     }
     return createArtifactPreview(documentHtml, ownerId)
   })
