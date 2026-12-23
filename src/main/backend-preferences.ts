@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { normalizeBackendPreference } from '@offgrid/models'
 import { clearDemotions, invalidateBackendFacts } from './backend-facts-cache'
 import { getSetting, saveSetting } from './database'
@@ -16,7 +17,21 @@ export function getBackendPreferences(): BackendPreferences {
   return normalizeBackendPreferences(getSetting<unknown>(KEY, {}), process.platform)
 }
 
+/** One request's backend choice (a /v1/run plan or pin); the saved setting is untouched. */
+const requestPreference = new AsyncLocalStorage<{ modality: BackendModality; preference: BackendPreference }>()
+
+/** Run `fn` with `modality` set to `preference` for this request only. */
+export function withRequestBackendPreference<T>(
+  modality: BackendModality,
+  preference: BackendPreference,
+  fn: () => T
+): T {
+  return requestPreference.run({ modality, preference }, fn)
+}
+
 export function getBackendPreference(modality: BackendModality): BackendPreference {
+  const scoped = requestPreference.getStore()
+  if (scoped?.modality === modality) return scoped.preference
   return getBackendPreferences()[modality]
 }
 
