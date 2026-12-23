@@ -57,6 +57,7 @@ import {
   type ThinkingSupport
 } from '@offgrid/models'
 import { liveMemory } from './runtime-manager'
+import { ranOnLabel } from './llm/ran-on-label'
 import { filesMB } from './model-footprint'
 import { cudaVramMB } from './llm/vram-probe'
 import { slotInput } from './llm/settings-math'
@@ -316,6 +317,8 @@ export class LLMService {
   /** When the current engine started loading, for the first-load notice. */
   private loadingSince: number | undefined
   private backendFallbackReason: string | undefined
+  /** The backend the ladder put first for the loaded model (OGAI-E: the plan a reply is reported against). */
+  private plannedBackend: string | undefined
   // A model selection is durable as soon as the manager writes active-model.json, but
   // replacing llama-server while it is answering destroys the user's in-flight turn.
   // LLMService owns that process, so it also owns the handoff: admitted generations
@@ -718,6 +721,11 @@ export class LLMService {
         : {}),
       ...(this.isStarting() && this.loadingSince ? { loadingSince: this.loadingSince } : {})
     }
+  }
+
+  /** OGAI-E: the reply label, naming the plan when the engine ran somewhere else. */
+  ranOnLabel(): string | null {
+    return ranOnLabel(this.activeAccelerator(), this.plannedBackend)
   }
 
   activeAccelerator(): EngineAccelerator | null {
@@ -1697,13 +1705,21 @@ export class LLMService {
         ? [{ path: ogaiEServer, backend: 'cpu', cpuOnly: true }]
         : []
       : await nativeLadder('llm', undefined, getBackendPreference('llm'), requiresPrism)
+    this.plannedBackend = serverPaths[0]
+      ? serverPaths[0].cpuOnly
+        ? 'cpu'
+        : serverPaths[0].backend
+      : undefined
     this.backendFallbackReason =
       serverPaths[0]?.cpuOnly && this.recoveryModel && this.hasDeviceFault()
         ? 'The GPU stopped responding.'
         : undefined
     const candidates = ogaiEPack ? [] : await engineCandidates('llm', undefined, requiresPrism)
     const firstGpu = candidates.find((candidate) => candidate.backend !== 'cpu')
-    if (!ogaiEPack && (serverPaths[0]?.cpuOnly || (firstGpu && serverPaths[0]?.path !== firstGpu.id))) {
+    if (
+      !ogaiEPack &&
+      (serverPaths[0]?.cpuOnly || (firstGpu && serverPaths[0]?.path !== firstGpu.id))
+    ) {
       const skipped = candidates.find(
         (candidate) => candidate.backend !== 'cpu' && !candidate.usable
       )
@@ -1711,7 +1727,9 @@ export class LLMService {
     }
     if (!serverPaths.length) {
       if (ogaiEPack) {
-        throw new Error('This model is an OGAI-E pack and needs the OGAI-E engine, which is missing from this build.')
+        throw new Error(
+          'This model is an OGAI-E pack and needs the OGAI-E engine, which is missing from this build.'
+        )
       }
       if (requiresPrism) {
         throw new Error(
@@ -2578,7 +2596,11 @@ export class LLMService {
         const message = data.choices?.[0]?.message
         const content = message?.content ?? ''
         const reasoning = message?.reasoning_content?.trim() ?? ''
-        if ((opts.enableThinking || opts.keepThought) && reasoning && !/<think\b[^>]*>/i.test(content)) {
+        if (
+          (opts.enableThinking || opts.keepThought) &&
+          reasoning &&
+          !/<think\b[^>]*>/i.test(content)
+        ) {
           return `<think>${reasoning}</think>\n${content}`
         }
         return content
@@ -2597,7 +2619,7 @@ export class LLMService {
     message: string,
     images: string[] = [],
     onDelta: (text: string, kind: 'content' | 'reasoning') => void,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     opts: { temperature?: number; thinking?: boolean; signal?: AbortSignal } = {},
     maxTokens?: number,
     timeoutMs?: number
@@ -2666,7 +2688,7 @@ export class LLMService {
           return {
             ...withContextMetrics(result, messages, {
               contextWindowTokens: await this.contextWindow(),
-              computeBackend: this.activeAccelerator()
+              computeBackend: this.ranOnLabel()
             }),
             maxTokens: resolvedMaxTokens
           }
@@ -2788,7 +2810,7 @@ export class LLMService {
           return withContextMetrics(result, messages, {
             contextWindowTokens: await this.contextWindow(),
             tools: opts.tools,
-            computeBackend: this.activeAccelerator()
+            computeBackend: this.ranOnLabel()
           })
         } finally {
           this.finishGeneration()
