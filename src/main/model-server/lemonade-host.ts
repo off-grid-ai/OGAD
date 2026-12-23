@@ -22,7 +22,14 @@ const LEMONADE_ROUTES: Partial<Record<EngineType, string>> = {
 export async function lemonadeInfo(host: LemonadeHost): Promise<LemonadeSystemInfo | undefined> {
   try {
     const res = await fetch(`${host.url}/api/v1/system-info`)
-    return res.ok ? ((await res.json()) as LemonadeSystemInfo) : undefined
+    if (!res.ok) return undefined
+    const info = (await res.json()) as LemonadeSystemInfo
+    // Its config decides which backend a recipe really runs on; without it every installed one looks usable.
+    const config = await fetch(`${host.url}/internal/config`).then(
+      (r) => (r.ok ? (r.json() as Promise<Record<string, unknown>>) : undefined),
+      () => undefined
+    )
+    return config ? { ...info, config } : info
   } catch {
     return undefined
   }
