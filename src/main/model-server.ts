@@ -1351,7 +1351,11 @@ function engineRunDeps(): EngineRunDeps {
     readJson,
     captureRanOn: withRanOnCapture,
     userPreference: getBackendPreference,
-    withPreference: withRequestBackendPreference
+    withPreference: withRequestBackendPreference,
+    // Lemonade beside the app (OGAI-E second host): opt-in by its address.
+    ...(process.env.OFFGRID_LEMONADE_URL
+      ? { lemonade: { url: process.env.OFFGRID_LEMONADE_URL } }
+      : {})
   }
 }
 
@@ -3015,8 +3019,10 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
         }
 
         // OGAI-E: one request shape for every type, routed by the shared engine router.
-        if (url === '/v1/run' && method === 'POST') return void handleRun(req, res, rid, engineRunDeps())
-        if (url === '/v1/engines' && method === 'GET') return void handleEngines(res, engineRunDeps())
+        if (url === '/v1/run' && method === 'POST')
+          return void handleRun(req, res, rid, engineRunDeps())
+        if (url === '/v1/engines' && method === 'GET')
+          return void handleEngines(res, engineRunDeps())
         if (url === '/v1/embeddings' && method === 'POST')
           return void handleEmbeddings(req, res, rid)
         if (url === '/v1/audio/transcriptions' && method === 'POST')

@@ -16,6 +16,10 @@ import {
   DESKTOP_ENGINE_TYPES as DESKTOP_TYPES,
   backendPreferenceFor as preferenceFor,
   desktopEngines,
+  lemonadeEngines,
+  mergeHosts,
+  ownEnginesFirst,
+  type HostEngines,
   isDesktopEngineType as isDesktopType,
   reportedDevice,
   engineRanOn,
@@ -23,6 +27,8 @@ import {
   unsizedModel,
   type DesktopEngineType as DesktopType
 } from '@offgrid/models'
+
+import { lemonadeInfo, runOnLemonade, type LemonadeHost } from './lemonade-host'
 
 const desktopModel = (type: DesktopType, id: string): EngineModel =>
   unsizedModel(type, id, DESKTOP_TYPES[type].format)
@@ -54,6 +60,17 @@ export interface EngineRunDeps {
   userPreference: (modality: BackendModality) => BackendPreference
   /** Runs fn with one modality's backend setting replaced for this request only. */
   withPreference: <T>(modality: BackendModality, preference: BackendPreference, fn: () => T) => T
+  /** Lemonade, when it runs beside the app: a second host the router can plan onto. */
+  lemonade?: LemonadeHost
+}
+
+/** Every engine this machine offers: the desktop scan, plus Lemonade's own probe when it runs. */
+async function machineEngines(
+  deps: EngineRunDeps
+): Promise<{ all: HostEngines; own: HostEngines }> {
+  const own = desktopEngines(await deps.facts())
+  const info = deps.lemonade ? await lemonadeInfo(deps.lemonade) : undefined
+  return { all: info ? mergeHosts(own, lemonadeEngines(info)) : own, own }
 }
 
 export type RanOn = EngineRanOn
@@ -74,13 +91,13 @@ function error(
 
 /** GET /v1/engines: every runtime and device this machine has, what is unusable and why, and each type's plan. */
 export async function handleEngines(res: http.ServerResponse, deps: EngineRunDeps): Promise<void> {
-  const engines = desktopEngines(await deps.facts())
+  const { all: engines, own } = await machineEngines(deps)
   const plans = Object.fromEntries(
     (Object.keys(DESKTOP_TYPES) as DesktopType[]).map((type) => {
-      const plan = planRoute(
-        { type, model: '', input: {} },
-        { ...engines, model: desktopModel(type, '') }
-      )
+      const plan = planRoute(ownEnginesFirst({ type, model: '', input: {} }, own), {
+        ...engines,
+        model: desktopModel(type, '')
+      })
       return [
         type,
         {
@@ -326,9 +343,12 @@ export async function handleRun(
         : `Field "type" must be one of: ${Object.keys(DESKTOP_TYPES).join(', ')}.`
     )
   }
-  const request = engineRequest(type, body, deps.userPreference(DESKTOP_TYPES[type].modality))
+  const { all: engines, own } = await machineEngines(deps)
+  const request = ownEnginesFirst(
+    engineRequest(type, body, deps.userPreference(DESKTOP_TYPES[type].modality)),
+    own
+  )
   const model = request.model
-  const engines = desktopEngines(await deps.facts())
   const plan = planRoute(request, { ...engines, model: desktopModel(type, model) })
   const step = plan.steps[0]
   if (!step) {
@@ -339,6 +359,10 @@ export async function handleRun(
   }
   const pinned = !plan.allowFallbacks
   const { modality } = DESKTOP_TYPES[type]
+  if (step.runtime === 'lemonade' && deps.lemonade) {
+    const payload = { ...request.input, ...(model ? { model } : {}) }
+    return runOnLemonade(deps.lemonade, step, type, payload, pinned, res)
+  }
   if (pinned && type === 'chat') {
     const loaded = reportedDevice(deps.chatBackend())
     if (loaded && loaded !== step.device) {
