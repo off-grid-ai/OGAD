@@ -1,0 +1,126 @@
+// Settings > Model > Engines on this computer: the OGAI-E engine report (the same one GET /v1/engines
+// serves), read-only. Which engine does each job, on which chips, and why the rest cannot be used here.
+
+import { useEffect, useState } from 'react'
+import { backendReasonText, type BackendReason } from '@offgrid/models'
+import type { EnginesReport } from '../../../shared/engines-report'
+
+const RUNTIMES: Record<string, string> = {
+  'llama.cpp': 'llama.cpp',
+  onnxruntime: 'ONNX Runtime',
+  'sd.cpp': 'stable-diffusion.cpp',
+  'whisper.cpp': 'whisper.cpp',
+  lemonade: 'Lemonade'
+}
+const JOBS: Record<string, string> = {
+  chat: 'Chat',
+  embed: 'Search index',
+  image: 'Images',
+  stt: 'Speech to text',
+  tts: 'Voice'
+}
+const DEVICES: Record<string, string> = {
+  cuda: 'CUDA',
+  vulkan: 'Vulkan',
+  metal: 'Metal',
+  cpu: 'CPU',
+  ane: 'Neural Engine',
+  directml: 'DirectML',
+  webgpu: 'WebGPU',
+  rocm: 'ROCm'
+}
+const KNOWN_REASONS = new Set([
+  'needs-pack',
+  'driver-too-old',
+  'no-device',
+  'not-installed',
+  'failed-this-session',
+  'probe-failed',
+  'not-verified'
+])
+
+// Chips an OS never has: listing them as "not used here" is noise (Metal on Linux).
+const NEVER_ON: Record<string, string[]> = {
+  linux: ['metal', 'ane', 'directml'],
+  win32: ['metal', 'ane'],
+  darwin: ['cuda', 'rocm', 'directml']
+}
+
+const name = (map: Record<string, string>, key: string): string => map[key] ?? key
+
+function reasonText(reason: {
+  code: string
+  detail?: string
+  have?: string
+  need?: string
+}): string {
+  if (reason.detail) return reason.detail
+  return KNOWN_REASONS.has(reason.code) ? backendReasonText(reason as BackendReason) : reason.code
+}
+
+export function EnginesSection(): React.ReactElement {
+  const [report, setReport] = useState<EnginesReport | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const api = (window as unknown as { api?: { engines?: () => Promise<EnginesReport> } }).api
+    if (typeof api?.engines !== 'function') return
+    let live = true
+    api
+      .engines()
+      .then((value) => live && setReport(value))
+      .catch(() => live && setFailed(true))
+    return () => {
+      live = false
+    }
+  }, [])
+
+  if (failed) return <p className="text-xs text-neutral-400">The engine list could not be read.</p>
+  if (!report) return <p className="text-xs text-neutral-500">Checking this computer…</p>
+  const rows = report.runtimes.filter((row) => row.devices.length > 0)
+  const platform = (window as unknown as { api?: { platform?: string } }).api?.platform ?? ''
+  const notUsed = report.unavailable.filter((u) => !(NEVER_ON[platform] ?? []).includes(u.device))
+  return (
+    <div className="mb-4 space-y-3" data-testid="engines-section">
+      <table className="w-full text-left text-xs">
+        <thead>
+          <tr className="font-mono text-[11px] uppercase tracking-wide text-neutral-500">
+            <th className="py-1 pr-3 font-normal">Engine</th>
+            <th className="py-1 pr-3 font-normal">Does</th>
+            <th className="py-1 font-normal">Runs on</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr
+              key={`${row.runtime}-${row.types.join()}`}
+              className="border-t border-neutral-800/70"
+            >
+              <td className="py-1.5 pr-3 text-neutral-200">{name(RUNTIMES, row.runtime)}</td>
+              <td className="py-1.5 pr-3 text-neutral-300">
+                {row.types.map((t) => name(JOBS, t)).join(', ')}
+              </td>
+              <td className="py-1.5 text-neutral-300">
+                {row.devices.map((d) => name(DEVICES, d)).join(', ')}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {notUsed.length > 0 ? (
+        <div>
+          <p className="mb-1 font-mono text-[11px] uppercase tracking-wide text-neutral-500">
+            Not used here
+          </p>
+          <ul className="space-y-0.5 text-xs text-neutral-400">
+            {notUsed.map((u) => (
+              <li key={`${u.runtime}-${u.device}`}>
+                {name(DEVICES, u.device)} for {u.types.map((t) => name(JOBS, t)).join(', ')} (
+                {name(RUNTIMES, u.runtime)}): {reasonText(u.reason)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  )
+}

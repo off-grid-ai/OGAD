@@ -1,3 +1,4 @@
+import { EnginesSection } from './EnginesSection'
 import { useEffect, useRef, useState } from 'react'
 import { translate } from '@offgrid/i18n'
 import { Button } from './ui/button'
@@ -240,9 +241,10 @@ export function Settings({
 
             <SettingsCard
               title="Engines"
-              summary="Keep chat, image, video and transcription engines current, and manage GPU components."
+              summary="Which engine does each job on which chip, keeping them current, and GPU components."
               delay={0.135}
             >
+              <EnginesSection />
               <PerformancePackPanel showUnavailable />
               <EngineUpdatesSection />
             </SettingsCard>
