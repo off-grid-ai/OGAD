@@ -38,7 +38,13 @@ function deps(over: Partial<EngineRunDeps> = {}): EngineRunDeps {
   const cuda = engineHandler('CUDA')
   return {
     facts: async () => linuxBox,
-    handlers: { chat: cuda, embed: engineHandler('CPU'), image: cuda, stt: cuda, tts: engineHandler('CPU (ExecuTorch)', 'executorch') },
+    handlers: {
+      chat: cuda,
+      embed: engineHandler('CPU'),
+      image: cuda,
+      stt: cuda,
+      tts: engineHandler('CPU (ExecuTorch)', 'executorch')
+    },
     chatBackend: () => 'CUDA',
     readJson: async (req) => {
       const chunks: Buffer[] = []
@@ -54,6 +60,18 @@ function deps(over: Partial<EngineRunDeps> = {}): EngineRunDeps {
 
 let server: http.Server | undefined
 afterEach(() => server?.close())
+
+/** A voice handler: synthesises in the request log first, then sends audio bytes, as the speech route does. */
+const audioHandler =
+  (backend: string, engine: string) =>
+  async (_req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
+    await recordAIRequest({ modality: 'tts', source: 'engine-run test' }, async (log) => {
+      log.update({ backend, metrics: { engine } })
+      return { ok: true }
+    })
+    res.writeHead(200, { 'content-type': 'audio/wav' })
+    res.end(Buffer.from('RIFF'))
+  }
 
 async function call(
   path: string,
@@ -71,12 +89,23 @@ async function call(
     headers: { 'content-type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) })
   })
-  return { status: res.status, json: (await res.json()) as Record<string, unknown> }
+  const text = await res.text()
+  let json: Record<string, unknown> = {}
+  try {
+    json = JSON.parse(text) as Record<string, unknown>
+  } catch {
+    json = { headers: Object.fromEntries(res.headers.entries()) }
+  }
+  return { status: res.status, json }
 }
 
 describe('POST /v1/run', () => {
   it('runs chat on the planned device and says where it ran', async () => {
-    const { status, json } = await call('/v1/run', { type: 'chat', input: { messages: [] } }, deps())
+    const { status, json } = await call(
+      '/v1/run',
+      { type: 'chat', input: { messages: [] } },
+      deps()
+    )
     expect(status).toBe(200)
     expect(json.ran_on).toMatchObject({ runtime: 'llama.cpp', device: 'cuda', fallback_from: [] })
   })
@@ -89,13 +118,21 @@ describe('POST /v1/run', () => {
   })
 
   it('refuses a pin the machine cannot meet, with what it ruled out', async () => {
-    const { status, json } = await call('/v1/run', { type: 'tts', device: 'cuda', input: {} }, deps())
+    const { status, json } = await call(
+      '/v1/run',
+      { type: 'tts', device: 'cuda', input: {} },
+      deps()
+    )
     expect(status).toBe(422)
     expect(Array.isArray((json.error as { rejected: unknown[] }).rejected)).toBe(true)
   })
 
   it('refuses a CPU pin while the chat model is loaded on CUDA, never swaps silently', async () => {
-    const { status, json } = await call('/v1/run', { type: 'chat', device: 'cpu', input: {} }, deps())
+    const { status, json } = await call(
+      '/v1/run',
+      { type: 'chat', device: 'cpu', input: {} },
+      deps()
+    )
     expect(status).toBe(409)
     expect((json.error as { type: string }).type).toBe('engine_pin_not_met')
   })
@@ -105,13 +142,49 @@ describe('POST /v1/run', () => {
     expect((await call('/v1/run', { type: 'nonsense', input: {} }, deps())).status).toBe(400)
   })
 
-  it('lets the person\'s backend setting lead an unpinned request', async () => {
+  it("lets the person's backend setting lead an unpinned request", async () => {
     const { json } = await call(
       '/v1/run',
       { type: 'chat', input: {} },
-      deps({ userPreference: () => 'vulkan', chatBackend: () => 'Vulkan', handlers: { ...deps().handlers, chat: engineHandler('Vulkan') } })
+      deps({
+        userPreference: () => 'vulkan',
+        chatBackend: () => 'Vulkan',
+        handlers: { ...deps().handlers, chat: engineHandler('Vulkan') }
+      })
     )
-    expect(json.ran_on).toMatchObject({ device: 'vulkan', planned: { device: 'vulkan' }, fallback_from: [] })
+    expect(json.ran_on).toMatchObject({
+      device: 'vulkan',
+      planned: { device: 'vulkan' },
+      fallback_from: []
+    })
+  })
+})
+
+describe('POST /v1/run, audio replies', () => {
+  const voiceFell = (): EngineRunDeps =>
+    deps({ handlers: { ...deps().handlers, tts: audioHandler('CPU (ExecuTorch)', 'executorch') } })
+
+  it('says on the headers which engine made the audio, and the move', async () => {
+    const { status, json } = await call(
+      '/v1/run',
+      { type: 'tts', input: { input: 'hi' } },
+      voiceFell()
+    )
+    expect(status).toBe(200)
+    expect(json.headers).toMatchObject({
+      'x-ogai-ran-runtime': 'executorch',
+      'x-ogai-fallback-from': 'onnxruntime/cpu'
+    })
+  })
+
+  it('refuses audio from another engine when the request pinned ONNX', async () => {
+    const { status, json } = await call(
+      '/v1/run',
+      { type: 'tts', engine: 'onnxruntime', input: { input: 'hi' } },
+      voiceFell()
+    )
+    expect(status).toBe(409)
+    expect((json.error as { type: string }).type).toBe('engine_pin_not_met')
   })
 })
 
@@ -119,6 +192,8 @@ describe('GET /v1/engines', () => {
   it('lists usable engines and keeps the unusable ones with their reason', async () => {
     const { status, json } = await call('/v1/engines', undefined, deps())
     expect(status).toBe(200)
-    expect(json.unavailable).toContainEqual(expect.objectContaining({ runtime: 'onnxruntime', device: 'cuda' }))
+    expect(json.unavailable).toContainEqual(
+      expect.objectContaining({ runtime: 'onnxruntime', device: 'cuda' })
+    )
   })
 })

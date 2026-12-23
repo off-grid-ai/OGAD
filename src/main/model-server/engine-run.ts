@@ -174,6 +174,26 @@ function ranOnFor(step: RouteStep, records: RanOnRecord[]): RanOn {
  * JSON replies get a `ran_on` field; streams and binary replies get the plan in headers (what ran is
  * then in the request log). A pinned request that ran somewhere else becomes a 409, never a quiet answer.
  */
+function pinMoved(step: RouteStep, ran: RanOn): Record<string, unknown> {
+  return {
+    error: {
+      message: `Pinned to ${step.runtime} on ${step.device}, but it ran on ${ran.runtime} on ${ran.device}.`,
+      type: 'engine_pin_not_met'
+    }
+  }
+}
+
+/** Where a reply without a JSON body ran, once the engine has said so; nothing is claimed before that. */
+function ranHeaders(ran: RanOn): Record<string, string> {
+  if (ran.device === 'unknown') return {}
+  const moved = ran.fallback_from[0]
+  return {
+    'x-ogai-ran-runtime': ran.runtime,
+    'x-ogai-ran-device': ran.device,
+    ...(moved ? { 'x-ogai-fallback-from': `${moved.runtime}/${moved.device}` } : {})
+  }
+}
+
 function reportingResponse(
   res: http.ServerResponse,
   plan: RoutePlan,
@@ -187,6 +207,7 @@ function reportingResponse(
   const write = res.write.bind(res) as (chunk: unknown, ...rest: unknown[]) => boolean
   const end = res.end.bind(res) as (chunk?: unknown, ...rest: unknown[]) => http.ServerResponse
   let held: { status: number; headers: http.OutgoingHttpHeaders } | undefined
+  let refused = false
   const chunks: Buffer[] = []
   const planned = { 'x-ogai-planned-runtime': step.runtime, 'x-ogai-planned-device': step.device }
   const isJson = (headers: http.OutgoingHttpHeaders = {}): boolean =>
@@ -198,18 +219,31 @@ function reportingResponse(
   res.writeHead = ((status: number, ...rest: unknown[]) => {
     const headers = (rest.find((value) => value && typeof value === 'object') ??
       {}) as http.OutgoingHttpHeaders
-    if (isJson(headers)) held = { status, headers }
-    else writeHead(status, { ...headers, ...planned })
+    if (isJson(headers)) {
+      held = { status, headers }
+      return res
+    }
+    // Audio and streams: say where it ran when the engine has already reported it (a finished voice
+    // clip has), and refuse a pin that moved, exactly as a JSON reply does.
+    const ran = ranOn()
+    if (!plan.allowFallbacks && ran.fallback_from.length && status < 400) {
+      held = { status: 409, headers: { 'content-type': 'application/json' } }
+      refused = true
+      chunks.push(Buffer.from(JSON.stringify(pinMoved(step, ran))))
+      return res
+    }
+    writeHead(status, { ...headers, ...planned, ...ranHeaders(ran) })
     return res
   }) as typeof res.writeHead
   res.write = ((chunk: unknown, ...rest: unknown[]) => {
     if (!held) return write(chunk, ...rest)
+    if (refused) return true
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
     return true
   }) as typeof res.write
   res.end = ((chunk?: unknown, ...rest: unknown[]) => {
     if (!held) return end(chunk, ...rest)
-    if (chunk !== undefined && typeof chunk !== 'function')
+    if (!refused && chunk !== undefined && typeof chunk !== 'function')
       chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
     const ran = ranOn()
     let status = held.status
@@ -221,12 +255,7 @@ function reportingResponse(
     }
     if (!plan.allowFallbacks && ran.fallback_from.length && status < 400) {
       status = 409
-      body = {
-        error: {
-          message: `Pinned to ${step.runtime} on ${step.device}, but it ran on ${ran.device}.`,
-          type: 'engine_pin_not_met'
-        }
-      }
+      body = pinMoved(step, ran)
     }
     const out = Buffer.from(JSON.stringify({ ...(body as Record<string, unknown>), ran_on: ran }))
     const headers = Object.fromEntries(
