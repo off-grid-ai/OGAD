@@ -6,6 +6,7 @@ import { openFailureStep } from '@/lib/failure-step'
 import { explainFailure } from '@offgrid/failures'
 import { FEATURE_NAMES } from '@offgrid/features'
 import { reportChatInput } from '@renderer/lib/usage-tracker'
+import { isNewChatShortcut } from '@renderer/lib/useNewChatShortcut'
 import { restoredStreamMessage, withRestoredStream } from '@renderer/lib/chat-stream-restore'
 import { stopChatRun } from '@renderer/lib/chat-stop'
 import { observeOwnedRun, type RunEvent } from '@renderer/lib/chat-run-owner'
@@ -61,6 +62,7 @@ import {
   type IncomingSharedFile
 } from '@renderer/lib/sync-hooks'
 import { ChatThinkingBlock } from '../ChatThinkingBlock'
+import { WorkspaceFolderChip } from '../files-terminal/WorkspaceFolderChip'
 import { ChatToolRows } from '../ChatToolRows'
 import { ArtifactCanvas, parseArtifact, type Artifact } from '../ArtifactCanvas'
 import {
@@ -235,6 +237,7 @@ import {
   type RemoteVisionSavedServer
 } from '../../../../shared/remote-vision-server'
 import { announceAssistantActivity, announceAssistantListening } from '../../lib/assistant-activity'
+import { useFeatureSwitchesView } from '../../lib/feature-switches-view'
 import { playChime } from '../../lib/chime'
 import { useReplySound } from '../../lib/reply-sound'
 import type {
@@ -704,15 +707,24 @@ export function MemoryChat({
     [onTaskDetailModeChange, setChatBodyVisibility]
   )
 
-  const [mode, setMode] = useState<ChatMode>('ask')
+  // Features switched off in Settings › Features leave the composer, and no turn uses them.
+  const featureSwitches = useFeatureSwitchesView()
+  const [chosenMode, setMode] = useState<ChatMode>('ask')
+  const mode: ChatMode =
+    (chosenMode === 'image' && !featureSwitches.images) ||
+    (chosenMode === 'video' && !featureSwitches.video)
+      ? 'ask'
+      : chosenMode
   const [showImageOptions, setShowImageOptions] = useState(false)
-  const [imageAvailable, setImageAvailable] = useState(false)
+  const [imageModelReady, setImageAvailable] = useState(false)
+  const imageAvailable = imageModelReady && featureSwitches.images
   const videoController = chatVideo()
   const {
-    available: videoAvailable,
+    available: videoModelReady,
     startImage: videoStartImage,
     job: videoJob
   } = useChatVideoState()
+  const videoAvailable = videoModelReady && featureSwitches.video
   const [videoGenConv, setVideoGenConv] = useState<string | null>(null)
   const videoCancelPendingRef = useRef(new Set<string>())
   const generatingVideo = videoGenConv !== null && videoGenConv === activeConversationId
@@ -768,14 +780,15 @@ export function MemoryChat({
     event.preventDefault()
     projectNameInput.current?.focus()
   }
-  const [toolsOn, setToolsOn] = useState(false)
+  const [assistantChosen, setToolsOn] = useState(false)
+  const toolsOn = assistantChosen && featureSwitches.assistant
   const [toolsEnabled, setToolsEnabled] = useState(true)
   const [assistantGateOpen, setAssistantGateOpen] = useState(false)
   const [connectorsOn, setConnectorsOn] = useState(false)
   const [thinkingEnabled, setThinkingEnabled] = useState(false)
   const [chatVoiceMode, setVoiceMode] = useState(DEFAULT_VOICE_PREFERENCES.voiceMode)
   // God's Chat and Voice modes decide it there; Chat keeps its own saved choice.
-  const voiceMode = god ? god.voiceMode : chatVoiceMode
+  const voiceMode = god ? god.voiceMode : chatVoiceMode && featureSwitches.voiceMode
   // One turn mode (Manual, Auto, Hands-free) for Chat and God alike: Settings > Voice and the
   // voice composer's picker change the same saved choice.
   const [voiceTurnMode, setVoiceTurnMode] = useState<VoiceTurnMode>(
@@ -1909,10 +1922,10 @@ export function MemoryChat({
     setApprovalSetup(null)
   }, [setConvMessages])
 
-  // ⌘T on macOS, Ctrl+T on Windows and Linux: a new chat, like a new browser tab.
+  // ⌘N or ⌘T on macOS, Ctrl+N or Ctrl+T on Windows and Linux: a new chat, like a new browser tab.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 't') return
+      if (!isNewChatShortcut(e)) return
       // In the split view only the pane you are typing in starts the new chat.
       const focusedPane =
         document.activeElement?.closest('[data-chat-pane]')?.getAttribute('data-chat-pane') ??
@@ -2021,7 +2034,9 @@ export function MemoryChat({
     const regen = opts?.regen ?? false
     const turnMode = opts?.modeOverride ?? mode
     // God always acts (it is Pro) and reads every account; Chat's Assistant is per turn.
-    const assistantForTurn = god ? true : (opts?.assistantEnabled ?? toolsOn)
+    const assistantForTurn = god
+      ? true
+      : featureSwitches.assistant && (opts?.assistantEnabled ?? toolsOn)
     if (!regen && opts?.assistantEnabled === undefined) setToolsOn(false)
     // Lock the project for THIS send at send-time, like convId — every attribution
     // below (RAG scope, saved artifacts, generated images) uses it. Reading the live
@@ -4148,6 +4163,8 @@ export function MemoryChat({
     console.log('MemoryChat effect: RAG stream subscription')
     let disposed = false
     const off = window.api.onRagStream((incoming) => {
+      // Files and terminal cards and live output have their own store (workspace-live-store).
+      if (incoming.type === 'workspace') return
       // An early image request belongs to the comic turn waiting for it, not to the stream view.
       if (incoming.type === 'image_request') {
         if (incoming.request)
@@ -4894,7 +4911,7 @@ export function MemoryChat({
       ) : null}
       <div
         role="status"
-        className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-neutral-500"
+        className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-500"
       >
         <TextShimmer as="span">
           {imgProgress || imageJobStage
@@ -4912,7 +4929,7 @@ export function MemoryChat({
           </span>
         ) : null}
       </div>
-      <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-neutral-800">
+      <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-neutral-800">
         <div
           className="h-full bg-green-500 transition-all duration-300"
           style={{
@@ -4987,7 +5004,7 @@ export function MemoryChat({
                   closePanels()
                   setModelPickerOpen(true)
                 }}
-                className={`rounded-md border p-1.5 transition-colors ${modelPickerOpen ? 'border-green-500 text-green-500' : 'border-neutral-800 text-neutral-500 hover:text-neutral-300'}`}
+                className={`rounded-md border p-2 transition-colors ${modelPickerOpen ? 'border-green-500 text-green-500' : 'border-neutral-800 text-neutral-500 hover:text-neutral-300'}`}
                 aria-label="Active models"
               >
                 <Cpu className="h-4 w-4" />
@@ -5005,7 +5022,7 @@ export function MemoryChat({
                   setSettingsInitialTab('model')
                   setSettingsOpen(true)
                 }}
-                className={`rounded-md border p-1.5 transition-colors ${settingsOpen ? 'border-green-500 text-green-500' : 'border-neutral-800 text-neutral-500 hover:text-neutral-300'}`}
+                className={`rounded-md border p-2 transition-colors ${settingsOpen ? 'border-green-500 text-green-500' : 'border-neutral-800 text-neutral-500 hover:text-neutral-300'}`}
                 aria-label="Settings"
               >
                 <Gear className="h-4 w-4" />
@@ -5023,7 +5040,7 @@ export function MemoryChat({
               <button
                 ref={galleryTriggerRef}
                 onClick={openGallery}
-                className={`rounded-md border p-1.5 transition-colors ${showGallery ? 'border-green-500 text-green-500' : 'border-neutral-800 text-neutral-500 hover:text-neutral-300'}`}
+                className={`rounded-md border p-2 transition-colors ${showGallery ? 'border-green-500 text-green-500' : 'border-neutral-800 text-neutral-500 hover:text-neutral-300'}`}
                 aria-label="Gallery"
               >
                 <Images className="h-4 w-4" />
@@ -5038,7 +5055,7 @@ export function MemoryChat({
           <TooltipTrigger asChild>
             <button
               onClick={onToggleSplit}
-              className={`rounded-md border p-1.5 transition-colors ${split ? 'border-green-500 text-green-500' : 'border-neutral-800 text-neutral-500 hover:text-neutral-300'}`}
+              className={`rounded-md border p-2 transition-colors ${split ? 'border-green-500 text-green-500' : 'border-neutral-800 text-neutral-500 hover:text-neutral-300'}`}
               aria-label={split ? 'One chat' : 'Open tabs side by side'}
             >
               {split ? (
@@ -5058,7 +5075,7 @@ export function MemoryChat({
               <button
                 onClick={() => onPaneCountChange(paneCount - 1)}
                 disabled={paneCount <= 2}
-                className="p-1.5 transition-colors hover:text-neutral-300 disabled:opacity-40"
+                className="p-2 transition-colors hover:text-neutral-300 disabled:opacity-40"
                 aria-label="Remove the last pane"
               >
                 <Minus className="h-4 w-4" />
@@ -5074,7 +5091,7 @@ export function MemoryChat({
               <button
                 onClick={() => onPaneCountChange(paneCount + 1)}
                 disabled={paneCount >= 6}
-                className="p-1.5 transition-colors hover:text-neutral-300 disabled:opacity-40"
+                className="p-2 transition-colors hover:text-neutral-300 disabled:opacity-40"
                 aria-label="Add a pane"
               >
                 <Plus className="h-4 w-4" />
@@ -5103,7 +5120,7 @@ export function MemoryChat({
                   onClick={() => {
                     if (Boolean(broadcast) !== shared) onToggleBroadcast()
                   }}
-                  className={`p-1.5 transition-colors ${Boolean(broadcast) === shared ? 'text-green-500' : 'text-neutral-500 hover:text-neutral-300'}`}
+                  className={`p-2 transition-colors ${Boolean(broadcast) === shared ? 'text-green-500' : 'text-neutral-500 hover:text-neutral-300'}`}
                 >
                   <Icon className="h-4 w-4" />
                 </button>
@@ -5156,7 +5173,7 @@ export function MemoryChat({
               <TooltipTrigger asChild>
                 <button
                   onClick={toggleConversationList}
-                  className="rounded-md border border-neutral-800 p-1.5 text-neutral-500 transition-colors hover:border-green-500 hover:text-green-500"
+                  className="rounded-md border border-neutral-800 p-2 text-neutral-500 transition-colors hover:border-green-500 hover:text-green-500"
                   aria-label={conversationsToggleLabel}
                 >
                   <SidebarSimple className="h-4 w-4" />
@@ -5180,7 +5197,7 @@ export function MemoryChat({
             <TooltipTrigger asChild>
               <button
                 onClick={toggleConversationList}
-                className="rounded-md border border-neutral-800 p-1.5 text-neutral-500 transition-colors hover:border-green-500 hover:text-green-500"
+                className="rounded-md border border-neutral-800 p-2 text-neutral-500 transition-colors hover:border-green-500 hover:text-green-500"
                 aria-label={conversationsToggleLabel}
               >
                 <SidebarSimple className="h-4 w-4" />
@@ -5335,7 +5352,7 @@ export function MemoryChat({
                               animate={{ opacity: 1, y: 0 }}
                               exit={{ opacity: 0 }}
                               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-                              className={`group flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors ${active ? 'bg-neutral-800 text-neutral-100' : 'text-neutral-400 hover:bg-neutral-900'}`}
+                              className={`group flex shrink-0 items-center gap-1 rounded-md px-3 py-1 text-xs transition-colors ${active ? 'bg-neutral-800 text-neutral-100' : 'text-neutral-400 hover:bg-neutral-900'}`}
                             >
                               <button
                                 onClick={() => switchConversation(id)}
@@ -5355,7 +5372,7 @@ export function MemoryChat({
                         })}
                       </AnimatePresence>
                       {!activeConversationId && (
-                        <div className="flex shrink-0 items-center rounded-md bg-neutral-800 px-2.5 py-1 text-xs text-neutral-100">
+                        <div className="flex shrink-0 items-center rounded-md bg-neutral-800 px-3 py-1 text-xs text-neutral-100">
                           New chat
                         </div>
                       )}
@@ -5499,7 +5516,7 @@ export function MemoryChat({
                                     <button
                                       key={ex}
                                       onClick={() => sendMessage(ex)}
-                                      className="h-full w-full rounded-md border border-border bg-background px-3 py-2.5 text-left text-xs text-muted-foreground transition-colors hover:border-primary hover:bg-accent hover:text-foreground"
+                                      className="h-full w-full rounded-md border border-border bg-background px-3 py-3 text-left text-xs text-muted-foreground transition-colors hover:border-primary hover:bg-accent hover:text-foreground"
                                     >
                                       {ex}
                                     </button>
@@ -5642,7 +5659,7 @@ export function MemoryChat({
                                   live
                                   thinkingHasContent={false}
                                   thinking={
-                                    <span className="text-[11px]" role="status">
+                                    <span className="text-xs" role="status">
                                       <TextShimmer as="span">
                                         {waitingLabel({ noMemory, hasProject: !!activeProjectId })}
                                       </TextShimmer>
@@ -5679,9 +5696,9 @@ export function MemoryChat({
                     <div className="w-full">
                       {/* Image options (image mode, expandable) */}
                       {mode === 'image' && showImageOptions && (
-                        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-neutral-800 px-3 py-2 text-[11px] text-neutral-500">
+                        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-neutral-800 px-3 py-2 text-xs text-neutral-500">
                           {imgModels.length > 1 && (
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1">
                               Model
                               <SettingsSelect
                                 id="chat-image-model"
@@ -5695,7 +5712,7 @@ export function MemoryChat({
                               />
                             </div>
                           )}
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1">
                             Size
                             <Segmented
                               label="Size"
@@ -5715,7 +5732,7 @@ export function MemoryChat({
                               />
                             )}
                           </div>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1">
                             Steps
                             <ElasticSlider
                               aria-label="Steps"
@@ -5730,7 +5747,7 @@ export function MemoryChat({
                               stepSize={1}
                             />
                           </div>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1">
                             Guidance
                             <ElasticSlider
                               aria-label="Guidance"
@@ -5748,7 +5765,7 @@ export function MemoryChat({
                               formatValue={(value) => value.toFixed(1)}
                             />
                           </div>
-                          <label className="flex items-center gap-1.5">
+                          <label className="flex items-center gap-1">
                             Seed
                             <input
                               value={imgSeed}
@@ -5764,7 +5781,7 @@ export function MemoryChat({
                             className="min-w-[10rem] flex-1 rounded-md border border-neutral-800 bg-neutral-950 px-2 py-1 text-neutral-300 placeholder-neutral-700 outline-none focus:border-green-500"
                           />
                           <label
-                            className="flex items-center gap-1.5"
+                            className="flex items-center gap-1"
                             title="Rewrite your prompt with the local model for richer, more detailed images"
                           >
                             <Checkbox
@@ -5962,7 +5979,7 @@ export function MemoryChat({
                         <PromptInputHeader className="cursor-auto select-auto flex-col items-stretch gap-0 p-0 font-normal text-foreground">
                         <AutoHeight>
                         {attachWarn && (
-                          <div className="mx-3 mt-3 flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-300">
+                          <div className="mx-3 mt-3 flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
                             <WarningCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" weight="fill" />
                             <span className="flex-1">{attachWarn}</span>
                             <button
@@ -6042,7 +6059,7 @@ export function MemoryChat({
                             className="mx-2 mb-2 flex flex-col gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100"
                           >
                             <span>{voiceTurns.error}</span>
-                            <div className="flex items-center gap-2 rounded bg-black/30 py-1 pl-2 pr-1 font-mono text-[11px] text-amber-50">
+                            <div className="flex items-center gap-2 rounded bg-black/30 py-1 pl-2 pr-1 font-mono text-xs text-amber-50">
                               <code className="min-w-0 flex-1 truncate">{voiceTurns.microphoneFix}</code>
                               <CopyButton text={voiceTurns.microphoneFix} />
                             </div>
@@ -6130,7 +6147,7 @@ export function MemoryChat({
                           />
                           </PromptInputBody>
                         )}
-                        <PromptInputFooter className="cursor-auto select-auto flex-wrap gap-x-2 gap-y-2 px-2.5 pb-2.5 pt-1 font-normal text-foreground">
+                        <PromptInputFooter className="cursor-auto select-auto flex-wrap gap-x-2 gap-y-2 px-3 pb-3 pt-1 font-normal text-foreground">
                           {/* Chips wrap to a new line on narrow widths instead of overflowing the composer
                       (the Image chip used to clip off the right edge). */}
                           {/* The chips take the room left of mic and send and wrap inside it; sized to
@@ -6177,7 +6194,9 @@ export function MemoryChat({
                                   </DropdownMenuItem>
                                 )}
                                 {!god && (
-<><DropdownMenuItem
+<>
+{featureSwitches.images ? (
+<DropdownMenuItem
                                   aria-disabled={!imageAvailable}
                                   title={imageAvailable ? undefined : 'Needs an image model. Click to get one.'}
                                   className={imageAvailable ? undefined : 'opacity-50'}
@@ -6185,7 +6204,9 @@ export function MemoryChat({
                                 >
                                   <Sparkles /> Generate image
                                 </DropdownMenuItem>
-                                <DropdownMenuItem
+) : null}
+                                {featureSwitches.video ? (
+<DropdownMenuItem
                                   aria-disabled={Boolean(videoController) && !videoAvailable}
                                   title={
                                     videoController && !videoAvailable
@@ -6197,6 +6218,7 @@ export function MemoryChat({
                                 >
                                   <VideoCamera /> Generate video
                                 </DropdownMenuItem>
+) : null}
                                 {projects.length > 0 ? (
                                   <DropdownMenuSub>
                                     <DropdownMenuSubTrigger>
@@ -6238,6 +6260,7 @@ export function MemoryChat({
                                 >
                                   <Lightning /> Skills
                                 </DropdownMenuItem>
+{featureSwitches.assistant ? (
 <DropdownMenuItem
                                   onSelect={(e) => {
                                     e.preventDefault()
@@ -6251,6 +6274,7 @@ export function MemoryChat({
                                     {toolsOn ? 'On' : 'Off'}
                                   </span>
                                 </DropdownMenuItem>
+) : null}
                                 <DropdownMenuItem
                                   onSelect={(e) => {
                                     e.preventDefault()
@@ -6299,7 +6323,7 @@ export function MemoryChat({
                                   variant="outline"
                                   size="sm"
                                   title="Choose what this chat can draw on: your memory, nothing, or a project"
-                                  className={`h-8 gap-1.5 rounded-full ${activeProjectId || (isPro && !noMemory) ? 'border-green-500 text-primary' : 'text-neutral-400'}`}
+                                  className={`h-8 gap-1 rounded-full ${activeProjectId || (isPro && !noMemory) ? 'border-green-500 text-primary' : 'text-neutral-400'}`}
                                 >
                                   {activeProjectId ? (
                                     <FolderOpen className="h-3.5 w-3.5" />
@@ -6319,7 +6343,7 @@ export function MemoryChat({
                                 className="w-56"
                                 onCloseAutoFocus={focusProjectName}
                               >
-                                <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                                <DropdownMenuLabel className="text-[11px] uppercase tracking-wide text-muted-foreground">
                                   Memory for this chat
                                 </DropdownMenuLabel>
                                 {isPro && (
@@ -6351,7 +6375,7 @@ export function MemoryChat({
                                     className={`flex-1 ${!activeProjectId && noMemory ? 'text-primary' : ''}`}
                                   >
                                     No memory{' '}
-                                    <span className="text-[10px] text-muted-foreground">
+                                    <span className="text-xs text-muted-foreground">
                                       · plain chat
                                     </span>
                                   </span>
@@ -6362,7 +6386,7 @@ export function MemoryChat({
                                 {projects.length > 0 && (
                                   <>
                                     <DropdownMenuSeparator />
-                                    <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                                    <DropdownMenuLabel className="text-[11px] uppercase tracking-wide text-muted-foreground">
                                       Project memory
                                     </DropdownMenuLabel>
                                     {/* About eight projects, then it scrolls: the choices above and
@@ -6409,7 +6433,7 @@ export function MemoryChat({
                                 size="sm"
                                 onClick={() => openModelsTab('chat')}
                                 title="No chat model yet."
-                                className="h-8 gap-1.5 rounded-full border-amber-500/40 text-amber-300"
+                                className="h-8 gap-1 rounded-full border-amber-500/40 text-amber-300"
                               >
                                 <Cpu className="h-3.5 w-3.5 shrink-0" /> Get a model
                               </Button>
@@ -6422,7 +6446,7 @@ export function MemoryChat({
                                     variant="outline"
                                     size="sm"
                                     onClick={() => setModelPickerOpen(true)}
-                                    className="h-8 max-w-[14rem] gap-1.5 rounded-full text-neutral-400"
+                                    className="h-8 max-w-[14rem] gap-1 rounded-full text-neutral-400"
                                   >
                                     <Cpu className="h-3.5 w-3.5 shrink-0" />
                                     <span className="truncate">{modelSummary.name}</span>
@@ -6439,6 +6463,7 @@ export function MemoryChat({
                                 </TooltipContent>
                               </Tooltip>
                             )}
+{featureSwitches.assistant ? (
 <Tooltip>
                               <TooltipTrigger asChild>
                                 <Button
@@ -6453,7 +6478,7 @@ export function MemoryChat({
                                     }
                                     setToolsOn((current) => !current)
                                   }}
-                                  className={`h-8 gap-1.5 rounded-full ${toolsOn ? 'border-primary text-primary' : 'text-muted-foreground'}`}
+                                  className={`h-8 gap-1 rounded-full ${toolsOn ? 'border-primary text-primary' : 'text-muted-foreground'}`}
                                 >
                                   <GodIcon className="h-3.5 w-3.5" /> Assistant
                                 </Button>
@@ -6464,6 +6489,7 @@ export function MemoryChat({
                                   : 'Assistant off - answers without controlling websites or apps'}
                               </TooltipContent>
                             </Tooltip>
+) : null}
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <Button
@@ -6474,7 +6500,7 @@ export function MemoryChat({
                                     thinkingTouched.current = true
                                     setThinkingEnabled((t) => !t)
                                   }}
-                                  className={`h-8 gap-1.5 rounded-full ${thinkingEnabled ? 'border-green-500 text-primary' : 'text-neutral-400'}`}
+                                  className={`h-8 gap-1 rounded-full ${thinkingEnabled ? 'border-green-500 text-primary' : 'text-neutral-400'}`}
                                 >
                                   <Brain className="h-3.5 w-3.5" /> Thinking
                                 </Button>
@@ -6485,7 +6511,18 @@ export function MemoryChat({
                                   : 'Reasoning off — direct answers (faster)'}
                               </TooltipContent>
                             </Tooltip>
-                            <VoiceModeControl
+                            <WorkspaceFolderChip
+                              conversationId={activeConversationId}
+                              onOpenSettings={() =>
+                                window.dispatchEvent(
+                                  new CustomEvent('og:navigate', {
+                                    detail: { view: 'settings', section: 'files-terminal' }
+                                  })
+                                )
+                              }
+                            />
+                            {featureSwitches.voiceMode ? (
+<VoiceModeControl
                               active={voiceMode}
                               onToggle={() => setVoiceMode((current) => !current)}
                               onOpenSettings={() => {
@@ -6494,9 +6531,11 @@ export function MemoryChat({
                                 setSettingsOpen(true)
                               }}
                             />
+) : null}
                             {/* Image toggle — always available; turning it on makes the next
                       prompt generate an image instead of a chat reply. */}
-                            <Tooltip>
+                            {featureSwitches.images ? (
+<Tooltip>
                               <TooltipTrigger asChild>
                                 <Button
                                   type="button"
@@ -6507,7 +6546,7 @@ export function MemoryChat({
                                     setMode('ask')
                                     setShowImageOptions(false)
                                   }}
-                                  className={`h-8 gap-1.5 rounded-full ${mode === 'image' ? 'border-green-500 text-primary' : 'text-neutral-400'}`}
+                                  className={`h-8 gap-1 rounded-full ${mode === 'image' ? 'border-green-500 text-primary' : 'text-neutral-400'}`}
                                 >
                                   <Sparkles className="h-3.5 w-3.5" /> Image
                                   {mode === 'image' && <X className="h-3.5 w-3.5 opacity-70" />}
@@ -6521,14 +6560,16 @@ export function MemoryChat({
                                     : 'Needs an image model. Click to get one.'}
                               </TooltipContent>
                             </Tooltip>
-                            <Tooltip>
+) : null}
+                            {featureSwitches.video ? (
+<Tooltip>
                               <TooltipTrigger asChild>
                                 <Button
                                   type="button"
                                   variant="outline"
                                   size="sm"
                                   onClick={() => (mode === 'video' ? setMode('ask') : chooseVideoMode())}
-                                  className={`h-8 gap-1.5 rounded-full ${mode === 'video' ? 'border-green-500 text-primary' : 'text-neutral-400'}`}
+                                  className={`h-8 gap-1 rounded-full ${mode === 'video' ? 'border-green-500 text-primary' : 'text-neutral-400'}`}
                                 >
                                   <VideoCamera className="h-3.5 w-3.5" /> Video
                                   {mode === 'video' ? <X className="h-3.5 w-3.5 opacity-70" /> : null}
@@ -6542,12 +6583,13 @@ export function MemoryChat({
                                     : 'Needs a video model. Click to get one.'}
                               </TooltipContent>
                             </Tooltip>
+) : null}
                             {mode === 'video' && (
                               <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                className="h-8 gap-1.5 rounded-full"
+                                className="h-8 gap-1 rounded-full"
                                 onClick={() => {
                                   closePanels()
                                   setSettingsInitialTab('video')
@@ -6581,14 +6623,14 @@ export function MemoryChat({
                               onOpen={(row) => messageNavigation.onOpenDocument?.(row.id, 1)}
                             />
                             {queuedCount(queuedByConv, activeConversationId) > 0 && (
-                              <span className="flex h-8 items-center rounded-full border border-neutral-800 px-2.5 text-[11px] text-neutral-400">
+                              <span className="flex h-8 items-center rounded-full border border-neutral-800 px-3 text-xs text-neutral-400">
                                 <AnimatedNumber value={queuedCount(queuedByConv, activeConversationId)} />{' '}
                                 queued
                               </span>
                             )}
                           </PromptInputTools>
 
-                          <div className={`flex shrink-0 items-center gap-1.5 ${voiceMode ? 'mr-10' : ''}`}>
+                          <div className={`flex shrink-0 items-center gap-1 ${voiceMode ? 'mr-10' : ''}`}>
                             {!voiceMode && (
                               <Tooltip>
                                 <TooltipTrigger asChild>
@@ -6844,7 +6886,7 @@ export function MemoryChat({
                 <h2 className="min-w-0 truncate text-sm font-normal text-neutral-200">
                   {viewer.title}
                 </h2>
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1">
                   {viewer.path && (
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -6951,14 +6993,14 @@ export function MemoryChat({
             >
               {/* One header row: what you are looking at, where from, and close. Three stacked bars
                   took a fifth of the panel before anything was shown. */}
-              <header className="flex items-center gap-3 border-b border-neutral-900 px-4 py-2.5 text-left">
+              <header className="flex items-center gap-3 border-b border-neutral-900 px-4 py-3 text-left">
                 <h2 className="text-sm font-normal text-neutral-200">Gallery</h2>
                 <div className="flex items-center gap-1">
                   {(['images', 'videos', 'artifacts'] as const).map((tab) => (
                     <button
                       key={tab}
                       onClick={() => setGalleryTab(tab)}
-                      className={`rounded px-2.5 py-1 text-xs capitalize transition-colors ${galleryTab === tab ? 'bg-neutral-800 text-green-500' : 'text-neutral-500 hover:text-neutral-300'}`}
+                      className={`rounded px-3 py-1 text-xs capitalize transition-colors ${galleryTab === tab ? 'bg-neutral-800 text-green-500' : 'text-neutral-500 hover:text-neutral-300'}`}
                     >
                       {tab}{' '}
                       <span className="tabular-nums text-neutral-500">
@@ -6977,7 +7019,7 @@ export function MemoryChat({
                       key={sc}
                       onClick={() => setGalleryScope(sc)}
                       disabled={sc === 'project' && !activeProjectId}
-                      className={`rounded px-2 py-0.5 text-[11px] capitalize transition-colors disabled:opacity-30 ${galleryScope === sc ? 'bg-neutral-800 text-green-500' : 'text-neutral-500 hover:text-neutral-300'}`}
+                      className={`rounded px-2 py-0.5 text-xs capitalize transition-colors disabled:opacity-30 ${galleryScope === sc ? 'bg-neutral-800 text-green-500' : 'text-neutral-500 hover:text-neutral-300'}`}
                     >
                       {sc === 'chat' ? 'This chat' : sc}
                     </button>
@@ -7027,7 +7069,7 @@ export function MemoryChat({
                       {videoGallery.map((video) => (
                         <div key={video.path} className="rounded-md border border-neutral-800 p-2">
                           <ChatVideoPreview path={video.path} />
-                          <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-neutral-400">
+                          <div className="mt-2 flex items-center justify-between gap-2 text-xs text-neutral-400">
                             <span className="truncate">{video.name}</span>
                             <div className="flex shrink-0 gap-2">
                               <button
@@ -7091,7 +7133,7 @@ export function MemoryChat({
                                   className="aspect-video w-full shrink-0 rounded-sm border border-neutral-800 bg-neutral-950 object-cover"
                                 />
                               ) : (
-                                <span className="rounded-sm bg-neutral-800 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-green-500">
+                                <span className="rounded-sm bg-neutral-800 px-2 py-0.5 text-[11px] uppercase tracking-wide text-green-500">
                                   {a.kind === 'text' ? 'input' : a.kind}
                                 </span>
                               )}

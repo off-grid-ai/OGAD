@@ -38,6 +38,8 @@ import { artifactKindLabel } from '@renderer/lib/artifact-labels'
 import { parseSqliteUtc, timeAgo } from '@renderer/lib/time'
 import { artifactTitle } from '../../../shared/artifact-title'
 import { useRendererEntitlement } from '@renderer/bootstrap/useRendererEntitlement'
+import { confirmDialog } from '@renderer/lib/confirm-dialog'
+import { DELETE_PROJECT_DIALOG } from '@renderer/lib/confirm-dialog-copy'
 import {
   PROJECT_DELETE_FALLBACK_REASON,
   type ProjectDeleteOutcome
@@ -140,15 +142,15 @@ function ProjectArtifacts({ projectId }: { projectId: string }): React.ReactElem
             <button
               key={a.id}
               onClick={() => setOpen(a)}
-              className="group flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-neutral-900/60"
+              className="group flex w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-neutral-900/60"
             >
-              <span className="shrink-0 rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-emerald-400">
+              <span className="shrink-0 rounded bg-neutral-800 px-2 py-0.5 text-[11px] font-medium uppercase tracking-wide text-emerald-400">
                 {artifactKindLabel(a.kind)}
               </span>
               <span className="min-w-0 flex-1 truncate text-sm text-neutral-200 group-hover:text-white">
                 {a.title}
               </span>
-              <span className="shrink-0 text-[10px] text-neutral-600">
+              <span className="shrink-0 text-xs text-neutral-600">
                 {a.created ? timeAgo(new Date(a.created).toISOString()) : ''}
               </span>
             </button>
@@ -267,13 +269,7 @@ export function ProjectsScreen({
   }
 
   const removeProject = async (id: string): Promise<void> => {
-    if (
-      !window.confirm(
-        'Delete this project, its knowledge base, and generated artifacts? Its chats stay in Chat.'
-      )
-    ) {
-      return
-    }
+    if (!(await confirmDialog(DELETE_PROJECT_DIALOG))) return
     setDeleteFailure('')
     const outcome = (await api.deleteProject?.(id)) as ProjectDeleteOutcome | undefined
     if (!outcome?.ok) {
@@ -332,7 +328,7 @@ export function ProjectsScreen({
           <button
             onClick={() => setCreating(true)}
             title="New project"
-            className="rounded-md border border-neutral-800 p-1.5 text-neutral-400 transition-colors hover:border-green-500 hover:text-green-500"
+            className="rounded-md border border-neutral-800 p-2 text-neutral-400 transition-colors hover:border-green-500 hover:text-green-500"
           >
             <IconPlus className="h-4 w-4" />
           </button>
@@ -343,7 +339,7 @@ export function ProjectsScreen({
         {/* Projects column */}
         <div className="flex w-60 shrink-0 flex-col border-r border-neutral-900 pr-3">
           {deleteFailure ? (
-            <p role="alert" className="mb-2 text-[11px] text-red-400">
+            <p role="alert" className="mb-2 text-xs text-red-400">
               {deleteFailure}
             </p>
           ) : null}
@@ -357,7 +353,7 @@ export function ProjectsScreen({
               }}
               aria-label="Find a project"
               placeholder="Find a project"
-              className="w-full rounded-md border border-neutral-800 bg-neutral-900/60 px-2.5 py-1.5 text-xs text-white placeholder-neutral-600 outline-none transition-colors focus:border-green-500"
+              className="w-full rounded-md border border-neutral-800 bg-neutral-900/60 px-3 py-2 text-xs text-white placeholder-neutral-600 outline-none transition-colors focus:border-green-500"
             />
           </div>
           <div className="flex-1 overflow-y-auto">
@@ -375,7 +371,7 @@ export function ProjectsScreen({
                 }}
                 onBlur={submitNewProject}
                 placeholder="Project name…"
-                className="mb-2 w-full rounded-md border border-green-500 bg-neutral-900 px-2 py-1.5 text-sm text-white placeholder-neutral-600 outline-none"
+                className="mb-2 w-full rounded-md border border-green-500 bg-neutral-900 px-2 py-2 text-sm text-white placeholder-neutral-600 outline-none"
               />
             )}
             {projects.length === 0 && !creating && (
@@ -508,14 +504,14 @@ function ProjectChats({
               render={<button />}
               key={c.id}
               onClick={() => onOpenChat({ conversationId: c.id })}
-              className="group w-full min-w-0 flex-row items-start gap-2 p-2.5 text-left transition-colors hover:bg-neutral-900/60"
+              className="group w-full min-w-0 flex-row items-start gap-2 p-3 text-left transition-colors hover:bg-neutral-900/60"
             >
               <IconMessage className="mt-0.5 h-4 w-4 shrink-0 text-neutral-600 group-hover:text-green-500" />
               <div className="min-w-0 flex-1">
                 <div className="line-clamp-2 text-sm text-neutral-200">
                   {c.title || 'Untitled chat'}
                 </div>
-                <div className="mt-0.5 text-[11px] tabular-nums text-neutral-600">
+                <div className="mt-0.5 text-xs tabular-nums text-neutral-600">
                   {c.message_count ? `${c.message_count} messages · ` : ''}
                   {timeAgo(c.updated_at)}
                 </div>
@@ -582,7 +578,7 @@ function ProjectConfig({
               </Field>
             </div>
             <div className="flex shrink-0 items-center gap-2 pb-1">
-              {savedAt && !dirty && <span className="text-[11px] text-neutral-600">{savedAt}</span>}
+              {savedAt && !dirty && <span className="text-xs text-neutral-600">{savedAt}</span>}
               <IconTip label="Save">
                 <Button
                   variant="outline"
@@ -606,7 +602,7 @@ function ProjectConfig({
                 <button
                   onClick={onDelete}
                   title="Delete project"
-                  className="rounded-md p-1.5 text-neutral-500 transition-colors hover:text-red-500"
+                  className="rounded-md p-2 text-neutral-500 transition-colors hover:text-red-500"
                 >
                   <IconTrash className="h-4 w-4" />
                 </button>
@@ -653,7 +649,7 @@ function ProjectConfig({
                 </span>
                 <span className="text-sm text-neutral-300">
                   Include captured memory
-                  <span className="block text-[11px] text-neutral-600">
+                  <span className="block text-xs text-neutral-600">
                     {includeMemory
                       ? 'Answers use your documents and everything captured.'
                       : 'Answers use your documents only.'}
@@ -680,9 +676,9 @@ function Field({
 }): React.JSX.Element {
   return (
     <div>
-      <div className="mb-1.5 text-[11px] uppercase tracking-wide text-neutral-500">{label}</div>
+      <div className="mb-1 text-[11px] uppercase tracking-wide text-neutral-500">{label}</div>
       {children}
-      {hint && <div className="mt-1 text-[11px] text-neutral-600">{hint}</div>}
+      {hint && <div className="mt-1 text-xs text-neutral-600">{hint}</div>}
     </div>
   )
 }
@@ -794,7 +790,7 @@ function PendingRow({
         {name}
       </div>
       <div
-        className={`max-w-[50%] shrink-0 truncate text-[10px] uppercase tracking-wide tabular-nums ${file.error ? 'text-red-500' : 'text-neutral-500'}`}
+        className={`max-w-[50%] shrink-0 truncate text-[11px] uppercase tracking-wide tabular-nums ${file.error ? 'text-red-500' : 'text-neutral-500'}`}
         title={file.error}
       >
         {file.error ?? 'Adding…'}
@@ -854,7 +850,7 @@ function TransferRow({
           {transfer.fileName}
         </div>
         <div
-          className={`max-w-[50%] shrink-0 truncate text-[10px] uppercase tracking-wide tabular-nums transition-colors ${failed ? 'text-red-500' : 'text-neutral-500'}`}
+          className={`max-w-[50%] shrink-0 truncate text-[11px] uppercase tracking-wide tabular-nums transition-colors ${failed ? 'text-red-500' : 'text-neutral-500'}`}
           title={failed ? transfer.error : undefined}
         >
           {projectDocumentTransferLabel(transfer)}
@@ -884,7 +880,7 @@ function TransferRow({
             <Progress
               aria-label={`Receiving ${transfer.fileName}`}
               value={projectDocumentTransferPercent(transfer)}
-              className="pt-1.5"
+              className="pt-2"
             >
               <ProgressTrack className="h-0.5 rounded-none bg-neutral-800">
                 <ProgressIndicator className="bg-green-500 duration-300 ease-out" />
@@ -937,7 +933,7 @@ function DocRow({
         />
         <div className="min-w-0 flex-1 truncate text-sm text-white">{doc.name}</div>
         <div
-          className={`max-w-[50%] shrink-0 truncate text-[10px] uppercase tracking-wide tabular-nums transition-colors ${failed || syncFailed ? 'text-red-500' : working || transfer ? 'text-neutral-500' : 'text-neutral-600'}`}
+          className={`max-w-[50%] shrink-0 truncate text-[11px] uppercase tracking-wide tabular-nums transition-colors ${failed || syncFailed ? 'text-red-500' : working || transfer ? 'text-neutral-500' : 'text-neutral-600'}`}
           title={metaTitle}
         >
           {meta}
@@ -973,7 +969,7 @@ function DocRow({
             <Progress
               aria-label={`Indexing ${doc.name}`}
               value={statusPercent(status)}
-              className="pt-1.5"
+              className="pt-2"
             >
               <ProgressTrack className="h-0.5 rounded-none bg-neutral-800">
                 <ProgressIndicator className="bg-green-500 duration-300 ease-out" />
@@ -1151,7 +1147,7 @@ function KnowledgeBase({ projectId }: { projectId: string }): React.JSX.Element 
           </Button>
         </IconTip>
       </div>
-      <p className="mb-3 text-[11px] text-neutral-600">
+      <p className="mb-3 text-xs text-neutral-600">
         Documents, images, audio and video. Audio is transcribed; video is read frame by frame.
       </p>
       {docRows.length === 0 && pendingRows.length === 0 && arrivingRows.length === 0 && (

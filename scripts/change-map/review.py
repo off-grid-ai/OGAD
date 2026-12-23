@@ -64,6 +64,9 @@ def principle_calls(concepts):
             for s, f, c in hits:
                 if s == 'shared':
                     continue
+                # A file this branch deletes: in origin/main's list, not on disk.
+                if not (ROOT / DIRS[s] / f).exists():
+                    continue
                 txt = (ROOT / DIRS[s] / f).read_text(errors='ignore')
                 if '@offgrid/' in txt and txt.count('\n') < 60:
                     continue  # a thin adapter over the shared rule, not a copy
@@ -88,6 +91,14 @@ def grouped_call(call, template, items):
     for b, fs in items:
         files.setdefault(b, set()).update(fs)
     return {**call, 'template': template, 'by_name': {b: sorted(fs) for b, fs in files.items()}}
+
+
+def standing_rule_fits(rule, call):
+    """A standing rule answers a call of its kind; with `match`, only one whose words contain it."""
+    if not call.get('kind', '').startswith(rule['kind']):
+        return False
+    words = f"{call.get('title', '')} {call.get('text', '')}".lower()
+    return rule.get('match', '').lower() in words
 
 
 def without_cleared(call, cleared):
@@ -214,8 +225,8 @@ def main(spec_path, out):
                     if v.get(k):
                         v[k] = pub(v[k])
             screens.append(s)
-            # Which release features this shot proves: the review's own list, else its group.
-            proves[id(s)] = set(r.get('features', [])) | {str(s.get('group', '')).lower()}
+            # Which release features this shot proves: the review's own list, the shot's own, else its group.
+            proves[id(s)] = set(r.get('features', [])) | set(s.get('features', [])) | {str(s.get('group', '')).lower()}
 
     rel = {}
     p = Path.home() / '.olympus/argus/sources/release.json'
@@ -340,9 +351,10 @@ def main(spec_path, out):
             print(f"  {c['kind']}: {c['text']}")
         calls = [dict(c) for c in spec['calls']]
     for c in calls:
-        rule = next((r for r in learned.get('standing', []) if c.get('kind', '').startswith(r['kind'])), None)
-        if rule and rule['choice'] in c.get('options', []):
-            c['recommended'] = rule['choice']
+        rule = next((r for r in learned.get('standing', []) if standing_rule_fits(r, c)), None)
+        option = rule and rule.get('option', rule['choice'])
+        if rule and option in c.get('options', []):
+            c['recommended'] = option
             c['standing'] = f"Standing rule: {rule['choice']}. {rule['why']}"
     proven += [f'Checked, not a copy: {x}' for x in spec.get('cleared', [])]
     group_of = {'writing': 'Scribe', 'notes': 'Notes'}

@@ -69,7 +69,8 @@ function chatBoundary(
       : [])
   ]
   let streamId = ''
-  let onStream: ((event: Event) => void) | undefined
+  // The preload lets every subscriber hear the stream (the chat, and files and terminal's live cards).
+  const streamListeners = new Set<(event: Event) => void>()
   let finishTurn: ((result: unknown) => void) | undefined
   let nextId = 2
   let voice = 'af_heart'
@@ -107,9 +108,9 @@ function chatBoundary(
     },
     filePath: (): string => '',
     onRagStream: (callback: (event: Event) => void) => {
-      onStream = callback
+      streamListeners.add(callback)
       return () => {
-        onStream = undefined
+        streamListeners.delete(callback)
       }
     },
     onRagConversationsChanged: () => () => {},
@@ -178,7 +179,7 @@ function chatBoundary(
       voice,
       syntheses
     }),
-    emit: (event) => onStream?.({ ...event, streamId }),
+    emit: (event) => streamListeners.forEach((listener) => listener({ ...event, streamId })),
     finish: (modelName) =>
       finishTurn?.({
         answer: 'The answer is ready.',

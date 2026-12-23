@@ -171,7 +171,7 @@ export function ActiveModelSlot(props: {
       aria-label={next.label}
       disabled={!actionable}
       onClick={next.onAct}
-      className="relative h-6 gap-1 overflow-hidden px-1.5 text-amber-400 hover:text-amber-300"
+      className="relative h-6 gap-1 overflow-hidden px-2 text-amber-400 hover:text-amber-300"
     >
       {status}
       <span>{next.label}</span>
@@ -181,23 +181,41 @@ export function ActiveModelSlot(props: {
 
   const headingActions =
     props.actions || (active && (unload || select)) ? (
-      <span className="flex items-center gap-2 text-xs text-neutral-500">
+      // The heading shares one line with the label: long detail (a GPU's full name) takes the room
+      // the label leaves and truncates there, its full text on hover.
+      <span className="flex min-w-0 items-center justify-end gap-2 text-xs text-neutral-500">
         {props.actions}
         {select && active ? (
           <>
             {remoteMark}
             {active.capabilities}
-            {active.detail}
+            {active.detail ? (
+              <span
+                className="min-w-0 truncate"
+                title={typeof active.detail === 'string' ? active.detail : undefined}
+              >
+                {active.detail}
+              </span>
+            ) : null}
             {nextAction ?? status}
           </>
         ) : null}
-        {active && unload ? <UnloadButton status={unload.status} onUnload={unload.onUnload} /> : null}
+        {active && unload ? (
+          <UnloadButton status={unload.status} onUnload={unload.onUnload} />
+        ) : null}
       </span>
     ) : null
 
   return (
     <section aria-label={props.ariaLabel}>
-      <Section label={props.label} actions={headingActions}>
+      {/* Section's heading keeps its actions whole and lets the label shrink, so a long status
+          would squeeze the label into a column. Here the label keeps its width and the actions
+          shrink instead, so the detail inside them truncates. */}
+      <Section
+        className="[&>div:first-child]:gap-3 [&>div:first-child>div:first-child]:shrink-0 [&>div:first-child>div:last-child]:min-w-0 [&>div:first-child>div:last-child]:shrink"
+        label={<span className="whitespace-nowrap">{props.label}</span>}
+        actions={headingActions}
+      >
         {props.does ? (
           <p className="mb-2 text-xs leading-snug text-neutral-500">{props.does}</p>
         ) : null}
@@ -244,14 +262,23 @@ export function ActiveModelSlot(props: {
               }`}
             >
               <span className="flex min-w-0 items-center gap-2">
-                <span className="block truncate text-[13px] text-neutral-100">
+                <span className="block truncate text-sm text-neutral-100">
                   {active ? active.name : 'None selected'}
                 </span>
                 {remoteMark}
               </span>
-              <span className="flex shrink-0 items-center gap-2 text-xs text-neutral-500">
+              {/* A long detail (an endpoint URL) truncates, full text on hover; the model name
+                  keeps its room. */}
+              <span className="flex min-w-0 items-center gap-2 text-xs text-neutral-500">
                 {active?.capabilities}
-                {active?.detail}
+                {active?.detail ? (
+                  <span
+                    className="min-w-0 truncate"
+                    title={typeof active.detail === 'string' ? active.detail : undefined}
+                  >
+                    {active.detail}
+                  </span>
+                ) : null}
                 {status}
               </span>
               {progress}

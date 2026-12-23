@@ -45,7 +45,7 @@ interface IntakeFieldProps {
 
 const inputClass =
   'mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground outline-none transition-[border-color,box-shadow] duration-300 focus:border-primary focus:ring-[3px] focus:ring-primary/15'
-const FIELD_LABEL = 'text-[10px] uppercase tracking-widest text-muted-foreground'
+const FIELD_LABEL = 'text-[11px] uppercase tracking-widest text-muted-foreground'
 const EASE = [0.16, 1, 0.3, 1] as const
 
 /** A field's name inside a sentence: lower-case in English, the translation as it is in other languages. */
@@ -91,7 +91,7 @@ function IntakeField({
           styleThumbs={styleThumbs}
           onChange={(style) => onChange(style ?? '')}
         />
-        <p id={helpId} className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+        <p id={helpId} className="mt-1 text-xs leading-relaxed text-muted-foreground">
           {field.help}
         </p>
       </div>
@@ -167,7 +167,7 @@ function IntakeField({
           role="group"
           aria-labelledby={labelId}
           aria-describedby={helpId}
-          className="mt-2 grid gap-2.5 @2xl:grid-cols-2"
+          className="mt-2 grid gap-2 @2xl:grid-cols-2"
         >
           {field.options?.map((option) => (
             <label
@@ -239,7 +239,7 @@ function IntakeField({
               aria-describedby={helpId}
               className={`${inputClass} mt-0 min-w-0`}
             />
-            <div className="mt-2 flex gap-1.5">
+            <div className="mt-2 flex gap-1">
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -341,7 +341,7 @@ function IntakeField({
         </label>
       )}
       {control}
-      <p id={helpId} className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+      <p id={helpId} className="mt-1 text-xs leading-relaxed text-muted-foreground">
         {field.help}
       </p>
       <AnimatePresence initial={false}>
@@ -499,7 +499,7 @@ Keep the result under 240 characters. Return only the answer.`
               <p className={FIELD_LABEL}>{preset.title}</p>
               <h2
                 id={`preset-intake-title-${preset.id}`}
-                className="mt-1.5 text-base text-foreground"
+                className="mt-1 text-base text-foreground"
               >
                 {preset.intake.title}
               </h2>
@@ -530,7 +530,7 @@ Keep the result under 240 characters. Return only the answer.`
                     <PlugsConnected className="h-4 w-4 shrink-0 text-primary" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="text-[13px] text-foreground">
+                    <p className="text-sm text-foreground">
                       {connectorReady
                         ? `${recommendedConnector} is connected`
                         : `Connect ${recommendedConnector} for direct access`}

@@ -1,3 +1,4 @@
+import { FEATURE_NAMES } from '@offgrid/features'
 import { useEffect, useState, useCallback } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
 import { Empty, EmptyDescription } from '@offgrid/operator-ui/operator/coss/empty'
@@ -77,7 +78,7 @@ const markdownComponents: Components = {
     <h1 className="mb-2 text-base font-semibold text-white">{children}</h1>
   ),
   h2: ({ children }: { children?: React.ReactNode }) => (
-    <h2 className="mb-1.5 text-sm font-semibold text-white">{children}</h2>
+    <h2 className="mb-1 text-sm font-semibold text-white">{children}</h2>
   ),
   h3: ({ children }: { children?: React.ReactNode }) => (
     <h3 className="mb-1 text-sm font-semibold text-white">{children}</h3>
@@ -85,7 +86,13 @@ const markdownComponents: Components = {
 }
 
 // Entity card - full version for expanded view
-function EntityCardFull({ entity, onClick }: { entity: Entity; onClick: () => void }): React.JSX.Element {
+function EntityCardFull({
+  entity,
+  onClick
+}: {
+  entity: Entity
+  onClick: () => void
+}): React.JSX.Element {
   const formatTime = (dateStr: string): string => parseSqliteUtc(dateStr).toLocaleString()
   const hoverMotion = useUiAnimations()
 
@@ -99,7 +106,7 @@ function EntityCardFull({ entity, onClick }: { entity: Entity; onClick: () => vo
     >
       <div className="flex items-center gap-2 mb-2">
         <span className="font-semibold text-white">{entity.name}</span>
-        <span className="px-2 py-0.5 text-[10px] font-semibold uppercase rounded bg-neutral-800 text-neutral-400 border border-neutral-700">
+        <span className="px-2 py-0.5 text-[11px] font-semibold uppercase rounded bg-neutral-800 text-neutral-400 border border-neutral-700">
           {entity.type || 'Unknown'}
         </span>
       </div>
@@ -107,8 +114,8 @@ function EntityCardFull({ entity, onClick }: { entity: Entity; onClick: () => vo
         <p className="text-sm text-neutral-300 leading-relaxed">{entity.summary}</p>
       )}
       <div className="flex items-center justify-between mt-3 pt-3 border-t border-neutral-800">
-        <span className="text-[10px] text-neutral-500">{formatTime(entity.updated_at)}</span>
-        <span className="text-[10px] text-neutral-400 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <span className="text-xs text-neutral-500">{formatTime(entity.updated_at)}</span>
+        <span className="text-xs text-neutral-400 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
           View Details
           <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
@@ -120,7 +127,13 @@ function EntityCardFull({ entity, onClick }: { entity: Entity; onClick: () => vo
 }
 
 // Compact entity card for bento view
-function EntityCard({ entity, onClick }: { entity: Entity; onClick: () => void }): React.JSX.Element {
+function EntityCard({
+  entity,
+  onClick
+}: {
+  entity: Entity
+  onClick: () => void
+}): React.JSX.Element {
   const hoverMotion = useUiAnimations()
   return (
     <motion.div
@@ -132,15 +145,15 @@ function EntityCard({ entity, onClick }: { entity: Entity; onClick: () => void }
     >
       <div className="flex items-center gap-2">
         <span className="font-medium text-sm text-white truncate">{entity.name}</span>
-        <span className="px-1.5 py-0.5 text-[9px] font-semibold uppercase rounded bg-neutral-800 text-neutral-400">
+        <span className="px-2 py-0.5 text-[11px] font-semibold uppercase rounded bg-neutral-800 text-neutral-400">
           {entity.type || 'Unknown'}
         </span>
       </div>
       {entity.summary && (
-        <p className="text-[11px] text-neutral-400 line-clamp-1 mt-1">{entity.summary}</p>
+        <p className="text-xs text-neutral-400 line-clamp-1 mt-1">{entity.summary}</p>
       )}
       <div className="flex items-center gap-2 mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
-        <span className="text-[10px] text-neutral-400 flex items-center gap-1">
+        <span className="text-xs text-neutral-400 flex items-center gap-1">
           View details
           <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
@@ -165,11 +178,11 @@ function SectionActions({
     <>
       <AnimatedNumber
         value={count}
-        className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-neutral-700 text-neutral-300"
+        className="px-2 py-0.5 rounded-full text-xs font-medium bg-neutral-700 text-neutral-300"
       />
       <button
         onClick={onExpand}
-        className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-700/50 transition-colors"
+        className="p-2 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-700/50 transition-colors"
         title={isExpanded ? 'Collapse' : 'Expand'}
       >
         {isExpanded ? (
@@ -196,8 +209,11 @@ function SectionActions({
   )
 }
 
-
-export function ChatDetail({ sessionId, onBack, onSelectEntity }: ChatDetailProps): React.JSX.Element {
+export function ChatDetail({
+  sessionId,
+  onBack,
+  onSelectEntity
+}: ChatDetailProps): React.JSX.Element {
   const [entities, setEntities] = useState<Entity[]>([])
   const [summary, setSummary] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -264,7 +280,11 @@ export function ChatDetail({ sessionId, onBack, onSelectEntity }: ChatDetailProp
           <button
             onClick={() => (expandedSection ? setExpandedSection(null) : onBack())}
             className="p-2 rounded-lg bg-neutral-800 text-neutral-400 hover:text-white hover:bg-neutral-700 transition-colors"
-            title={expandedSection ? `Close (${primaryModifier()}+[ or Esc)` : `Back (${primaryModifier()}+[)`}
+            title={
+              expandedSection
+                ? `Close (${primaryModifier()}+[ or Esc)`
+                : `Back (${primaryModifier()}+[)`
+            }
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path
@@ -361,7 +381,7 @@ export function ChatDetail({ sessionId, onBack, onSelectEntity }: ChatDetailProp
                   className="from-neutral-600/40 via-neutral-500/40 to-neutral-600/40"
                 />
                 <Section
-                  label="Entities"
+                  label={FEATURE_NAMES.entities}
                   actions={
                     <SectionActions
                       count={entities.length}
@@ -386,7 +406,7 @@ export function ChatDetail({ sessionId, onBack, onSelectEntity }: ChatDetailProp
                       ) : (
                         <Empty className="h-full flex-none gap-0 px-0 py-0 md:py-0">
                           <EmptyDescription className="text-neutral-500 text-[length:inherit]">
-                            No entities yet
+                            No people yet
                           </EmptyDescription>
                         </Empty>
                       )}
@@ -462,7 +482,7 @@ export function ChatDetail({ sessionId, onBack, onSelectEntity }: ChatDetailProp
               </Section>
 
               <Section
-                label="Entities"
+                label={FEATURE_NAMES.entities}
                 actions={
                   <SectionActions
                     count={entities.length}
@@ -505,12 +525,12 @@ export function ChatDetail({ sessionId, onBack, onSelectEntity }: ChatDetailProp
                     ) : (
                       <Empty className="flex-none gap-0 px-0 py-4 md:py-4">
                         <EmptyDescription className="text-neutral-500 text-xs">
-                          No entities yet
+                          No people yet
                         </EmptyDescription>
                       </Empty>
                     )}
                     {entities.length > 3 && (
-                      <p className="text-[10px] text-neutral-500 text-center">
+                      <p className="text-xs text-neutral-500 text-center">
                         +{entities.length - 3} more
                       </p>
                     )}

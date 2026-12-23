@@ -1,0 +1,210 @@
+[
+  {
+    "id": "setup-card",
+    "name": "Setup card: add a connector",
+    "group": "Agents",
+    "what": "The assistant asks before it adds the Docs connector, and you can set it up or say not now.",
+    "file": "screens/setup-card.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-15T02:29:31Z",
+        "file": "screens/setup-card.jpg"
+      }
+    ],
+    "step": "setup-card"
+  },
+  {
+    "id": "command-card",
+    "name": "Command approval card",
+    "group": "Files and terminal",
+    "what": "The assistant asks to run a command in a shared folder, and you can run it once, always allow it, edit it or say no.",
+    "file": "screens/command-card.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-15T02:32:32Z",
+        "file": "screens/command-card.jpg"
+      }
+    ],
+    "step": "command-card"
+  },
+  {
+    "id": "command-card-edit",
+    "name": "Command approval card, editing",
+    "group": "Files and terminal",
+    "what": "The command is open for editing, so you can change it before you run it once.",
+    "file": "screens/command-card-edit.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-15T02:32:57Z",
+        "file": "screens/command-card-edit.jpg"
+      }
+    ],
+    "step": "command-card-edit"
+  },
+  {
+    "id": "sync-sharing",
+    "name": "Sync sharing with Memory on",
+    "group": "Devices and sync",
+    "what": "You choose which data this computer sends to paired devices, with Memory switched on.",
+    "file": "screens/sync-sharing.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-15T02:33:37Z",
+        "file": "screens/sync-sharing.jpg"
+      }
+    ],
+    "step": "sync-sharing"
+  },
+  {
+    "id": "gateway-network-off",
+    "name": "Gateway: network off",
+    "group": "Devices and sync",
+    "what": "The network switch is off, so only this computer can use its models.",
+    "file": "screens/gateway-network-off.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-15T02:33:51Z",
+        "file": "screens/gateway-network-off.jpg"
+      }
+    ],
+    "step": "gateway-network-off"
+  },
+  {
+    "id": "gateway-network-on",
+    "name": "Gateway: network on",
+    "group": "Devices and sync",
+    "what": "The network switch is on, so phones and computers on the same network can use these models.",
+    "file": "screens/gateway-network-on.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-15T02:33:43Z",
+        "file": "screens/gateway-network-on.jpg"
+      }
+    ],
+    "step": "gateway-network-on"
+  },
+  {
+    "id": "memory-day",
+    "name": "Day with data",
+    "group": "Day memory",
+    "what": "You see today's to-dos with people and due dates, the time you spent and a timeline of what you looked at.",
+    "file": "screens/memory-day.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-15T02:52:22Z",
+        "file": "screens/memory-day.jpg"
+      }
+    ],
+    "step": "memory-day"
+  },
+  {
+    "id": "memory-day-empty",
+    "name": "Day, empty",
+    "group": "Day memory",
+    "what": "A new day shows empty panels and a box where you can jot a to-do.",
+    "file": "screens/memory-day-empty.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-15T02:34:17Z",
+        "file": "screens/memory-day-empty.jpg"
+      }
+    ],
+    "step": "memory-day-empty"
+  },
+  {
+    "id": "memory-people",
+    "name": "People with data",
+    "group": "To-dos and people",
+    "what": "You see the people Off Grid AI found on your screen, with their latest mention and when you last saw them.",
+    "file": "screens/memory-people.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-15T02:46:09Z",
+        "file": "screens/memory-people.jpg"
+      }
+    ],
+    "step": "memory-people"
+  },
+  {
+    "id": "memory-people-empty",
+    "name": "People, empty",
+    "group": "To-dos and people",
+    "what": "With nothing captured yet, the People list is empty.",
+    "file": "screens/memory-people-empty.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-15T02:34:30Z",
+        "file": "screens/memory-people-empty.jpg"
+      }
+    ],
+    "step": "memory-people-empty"
+  },
+  {
+    "id": "memory-todos",
+    "name": "To-dos with data",
+    "group": "To-dos and people",
+    "what": "You see your open to-dos with who they involve and when they are due, and you can add, accept or dismiss them.",
+    "file": "screens/memory-todos.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-15T02:52:09Z",
+        "file": "screens/memory-todos.jpg"
+      }
+    ],
+    "step": "memory-todos"
+  },
+  {
+    "id": "memory-todos-empty",
+    "name": "To-dos, empty",
+    "group": "To-dos and people",
+    "what": "With no to-dos yet, you can jot one and Off Grid AI sets its priority and due date.",
+    "file": "screens/memory-todos-empty.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-15T02:34:38Z",
+        "file": "screens/memory-todos-empty.jpg"
+      }
+    ],
+    "step": "memory-todos-empty"
+  },
+  {
+    "id": "tts-voice-language",
+    "name": "Voice language picker: German (Piper)",
+    "group": "Text to speech",
+    "what": "You pick the language replies are spoken in, and German uses the Piper voice Thorsten.",
+    "file": "screens/tts-voice-language.jpg",
+    "versions": [
+      {
+        "v": 1,
+        "label": "New",
+        "at": "2026-12-15T02:52:07Z",
+        "file": "screens/tts-voice-language.jpg"
+      }
+    ],
+    "step": "tts-voice-language"
+  }
+]

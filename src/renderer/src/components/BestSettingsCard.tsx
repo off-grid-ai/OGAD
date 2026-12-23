@@ -30,7 +30,7 @@ const MODALITY_LABEL: Record<string, string> = {
   llm: 'Text',
   image: 'Image',
   video: 'Video',
-  stt: 'Speech to text',
+  stt: 'Transcription',
   tts: 'Voice',
   embeddings: 'Search'
 }

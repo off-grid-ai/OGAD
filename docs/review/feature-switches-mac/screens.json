@@ -1,0 +1,34 @@
+[
+ {
+  "id": "mac-features-settings",
+  "name": "Settings › Features",
+  "group": "Settings › Features",
+  "what": "Every feature on this computer, each with its own switch and a line on what it does.",
+  "file": "screens/mac-features-settings.jpg",
+  "step": "features-settings"
+ },
+ {
+  "id": "mac-notes-off",
+  "name": "Notes switched off",
+  "group": "Settings › Features",
+  "what": "Notes leaves the sidebar at once.",
+  "file": "screens/mac-notes-off.jpg",
+  "step": "features-off"
+ },
+ {
+  "id": "mac-vault-off",
+  "name": "Vault switched off too",
+  "group": "Settings › Features",
+  "what": "Two switches off; the rest stay on.",
+  "file": "screens/mac-vault-off.jpg",
+  "step": "vault-off"
+ },
+ {
+  "id": "mac-back-on",
+  "name": "Back on",
+  "group": "Settings › Features",
+  "what": "Both switches on again; Notes is back in the sidebar, nothing lost.",
+  "file": "screens/mac-back-on.jpg",
+  "step": "back-on"
+ }
+]

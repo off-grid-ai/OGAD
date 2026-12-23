@@ -117,12 +117,7 @@ export function PermissionGate({ children }: PermissionGateProps): React.JSX.Ele
   const checkCaptureVision = useCallback(async () => {
     if (!isPro || !window.api.proInvoke) return
     try {
-      const [activeId, statuses, capture, catalog] = await Promise.all([
-        window.api.getActiveModel(),
-        window.api.getModelVisionStatus(),
-        window.api.proInvoke('capture:status'),
-        window.api.getModelCatalog().catch(() => undefined)
-      ])
+      const capture = await window.api.proInvoke('capture:status')
       const status = capture as
         | {
             running?: boolean
@@ -150,6 +145,12 @@ export function PermissionGate({ children }: PermissionGateProps): React.JSX.Ele
         })
         return
       }
+      // Only a frame that waits for a vision model needs the model list, which is dear to build.
+      const [activeId, statuses, catalog] = await Promise.all([
+        window.api.getActiveModel(),
+        window.api.getModelVisionStatus(),
+        window.api.getModelCatalog().catch(() => undefined)
+      ])
       const activeStatus = activeId ? statuses?.[activeId] : undefined
       const catalogModels = (
         catalog as { models?: Array<{ id: string; name?: string }> } | undefined
@@ -398,8 +399,8 @@ export function PermissionGate({ children }: PermissionGateProps): React.JSX.Ele
                 preset="slide"
                 className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-neutral-400"
               >
-                {['Chat', 'Vision', 'Images', 'Voice', 'Speech'].map((c) => (
-                  <span key={c} className="flex items-center gap-1.5">
+                {['Chat', 'Vision', 'Images', 'Voice', 'Transcription'].map((c) => (
+                  <span key={c} className="flex items-center gap-1">
                     <span className="h-1 w-1 rounded-full bg-green-500" />
                     {c}
                   </span>
@@ -576,7 +577,7 @@ function SetupNudge({
                   <ProgressIndicator />
                 </ProgressTrack>
               </Progress>
-              <div className="mt-1.5 tabular-nums text-muted-foreground">
+              <div className="mt-1 tabular-nums text-muted-foreground">
                 {presentedProgress.totalBytes !== undefined
                   ? `${formatStorageBytes(presentedProgress.currentBytes)} / ${formatStorageBytes(presentedProgress.totalBytes)}`
                   : 'Total size unavailable'}

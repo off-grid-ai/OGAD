@@ -119,7 +119,7 @@ export function GatewayApiKeysSettings(): React.JSX.Element {
       <div className="flex items-center justify-between gap-3">
         {/* One control for one setting: the switch is the state and the way to change it. A pill
           beside a larger "Turn off authentication" button said the same thing twice. */}
-        <label className="flex w-fit cursor-pointer items-center gap-2.5">
+        <label className="flex w-fit cursor-pointer items-center gap-2">
           <Switch
             checked={settings.enabled}
             disabled={busy}
@@ -208,7 +208,7 @@ export function GatewayApiKeysSettings(): React.JSX.Element {
           Create key
         </Button>
       </form>
-      <p className="text-[11px] text-neutral-500">
+      <p className="text-xs text-neutral-500">
         Clients send the key as a Bearer token. Use one key per client.
       </p>
       {createdKey && (
@@ -255,14 +255,14 @@ export function GatewayApiKeysSettings(): React.JSX.Element {
       <AlertDialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
         <AlertDialogPopup className="sm:max-w-md" aria-label="Confirm API key change">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-[17px] font-normal">
+            <AlertDialogTitle className="text-base font-normal">
               {confirm?.action === 'disable'
                 ? 'Turn off authentication?'
                 : confirm?.action === 'replace'
                   ? `Replace ${confirm.name}?`
                   : `Revoke ${confirm?.name ?? 'this key'}?`}
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-[13px]">
+            <AlertDialogDescription className="text-sm">
               {confirm?.action === 'disable'
                 ? 'Allow model API requests without a key?'
                 : confirm?.action === 'replace'

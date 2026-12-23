@@ -1,0 +1,77 @@
+[
+ {
+  "id": "english",
+  "name": "English voice saved",
+  "group": "Spoken replies",
+  "what": "The person's saved voice: Heart, English (US). A French reply no longer uses it: the app reads the reply's language and speaks it with a French voice. Live check: a French reply with Heart saved came back in French (Whisper heard French, p=0.99, word for word).",
+  "file": "screens/english.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T17:30:00Z",
+    "file": "screens/english.jpg"
+   }
+  ]
+ },
+ {
+  "id": "languages",
+  "name": "30 languages, A to Z",
+  "group": "Spoken replies",
+  "what": "Kokoro now speaks French, Spanish, Italian, Portuguese and Hindi on every OS (Windows only had English). Piper adds about twenty more. Sorted by name, with short labels.",
+  "file": "screens/languages.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T17:30:00Z",
+    "file": "screens/languages.jpg"
+   }
+  ]
+ },
+ {
+  "id": "french",
+  "name": "French picked",
+  "group": "Spoken replies",
+  "what": "Siwis, French, ready. The test button says a French sentence ('Voici la voix d'Off Grid AI…'), not the English one. Whisper heard it as French, p=0.996.",
+  "file": "screens/french.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T17:30:00Z",
+    "file": "screens/french.jpg"
+   }
+  ]
+ },
+ {
+  "id": "russian",
+  "name": "Russian (Piper) picked",
+  "group": "Spoken replies",
+  "what": "Dmitri, a Piper voice. First Russian reply: 7.1 s including the 63 MB download; the next one 90 ms. Whisper heard Russian, p=0.99.",
+  "file": "screens/russian.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T17:30:00Z",
+    "file": "screens/russian.jpg"
+   }
+  ]
+ },
+ {
+  "id": "voice-offer",
+  "name": "Ask before downloading a voice",
+  "group": "Spoken replies",
+  "what": "Mac's call: a reply in a language whose voice is not downloaded yet is spoken in the usual voice, and this asks first. Download fetches the voice (md5-checked); the next reply in that language uses it. Offered once per run. Live check: Polish reply, offer shown, nothing downloaded until the click.",
+  "file": "screens/voice-offer.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-09T18:20:00Z",
+    "file": "screens/voice-offer.jpg"
+   }
+  ]
+ }
+]

@@ -1,3 +1,5 @@
+import { MCP_OAUTH_REDIRECT_PORT } from '../../../shared/mcp-oauth-callback'
+
 // Curated connector catalog — the "just hit Connect" gallery, tuned for tech
 // knowledge workers (software engineering, design, product). Most major tools now
 // ship HOSTED remote MCP endpoints with OAuth, so an entry is mostly a URL + auth
@@ -45,7 +47,27 @@ export interface CatalogEntry {
   /** 'byo' = the user must supply their OWN OAuth client (client_id/secret) before
    *  connecting — nothing is bundled. A registered setup slot renders the form. */
   oauthClient?: 'byo'
+  /**
+   * A service that registers no apps on its own (Slack): the steps to make your own, shown in order
+   * above its Client ID and secret. `{redirect}` marks the step that shows this computer's sign-in
+   * address with a copy button.
+   */
+  ownAppSteps?: string[]
 }
+
+/** Where a connector's own app sends you back after sign-in on this computer. */
+/**
+ * Secrets of a connector added before its catalog entry moved to a hosted server: Slack was a
+ * local bot-token server. A saved one keeps its own token editor.
+ */
+export const LEGACY_STDIO_SECRETS: Record<string, CatalogSecret[]> = {
+  slack: [
+    { key: 'SLACK_BOT_TOKEN', label: 'Bot token', placeholder: 'xoxb-…' },
+    { key: 'SLACK_TEAM_ID', label: 'Team ID', placeholder: 'T0…' }
+  ]
+}
+
+export const OWN_APP_REDIRECT = `http://127.0.0.1:${MCP_OAUTH_REDIRECT_PORT}/callback`
 
 export const CATEGORY_ORDER: CatalogCategory[] = [
   'Communication',
@@ -126,16 +148,23 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
     category: 'Communication',
     color: '#4A154B',
     letter: 'S',
-    transport: 'stdio',
-    command: 'npx',
-    args: ['-y', '@modelcontextprotocol/server-slack'],
-    auth: 'token',
+    // Slack's own hosted server. It registers no apps, so you bring your own Slack app.
+    transport: 'http',
+    url: 'https://mcp.slack.com/mcp',
+    auth: 'oauth',
     secrets: [
-      { key: 'SLACK_BOT_TOKEN', label: 'Bot token', placeholder: 'xoxb-…' },
-      { key: 'SLACK_TEAM_ID', label: 'Team ID', placeholder: 'T0…' }
+      { key: 'OAUTH_CLIENT_ID', label: 'Client ID', placeholder: '1234567890.1234567890' },
+      { key: 'OAUTH_CLIENT_SECRET', label: 'Client secret', placeholder: 'Client secret' }
     ],
-    docsUrl: 'https://api.slack.com/',
-    ready: false
+    ownAppSteps: [
+      'Open api.slack.com/apps and create an app for your workspace.',
+      'Under Agents, turn on Slack Model Context Protocol (MCP) Server.',
+      'Under OAuth & Permissions, add this redirect URL: {redirect}',
+      'On the same page, add User Token Scopes for what you want: search:read.public, channels:history, chat:write.',
+      'Under Basic Information, copy the Client ID and Client Secret into the fields below.'
+    ],
+    docsUrl: 'https://docs.slack.dev/ai/slack-mcp-server/connect-to-harnesses',
+    ready: true
   },
   {
     id: 'discord',
@@ -179,6 +208,19 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
     secrets: [{ key: 'WHATSAPP_SESSION', label: 'Session / config' }],
     docsUrl: 'https://github.com/lharries/whatsapp-mcp',
     ready: false
+  },
+  {
+    id: 'chime-scheduler',
+    name: 'Chime Scheduler',
+    blurb: 'Schedule Instagram, Facebook and X posts',
+    category: 'Communication',
+    color: '#0A66C2',
+    letter: 'C',
+    transport: 'http',
+    url: 'https://schedule.getchime.co/mcp',
+    auth: 'oauth',
+    docsUrl: 'https://schedule.getchime.co/help',
+    ready: true
   },
 
   // ---------- Docs & Knowledge ----------
@@ -667,8 +709,6 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
  * OAuth ones authorize in-browser and rely on their docsUrl instead.
  */
 export const CONNECTOR_SETUP_HINTS: Record<string, string> = {
-  slack:
-    'Create a Slack app, add bot scopes (channels:read, chat:write, search:read), install it to your workspace, then copy the Bot User OAuth Token (xoxb-…) and your Team ID (T…).',
   discord:
     'Discord Developer Portal → New Application → Bot → Reset/Copy Token. Enable the Message Content intent.',
   whatsapp:

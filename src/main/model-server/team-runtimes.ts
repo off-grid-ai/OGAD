@@ -14,6 +14,7 @@ import {
   type GatewayRuntime
 } from '@offgrid/models'
 import { llm } from '../llm'
+import { DEFAULT_EMBEDDER } from '../embedding-models'
 import { gatewayRequestKeyName, withGatewayRequestKeyName } from '../ai-request-log'
 import { LimiterFullError, UpstreamLimiter, type Release } from './upstream-limiter'
 
@@ -181,10 +182,12 @@ async function embedNextBatch(): Promise<void> {
     const vectors = await withGatewayRequestKeyName(
       keys.size === 1 ? [...keys][0] : undefined,
       () =>
-        embeddings.embedDocumentTexts(
-          batch.flatMap((waiter) => waiter.texts),
-          { interactive: true, source: 'API embeddings' }
-        )
+        // The model the server names in its reply and its model list, as when one person asks.
+        embeddings.embed(batch.flatMap((waiter) => waiter.texts), {
+          model: DEFAULT_EMBEDDER.model,
+          interactive: true,
+          source: 'API embeddings'
+        })
     )
     let offset = 0
     for (const waiter of batch) {

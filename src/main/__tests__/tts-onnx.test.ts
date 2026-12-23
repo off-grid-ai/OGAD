@@ -105,4 +105,29 @@ describe('voice helper process lifecycle', () => {
     await expect(third).resolves.toBe('cpu')
     await runtime.close()
   })
+
+  it('a close during a voice download lets the download finish, then stops the helper', async () => {
+    const runtime = new OnnxSpeechRuntime()
+    const download = runtime.prepare('af_heart')
+    const worker = host.workers[0]!
+    await runtime.close()
+    expect(worker.kill).not.toHaveBeenCalled()
+    expect(runtime.isLoaded()).toBe(true)
+    worker.emit('message', { id: 1, type: 'complete', device: 'cpu' })
+    await expect(download).resolves.toBe('cpu')
+    await vi.waitFor(() => expect(runtime.isLoaded()).toBe(false))
+  })
+
+  it('a close with only a synthesis in flight still stops the helper at once', async () => {
+    const runtime = new OnnxSpeechRuntime()
+    const speech = runtime.synthesize({
+      voice: 'af_heart',
+      text: 'Hi',
+      outputPath: '/synthetic/a.wav'
+    })
+    const stopped = expect(speech).rejects.toThrow('Speech runtime unloaded.')
+    await runtime.close()
+    await stopped
+    expect(runtime.isLoaded()).toBe(false)
+  })
 })

@@ -104,7 +104,7 @@ export function LicenceNotice(): React.ReactElement | null {
     <div
       role="status"
       data-testid="licence-notice"
-      className="og-guide-in flex flex-col gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2.5"
+      className="og-guide-in flex flex-col gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-3"
     >
       <span className="text-xs leading-relaxed text-neutral-200">{line.text}</span>
       <LicenceActions actions={line.actions} />
@@ -165,7 +165,7 @@ export function LicenseActivation(): React.ReactElement {
 
   return (
     <div className="flex w-full flex-col items-stretch gap-2">
-      <label className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-neutral-500">
+      <label className="flex items-center gap-1 text-[11px] uppercase tracking-wide text-neutral-500">
         <Key weight="bold" className="h-3.5 w-3.5" /> Already bought Pro? Enter your license key
       </label>
       <div className="flex gap-2">
@@ -201,6 +201,37 @@ export function LicenseActivation(): React.ReactElement {
           ) : null}
         </div>
       )}
+    </div>
+  )
+}
+
+/**
+ * Settings > Your Pro plan before Pro is on: the same Get Pro and license-key entry the upgrade
+ * screen has, so a buyer finds where the key goes without opening a locked feature first. Once Pro
+ * activates, the Pro package's own plan section takes this slot.
+ */
+export function ProPlanUnlock(): React.ReactElement {
+  return (
+    <div className="flex max-w-md flex-col gap-3">
+      <LicenceNotice />
+      <Button
+        className="self-start"
+        onClick={() => {
+          flow.step('pro_upgrade', 'paywall_viewed')
+          openExternal(withUtm(PRO_PAY_URL, 'settings-pro-plan'))
+        }}
+      >
+        Get Pro <ArrowSquareOut weight="bold" className="h-4 w-4" />
+      </Button>
+      <p className="text-xs text-neutral-500">
+        One-time purchase. Runs on your device, with no subscription, no cloud and no account.
+      </p>
+      {__OFFGRID_PRO__ ? (
+        <>
+          <div className="border-t border-neutral-800" />
+          <LicenseActivation />
+        </>
+      ) : null}
     </div>
   )
 }
@@ -284,14 +315,14 @@ export function UpgradeScreen({
 
           {/* Everything Pro includes — the other gated tabs */}
           <div className="mt-1 border-t border-neutral-800 pt-4">
-            <div className="mb-2 text-[10px] uppercase tracking-widest text-neutral-600">
+            <div className="mb-2 text-[11px] uppercase tracking-widest text-neutral-600">
               Everything in Pro
             </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-neutral-500">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-500">
               {PRO_FEATURES.map((x) => (
                 <span
                   key={x.route}
-                  className={`flex items-center gap-1.5 ${x.route === f?.route ? 'text-emerald-600 dark:text-emerald-400' : ''}`}
+                  className={`flex items-center gap-1 ${x.route === f?.route ? 'text-emerald-600 dark:text-emerald-400' : ''}`}
                 >
                   <span
                     className={`h-1 w-1 rounded-full ${x.route === f?.route ? 'bg-green-400' : 'bg-neutral-600'}`}
@@ -307,7 +338,7 @@ export function UpgradeScreen({
         <aside className="flex flex-col gap-4 rounded-xl border border-neutral-800 bg-neutral-900/40 p-5 lg:sticky lg:top-0">
           {comingSoon ? (
             <>
-              <div className="text-[10px] uppercase tracking-widest text-neutral-500">
+              <div className="text-[11px] uppercase tracking-widest text-neutral-500">
                 You have Pro
               </div>
               <p className="text-sm leading-relaxed text-neutral-300">
@@ -315,13 +346,13 @@ export function UpgradeScreen({
                   ? `This feature is coming soon to Linux. ${linuxAvailable} are available now. Your license also works on Windows and macOS.`
                   : `Your license covers desktop and mobile - up to 5 devices. This feature is not on your ${deviceNoun()} yet.`}
               </p>
-              <p className="text-[11px] leading-relaxed text-neutral-600">
+              <p className="text-xs leading-relaxed text-neutral-600">
                 Core features work on your {deviceNoun()} today.
               </p>
               <div className="border-t border-neutral-800" />
               <button
                 onClick={() => openExternal(withUtm(OFF_GRID_WEBSITE_URL, 'upgrade-website'))}
-                className="group flex items-center gap-3 rounded-lg border border-neutral-800 bg-neutral-900/40 px-3 py-2.5 text-left transition-colors hover:border-green-500/30"
+                className="group flex items-center gap-3 rounded-lg border border-neutral-800 bg-neutral-900/40 px-3 py-3 text-left transition-colors hover:border-green-500/30"
               >
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-neutral-700 bg-neutral-800 transition-colors group-hover:border-green-500/30">
                   <Desktop
@@ -333,7 +364,7 @@ export function UpgradeScreen({
                   <span className="block text-xs font-medium text-neutral-200">
                     Use Pro on Windows, Linux, or macOS
                   </span>
-                  <span className="mt-0.5 block text-[11px] leading-tight text-neutral-500">
+                  <span className="mt-0.5 block text-xs leading-tight text-neutral-500">
                     Install Off Grid AI Desktop on Windows, Linux, or macOS and use the same
                     license.
                   </span>
@@ -345,7 +376,7 @@ export function UpgradeScreen({
             <>
               {/* State platform availability before offering a purchase. */}
               {platformNotice && (
-                <div className="flex items-start gap-2 rounded-lg border border-neutral-700 bg-neutral-800/50 px-3 py-2.5 text-[11px] leading-relaxed text-neutral-300">
+                <div className="flex items-start gap-2 rounded-lg border border-neutral-700 bg-neutral-800/50 px-3 py-3 text-xs leading-relaxed text-neutral-300">
                   <Clock weight="fill" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-neutral-400" />
                   <span>
                     <span className="font-medium text-neutral-200">
@@ -360,7 +391,7 @@ export function UpgradeScreen({
               <LicenceNotice />
               {(!linux || !f || linuxFeatureAvailable) && (
                 <>
-                  <div className="text-[10px] uppercase tracking-widest text-neutral-500">
+                  <div className="text-[11px] uppercase tracking-widest text-neutral-500">
                     Unlock Pro
                   </div>
                   <Button
@@ -373,7 +404,7 @@ export function UpgradeScreen({
                   >
                     Get Pro <ArrowSquareOut weight="bold" className="h-4 w-4" />
                   </Button>
-                  <p className="text-[11px] leading-relaxed text-neutral-600">
+                  <p className="text-xs leading-relaxed text-neutral-600">
                     One-time purchase. Runs on your device, with no subscription, no cloud and no
                     account.
                   </p>
@@ -394,7 +425,7 @@ export function UpgradeScreen({
           <div className="border-t border-neutral-800" />
           <button
             onClick={() => openExternal(withUtm(OFF_GRID_MOBILE_URL, 'upgrade-mobile'))}
-            className="group flex items-center gap-3 rounded-lg border border-neutral-800 bg-neutral-900/40 px-3 py-2.5 text-left transition-colors hover:border-green-500/30"
+            className="group flex items-center gap-3 rounded-lg border border-neutral-800 bg-neutral-900/40 px-3 py-3 text-left transition-colors hover:border-green-500/30"
           >
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-neutral-700 bg-neutral-800 transition-colors group-hover:border-green-500/30">
               <DeviceMobile
@@ -406,7 +437,7 @@ export function UpgradeScreen({
               <span className="block text-xs font-medium text-neutral-200">
                 {productAction({ product: 'mobile' }).label}
               </span>
-              <span className="mt-0.5 block text-[11px] leading-tight text-neutral-500">
+              <span className="mt-0.5 block text-xs leading-tight text-neutral-500">
                 {linux
                   ? 'Off Grid AI Mobile is available on your phone.'
                   : 'Your license covers your phone too. Install it, then scan the code in Sync to pair.'}
@@ -417,7 +448,7 @@ export function UpgradeScreen({
           {/* The browser extension is part of Pro: the store for this computer's default browser. */}
           <button
             onClick={() => void window.api.getExtension?.()}
-            className="group flex items-center gap-3 rounded-lg border border-neutral-800 bg-neutral-900/40 px-3 py-2.5 text-left transition-colors hover:border-green-500/30"
+            className="group flex items-center gap-3 rounded-lg border border-neutral-800 bg-neutral-900/40 px-3 py-3 text-left transition-colors hover:border-green-500/30"
           >
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-neutral-700 bg-neutral-800 transition-colors group-hover:border-green-500/30">
               <PuzzlePiece
@@ -429,7 +460,7 @@ export function UpgradeScreen({
               <span className="block text-xs font-medium text-neutral-200">
                 {productAction({ product: 'extension' }).label}
               </span>
-              <span className="mt-0.5 block text-[11px] leading-tight text-neutral-500">
+              <span className="mt-0.5 block text-xs leading-tight text-neutral-500">
                 Chat, your vault and Scribe in your browser. Included in Pro.
               </span>
             </span>

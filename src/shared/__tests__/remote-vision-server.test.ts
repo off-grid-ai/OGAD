@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   isRemoteChatModel,
   remoteCatalogRole,
+  remoteModalityFromName,
   parseRemoteVisionModelId,
   remoteVisionApiBase,
   remoteVisionEndpoint,
@@ -187,5 +188,28 @@ describe('isRemoteChatModel', () => {
 
   it('keeps image, voice and transcription models out of chat', () => {
     expect(isRemoteChatModel({ id: 'qwen_image_2.1-Q4_K.gguf', kind: 'image' })).toBe(false)
+  })
+})
+
+describe('remoteModalityFromName', () => {
+  it('reads speech, transcription and video engines a plain /v1/models lists by id only', () => {
+    // Kokoro-FastAPI lists exactly these; they used to land in the chat list.
+    for (const id of ['kokoro', 'tts-1', 'tts-1-hd', 'hexgrad/Kokoro-82M', 'gpt-4o-mini-tts'])
+      expect(remoteModalityFromName(id)).toBe('voice')
+    for (const id of ['whisper-1', 'Systran/faster-whisper-small', 'gpt-4o-transcribe'])
+      expect(remoteModalityFromName(id)).toBe('transcription')
+    for (const id of ['sora-2', 'Wan-AI/Wan2.2-T2V-A14B', 'ltx-2'])
+      expect(remoteModalityFromName(id)).toBe('video')
+  })
+
+  it('says nothing about chat models, even ones whose names contain those letters', () => {
+    for (const id of ['llama3.2', 'qwen2.5-7b-instruct', 'gpt-4o', 'mistral-small', 'stts-chat-7b', 'taiwan-llm-7b'])
+      expect(remoteModalityFromName(id)).toBeUndefined()
+  })
+
+  it('reads the model name, not the folder it is kept in', () => {
+    expect(remoteModalityFromName('/home/piper/models/Qwen3-8B.gguf')).toBeUndefined()
+    expect(remoteModalityFromName('C:\\voices\\tts\\Llama-3.2-3B.gguf')).toBeUndefined()
+    expect(remoteModalityFromName('/models/whisper/mistral-7b.gguf')).toBeUndefined()
   })
 })

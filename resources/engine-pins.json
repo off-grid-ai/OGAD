@@ -2,29 +2,31 @@
   "schemaVersion": 1,
   "llama": {
     "repo": "ggml-org/llama.cpp",
-    "ref": "b13171",
+    "ref": "b13598",
     "sha256": {
-      "linux-cuda": "cf3216ad10c759152cefae78fd99ed06c3463a0fbe0ca90d03acf237cf666742",
-      "linux-cudart": "ae71fc04fd352174d58f64280ffec8fef0b082e78abab54cf32b711581878699",
-      "linux-vulkan": "40233e459624654c2d05cc4e43df51c3072be4ac255e3d83e69380fe1a2708b0",
-      "linux-cpu": "9dfd06783e12d2d03db426fa77497f380acea847b8b3ce1c24b9d6b11b401e9b",
-      "win-cuda": "eeb76673d161f9711eccc069628d922ed2e21447f9204908a8b51c48bf07207b",
+      "linux-cuda": "1643b8cb04da986b94add5a47ca8b39dc7f05ebb7e4ccfeb818d2c4478f2ebbd",
+      "linux-cudart": "1de8c24ddab9463ae06d1f977cc597ed63a5fb213806159f9b084cab9ac5f611",
+      "linux-vulkan": "5ef7bdaf358989e046cb9260bb35b4b2f0afcecf0e85b1a8b3cab0d3feb54843",
+      "linux-cpu": "dcd784b4287a24f57f3632809ad7483e3ba96aebbffba5689a98e6c0de4633d8",
+      "win-cuda": "f265868822d2ca3159245a1325a105f0eef4117c21f041e79ceb630c039df160",
       "win-cudart": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
-      "win-vulkan": "71436f810fce3195ce5f90603184cc14da31f5401c60d1624ef8c723ff74a0cd",
-      "win-cpu": "5d91f747a77f5418ba825ec7f6b7a51c31fdbada720a51ad6ba3c3982525fbef"
-    }
+      "win-vulkan": "affdf5a87f6bf6cc6ace883b0c848b80b85fc5303aa399fe3834906fee840fa6",
+      "win-cpu": "570a05048497678f732a779620721096a44110b7f1ee064cb8388e02fa875577"
+    },
+    "minApp": "0.0.63"
   },
   "prism": {
     "repo": "PrismML-Eng/llama.cpp",
-    "ref": "prism-b12368-cefef7c",
+    "ref": "prism-b12387-38ae4ab",
     "sha256": {
-      "linux-cuda": "06abb10daa677ab2f98cb23237a3d8ef3565aa72710680d9c10659201402f3ec",
-      "linux-vulkan": "5be4dcf4ead3296da7f404bba6f1ba838298a88a87fe45c3b536006ef4fd3b53",
-      "linux-cpu": "3b6238f2f1b439ee5e717b0849d53de5fc6dff55a0b03bbe353931e57857b212",
-      "win-cuda": "98151e829f1e91bcfb289cf1bd7763a667ea611505dbc8af3fa931db4febc88c",
-      "win-vulkan": "1630a4fd82c7835782838951425a4258283c32714d2ac381f71124433177e19a",
-      "win-cpu": "5d2ce39f4c14c3f14a4a30450e268e1e72c199631c5fbc1dc5456c1bc270a363"
-    }
+      "linux-cuda": "4c6122e368b8904e2c9515e0c3cf3801f85d52d0ce0e15d6fb93fdfc466504d1",
+      "linux-vulkan": "18bdeb1a1523bc7b048c8b40c52b43c02ea502df478a673eb3b986ea725a4402",
+      "linux-cpu": "a1b2d155d5a8df32cf7685631eff61925163910bd85eb00329ea8d4bfbbb5326",
+      "win-cuda": "12da16acd39bccd76c0dd580e881ba941c3aee566365e9aaf0ed443af4df4473",
+      "win-vulkan": "338a2d181693b83ccc9391e2b990e56da7fc1f70e601c1924199a03f54942791",
+      "win-cpu": "cb49b04963a8a188b60086d7f47260e13620c8443bdf94a95108d18c53fad8f2"
+    },
+    "minApp": "0.0.62"
   },
   "sd": {
     "repo": "leejet/stable-diffusion.cpp",
@@ -121,12 +123,12 @@
   "archives": {
     "release": "native-deps-2026-09",
     "mac-native": {
-      "name": "ogad-mac-native-20261213-r62.tar.gz",
-      "sha256": "d1ebcbcf930cf80ea1d940cfa81740f69f747906f9ddff778e17915b4dfa98fd"
+      "name": "ogad-mac-native-20261222-r71.tar.gz",
+      "sha256": "e1e845a4cb2de703530edf3e546224cb8570fa33625a06eb43fa080f91f9467a"
     },
     "linux-native": {
-      "name": "ogad-linux-native-x64-20261213-r62.tar.gz",
-      "sha256": "c47a792d831a5f85d8c75850b7e05d94379918a0b595380a231e653e65859f7a"
+      "name": "ogad-linux-native-x64-20261222-r71.tar.gz",
+      "sha256": "d246c91627632d65f8e33bf0cc126454e4d0a4f58b77166c8ba139eb4a457084"
     },
     "linux-sd-cuda": {
       "name": "ogad-sd-master-1127-79dc7ca-linux-x64-cuda12.8-multiarch-20261124-r43.tar.gz",

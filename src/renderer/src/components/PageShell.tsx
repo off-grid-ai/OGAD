@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { PageHeader } from '@offgrid/operator-ui/operator/experience'
 import { cn } from '@renderer/lib/utils'
+import { ScreenErrorBoundary } from './ScreenErrorBoundary'
 
 /**
  * The one frame every top-level screen renders in: the library's PageHeader on the page
@@ -84,7 +85,8 @@ export function PageShell({
           fill ? 'flex flex-col overflow-hidden pb-6' : 'overflow-y-auto pb-8'
         )}
       >
-        {children}
+        {/* A crash in the screen stays in the screen: never a black window. */}
+        <ScreenErrorBoundary resetKey={title}>{children}</ScreenErrorBoundary>
       </div>
     </div>
   )

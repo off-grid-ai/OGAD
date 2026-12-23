@@ -1,0 +1,15 @@
+{
+ "title": "Features: switch off what you don't use",
+ "features": [],
+ "concepts": ["switches"],
+ "reviews": [
+  {"dir": "desktop/docs/review/feature-switches-mac", "surface": "desktop", "platform": "Mac"},
+  {"dir": "desktop/docs/review/feature-switches-linux", "surface": "desktop", "platform": "Linux"},
+  {"dir": "mobile/docs/review/feature-switches-ios", "surface": "mobile", "platform": "iPhone"},
+  {"dir": "mobile/docs/review/feature-switches-android", "surface": "mobile", "platform": "Android"},
+  {"dir": "browser-extension/docs/review/feature-switches-chrome", "surface": "extension", "platform": "Chrome"}
+ ],
+ "require": {"switches": ["Mac", "iPhone", "Android", "Chrome"]},
+ "cleared": [],
+ "calls": []
+}

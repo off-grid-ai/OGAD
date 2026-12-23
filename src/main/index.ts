@@ -47,6 +47,7 @@ import { ipcMain, powerSaveBlocker } from 'electron'
 import { loadProEntitlementProvider, loadProFeaturesMain } from './bootstrap/loadProFeaturesMain'
 import { resolveWindowPresentation } from './bootstrap/window-presentation'
 import { callHook, HOOKS } from './bootstrap/hookRegistry'
+import { handOverShareLink } from './share-link'
 import { mayUseIsolatedEvidenceInstance } from './bootstrap/isolated-evidence-instance'
 
 /**
@@ -63,11 +64,11 @@ import {
 import { PERSONAL_MESH_ENTITLEMENT_REVALIDATION_INTERVAL_MS } from '@offgrid/sync'
 import { setupLicenseIpc } from './license-ipc'
 import { setupUiMotionIpc } from './ui-motion'
+import { setupWindowZoom, stepWindowZoom } from './window-zoom'
 import { nativeImage } from 'electron'
 import {
   purgeLegacyChatImports,
   getSetting,
-  saveSetting,
   optimizeDB,
   startIndexRebuilds,
   stopIndexRebuilds
@@ -98,7 +99,6 @@ import { shutdownRuntimes } from './runtime-manager'
 import { shutdownModelDownloads } from './models/download-queue'
 import {
   analytics,
-  countInteraction,
   installAnalytics,
   registerFeatureSnapshotSource,
   reportAppOpened
@@ -233,21 +233,16 @@ async function createWindow(): Promise<void> {
       )
     }
   )
+  // A crashed or killed window would stay black: log why and load it again.
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    writeDiagnosticLog('renderer', 'process.gone', { ...details }, 'error')
+    if (details.reason === 'clean-exit' || mainWindow.isDestroyed()) return
+    mainWindow.webContents.reload()
+  })
   mainWindow.on('closed', () => {
     if (rendererLoadRetry) clearTimeout(rendererLoadRetry)
   })
 
-  // Restore the user's page zoom after each load and keep pinch zoom disabled.
-  mainWindow.webContents.on('did-finish-load', () => {
-    const savedZoomLevel = getSetting('windowZoomLevel', 0)
-    mainWindow.webContents.setZoomLevel(
-      typeof savedZoomLevel === 'number' && Number.isFinite(savedZoomLevel) ? savedZoomLevel : 0
-    )
-    mainWindow.webContents.setVisualZoomLevelLimits(1, 1)
-  })
-
-  // Own the complete page-zoom shortcut set. Chromium handled Cmd+= here, but
-  // not its matching Cmd+-, and its zoom level was lost when the page reloaded.
   mainWindow.webContents.on('before-input-event', (event, input) => {
     // Back and Forward off macOS: the View menu's Ctrl+[ accelerator does not reliably fire on Linux
     // while the menu bar is hidden, so catch the keys here. Super+[ is the Mac habit (Cmd sits where
@@ -269,46 +264,11 @@ async function createWindow(): Promise<void> {
         return
       }
     }
-
-    const commandModifier =
-      process.platform === 'darwin' ? input.meta && !input.control : input.control && !input.meta
-    if (input.type !== 'keyDown' || !commandModifier || input.alt) return
-
-    const currentZoomLevel = mainWindow.webContents.getZoomLevel()
-    const nextZoomLevel =
-      input.code === 'Equal'
-        ? currentZoomLevel + 0.5
-        : input.code === 'Minus'
-          ? currentZoomLevel - 0.5
-          : input.code === 'Digit0'
-            ? 0
-            : null
-    if (nextZoomLevel === null) return
-
-    event.preventDefault()
-    countInteraction(
-      'shortcuts',
-      input.code === 'Equal' ? 'zoom_in' : input.code === 'Minus' ? 'zoom_out' : 'zoom_reset'
-    )
-    setWindowZoom(mainWindow, nextZoomLevel)
   })
 
   // The default macOS menu owns Cmd+- ("Zoom Out") and handles it before the window sees the key,
-  // and its zoom items do not save the level. Own the View menu's zoom items so every zoom key and
-  // menu click runs the same persisted zoom. The rest of the menu keeps the standard roles.
-  // The menu outlives a closed window (macOS keeps the app running), so zoom the window the click
-  // came from, and only while it is still alive.
-  const setWindowZoom = (window: BrowserWindow, level: number): void => {
-    window.webContents.setZoomLevel(level)
-    saveSetting('windowZoomLevel', level)
-  }
-  const stepWindowZoom =
-    (delta: number) =>
-    (_item: unknown, window: unknown): void => {
-      if (!(window instanceof BrowserWindow) || window.isDestroyed()) return
-      countInteraction('shortcuts', delta > 0 ? 'zoom_in' : delta < 0 ? 'zoom_out' : 'zoom_reset')
-      setWindowZoom(window, delta === 0 ? 0 : window.webContents.getZoomLevel() + delta)
-    }
+  // and its zoom items do not save the level. The View menu's zoom items run the same saved zoom
+  // as the keys, the mouse wheel and Settings > UI (window-zoom.ts).
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
@@ -339,9 +299,9 @@ async function createWindow(): Promise<void> {
             }
           },
           { type: 'separator' },
-          { label: 'Zoom In', accelerator: 'CmdOrCtrl+=', click: stepWindowZoom(0.5) },
-          { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: stepWindowZoom(-0.5) },
-          { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: stepWindowZoom(0) },
+          { label: 'Zoom In', accelerator: 'CmdOrCtrl+=', click: () => stepWindowZoom(1) },
+          { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: () => stepWindowZoom(-1) },
+          { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: () => stepWindowZoom(0) },
           { type: 'separator' },
           { role: 'togglefullscreen' }
         ]
@@ -389,14 +349,18 @@ if (!isolatedEvidenceInstance && !app.requestSingleInstanceLock()) {
   // and must not pull the main window over the app the person is in.
   app.on('second-instance', (_event, argv) => {
     if (!isBackgroundLaunch(argv)) focusExistingWindow()
+    handOverShareLink(argv.find((arg) => arg.startsWith('offgrid://')))
   })
-  // offgrid:// opens or focuses the app (the browser extension's "Open Off Grid"). The link is never
-  // read: it carries no command, so a web page can do nothing with it beyond bringing the app forward.
+  // offgrid:// opens or focuses the app (the browser extension's "Open Off Grid"). The only link that
+  // is read is a Vault share link (offgrid://share/<id>#<key>): it is shown to the person, who decides
+  // whether to open and save it. Nothing is fetched or saved by the link itself, so a web page can still
+  // do no more than bring the app forward and offer a share.
   // Only an installed build claims the scheme; a dev run would take it from the installed app.
   if (app.isPackaged && !isolatedEvidenceInstance) app.setAsDefaultProtocolClient('offgrid')
-  app.on('open-url', (event) => {
+  app.on('open-url', (event, url) => {
     event.preventDefault()
     focusExistingWindow()
+    handOverShareLink(url)
   })
 }
 
@@ -467,8 +431,19 @@ async function applyHeadlessSpeedSettings(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
+  // Engines a crashed or force-quit run left behind still hold GPU memory (a stale 35B chat
+  // engine is 30+ GB); reclaim them before this run starts its own.
+  try {
+    ;(await import('./kill-orphan-port')).reapOrphanedAppEngines()
+  } catch (error) {
+    console.warn('[orphan] engine sweep failed', error)
+  }
+  // Windows and Linux start the app with the offgrid:// link as an argument.
+  handOverShareLink(process.argv.find((arg) => arg.startsWith('offgrid://')))
   // A Team-mode gateway keeps the machine awake while it serves clients.
   setGatewayPowerBlocker(powerSaveBlocker)
+  // The gateway listens on the network or on this computer only, as the Gateway screen's switch says.
+  ;(await import('./gateway-network')).connectGatewayNetworkSetting()
   // The NVIDIA driver version decides which CUDA engines may run; read it off the startup path.
   void import('./nvidia-driver')
     .then(async ({ refreshNvidiaDriverVersion }) => {
@@ -638,6 +613,7 @@ app.whenReady().then(async () => {
   initLicensing()
   setupLicenseIpc()
   setupUiMotionIpc()
+  setupWindowZoom()
   const entitlementRefresh = setInterval(() => {
     refreshCachedProEntitlement()
     void revalidateProEntitlement('foreground')
@@ -698,6 +674,15 @@ app.whenReady().then(async () => {
       run: ({ commit }) =>
         import('./actions/actions-ipc').then((module) =>
           commit('actions.ipc.handlers', module.registerActionsIpc)
+        )
+    },
+    {
+      name: 'workspace.ipc',
+      deadlineMs: 10_000,
+      lateEffect: 'guard',
+      run: ({ commit }) =>
+        import('./workspace/ipc').then((module) =>
+          commit('workspace.ipc.handlers', module.registerWorkspaceIpc)
         )
     },
     {
@@ -824,6 +809,16 @@ app.whenReady().then(async () => {
             if (!is.dev) module.startAutoUpdates()
           })
         )
+    },
+    {
+      name: 'linux.launchers.repair',
+      deadlineMs: 15_000,
+      lateEffect: 'keep',
+      run: async () => {
+        if (process.platform !== 'linux' || !process.env.APPIMAGE) return
+        const { repairAppImageLaunchers } = await import('./linux-launcher-repair')
+        await repairAppImageLaunchers()
+      }
     }
   ])
 

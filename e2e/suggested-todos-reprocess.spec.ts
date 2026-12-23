@@ -149,7 +149,7 @@ test.describe('Suggested to-dos', () => {
     await page.keyboard.press('Escape')
 
     // Priya's ask is read from the chat and waits in Suggested, with her words.
-    await nav('Actions').click()
+    await nav('To-dos').click()
     let suggested = await todos('suggested')
     await expect(card(suggested, 'Send the Q3 deck')).toBeVisible({ timeout: 90_000 })
     await card(suggested, 'Send the Q3 deck')
@@ -172,12 +172,12 @@ test.describe('Suggested to-dos', () => {
     // Re-process today reads the day again: the accepted to-do stays open, the dismissed one stays
     // dismissed and is not suggested again.
     await reprocessToday()
-    await nav('Actions').click()
+    await nav('To-dos').click()
     await expect(card(await todos('open'), 'Send the Q3 deck')).toBeVisible()
     await expect(card(await todos('suggested'), 'Book the client dinner')).toHaveCount(0)
     await expect(card(await todos('dismissed'), 'Book the client dinner')).toBeVisible()
     await reprocessToday()
-    await nav('Actions').click()
+    await nav('To-dos').click()
     await expect(card(await todos('open'), 'Send the Q3 deck')).toBeVisible()
     await expect(card(await todos('suggested'), 'Book the client dinner')).toHaveCount(0)
   })

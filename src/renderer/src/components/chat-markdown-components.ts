@@ -39,7 +39,7 @@ export const chatMarkdownComponents: Components = {
     element(
       'h2',
       {
-        className: 'mb-1.5 mt-3 text-sm font-bold text-neutral-100 first:mt-0',
+        className: 'mb-1 mt-3 text-sm font-bold text-neutral-100 first:mt-0',
         style: { fontWeight: 700 }
       },
       children
@@ -48,7 +48,7 @@ export const chatMarkdownComponents: Components = {
     element(
       'h3',
       {
-        className: 'mb-1 mt-2.5 text-sm font-semibold text-neutral-200 first:mt-0',
+        className: 'mb-1 mt-2 text-sm font-semibold text-neutral-200 first:mt-0',
         style: { fontWeight: 600 }
       },
       children
@@ -96,7 +96,7 @@ export const chatMarkdownComponents: Components = {
       'pre',
       {
         className:
-          'my-2 overflow-x-auto rounded bg-neutral-800/60 px-2.5 py-2 last:mb-0 [&>code]:block [&>code]:bg-transparent [&>code]:p-0'
+          'my-2 overflow-x-auto rounded bg-neutral-800/60 px-3 py-2 last:mb-0 [&>code]:block [&>code]:bg-transparent [&>code]:p-0'
       },
       children
     ),
@@ -110,7 +110,7 @@ export const chatMarkdownComponents: Components = {
     element(
       'th',
       {
-        className: 'border-b border-neutral-700 px-2.5 py-1.5 font-semibold text-neutral-100',
+        className: 'border-b border-neutral-700 px-3 py-2 font-semibold text-neutral-100',
         style: { fontWeight: 600, ...style }
       },
       children
@@ -118,7 +118,7 @@ export const chatMarkdownComponents: Components = {
   td: ({ children, style }) =>
     element(
       'td',
-      { className: 'border-b border-neutral-800 px-2.5 py-1.5 align-top', style },
+      { className: 'border-b border-neutral-800 px-3 py-2 align-top', style },
       children
     )
 }

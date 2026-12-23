@@ -25,7 +25,11 @@ import {
   type RemoteVisionServerSettings,
   type RemoteVisionServerUpdate
 } from '../../shared/remote-vision-server'
-import { isRemoteChatModel, parseRemoteVisionModelId } from '../../shared/remote-vision-server'
+import {
+  isRemoteChatModel,
+  parseRemoteVisionModelId,
+  remoteModalityFromName
+} from '../../shared/remote-vision-server'
 
 const LEGACY_API_KEY_SECRET = 'remote-vision-server:api-key'
 const CONFIG_VERSION = 3
@@ -257,9 +261,7 @@ export function getActiveRemoteVisionServerForModality(
 ): (StoredRemoteVisionServer & { apiKey: string; selectedModel: string }) | null {
   const active = selectedServer(readStored(), modality)
   const selectedModel = active?.mediaModels?.[modality]
-  return active &&
-    selectedModel &&
-    (modality !== 'video' || ['ogad', 'openrouter'].includes(active.provider))
+  return active && selectedModel
     ? { ...active, apiKey: serverApiKey(active.id), selectedModel }
     : null
 }
@@ -547,13 +549,6 @@ export async function testRemoteVisionServer(
       const relayed = parseRemoteVisionModelId(id)
       if (relayed && ownServers.has(relayed.serverId)) return []
       const kind = entry.kind
-      if (
-        (kind === 'video' ||
-          (Array.isArray(entry.architecture?.output_modalities) &&
-            entry.architecture.output_modalities.includes('video'))) &&
-        !['ogad', 'openrouter'].includes(provider)
-      )
-        return []
       const outputs = Array.isArray(entry.architecture?.output_modalities)
         ? entry.architecture.output_modalities
         : []
@@ -570,6 +565,8 @@ export async function testRemoteVisionServer(
       // An Off Grid gateway older than OpenRouter's fields says tools in its capabilities.
       if (capabilities.includes('tools') && !supportedParameters.includes('tools'))
         supportedParameters.push('tools')
+      // The search model a gateway lists is for its own embeddings, never a chat choice.
+      if (kind === 'embedding') return []
       const role: RemoteVisionTaskRole | undefined =
         kind === 'grounding_specialist'
           ? 'grounding'
@@ -601,7 +598,12 @@ export async function testRemoteVisionServer(
                         ? 'transcription'
                         : update.provider !== 'openrouter' && outputs.includes('audio')
                           ? 'voice'
-                          : 'text'
+                          : // A plain /v1/models gives ids only: `kokoro`, `tts-1`, `whisper-1`.
+                            (typeof kind !== 'string' &&
+                              inputs.length === 0 &&
+                              capabilities.length === 0 &&
+                              remoteModalityFromName(id)) ||
+                            'text'
       return [
         {
           id,

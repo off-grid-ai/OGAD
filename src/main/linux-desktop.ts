@@ -97,10 +97,31 @@ export async function readFocusedWindow(): Promise<FocusedWindow | undefined> {
   try {
     return (await desktopCall<FocusedWindow | null>('focus')) ?? undefined
   } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    // GNOME keeps an extension it stopped (state ERROR or OUT OF DATE) stopped until the next
+    // sign-in; restarting this app cannot wake it, so say the step that does.
+    if (await helperStoppedByGnome())
+      throw new Error(
+        'GNOME stopped the Off Grid AI Capture helper. Sign out of Linux and back in once, and capture starts again.'
+      )
     throw new Error(
       'The Linux desktop could not provide the active window. Enable the Off Grid AI Capture desktop helper. ' +
-        (error instanceof Error ? error.message : String(error))
+        detail
     )
+  }
+}
+
+/** Whether GNOME holds the capture helper in a stopped state that only a new sign-in clears. */
+async function helperStoppedByGnome(): Promise<boolean> {
+  try {
+    const { stdout } = await execFileAsync('gnome-extensions', ['info', EXTENSION], {
+      timeout: 5000,
+      // The State label is translated; the parser reads the English one.
+      env: { ...process.env, LC_ALL: 'C' }
+    })
+    return /^\s*State:\s*(ERROR|OUT OF DATE)\s*$/im.test(stdout)
+  } catch {
+    return false
   }
 }
 

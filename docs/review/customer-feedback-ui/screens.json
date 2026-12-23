@@ -1,0 +1,45 @@
+[
+  {
+    "id": "ui-size",
+    "name": "Settings > UI: Size",
+    "group": "Size and zoom",
+    "what": "− 120% + beside Size. Hover shows Ctrl − / Ctrl +; the percentage resets to 100%. Ctrl+=, Ctrl+−, Ctrl+wheel and the menu change the same saved level, and it now holds when another app window opens or you Alt+Tab back.",
+    "file": "screens/ui-size-120.jpg",
+    "versions": [{ "v": 1, "label": "New", "at": "2026-12-05T10:45:00Z", "file": "screens/ui-size-120.jpg" }]
+  },
+  {
+    "id": "ui-dots-off",
+    "name": "Settings > UI: Dotted background off",
+    "group": "Dotted background",
+    "what": "Dotted background switch off: a plain background behind every screen. Grey supporting text is brighter (#9e9e9e, about 7:1).",
+    "file": "screens/ui-dots-off.jpg",
+    "versions": [
+      { "v": 1, "label": "Dots on", "at": "2026-12-05T10:50:00Z", "file": "screens/ui-dots-on.jpg" },
+      { "v": 2, "label": "Dots off", "at": "2026-12-05T10:50:05Z", "file": "screens/ui-dots-off.jpg" }
+    ]
+  },
+  {
+    "id": "pro-plan",
+    "name": "Settings > Your Pro plan (free)",
+    "group": "Pro licence",
+    "what": "Before Pro is on, Settings always has Your Pro plan: Get Pro, and the license key box with Activate. No locked feature needed to find it.",
+    "file": "screens/pro-plan.jpg",
+    "versions": [{ "v": 1, "label": "New", "at": "2026-12-05T10:50:00Z", "file": "screens/pro-plan.jpg" }]
+  },
+  {
+    "id": "settings-grid",
+    "name": "Settings grid",
+    "group": "Pro licence",
+    "what": "The Settings grid with the Your Pro plan card, and UI now described as size and animations.",
+    "file": "screens/settings-grid.jpg",
+    "versions": [{ "v": 1, "label": "New", "at": "2026-12-05T10:50:00Z", "file": "screens/settings-grid.jpg" }]
+  },
+  {
+    "id": "shortcuts",
+    "name": "Settings > Keyboard shortcuts",
+    "group": "Shortcuts",
+    "what": "New chat: Ctrl N from any page (Ctrl T too). Text and screen size: Ctrl + / − / 0, or Ctrl and scroll.",
+    "file": "screens/shortcuts.jpg",
+    "versions": [{ "v": 1, "label": "New", "at": "2026-12-05T10:55:00Z", "file": "screens/shortcuts.jpg" }]
+  }
+]

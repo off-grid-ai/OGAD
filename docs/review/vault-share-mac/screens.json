@@ -1,0 +1,146 @@
+[
+ {
+  "id": "mac-share",
+  "name": "Share",
+  "group": "Vault",
+  "what": "Share dialog with expiry and passphrase.",
+  "file": "screens/mac-share.jpg",
+  "step": "share",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T10:50:00Z",
+    "file": "screens/mac-share.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-link",
+  "name": "Link made",
+  "group": "Vault",
+  "what": "Link and passphrase; a long link stays inside the dialog.",
+  "file": "screens/mac-link.jpg",
+  "step": "link",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T10:50:00Z",
+    "file": "screens/mac-link.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-panel",
+  "name": "Shared links",
+  "group": "Vault",
+  "what": "Open a link; links you sent.",
+  "file": "screens/mac-panel.jpg",
+  "step": "panel",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T10:50:00Z",
+    "file": "screens/mac-panel.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-confirm",
+  "name": "Open it now?",
+  "group": "Vault",
+  "what": "Confirm before the one open.",
+  "file": "screens/mac-confirm.jpg",
+  "step": "confirm",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T10:50:00Z",
+    "file": "screens/mac-confirm.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-wrong",
+  "name": "Wrong passphrase",
+  "group": "Vault",
+  "what": "Clear error, try again.",
+  "file": "screens/mac-wrong.jpg",
+  "step": "wrong",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T10:50:00Z",
+    "file": "screens/mac-wrong.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-preview",
+  "name": "Preview",
+  "group": "Vault",
+  "what": "No password shown before saving.",
+  "file": "screens/mac-preview.jpg",
+  "step": "preview",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T10:50:00Z",
+    "file": "screens/mac-preview.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-saved",
+  "name": "Saved",
+  "group": "Vault",
+  "what": "A new item; nothing replaced.",
+  "file": "screens/mac-saved.jpg",
+  "step": "saved",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T10:50:00Z",
+    "file": "screens/mac-saved.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-used-up",
+  "name": "Used up",
+  "group": "Vault",
+  "what": "Second open is refused.",
+  "file": "screens/mac-used-up.jpg",
+  "step": "used-up",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T10:50:00Z",
+    "file": "screens/mac-used-up.jpg"
+   }
+  ]
+ },
+ {
+  "id": "mac-taken-back",
+  "name": "Taken back",
+  "group": "Vault",
+  "what": "A link taken back leaves the list.",
+  "file": "screens/mac-taken-back.jpg",
+  "step": "taken-back",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T10:50:00Z",
+    "file": "screens/mac-taken-back.jpg"
+   }
+  ]
+ }
+]

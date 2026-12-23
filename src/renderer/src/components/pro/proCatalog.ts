@@ -273,7 +273,7 @@ export const PRO_FEATURES: ProFeature[] = [
     tagline: 'Every message correct, clear and in your voice.',
     card: 'Clearer writing, any app',
     group: 'write',
-    description: `Scribe checks your writing in every text box: your browser, your mail, your chat apps and Off Grid itself. It underlines spelling and grammar as you type and fixes them in one click. Select any text to rewrite it, shorten it, change its tone or translate it. It knows your people and projects, so it never flags their names, and rewrites sound like you. It runs on your ${deviceNoun()}; your writing never leaves it.`,
+    description: `Scribe checks your writing in every text box: your browser, your mail, your chat apps and Off Grid AI itself. It underlines spelling and grammar as you type and fixes them in one click. Select any text to rewrite it, shorten it, change its tone or translate it. It knows your people and projects, so it never flags their names, and rewrites sound like you. It runs on your ${deviceNoun()}; your writing never leaves it.`,
     highlights: [
       'Spelling and grammar fixes as you type, in every app',
       'Rewrite, shorten, change tone or translate any selection',

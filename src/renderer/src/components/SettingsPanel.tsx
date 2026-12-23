@@ -415,7 +415,7 @@ export function SettingsPanel({
   const [connectorsEnabled, setConnectorsEnabled] = useState(true)
   const [knowledgeRetrieval, setKnowledgeRetrieval] = useState<
     'when-needed' | 'relevant' | 'every-answer'
-  >('when-needed')
+  >('relevant')
   const [expandedToolGroups, setExpandedToolGroups] = useState<Set<string>>(new Set())
   const [connectors, setConnectors] = useState<Connector[]>([])
   const [newConn, setNewConn] = useState({ name: '', url: '' })
@@ -522,10 +522,10 @@ export function SettingsPanel({
         setToolsEnabled(settings.toolsEnabled !== false)
         setConnectorsEnabled(settings.connectorsEnabled !== false)
         setKnowledgeRetrieval(
-          settings.knowledgeBaseRetrieval === 'relevant' ||
+          settings.knowledgeBaseRetrieval === 'when-needed' ||
             settings.knowledgeBaseRetrieval === 'every-answer'
             ? settings.knowledgeBaseRetrieval
-            : 'when-needed'
+            : 'relevant'
         )
       })
       .catch(() => {})
@@ -648,7 +648,7 @@ export function SettingsPanel({
         meta={
           <label className="flex cursor-pointer items-center gap-2">
             <span
-              className={`text-[11px] transition-colors duration-300 ${c.enabled ? 'text-green-500' : 'text-neutral-500'}`}
+              className={`text-xs transition-colors duration-300 ${c.enabled ? 'text-green-500' : 'text-neutral-500'}`}
             >
               <TextMorph as="span">{c.enabled ? 'On' : 'Off'}</TextMorph>
             </span>
@@ -685,9 +685,9 @@ export function SettingsPanel({
   const content = (
     <>
       {!embedded ? (
-        <div className="flex items-center justify-between border-b border-neutral-800 px-4 py-2.5">
+        <div className="flex items-center justify-between border-b border-neutral-800 px-4 py-3">
           <div className="flex items-center gap-2 text-sm text-neutral-200">
-            <span className="rounded-sm bg-neutral-800 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-green-500">
+            <span className="rounded-sm bg-neutral-800 px-2 py-0.5 text-[11px] uppercase tracking-wide text-green-500">
               Settings
             </span>
           </div>
@@ -790,7 +790,7 @@ export function SettingsPanel({
                       key={label}
                       className="h-full rounded-none border-0 bg-neutral-950/90 p-3 shadow-none"
                     >
-                      <StatLabel className="text-[10px] font-normal uppercase tracking-wide text-neutral-600">
+                      <StatLabel className="text-[11px] font-normal uppercase tracking-wide text-neutral-600">
                         {label}
                       </StatLabel>
                       <StatValue
@@ -1156,7 +1156,7 @@ export function SettingsPanel({
                       }}
                       onCommit={(value) => set({ speculativeDraftMax: value })}
                     />
-                    <label className="flex w-fit cursor-pointer items-center gap-3 text-[12px] text-muted-foreground">
+                    <label className="flex w-fit cursor-pointer items-center gap-3 text-xs text-muted-foreground">
                       <Switch
                         aria-label="Choose the draft token limit automatically"
                         checked={(s.speculativeDraftMax ?? 0) === 0}
@@ -1207,14 +1207,14 @@ export function SettingsPanel({
                   ) : (
                     <span
                       aria-label="GPU layers in use"
-                      className="text-[12px] tabular-nums text-muted-foreground"
+                      className="text-xs tabular-nums text-muted-foreground"
                     >
                       {s.gpuOffload
                         ? `${s.gpuOffload.layers}/${s.gpuOffload.total}`
                         : 'Set on load'}
                     </span>
                   )}
-                  <label className="flex w-fit cursor-pointer items-center gap-3 text-[12px] text-muted-foreground">
+                  <label className="flex w-fit cursor-pointer items-center gap-3 text-xs text-muted-foreground">
                     <Switch
                       aria-label="Place GPU layers automatically"
                       checked={(s.gpuPlacement ?? 'auto') === 'auto'}
@@ -1239,7 +1239,7 @@ export function SettingsPanel({
                     }}
                     onCommit={(value) => set({ threads: value })}
                   />
-                  <label className="flex w-fit cursor-pointer items-center gap-3 text-[12px] text-muted-foreground">
+                  <label className="flex w-fit cursor-pointer items-center gap-3 text-xs text-muted-foreground">
                     <Switch
                       aria-label="Choose CPU threads automatically"
                       checked={(s.threads ?? 0) === 0}
@@ -1414,14 +1414,14 @@ export function SettingsPanel({
                             >
                               {group.label}
                             </span>
-                            <span className="shrink-0 text-[10px] text-neutral-600">
+                            <span className="shrink-0 text-xs text-neutral-600">
                               {enabledCount} of {group.tools.length} on
                             </span>
                           </span>
                         </button>
                         <label className="flex shrink-0 cursor-pointer items-center gap-2">
                           <span
-                            className={`text-[11px] transition-colors duration-300 ${allEnabled ? 'text-green-500' : 'text-neutral-500'}`}
+                            className={`text-xs transition-colors duration-300 ${allEnabled ? 'text-green-500' : 'text-neutral-500'}`}
                           >
                             <TextMorph as="span">{groupState}</TextMorph>
                           </span>
@@ -1467,7 +1467,7 @@ export function SettingsPanel({
                                   >
                                     {tool.name}
                                   </div>
-                                  <div className="text-[11px] text-neutral-500">
+                                  <div className="text-xs text-neutral-500">
                                     {tool.description}
                                   </div>
                                 </div>
@@ -1526,7 +1526,7 @@ export function SettingsPanel({
                 />
               }
             />
-            <p className="mb-2 text-[11.5px] leading-snug text-neutral-500">
+            <p className="mb-2 text-xs leading-snug text-neutral-500">
               Connect MCP servers — your reusable tool library (web search, fetch, etc.). Add an
               HTTP MCP endpoint:
             </p>

@@ -1,0 +1,180 @@
+[
+ {
+  "id": "linux-vault-security",
+  "name": "Vault settings: stay unlocked",
+  "group": "Vault",
+  "what": "One unlock lasts 7 days. Pick a shorter time, or lock now.",
+  "file": "screens/linux-vault-security.jpg",
+  "step": "vault-security",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:48:52Z",
+    "file": "screens/linux-vault-security.jpg"
+   }
+  ]
+ },
+ {
+  "id": "linux-vault-reopen",
+  "name": "Vault after a restart",
+  "group": "Vault",
+  "what": "Force closed and opened again: it opens without asking for the password.",
+  "file": "screens/linux-vault-reopen.jpg",
+  "step": "vault-reopen",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:49:06Z",
+    "file": "screens/linux-vault-reopen.jpg"
+   }
+  ]
+ },
+ {
+  "id": "linux-vault-locked",
+  "name": "Vault locked",
+  "group": "Vault",
+  "what": "Lock now, a new password or recovery ends every held unlock.",
+  "file": "screens/linux-vault-locked.jpg",
+  "step": "vault-locked",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:49:07Z",
+    "file": "screens/linux-vault-locked.jpg"
+   }
+  ]
+ },
+ {
+  "id": "linux-vault-card-form",
+  "name": "Add a card",
+  "group": "Vault",
+  "what": "The same card fields as the phone, so a card reads the same everywhere.",
+  "file": "screens/linux-vault-card-form.jpg",
+  "step": "vault-card-form",
+  "features": [
+   "vault"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:48:51Z",
+    "file": "screens/linux-vault-card-form.jpg"
+   }
+  ]
+ },
+ {
+  "id": "linux-features-settings",
+  "name": "Settings › Features",
+  "group": "Settings › Features",
+  "what": "One page: star what you use and switch off what you don’t. It replaces two pages that did half each.",
+  "file": "screens/linux-features-settings.jpg",
+  "step": "features-settings",
+  "features": [
+   "switches"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "Last release",
+    "at": "2026-12-16T10:46:47Z",
+    "file": "screens/v/linux-features-settings-1.jpg",
+    "what": "Switches only. What you star lived on another page."
+   },
+   {
+    "v": 2,
+    "label": "One page",
+    "at": "2026-12-17T09:49:25Z",
+    "file": "screens/linux-features-settings.jpg"
+   }
+  ]
+ },
+ {
+  "id": "linux-connector-key",
+  "name": "Connector with an API key",
+  "group": "Connectors and cloud models",
+  "what": "A service that gives you a key takes it here. The key is kept in the system’s secure storage.",
+  "file": "screens/linux-connector-key.jpg",
+  "step": "connector-key",
+  "features": [
+   "agents"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:49:32Z",
+    "file": "screens/linux-connector-key.jpg"
+   }
+  ]
+ },
+ {
+  "id": "linux-connector-added",
+  "name": "Connector working",
+  "group": "Connectors and cloud models",
+  "what": "Signed in and back in the app, with its tools ready.",
+  "file": "screens/linux-connector-added.jpg",
+  "step": "connector-added",
+  "features": [
+   "agents"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:49:33Z",
+    "file": "screens/linux-connector-added.jpg"
+   }
+  ]
+ },
+ {
+  "id": "linux-cloud-pick",
+  "name": "Use a cloud model",
+  "group": "Connectors and cloud models",
+  "what": "Pick OpenRouter, OpenAI, Groq or Mistral and paste your own key. One line says where your prompts go.",
+  "file": "screens/linux-cloud-pick.jpg",
+  "step": "cloud-pick",
+  "features": [
+   "models"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:49:29Z",
+    "file": "screens/linux-cloud-pick.jpg"
+   }
+  ]
+ },
+ {
+  "id": "linux-models-video",
+  "name": "Video on your own server",
+  "group": "Connectors and cloud models",
+  "what": "Other models now has a Video row, so films can be made by a server you run.",
+  "file": "screens/linux-models-video.jpg",
+  "step": "models-video",
+  "features": [
+   "models"
+  ],
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-17T09:49:31Z",
+    "file": "screens/linux-models-video.jpg"
+   }
+  ]
+ }
+]

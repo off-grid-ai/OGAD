@@ -128,6 +128,15 @@ export interface ToolContext {
    *  the current query instead of treating a follow-up as a new task. */
   history?: ToolConversationTurn[]
   onActivity?: (activity: ToolActivity) => void
+  /** Ask the person watching this chat and wait for the answer (files and terminal approvals).
+   *  Absent when nobody is watching: a routine, a phone, a headless call. */
+  askUser?: (
+    ask: import('../shared/workspace-contract').WorkspaceAsk
+  ) => Promise<import('../shared/workspace-contract').WorkspaceAnswer>
+  /** Live events for the chat while a tool runs: a command's output as it prints. */
+  onLiveOutput?: (event: import('../shared/workspace-contract').WorkspaceLive) => void
+  /** The turn's stop signal. */
+  signal?: AbortSignal
   /** The active project (if the chat is in one), so search_knowledge_base can query
    *  that project's documents, chats and (when the project includes it) captured memory. */
   projectId?: string
@@ -707,7 +716,10 @@ export interface ToolExtension {
     context?: ToolContext
   ): Promise<string | ToolResult> | string | ToolResult
   /** Optional system-prompt addition when this extension contributes tools. */
-  systemHint?(): string
+  systemHint?(turn?: { conversationId?: string }): string
+  /** Tool names offered on this turn whatever routing picks, because the person set them up for
+   *  this chat (files and terminal: a folder is shared with it). */
+  pinnedTools?(turn: { conversationId?: string }): readonly string[]
 }
 
 const toolExtensions: ToolExtension[] = []
@@ -803,7 +815,7 @@ export async function selectChatTools(
                 return typeof name === 'string' ? [name] : []
               })
             ),
-            text: e.systemHint(),
+            text: e.systemHint({ conversationId: opts.conversationId }),
             source: e.id
           })
         }
@@ -836,13 +848,29 @@ export async function selectChatTools(
           return name === 'web_use' || name === 'computer_use'
         })
       : []
-  const otherExtSchemas = extSchemas.filter((schema) => !assistantRequiredTools.includes(schema))
-  const rawTools = [...assistantRequiredTools, ...builtins, ...otherExtSchemas]
+  // A tool the person set up for this chat stays on offer: routing alone sent "read my notes and
+  // add milk to shopping.md" to computer_use and dropped read_file and write_file.
+  const pinnedNames = new Set(
+    exts.flatMap((e) => e.pinnedTools?.({ conversationId: opts.conversationId }) ?? [])
+  )
+  const requiredTools = [
+    ...assistantRequiredTools,
+    ...extSchemas.filter((schema) => {
+      const name = (schema as { function?: { name?: unknown } }).function?.name
+      return (
+        typeof name === 'string' &&
+        pinnedNames.has(name) &&
+        !assistantRequiredTools.includes(schema)
+      )
+    })
+  ]
+  const otherExtSchemas = extSchemas.filter((schema) => !requiredTools.includes(schema))
+  const rawTools = [...requiredTools, ...builtins, ...otherExtSchemas]
   const {
     tools: relevantTools,
     protectedToolCount,
     droppedCount
-  } = await selectChatToolSchemas(query, rawTools, assistantRequiredTools, {
+  } = await selectChatToolSchemas(query, rawTools, requiredTools, {
     ...opts,
     imageAvailable,
     history,
@@ -961,6 +989,9 @@ export async function toolChat(
       taskId?: string
     }) => void
     onActivity?: (activity: ToolActivity) => void
+    /** Inline questions and live output for files and terminal (see ToolContext). */
+    askUser?: ToolContext['askUser']
+    onLiveOutput?: ToolContext['onLiveOutput']
     /** The orchestrator's plan for this turn, emitted once before its steps run. */
     onPlan?: (steps: { tool: string; why: string }[]) => void
     /**
@@ -1012,7 +1043,10 @@ export async function toolChat(
     projectId: opts.projectId,
     userQuery: query,
     history: boundedToolHistory(history),
-    onActivity: opts.onActivity
+    onActivity: opts.onActivity,
+    ...(opts.askUser ? { askUser: opts.askUser } : {}),
+    ...(opts.onLiveOutput ? { onLiveOutput: opts.onLiveOutput } : {}),
+    ...(opts.signal ? { signal: opts.signal } : {})
   }
 
   // Offer generate_image only when an image model is available. The renderer passes

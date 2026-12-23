@@ -1,0 +1,146 @@
+[
+ {
+  "id": "desk-share",
+  "name": "Share",
+  "group": "Vault",
+  "what": "Share dialog with expiry and passphrase.",
+  "file": "screens/desk-share.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/desk-share.jpg"
+   }
+  ],
+  "step": "share"
+ },
+ {
+  "id": "desk-link",
+  "name": "Link made",
+  "group": "Vault",
+  "what": "Link and passphrase; a long link stays inside the dialog.",
+  "file": "screens/desk-link.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/desk-link.jpg"
+   }
+  ],
+  "step": "link"
+ },
+ {
+  "id": "desk-panel",
+  "name": "Shared links",
+  "group": "Vault",
+  "what": "Open a link; links you sent.",
+  "file": "screens/desk-panel.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/desk-panel.jpg"
+   }
+  ],
+  "step": "panel"
+ },
+ {
+  "id": "desk-confirm",
+  "name": "Open it now?",
+  "group": "Vault",
+  "what": "Confirm before the one open.",
+  "file": "screens/desk-confirm.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/desk-confirm.jpg"
+   }
+  ],
+  "step": "confirm"
+ },
+ {
+  "id": "desk-wrong",
+  "name": "Wrong passphrase",
+  "group": "Vault",
+  "what": "Clear error, try again.",
+  "file": "screens/desk-wrong.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/desk-wrong.jpg"
+   }
+  ],
+  "step": "wrong"
+ },
+ {
+  "id": "desk-preview",
+  "name": "Preview",
+  "group": "Vault",
+  "what": "No password shown before saving.",
+  "file": "screens/desk-preview.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/desk-preview.jpg"
+   }
+  ],
+  "step": "preview"
+ },
+ {
+  "id": "desk-saved",
+  "name": "Saved",
+  "group": "Vault",
+  "what": "A new item; nothing replaced.",
+  "file": "screens/desk-saved.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/desk-saved.jpg"
+   }
+  ],
+  "step": "saved"
+ },
+ {
+  "id": "desk-used-up",
+  "name": "Used up",
+  "group": "Vault",
+  "what": "Second open is refused.",
+  "file": "screens/desk-used-up.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/desk-used-up.jpg"
+   }
+  ],
+  "step": "used-up"
+ },
+ {
+  "id": "desk-taken-back",
+  "name": "Taken back",
+  "group": "Vault",
+  "what": "A link taken back leaves the list.",
+  "file": "screens/desk-taken-back.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T09:15:00Z",
+    "file": "screens/desk-taken-back.jpg"
+   }
+  ],
+  "step": "taken-back"
+ }
+]

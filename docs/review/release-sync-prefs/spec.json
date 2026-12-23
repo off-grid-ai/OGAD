@@ -1,0 +1,449 @@
+{
+ "title": "Next release: the assistant sets itself up, to-dos, people, your day and Search on the phone, spoken replies in 30 languages, Vault fills and shares passwords, switch off what you don't use",
+ "features": [],
+ "concepts": [
+  "files",
+  "agents",
+  "sync",
+  "memory",
+  "todos",
+  "tts",
+  "vault",
+  "switches"
+ ],
+ "reviews": [
+  {
+   "dir": "desktop/docs/review/release-sync-prefs-mac",
+   "surface": "desktop",
+   "platform": "Mac"
+  },
+  {
+   "dir": "desktop/docs/review/release-sync-prefs-linux",
+   "surface": "desktop",
+   "platform": "Linux"
+  },
+  {
+   "dir": "desktop/docs/review/files-terminal",
+   "surface": "desktop",
+   "platform": "Linux"
+  },
+  {
+   "dir": "desktop/docs/review/files-terminal-mac",
+   "surface": "desktop",
+   "platform": "Mac"
+  },
+  {
+   "dir": "desktop/docs/review/tts-languages",
+   "surface": "desktop",
+   "platform": "Linux"
+  },
+  {
+   "dir": "desktop/docs/review/customer-feedback-ui",
+   "surface": "desktop",
+   "platform": "Mac"
+  },
+  {
+   "dir": "mobile/docs/review",
+   "surface": "mobile",
+   "platform": "Android"
+  },
+  {
+   "dir": "mobile/docs/review/release-sync-prefs-ios",
+   "surface": "mobile",
+   "platform": "iPhone"
+  },
+  {
+   "dir": "mobile/docs/review/release-sync-prefs-android",
+   "surface": "mobile",
+   "platform": "Android"
+  },
+  {
+   "dir": "desktop/docs/review/vault-share-mac",
+   "surface": "desktop",
+   "platform": "Mac"
+  },
+  {
+   "dir": "mobile/docs/review/vault-share-android",
+   "surface": "mobile",
+   "platform": "Android"
+  },
+  {
+   "dir": "desktop/docs/review/vault-share-linux",
+   "surface": "desktop",
+   "platform": "Linux"
+  },
+  {
+   "dir": "mobile/docs/review/vault-share-ios",
+   "surface": "mobile",
+   "platform": "iPhone"
+  },
+  {
+   "dir": "browser-extension/docs/review/vault-share-chrome",
+   "surface": "extension",
+   "platform": "Chrome"
+  },
+  {
+   "dir": "desktop/docs/review/feature-switches-mac",
+   "surface": "desktop",
+   "platform": "Mac",
+   "features": [
+    "switches"
+   ]
+  },
+  {
+   "dir": "desktop/docs/review/feature-switches-linux",
+   "surface": "desktop",
+   "platform": "Linux",
+   "features": [
+    "switches"
+   ]
+  },
+  {
+   "dir": "mobile/docs/review/feature-switches-android",
+   "surface": "mobile",
+   "platform": "Android",
+   "features": [
+    "switches"
+   ]
+  },
+  {
+   "dir": "browser-extension/docs/review/feature-switches-chrome",
+   "surface": "extension",
+   "platform": "Chrome",
+   "features": [
+    "switches"
+   ]
+  },
+  {
+   "dir": "mobile/docs/review/feature-switches-ios",
+   "surface": "mobile",
+   "platform": "iPhone",
+   "features": [
+    "switches"
+   ]
+  },
+  {
+   "dir": "browser-extension/docs/review/feature-switches-firefox",
+   "surface": "extension",
+   "platform": "Firefox",
+   "features": [
+    "switches"
+   ]
+  }
+ ],
+ "require": {
+  "files": [
+   "Mac"
+  ],
+  "agents": [
+   "Mac",
+   "iPhone",
+   "Android"
+  ],
+  "sync": [
+   "Mac",
+   "iPhone",
+   "Android"
+  ],
+  "memory": [
+   "Mac",
+   "iPhone",
+   "Android"
+  ],
+  "todos": [
+   "Mac",
+   "iPhone",
+   "Android"
+  ],
+  "tts": [
+   "Mac"
+  ],
+  "vault": [
+   "Mac",
+   "iPhone",
+   "Android",
+   "Chrome"
+  ],
+  "switches": [
+   "Mac",
+   "iPhone",
+   "Android",
+   "Chrome"
+  ]
+ },
+ "cleared": [
+  "DRY: Mobile Pro keeps its own vault-share, beside the shared Vault rules. Use the shared ones?",
+  "DRY: Desktop Pro keeps its own vault-share, beside the shared Vault rules. Use the shared ones?"
+ ],
+ "calls": [
+  {
+   "id": "todo-due-phrases",
+   "screen": "desktop-memory-todos",
+   "kind": "product",
+   "title": "\"by Friday\" lands on the wrong day; \"tomorrow\" gets no date",
+   "what": "Jot a to-do resolves the spoken due phrase against the moment it came from. On the Mac run, \"by Friday\" became Tue 15 Dec and \"tomorrow\" got no due date.",
+   "risk": "People trust the Due today list; a wrong or missing date hides a real deadline.",
+   "rec": "Fix the phrase resolver in this release and add cases for weekday names and tomorrow.",
+   "recommended": "Fix now",
+   "options": [
+    "Fix now",
+    "Next release"
+   ],
+   "files": [
+    "desktop/pro/main/crm/action-schema.ts",
+    "desktop/pro/main/crm/actions.ts"
+   ],
+   "surface": "desktop",
+   "text": "\"by Friday\" lands on the wrong day; \"tomorrow\" gets no date"
+  },
+  {
+   "id": "voice-download-survives-settings",
+   "screen": "desktop-tts-voice-language",
+   "kind": "product",
+   "title": "Closing Settings stops a voice download, and opening it starts a 326 MB one",
+   "what": "Leaving Settings unloads the speech runtime mid-download; reopening restarts from 0% and leaves a 107 MB partial file. Opening Spoken replies also starts the English voice download on its own.",
+   "risk": "Large downloads restart and waste data; a download nobody asked for starts on a metered connection.",
+   "rec": "Keep downloads running when Settings closes, resume partial files, and download a voice only when it is chosen or first spoken.",
+   "recommended": "Fix now",
+   "options": [
+    "Fix now",
+    "Next release"
+   ],
+   "files": [
+    "desktop/src/main/tts.ts",
+    "desktop/src/main/tts-onnx.ts"
+   ],
+   "surface": "desktop",
+   "text": "Closing Settings stops a voice download, and opening it starts a 326 MB one"
+  },
+  {
+   "id": "journal-vs-timeline",
+   "screen": "desktop-memory-day",
+   "kind": "product",
+   "title": "The journal says nothing was captured while the timeline shows activity",
+   "what": "On a new profile, Day shows 1m of activity and two timeline entries, but the journal reads \"Nothing was captured this day to write about\".",
+   "risk": "The page contradicts itself on the first day someone tries it.",
+   "rec": "Write the journal from the same entries the timeline shows, or say it is still being written.",
+   "recommended": "Fix now",
+   "options": [
+    "Fix now",
+    "Next release"
+   ],
+   "files": [
+    "desktop/pro/renderer/screens/DayView.tsx"
+   ],
+   "surface": "desktop",
+   "text": "The journal says nothing was captured while the timeline shows activity"
+  },
+  {
+   "id": "command-edit-hidden",
+   "screen": "desktop-command-card-edit",
+   "kind": "product",
+   "title": "After Edit, the card's buttons sit behind the message box",
+   "what": "The command card grows when Edit opens the command editor; its Run and Don't buttons end up under the composer until you scroll. The editor also renders in the sans font, not monospace.",
+   "risk": "Someone editing a command cannot see how to run it.",
+   "rec": "Scroll the card into view when it grows, and keep the editor monospace.",
+   "recommended": "Fix now",
+   "options": [
+    "Fix now",
+    "Next release"
+   ],
+   "files": [
+    "desktop/src/renderer/src/components/files-terminal/WorkspaceLiveCards.tsx"
+   ],
+   "surface": "desktop",
+   "text": "After Edit, the card's buttons sit behind the message box"
+  },
+  {
+   "id": "tool-row-tense",
+   "screen": "desktop-command-card",
+   "kind": "product",
+   "title": "A waiting tool reads \"Ran a command · In progress\"",
+   "what": "Every tool row label is past tense (Ran, Searched, Wrote), even while the tool is still running or waiting for an answer.",
+   "risk": "The row says it ran before the person has said yes.",
+   "rec": "Show a present-tense label while running (Running a command), past tense once done, for every tool.",
+   "recommended": "Present tense while running",
+   "options": [
+    "Present tense while running",
+    "Keep past tense"
+   ],
+   "files": [
+    "desktop/src/renderer/src/components/ChatToolRows.tsx"
+   ],
+   "surface": "desktop",
+   "text": "A waiting tool reads \"Ran a command · In progress\""
+  },
+  {
+   "id": "gateway-shown-port",
+   "screen": "desktop-gateway-network-on",
+   "kind": "product",
+   "title": "The gateway page shows the preferred port, not the one it bound",
+   "what": "When 7878 is taken the gateway falls back to another port (17878 on a test profile), but Base URL and the curl sample still show 7878. Sync shows 37878 while it runs on 37881.",
+   "risk": "A client pointed at the shown URL reaches whichever app holds 7878, not this one.",
+   "rec": "Show the live bound ports everywhere the URL is shown.",
+   "recommended": "Fix now",
+   "options": [
+    "Fix now",
+    "Next release"
+   ],
+   "files": [
+    "desktop/src/renderer/src/components/GatewayNetworkSwitch.tsx",
+    "desktop/src/main/model-server.ts"
+   ],
+   "surface": "desktop",
+   "text": "The gateway page shows the preferred port, not the one it bound"
+  },
+  {
+   "id": "sync-device-count",
+   "screen": "desktop-sync-sharing",
+   "kind": "product",
+   "title": "Sync briefly says \"all 1 paired device\" with none paired",
+   "what": "A nearby unpaired device (another Off Grid AI on the network) is counted as paired for a moment.",
+   "risk": "Someone thinks their data already went to a device they never paired.",
+   "rec": "Count only paired devices; show nearby ones separately.",
+   "recommended": "Fix now",
+   "options": [
+    "Fix now",
+    "Next release"
+   ],
+   "files": [
+    "desktop/pro/renderer/sync-state.ts"
+   ],
+   "surface": "desktop",
+   "text": "Sync briefly says \"all 1 paired device\" with none paired"
+  },
+  {
+   "id": "people-hides-suggested",
+   "screen": "desktop-memory-people-empty",
+   "kind": "product",
+   "title": "People says \"No entities yet\" while two suggestions wait",
+   "what": "Before anything is confirmed, the People tab shows its empty state next to a Suggested (2) button.",
+   "risk": "People miss the suggestions and think capture found nothing.",
+   "rec": "When there are suggestions, the empty state points to them.",
+   "recommended": "Fix now",
+   "options": [
+    "Fix now",
+    "Next release"
+   ],
+   "files": [
+    "desktop/pro/renderer/screens"
+   ],
+   "surface": "desktop",
+   "text": "People says \"No entities yet\" while two suggestions wait"
+  },
+  {
+   "id": "phone-setup-small-model",
+   "screen": "mobile-ios-setup-card",
+   "kind": "product",
+   "title": "The phone's assistant never offers to set itself up",
+   "what": "On the iPhone with the default LFM3-VL-2B model, asking to add the Docs connector gets a plain 'I don't have a Docs connector'. The setup card only shows when the model calls the setup tool, and the 2B model does not.",
+   "risk": "On a phone the headline 'assistant sets itself up' does nothing with the default model. People are told no instead of being offered the connector.",
+   "rec": "When a message names a connector the phone can add, show the setup card from the app's own match, without waiting for the model to call the tool. Keep the tool path for bigger models.",
+   "recommended": "Offer it from the app",
+   "options": [
+    "Offer it from the app",
+    "Leave it to the model",
+    "Bigger models only"
+   ],
+   "files": [
+    "mobile/src/services/selfSetup/selfSetupExtension.ts",
+    "mobile/src/services/selfSetup/setupAsks.ts",
+    "mobile/src/components/SetupAskCards.tsx"
+   ],
+   "surface": "mobile"
+  },
+  {
+   "id": "memory-screen-names",
+   "screen": "mobile-android-memory-todos",
+   "kind": "product",
+   "title": "To-dos and People are titled 'Actions' and 'Entities'",
+   "what": "On desktop, iPhone and Android the screens are headed 'Actions' and 'Entities', while the guide, the Home cards and the Sync sharing row call them to-dos and people.",
+   "risk": "Two names for one feature. 'Entities' is our word, not a person's.",
+   "rec": "Rename both everywhere to 'To-dos' and 'People' in shared feature names and desktop's labels, in one change.",
+   "recommended": "To-dos and People everywhere",
+   "options": [
+    "To-dos and People everywhere",
+    "Keep Actions and Entities"
+   ],
+   "files": [
+    "shared/packages/features/src/names.ts",
+    "desktop/pro/renderer/screens/EntitiesScreen.tsx",
+    "desktop/src/renderer/src/lib/internal-tab-route.ts"
+   ],
+   "surface": "mobile"
+  },
+  {
+   "id": "suggestion-voice",
+   "screen": "mobile-android-setup-ask",
+   "kind": "product",
+   "title": "A suggested next message speaks to the model, not to you",
+   "what": "After the setup ask, the chip under the answer reads 'Ask the user to attach a document so I can read it directly'.",
+   "risk": "Tapping it sends you a line written as the model's note to itself. It reads as broken.",
+   "rec": "Tell the suggestion step to write what the person would type next, in their words, and drop any suggestion that says 'the user'.",
+   "recommended": "Fix the suggestion prompt",
+   "options": [
+    "Fix the suggestion prompt",
+    "Leave it"
+   ],
+   "files": [
+    "mobile/src/services/nextMessageSuggestion.ts",
+    "mobile/src/components/ChatInput/NextMessageChip.tsx"
+   ],
+   "surface": "mobile"
+  },
+  {
+   "id": "relay-store",
+   "screen": "mobile-and-link",
+   "kind": "business",
+   "title": "The share relay's store is connected; the website still has to go live",
+   "what": "The Upstash store is connected to the website project (Production and Preview). On the preview build a test link was made, opened once and was then gone, and a taken-back link was gone too.",
+   "risk": "Until website #294 is merged and deployed, Share makes no link on any app.",
+   "rec": "Keep Upstash. Deploy the website before the apps ship.",
+   "recommended": "Keep Upstash",
+   "options": [
+    "Keep Upstash",
+    "Use another host"
+   ],
+   "files": [
+    "website/api/_lib/share-relay.js"
+   ],
+   "surface": "website"
+  },
+  {
+   "id": "take-back-confirm",
+   "screen": "mobile-and-shared",
+   "kind": "design",
+   "title": "Take back has no confirm step",
+   "what": "The X on a sent link takes it back at once, on phone and desktop.",
+   "risk": "A stray tap kills a link the friend hasn't opened; you have to share again.",
+   "rec": "Keep it one tap: making a new link takes seconds, and a confirm slows the safe action.",
+   "recommended": "Keep one tap",
+   "options": [
+    "Keep one tap",
+    "Add a confirm"
+   ],
+   "files": [
+    "mobile/pro/vault/ui/VaultShareScreens.tsx"
+   ],
+   "surface": "mobile-pro"
+  },
+  {
+   "id": "app-links",
+   "screen": "mobile-and-confirm",
+   "kind": "product",
+   "title": "A tapped link opens the web page, not the app",
+   "what": "The phone has no verified app links for getoffgridai.co/s/ yet. Tapping a link opens the /s/ page, whose button hands it to the app.",
+   "risk": "One extra tap for the receiver.",
+   "rec": "Ship as is; add verified app links (Android assetlinks, iOS associated domains) in the next release.",
+   "recommended": "Next release",
+   "options": [
+    "Next release",
+    "Add now"
+   ],
+   "files": [
+    "mobile/android/app/src/main/AndroidManifest.xml"
+   ],
+   "surface": "mobile-pro"
+  }
+ ]
+}

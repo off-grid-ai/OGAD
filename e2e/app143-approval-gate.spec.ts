@@ -132,7 +132,7 @@ test('holds a connector write until approval, then executes it once with visible
   await expect(page.getByRole('menuitem', { name: 'Connectors On', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
 
-  await page.getByRole('button', { name: 'Actions', exact: true }).click()
+  await page.getByRole('button', { name: 'To-dos', exact: true }).click()
   await page.getByRole('radio', { name: /^Approvals/ }).click()
   await expect(page.getByText('Nothing waiting for approval.')).toBeVisible()
 
@@ -216,7 +216,7 @@ test('holds a connector write until approval, then executes it once with visible
     })
     .toEqual([{ title: EXTERNAL_TITLE, project: EXTERNAL_PROJECT }])
 
-  await page.getByRole('button', { name: 'Actions', exact: true }).click()
+  await page.getByRole('button', { name: 'To-dos', exact: true }).click()
   await page.getByRole('radio', { name: /^Approvals/ }).click()
   await page.getByRole('radio', { name: 'History', exact: true }).click()
 

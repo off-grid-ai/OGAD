@@ -28,14 +28,14 @@ export function CacheCleanupControl(): React.ReactElement {
   }
 
   return (
-    <div className="flex items-center justify-between gap-4 border-t border-neutral-800/60 px-4 py-2.5">
+    <div className="flex items-center justify-between gap-4 border-t border-neutral-800/60 px-4 py-3">
       <div className="min-w-0">
-        <div className="text-[11px] text-neutral-300">Temporary Storage</div>
-        <div className="text-[10px] text-neutral-600">
+        <div className="text-xs text-neutral-300">Temporary Storage</div>
+        <div className="text-xs text-neutral-600">
           Clears app cache and incomplete model downloads. Installed models and your data stay.
         </div>
         {notice && (
-          <LiveStatus as="div" className="mt-1 text-[10px] text-neutral-500">
+          <LiveStatus as="div" className="mt-1 text-xs text-neutral-500">
             {notice}
           </LiveStatus>
         )}

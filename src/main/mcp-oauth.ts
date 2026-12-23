@@ -38,13 +38,13 @@ function logoBytes(): Buffer | null {
   return null
 }
 
-// A pre-registered OAuth client to use INSTEAD of dynamic client registration.
-// Google has no DCR, so we use a client_id/secret and pin the request to a
-// least-privilege read scope + offline access (to get a refresh token).
+// A pre-registered OAuth client to use INSTEAD of dynamic client registration, for a service
+// with no DCR: Google (our client, pinned to a least-privilege read scope + offline access for a
+// refresh token) and Slack (the person's own Slack app, no scope pinned).
 export interface StaticOAuthClient {
   client_id: string
   client_secret?: string
-  scope: string
+  scope?: string
 }
 
 export interface OffGridOAuthClientProvider extends OAuthClientProvider {
@@ -54,7 +54,7 @@ export interface OffGridOAuthClientProvider extends OAuthClientProvider {
 
 export function makeOAuthProvider(
   connectorId: number,
-  google?: StaticOAuthClient,
+  fixedClient?: StaticOAuthClient,
   interactive = true
 ): OffGridOAuthClientProvider {
   const skey = (k: string): string => `connector:${connectorId}:oauth:${k}`
@@ -84,8 +84,8 @@ export function makeOAuthProvider(
         grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],
         // Google Desktop clients send the secret on token exchange; DCR uses none.
-        token_endpoint_auth_method: google?.client_secret ? 'client_secret_post' : 'none',
-        ...(google ? { scope: google.scope } : {})
+        token_endpoint_auth_method: fixedClient?.client_secret ? 'client_secret_post' : 'none',
+        ...(fixedClient?.scope ? { scope: fixedClient.scope } : {})
       }
     },
     state(): string {
@@ -93,22 +93,24 @@ export function makeOAuthProvider(
     },
     clientInformation() {
       // Static (Google) client → skip DCR; otherwise use the registered one.
-      if (google)
+      if (fixedClient)
         return {
-          client_id: google.client_id,
-          ...(google.client_secret ? { client_secret: google.client_secret } : {})
+          client_id: fixedClient.client_id,
+          ...(fixedClient.client_secret ? { client_secret: fixedClient.client_secret } : {})
         }
       return loadJson('client')
     },
     saveClientInformation(info: unknown): void {
-      if (google) return // fixed client — nothing to persist
+      if (fixedClient) return // fixed client — nothing to persist
       setSecret(skey('client'), JSON.stringify(info))
     },
     tokens() {
       return loadJson('tokens')
     },
     saveTokens(t: unknown): void {
-      setSecret(skey('tokens'), JSON.stringify(t))
+      if (!setSecret(skey('tokens'), JSON.stringify(t))) {
+        throw new Error('Signed in, but this computer could not store the sign-in securely. Try again.')
+      }
       pendingCode = null
       pkce.complete()
       clearLegacyVerifier()
@@ -127,13 +129,13 @@ export function makeOAuthProvider(
       // saved token is stale, the sync just fails quietly and the user can
       // reconnect from the UI. Only interactive connects open the browser.
       if (!interactive) return
-      if (google && url.hostname === 'accounts.google.com') {
+      if (fixedClient?.scope && url.hostname === 'accounts.google.com') {
         // Google needs these for a refresh token, and we pin the scope so we
         // only ever request the least-privilege read scope (not every scope the
         // MCP server advertises, which would exceed the consent screen).
         url.searchParams.set('access_type', 'offline')
         url.searchParams.set('prompt', 'consent select_account')
-        url.searchParams.set('scope', google.scope)
+        url.searchParams.set('scope', fixedClient.scope)
       }
       // Register for the redirect (keyed by state) BEFORE opening the browser, so
       // even an instant skip-consent redirect is caught by the persistent server.
@@ -173,7 +175,7 @@ export function hasOAuthTokens(connectorId: number): boolean {
 }
 
 const SUCCESS_HTML = (err: string | null): string =>
-  `<!doctype html><html><head><meta charset="utf-8"><title>Off Grid AI Desktop</title><link rel="icon" type="image/png" href="/oglogo.png"></head><body style="font-family:Menlo,ui-monospace,monospace;background:#0a0a0a;color:#e5e5e5;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><div style="text-align:center"><img src="/oglogo.png" alt="Off Grid AI" width="80" height="80" style="border-radius:18px;margin:0 auto 20px;display:block"><h2 style="color:#34D399;font-weight:500">${err ? 'Authorization failed' : 'Connected to Off Grid AI'}</h2><p style="color:#737373">You can close this tab and return to the app.</p></div></body></html>`
+  `<!doctype html><html><head><meta charset="utf-8"><title>Off Grid AI Desktop</title><link rel="icon" type="image/png" href="/oglogo.png"></head><body style="font-family:Menlo,ui-monospace,monospace;background:#0a0a0a;color:#e5e5e5;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><div style="text-align:center"><img src="/oglogo.png" alt="Off Grid AI" width="80" height="80" style="border-radius:16px;margin:0 auto 24px;display:block"><h2 style="color:#34D399;font-weight:500">${err ? 'Authorization failed' : 'Connected to Off Grid AI'}</h2><p style="color:#737373">You can close this tab and return to the app.</p></div></body></html>`
 
 // ONE persistent loopback server for the whole app lifetime. The server owns
 // exact state admission, expiry, one-time consumption, and concurrent routing.

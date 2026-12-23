@@ -1,0 +1,50 @@
+[
+ {
+  "id": "day",
+  "name": "Day",
+  "group": "Day",
+  "step": "day",
+  "what": "Journal shows what you did on your other computers",
+  "file": "screens/day-mac.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Full parity beta",
+    "at": "2026-12-18T07:20:00Z",
+    "file": "screens/day-mac.jpg"
+   }
+  ]
+ },
+ {
+  "id": "meetings",
+  "name": "Meetings",
+  "group": "Meetings",
+  "step": "meetings",
+  "what": "Recorded meetings; these travel to the phone once transcribed",
+  "file": "screens/meetings-mac.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Full parity beta",
+    "at": "2026-12-18T07:20:00Z",
+    "file": "screens/meetings-mac.jpg"
+   }
+  ]
+ },
+ {
+  "id": "reflect",
+  "name": "Reflect",
+  "group": "Reflect",
+  "step": "reflect",
+  "what": "This computer's own time; it sends each day to your phone",
+  "file": "screens/reflect-mac.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Full parity beta",
+    "at": "2026-12-18T07:20:00Z",
+    "file": "screens/reflect-mac.jpg"
+   }
+  ]
+ }
+]

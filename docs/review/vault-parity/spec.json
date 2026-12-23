@@ -1,0 +1,100 @@
+{
+ "title": "Next beta: the Vault does the same work everywhere and stays open for a week, hands-free voice, a folder for the phone's assistant, your own models and VPN, one Features page",
+ "features": [],
+ "concepts": [
+  "vault",
+  "switches",
+  "models",
+  "agents",
+  "stt"
+ ],
+ "reviews": [
+  {
+   "dir": "desktop/docs/review/vault-parity-linux",
+   "surface": "desktop",
+   "platform": "Linux"
+  },
+  {
+   "dir": "desktop/docs/review/vault-parity-mac",
+   "surface": "desktop",
+   "platform": "Mac"
+  },
+  {
+   "dir": "mobile/docs/review/vault-parity-android",
+   "surface": "mobile",
+   "platform": "Android"
+  },
+  {
+   "dir": "mobile/docs/review/vault-parity-ios",
+   "surface": "mobile",
+   "platform": "iPhone"
+  },
+  {
+   "dir": "browser-extension/docs/review/vault-parity-chrome",
+   "surface": "extension",
+   "platform": "Chrome"
+  },
+  {
+   "dir": "browser-extension/docs/review/vault-parity-firefox",
+   "surface": "extension",
+   "platform": "Firefox"
+  }
+ ],
+ "require": {
+  "vault": [
+   "Mac",
+   "Linux",
+   "iPhone",
+   "Android",
+   "Chrome",
+   "Firefox"
+  ],
+  "switches": [
+   "Mac",
+   "Linux",
+   "iPhone",
+   "Android"
+  ],
+  "models": [
+   "Mac",
+   "Linux",
+   "iPhone",
+   "Android"
+  ],
+  "agents": [
+   "Mac",
+   "Linux",
+   "iPhone",
+   "Android"
+  ],
+  "stt": [
+   "Android"
+  ]
+ },
+ "cleared": [
+  "vault-hold: how long an unlock lasts and what ends it is shared; each app only stores the key its own way",
+  "csv: reading other managers' files is shared; the desktop file maps items to its KDBX entries",
+  "vault-tools: both Pro files only rename the shared tools",
+  "vault-sync-service: the exchange and merge rule are shared; each app is the port to its own vault file"
+ ],
+ "calls": [
+  {
+   "id": "call-ats-plain-http-iphone",
+   "screen": "mobile-ios-cloud-pick",
+   "kind": "Release",
+   "title": "iPhone: allow a trusted address without https",
+   "what": "To let someone use their own VPN or server without https, the iPhone app now sets NSAllowsArbitraryLoads. The app itself still blocks every http address until the person trusts that one address.",
+   "risk": "Apple may ask why at App Store review. A written reason covers it.",
+   "rec": "Keep it. It is what the request needs, and the app's own check stays in place.",
+   "recommended": "Keep it",
+   "options": [
+    "Keep it",
+    "https only on iPhone"
+   ],
+   "files": [
+    "mobile/ios/OffgridMobile/Info.plist"
+   ],
+   "surface": "mobile"
+  }
+ ]
+}

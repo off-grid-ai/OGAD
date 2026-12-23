@@ -10,7 +10,7 @@ import fs from 'fs'
 import {
   parseSkill,
   slugify,
-  triggerToFrontmatter,
+  serializeSkill,
   type Skill,
   type SkillTrigger
 } from './skills-parse'
@@ -124,15 +124,7 @@ export function saveSkill(input: SkillSaveInput): Skill {
   }
   const folder = path.join(dir, slugify(name))
   fs.mkdirSync(folder, { recursive: true })
-  const lines = [`name: ${name}`, `description: ${input.description.trim()}`]
-  if (input.trigger) {
-    const { trigger, trigger_config } = triggerToFrontmatter(input.trigger)
-    lines.push(`trigger: ${trigger}`, `trigger_config: ${trigger_config}`)
-    if (input.action && input.action.trim())
-      lines.push(`action: ${input.action.trim().replace(/\n/g, ' ')}`)
-    lines.push(`connectors: ${input.connectors === false ? 'false' : 'true'}`)
-  }
-  const md = `---\n${lines.join('\n')}\n---\n${input.instructions.trim()}\n`
+  const md = serializeSkill({ ...input, name })
   fs.writeFileSync(path.join(folder, 'SKILL.md'), md)
   return parseSkill(md, name)
 }

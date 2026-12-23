@@ -1,5 +1,6 @@
 import { appLocationPath, replaceAppLocation } from './lib/app-location'
 import { openModelsTab } from './lib/readiness-actions'
+import { useNewChatShortcut } from './lib/useNewChatShortcut'
 import { FEATURE_NAMES } from '@offgrid/features'
 import { TextMorph } from '@offgrid/operator-ui/operator/motion/text-morph'
 import { ChatDetail } from './components/ChatDetail'
@@ -53,10 +54,12 @@ import {
   landingView
 } from './components/pro/proCatalog'
 import { currentPlatform, primaryModifier } from './lib/device'
+import { routeSwitchedOff, useFeatureSwitchesView } from './lib/feature-switches-view'
 import { NotificationProvider } from './hooks/NotificationProvider'
 import { useNotifications } from './hooks/useNotifications'
 import { ToastProvider } from './hooks/ToastProvider'
 import { TranscriptionFallbackNotice } from './components/TranscriptionFallbackNotice'
+import { VoiceOfferNotice } from './components/VoiceOfferNotice'
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import { Sidebar, SidebarBody } from './components/ui/sidebar'
 import { NavThemeToggle } from './components/ThemeToggle'
@@ -432,25 +435,43 @@ function AppContent(): React.JSX.Element {
     return pickedViews((id) => topics.find((topic) => topic.id === id)?.route) as ViewMode[]
   }
   const [picked, setPicked] = useState(readPicked)
-  // A change in Settings → What you use reorders the menu at once.
+  // A change in Settings → Features reorders the menu at once.
   useEffect(() => {
     const update = (): void => setPicked(readPicked())
     window.addEventListener(PICKS_CHANGED_EVENT, update)
     return () => window.removeEventListener(PICKS_CHANGED_EVENT, update)
     // readPicked reads storage only.
   }, [])
+  // Features switched off in Settings › Features: none of their screens shows.
+  const featureSwitches = useFeatureSwitchesView()
+  const landingWhenOn = (): ViewMode => {
+    const landing = landingView(currentPlatform(), isPro)
+    return routeSwitchedOff(landing, featureSwitches) ? 'models' : landing
+  }
   const [viewMode, commitViewMode] = useState<ViewMode>(
     () =>
       launch?.view ??
       picked.find((view) => {
         const feature = getProFeature(view)
         return (
-          !feature ||
-          (featureSupportsPlatform(feature, currentPlatform()) && (isPro || !needsPro(view)))
+          !routeSwitchedOff(view, featureSwitches) &&
+          (!feature ||
+            (featureSupportsPlatform(feature, currentPlatform()) && (isPro || !needsPro(view))))
         )
       }) ??
-      landingView(currentPlatform(), isPro)
+      landingWhenOn()
   )
+  // Switching off the feature on screen leaves it for the first screen. The first screen takes the
+  // switched-off screen's place in history: a new entry would send every Back to the same redirect.
+  const replaceNextEntry = useRef(false)
+  useEffect(() => {
+    if (routeSwitchedOff(viewMode, featureSwitches)) {
+      replaceNextEntry.current = true
+      commitViewMode(landingWhenOn())
+    }
+    // landingWhenOn reads only isPro and the switches.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [featureSwitches, viewMode, isPro])
   // Visiting the Tasks screen counts as seeing them, on the way in and on the way out.
   useEffect(() => {
     if (viewMode !== 'tasks') return
@@ -556,6 +577,7 @@ function AppContent(): React.JSX.Element {
     openGallery?: boolean
     presetId?: string
     draftPrompt?: string
+    fresh?: boolean
   } | null>(null)
   // Navigation is unconditional. Leaving a chat with a task running used to prompt, because the
   // live view was lost on the way out; a running task now follows you in a floating card
@@ -567,6 +589,11 @@ function AppContent(): React.JSX.Element {
     // and the same entitlement check as the sidebar, never on a generic upgrade page.
     commitViewMode((destination as string) === 'god' ? 'explore' : destination)
   }, [])
+  const openNewChat = useCallback(
+    () => navigateTo('memory-chat', () => setChatTarget({ fresh: true })),
+    [navigateTo]
+  )
+  useNewChatShortcut(viewMode === 'memory-chat', openNewChat)
   // God (Pro) mounts through slots: its screen, an always-on root, and its nav item's dot.
   const GodScreen = proReady && isPro ? getSlot(SLOTS.godScreen) : undefined
   const GodRoot = proReady && isPro ? getSlot(SLOTS.godRoot) : undefined
@@ -783,12 +810,20 @@ function AppContent(): React.JSX.Element {
     const path = routePath(viewMode, currentState.subroute, currentState.settingsSection)
     const url = window.location.protocol === 'file:' ? `#${path}` : path
     const held = window.history.state as RouteEntry | null
+    const replaceEntry = replaceNextEntry.current
+    replaceNextEntry.current = false
     if (routeIndex.current < 0 || !held?.nav) {
       // The first screen of this history.
       routeIndex.current = 0
       routeMax.current = 0
       window.history.replaceState(
         { nav: currentState, idx: 0, scroll: 0 } satisfies RouteEntry,
+        '',
+        url
+      )
+    } else if (replaceEntry) {
+      window.history.replaceState(
+        { nav: currentState, idx: held.idx, scroll: 0 } satisfies RouteEntry,
         '',
         url
       )
@@ -1080,6 +1115,7 @@ function AppContent(): React.JSX.Element {
       console.warn(`[nav] no pro catalog entry for "${route}" — skipping nav item`)
       return null
     }
+    if (routeSwitchedOff(route, featureSwitches)) return null
     return {
       label: f.label,
       icon: <f.icon className="h-5 w-5 shrink-0 text-neutral-400" weight="regular" />,
@@ -1256,7 +1292,7 @@ function AppContent(): React.JSX.Element {
           <span
             aria-label={`${notificationCount} unread notifications`}
             className={cn(
-              'z-10 flex h-4 min-w-4 items-center justify-center border border-green-500 bg-green-500 px-1 font-mono text-[9px] leading-none text-black',
+              'z-10 flex h-4 min-w-4 items-center justify-center border border-green-500 bg-green-500 px-1 font-mono text-xs leading-none text-black',
               sidebarOpen ? 'relative' : 'absolute right-0 top-0'
             )}
           >
@@ -1301,7 +1337,7 @@ function AppContent(): React.JSX.Element {
           onClick={() =>
             rec.warningSecondsLeft > 0 ? rec.keepAlive() : rec.recording && rec.stop()
           }
-          className="absolute left-1/2 top-4 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-red-500/40 bg-neutral-900/95 px-3.5 py-1.5 font-mono text-xs text-neutral-200 shadow-xl backdrop-blur hover:border-red-500"
+          className="absolute left-1/2 top-4 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-red-500/40 bg-neutral-900/95 px-4 py-2 font-mono text-xs text-neutral-200 shadow-xl backdrop-blur hover:border-red-500"
         >
           {rec.busy ? (
             <>
@@ -1336,7 +1372,7 @@ function AppContent(): React.JSX.Element {
       {(updateReady || keptEngineReady) && (
         <div className="absolute right-4 top-4 z-50 flex flex-col items-end gap-2">
           {updateReady && (
-            <div className="flex items-center gap-3 rounded-md border border-green-500/40 bg-neutral-900/95 px-3.5 py-2 font-mono text-xs text-neutral-200 shadow-xl backdrop-blur">
+            <div className="flex items-center gap-3 rounded-md border border-green-500/40 bg-neutral-900/95 px-4 py-2 font-mono text-xs text-neutral-200 shadow-xl backdrop-blur">
               <IconDownload className="h-4 w-4 text-green-500" />
               <span>Update {updateReady} is ready</span>
               <button
@@ -1356,7 +1392,7 @@ function AppContent(): React.JSX.Element {
                   }
                 }}
                 disabled={installing}
-                className="flex items-center gap-1.5 rounded-sm border border-green-500/50 bg-green-500/10 px-2.5 py-1 text-emerald-400 hover:bg-green-500/20 disabled:opacity-60"
+                className="flex items-center gap-1 rounded-sm border border-green-500/50 bg-green-500/10 px-3 py-1 text-emerald-400 hover:bg-green-500/20 disabled:opacity-60"
               >
                 {installing ? (
                   <>
@@ -1371,7 +1407,7 @@ function AppContent(): React.JSX.Element {
           {/* A newer llama.cpp for the gateway's kept models. They keep serving on the old one
               until the person restarts them, so no answer is cut off. */}
           {keptEngineReady && (
-            <div className="flex items-center gap-3 rounded-md border border-green-500/40 bg-neutral-900/95 px-3.5 py-2 font-mono text-xs text-neutral-200 shadow-xl backdrop-blur">
+            <div className="flex items-center gap-3 rounded-md border border-green-500/40 bg-neutral-900/95 px-4 py-2 font-mono text-xs text-neutral-200 shadow-xl backdrop-blur">
               <IconDownload className="h-4 w-4 text-green-500" />
               <span>Engine update ready for kept models</span>
               <button
@@ -1391,7 +1427,7 @@ function AppContent(): React.JSX.Element {
                   }
                 }}
                 disabled={restartingKept}
-                className="flex items-center gap-1.5 rounded-sm border border-green-500/50 bg-green-500/10 px-2.5 py-1 text-emerald-400 hover:bg-green-500/20 disabled:opacity-60"
+                className="flex items-center gap-1 rounded-sm border border-green-500/50 bg-green-500/10 px-3 py-1 text-emerald-400 hover:bg-green-500/20 disabled:opacity-60"
               >
                 {restartingKept ? (
                   <>
@@ -1459,8 +1495,8 @@ function AppContent(): React.JSX.Element {
                     title={`Back (${primaryModifier()}+[)`}
                     data-slot="button"
                     className={cn(
-                      'flex items-center justify-center gap-1.5 rounded-lg border border-neutral-800 bg-neutral-800/40 text-neutral-300 hover:border-neutral-700 hover:bg-neutral-800 hover:text-white disabled:opacity-30 disabled:hover:bg-neutral-800/40',
-                      sidebarOpen ? 'flex-1 px-2 py-1.5' : 'h-9 w-9'
+                      'flex items-center justify-center gap-1 rounded-lg border border-neutral-800 bg-neutral-800/40 text-neutral-300 hover:border-neutral-700 hover:bg-neutral-800 hover:text-white disabled:opacity-30 disabled:hover:bg-neutral-800/40',
+                      sidebarOpen ? 'flex-1 px-2 py-2' : 'h-9 w-9'
                     )}
                   >
                     <IconArrowLeft className="h-4 w-4 shrink-0" />
@@ -1472,7 +1508,7 @@ function AppContent(): React.JSX.Element {
                       aria-label="Forward"
                       title={`Forward (${primaryModifier()}+])`}
                       data-slot="button"
-                      className="flex items-center justify-center rounded-lg border border-neutral-800 bg-neutral-800/40 px-2 py-1.5 text-neutral-300 hover:border-neutral-700 hover:bg-neutral-800 hover:text-white disabled:opacity-30 disabled:hover:bg-neutral-800/40"
+                      className="flex items-center justify-center rounded-lg border border-neutral-800 bg-neutral-800/40 px-2 py-2 text-neutral-300 hover:border-neutral-700 hover:bg-neutral-800 hover:text-white disabled:opacity-30 disabled:hover:bg-neutral-800/40"
                     >
                       <IconArrowRight className="h-4 w-4 shrink-0" />
                     </button>
@@ -1495,7 +1531,7 @@ function AppContent(): React.JSX.Element {
                   <div
                     aria-hidden={!sidebarOpen}
                     className={cn(
-                      'px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-500',
+                      'px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500',
                       !sidebarOpen && 'invisible'
                     )}
                   >
@@ -1848,6 +1884,7 @@ function App(): React.JSX.Element | null {
           <NotificationProvider>
             <ToastProvider>
               <TranscriptionFallbackNotice />
+              <VoiceOfferNotice />
               <AppContent />
             </ToastProvider>
           </NotificationProvider>

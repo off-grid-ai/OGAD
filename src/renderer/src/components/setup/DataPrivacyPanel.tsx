@@ -4,6 +4,12 @@ import { Skeleton } from '@offgrid/operator-ui/operator/coss/skeleton'
 import { CircleNotch, Trash, Warning } from '@phosphor-icons/react'
 import { Button } from '../ui/button'
 import { GlyphSwap, IconTip } from '../IconTip'
+import { confirmDialog } from '@renderer/lib/confirm-dialog'
+import {
+  clearDataCategoryDialog,
+  DELETE_ALL_DATA_DIALOG,
+  DELETE_ALL_DATA_RECONFIRM_DIALOG
+} from '@renderer/lib/confirm-dialog-copy'
 import { Section } from '@offgrid/operator-ui/operator/experience'
 
 interface DataCategory {
@@ -56,15 +62,8 @@ export function DataPrivacyPanel(): React.ReactElement {
   }
 
   const clearOne = async (c: DataCategory, olderThanDays?: number): Promise<void> => {
-    const what = olderThanDays
-      ? `${c.label.toLowerCase()} older than ${olderThanDays} days`
-      : `all ${c.label.toLowerCase()}`
-    if (
-      !window.confirm(
-        `Delete ${what}? This permanently removes it from this device and can't be undone.`
-      )
-    )
-      return
+    const dialog = clearDataCategoryDialog({ categoryLabel: c.label, olderThanDays })
+    if (!(await confirmDialog(dialog))) return
     setBusy(c.id)
     try {
       await api.clearDataCategory(c.id, olderThanDays)
@@ -75,18 +74,8 @@ export function DataPrivacyPanel(): React.ReactElement {
   }
 
   const deleteEverything = async (): Promise<void> => {
-    if (
-      !window.confirm(
-        'Delete ALL your data — chats, memory, captures, meetings, and generated images? This cannot be undone. (Installed models are kept.)'
-      )
-    )
-      return
-    if (
-      !window.confirm(
-        'Are you absolutely sure? This permanently erases your personal data on this device.'
-      )
-    )
-      return
+    if (!(await confirmDialog(DELETE_ALL_DATA_DIALOG))) return
+    if (!(await confirmDialog(DELETE_ALL_DATA_RECONFIRM_DIALOG))) return
     setBusy('all')
     try {
       await api.deleteAllData()
@@ -113,21 +102,21 @@ export function DataPrivacyPanel(): React.ReactElement {
               .filter(Boolean)
               .join(' · ')
             return (
-              <div key={c.id} className="flex items-center gap-3 px-4 py-2.5">
+              <div key={c.id} className="flex items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
                   <div className="text-xs text-neutral-200">{c.label}</div>
-                  <div className="text-[11px] text-neutral-500">
+                  <div className="text-xs text-neutral-500">
                     {c.detail}
                     {meta ? ` — ${meta}` : ''}
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1">
                   {RETENTION[c.id]?.map((r) => (
                     <button
                       key={r.days}
                       onClick={() => clearOne(c, r.days)}
                       disabled={busy === c.id || (!c.count && !c.bytes)}
-                      className="rounded-md border border-neutral-800 px-2 py-1 text-[10px] text-neutral-400 transition-colors hover:border-neutral-600 hover:text-neutral-200 disabled:opacity-30"
+                      className="rounded-md border border-neutral-800 px-2 py-1 text-xs text-neutral-400 transition-colors hover:border-neutral-600 hover:text-neutral-200 disabled:opacity-30"
                     >
                       {r.label}
                     </button>
@@ -168,14 +157,14 @@ export function DataPrivacyPanel(): React.ReactElement {
 
         {/* Full reset */}
         <div className="flex items-center justify-between gap-3 border-t border-neutral-800/60 px-4 py-3">
-          <div className="flex items-center gap-2 text-[11px] text-neutral-500">
+          <div className="flex items-center gap-2 text-xs text-neutral-500">
             <Warning className="h-3.5 w-3.5 shrink-0" />
             Erase everything personal. Installed models are kept.
           </div>
           <button
             onClick={deleteEverything}
             disabled={busy === 'all'}
-            className="shrink-0 whitespace-nowrap rounded-md border border-red-500/40 px-3 py-1.5 text-[11px] text-red-400 transition-colors hover:bg-red-500/10 disabled:opacity-50"
+            className="shrink-0 whitespace-nowrap rounded-md border border-red-500/40 px-3 py-2 text-xs text-red-400 transition-colors hover:bg-red-500/10 disabled:opacity-50"
           >
             <TextMorph as="span">{busy === 'all' ? 'Deleting…' : 'Delete all my data'}</TextMorph>
           </button>

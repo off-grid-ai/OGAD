@@ -1,0 +1,210 @@
+[
+ {
+  "id": "mac-setup-card",
+  "name": "Setup card: add a connector",
+  "group": "Agents",
+  "what": "The assistant asks before it adds the Docs connector, and you can set it up or say not now.",
+  "file": "screens/mac-setup-card.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T03:05:24Z",
+    "file": "screens/mac-setup-card.jpg"
+   }
+  ],
+  "step": "setup-card"
+ },
+ {
+  "id": "mac-command-card",
+  "name": "Command approval card",
+  "group": "Files and terminal",
+  "what": "The assistant asks to run a command in a shared folder, and you can run it once, always allow it, edit it or say no.",
+  "file": "screens/mac-command-card.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T03:06:07Z",
+    "file": "screens/mac-command-card.jpg"
+   }
+  ],
+  "step": "command-card"
+ },
+ {
+  "id": "mac-command-card-edit",
+  "name": "Command approval card, editing",
+  "group": "Files and terminal",
+  "what": "The command is open for editing, so you can change it before you run it once.",
+  "file": "screens/mac-command-card-edit.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T03:06:24Z",
+    "file": "screens/mac-command-card-edit.jpg"
+   }
+  ],
+  "step": "command-card-edit"
+ },
+ {
+  "id": "mac-sync-sharing",
+  "name": "Sync sharing with Memory on",
+  "group": "Devices and sync",
+  "what": "You choose which data this computer sends to paired devices, with Memory switched on.",
+  "file": "screens/mac-sync-sharing.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T03:01:59Z",
+    "file": "screens/mac-sync-sharing.jpg"
+   }
+  ],
+  "step": "sync-sharing"
+ },
+ {
+  "id": "mac-gateway-network-off",
+  "name": "Gateway: network off",
+  "group": "Devices and sync",
+  "what": "The network switch is off, so only this computer can use its models.",
+  "file": "screens/mac-gateway-network-off.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T03:03:24Z",
+    "file": "screens/mac-gateway-network-off.jpg"
+   }
+  ],
+  "step": "gateway-network-off"
+ },
+ {
+  "id": "mac-gateway-network-on",
+  "name": "Gateway: network on",
+  "group": "Devices and sync",
+  "what": "The network switch is on, so phones and computers on the same network can use these models.",
+  "file": "screens/mac-gateway-network-on.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T03:03:20Z",
+    "file": "screens/mac-gateway-network-on.jpg"
+   }
+  ],
+  "step": "gateway-network-on"
+ },
+ {
+  "id": "mac-memory-day",
+  "name": "Day with data",
+  "group": "Day memory",
+  "what": "You see today's to-dos with people and due dates, the time you spent and a timeline of what you looked at.",
+  "file": "screens/mac-memory-day.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T03:14:57Z",
+    "file": "screens/mac-memory-day.jpg"
+   }
+  ],
+  "step": "memory-day"
+ },
+ {
+  "id": "mac-memory-day-empty",
+  "name": "Day, empty",
+  "group": "Day memory",
+  "what": "A new day shows empty panels and a box where you can jot a to-do.",
+  "file": "screens/mac-memory-day-empty.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T03:00:22Z",
+    "file": "screens/mac-memory-day-empty.jpg"
+   }
+  ],
+  "step": "memory-day-empty"
+ },
+ {
+  "id": "mac-memory-people",
+  "name": "People with data",
+  "group": "To-dos and people",
+  "what": "You see the people Off Grid AI found on your screen, with their latest mention and when you last saw them.",
+  "file": "screens/mac-memory-people.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T03:14:16Z",
+    "file": "screens/mac-memory-people.jpg"
+   }
+  ],
+  "step": "memory-people"
+ },
+ {
+  "id": "mac-memory-people-empty",
+  "name": "People, empty",
+  "group": "To-dos and people",
+  "what": "With nothing captured yet, the People list is empty.",
+  "file": "screens/mac-memory-people-empty.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T03:01:22Z",
+    "file": "screens/mac-memory-people-empty.jpg"
+   }
+  ],
+  "step": "memory-people-empty"
+ },
+ {
+  "id": "mac-memory-todos",
+  "name": "To-dos with data",
+  "group": "To-dos and people",
+  "what": "You see your open to-dos with who they involve and when they are due, and you can add, accept or dismiss them.",
+  "file": "screens/mac-memory-todos.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T03:14:42Z",
+    "file": "screens/mac-memory-todos.jpg"
+   }
+  ],
+  "step": "memory-todos"
+ },
+ {
+  "id": "mac-memory-todos-empty",
+  "name": "To-dos, empty",
+  "group": "To-dos and people",
+  "what": "With no to-dos yet, you can jot one and Off Grid AI sets its priority and due date.",
+  "file": "screens/mac-memory-todos-empty.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T03:00:40Z",
+    "file": "screens/mac-memory-todos-empty.jpg"
+   }
+  ],
+  "step": "memory-todos-empty"
+ },
+ {
+  "id": "mac-tts-voice-language",
+  "name": "Voice language picker: German (Kokoro)",
+  "group": "Text to speech",
+  "what": "You pick the language replies are spoken in; on the Mac, German uses the Kokoro voice Anna.",
+  "file": "screens/mac-tts-voice-language.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-15T03:13:05Z",
+    "file": "screens/mac-tts-voice-language.jpg"
+   }
+  ],
+  "step": "tts-voice-language"
+ }
+]

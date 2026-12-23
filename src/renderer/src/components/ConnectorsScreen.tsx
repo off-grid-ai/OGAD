@@ -3,6 +3,15 @@ import { FEATURE_NAMES } from '@offgrid/features'
 import { ConnectorPullQueryField } from './ConnectorPullQueryField'
 import { flow } from '@renderer/lib/analytics'
 import { ConnectorSecretsForm } from './ConnectorSecretsForm'
+import { ConnectorOwnAppSteps } from './ConnectorOwnAppSteps'
+import { ConnectorApiKeyFields } from './ConnectorApiKeyFields'
+import { ConnectorEnvFields } from './ConnectorEnvFields'
+import {
+  BROWSER_SIGN_IN,
+  enteredEnvKeys,
+  type ConnectorSignIn,
+  type EnvKey
+} from './connector-sign-in'
 import {
   IconLoader2,
   IconPlus,
@@ -18,6 +27,7 @@ import {
 } from '@tabler/icons-react'
 import {
   CONNECTOR_CATALOG,
+  LEGACY_STDIO_SECRETS,
   CATEGORY_ORDER,
   setupHintFor,
   type CatalogEntry
@@ -33,6 +43,8 @@ import { FailureNotice } from './FailureNotice'
 import { Button } from './ui/button'
 import { GlyphSwap, IconTip } from './IconTip'
 import { Skeleton } from '@offgrid/operator-ui/operator/coss/skeleton'
+import { Switch } from '@offgrid/operator-ui/operator/animate/switch'
+import { Checkbox } from '@offgrid/operator-ui/operator/animate/checkbox'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   TagsInput,
@@ -71,12 +83,15 @@ interface Connector {
   transport: 'stdio' | 'http'
   command: string | null
   args: string | null
+  env_keys?: string | null
   url: string | null
   enabled: number
   status: string
   status_detail: string | null
   /** Read live when asked; never synced into memory. */
   liveOnly?: boolean
+  /** The header its saved API key goes in; null when it signs in through the browser. */
+  apiKeyHeader?: string | null
   tools: string | null
   last_synced: number | null
   synced_count: number | null
@@ -128,6 +143,17 @@ const LOGO_SLUGS: Record<string, string> = {
 
 /** Where a custom server lives, in a word: its host for a web server, its program for a local one.
  *  The full address (paths, query strings) and argument list stay in Edit. */
+/**
+ * A connection whose catalog entry is still a preview stays off: no switch, no bulk on.
+ * A verified internal local provider can supply working tools without that third-party server.
+ */
+function isPreviewOnly(c: Pick<Connector, 'name' | 'tools' | 'url'>): boolean {
+  const cat = CONNECTOR_CATALOG.find((x) => x.name === c.name)
+  return (
+    cat != null && !cat.ready && !(c.tools && c.tools !== '[]' && c.url?.startsWith('offgrid-'))
+  )
+}
+
 function serverHost(connector: Pick<Connector, 'transport' | 'url' | 'command'>): string {
   if (connector.transport === 'http') {
     try {
@@ -158,6 +184,12 @@ function cleanError(detail: string): string {
   if (/ENOTFOUND|ECONNREFUSED|fetch failed|network/i.test(d)) return 'Could not reach the server.'
   return d.length > 140 ? d.slice(0, 140) + '…' : d
 }
+
+/** What the main process said, without the wrapper Electron puts around it. */
+const reasonOf = (error: unknown, fallback: string): string =>
+  error instanceof Error
+    ? error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+    : fallback
 
 function Badge({
   id,
@@ -213,7 +245,7 @@ function ConnectorConnectControls({
 
   return (
     <div className="flex shrink-0 flex-col items-end gap-1">
-      <div className="flex gap-1.5">
+      <div className="flex gap-1">
         <button
           onClick={onConnect}
           disabled={byoBlocked || connecting}
@@ -224,7 +256,7 @@ function ConnectorConnectControls({
                 ? 'Opens your browser to sign in'
                 : undefined
           }
-          className="flex h-7 items-center gap-1.5 rounded-md border border-neutral-700 px-2.5 text-xs text-neutral-200 transition-all duration-150 hover:border-green-500 hover:text-green-500 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-700 disabled:hover:text-neutral-200"
+          className="flex h-7 items-center gap-1 rounded-md border border-neutral-700 px-3 text-xs text-neutral-200 transition-all duration-150 hover:border-green-500 hover:text-green-500 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-700 disabled:hover:text-neutral-200"
         >
           {connecting ? (
             <>
@@ -249,7 +281,7 @@ function ConnectorConnectControls({
         )}
       </div>
       {error && (
-        <p className="max-w-56 text-right text-[11px] leading-relaxed text-red-400/80">{error}</p>
+        <p className="max-w-56 text-right text-xs leading-relaxed text-red-400/80">{error}</p>
       )}
     </div>
   )
@@ -317,17 +349,15 @@ function ArgsTagsField({
       className="w-full gap-1"
     >
       {label ? (
-        <TagsInputLabel className="text-[11px] font-normal text-neutral-500">
-          {label}
-        </TagsInputLabel>
+        <TagsInputLabel className="text-xs font-normal text-neutral-500">{label}</TagsInputLabel>
       ) : null}
-      <TagsInputList className="min-h-9 border-neutral-800 bg-neutral-950 px-2 py-1.5 transition-[border-color,box-shadow] duration-300 focus-within:border-neutral-600 focus-within:ring-0">
+      <TagsInputList className="min-h-9 border-neutral-800 bg-neutral-950 px-2 py-2 transition-[border-color,box-shadow] duration-300 focus-within:border-neutral-600 focus-within:ring-0">
         {args.map((arg, index) => (
           <TagsInputItem
             key={`${index}:${arg}`}
             value={arg}
             index={index}
-            className="animate-[og-rise_420ms_var(--og-ease-spring)_both] rounded-md border-neutral-700 py-0.5 pl-2 font-mono text-[12px] text-neutral-200"
+            className="animate-[og-rise_420ms_var(--og-ease-spring)_both] rounded-md border-neutral-700 py-0.5 pl-2 font-mono text-xs text-neutral-200"
           >
             {arg}
           </TagsInputItem>
@@ -376,6 +406,12 @@ export function ConnectorsScreen(): ReactElement {
   const [url, setUrl] = useState('')
   const [command, setCommand] = useState('')
   const [args, setArgs] = useState('')
+  const [signIn, setSignIn] = useState<ConnectorSignIn>(BROWSER_SIGN_IN)
+  const [addError, setAddError] = useState('')
+  const [savingCustom, setSavingCustom] = useState(false)
+  const [envKeys, setEnvKeys] = useState<EnvKey[]>([])
+  const [editEnvKeys, setEditEnvKeys] = useState<EnvKey[]>([])
+  const [editSignIn, setEditSignIn] = useState<ConnectorSignIn>(BROWSER_SIGN_IN)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -515,7 +551,8 @@ export function ConnectorsScreen(): ReactElement {
   }
 
   const onConnect = (entry: CatalogEntry): void => {
-    if (entry.auth === 'token' && entry.secrets?.length) {
+    // A token to paste, or the keys of your own app (Slack): ask for them before connecting.
+    if (entry.secrets?.length) {
       setTokenFor(entry)
     } else {
       void doConnect(entry, {})
@@ -523,23 +560,51 @@ export function ConnectorsScreen(): ReactElement {
   }
 
   const addCustom = async (): Promise<void> => {
-    if (!name.trim()) return
+    if (!name.trim() || savingCustom) return
+    const withKey = transport === 'http' && signIn.method === 'key'
+    if (withKey && !signIn.value.trim()) {
+      setAddError('Paste the API key, or sign in through the browser.')
+      return
+    }
+    setAddError('')
+    setSavingCustom(true)
     // A connector the user typed in is always `custom`: its name never leaves.
     flow.step('connector_add', 'connector_picked', 'custom')
-    await api.mcpAdd?.({
-      name: name.trim(),
-      transport,
-      url: transport === 'http' ? url.trim() : undefined,
-      command: transport === 'stdio' ? command.trim() : undefined,
-      args: transport === 'stdio' && args.trim() ? args.trim().split(/\s+/) : undefined
-    })
+    let id: number | undefined
+    try {
+      id = await api.mcpAdd?.({
+        name: name.trim(),
+        transport,
+        url: transport === 'http' ? url.trim() : undefined,
+        command: transport === 'stdio' ? command.trim() : undefined,
+        args: transport === 'stdio' && args.trim() ? args.trim().split(/\s+/) : undefined
+      })
+      if (withKey) {
+        await api.mcpSetApiKey?.(id, { header: signIn.header, value: signIn.value })
+        // Nothing more to ask the person for, so the new connector is checked straight away. A
+        // failure shows on the connector itself, with the key to change.
+        await api.mcpTest?.(id)
+      } else if (transport === 'stdio') {
+        await persistConnectorSecrets(id, enteredEnvKeys(envKeys))
+      }
+    } catch (e) {
+      await removePendingConnector(id)
+      flow.finish('connector_add', 'failed', 'connect_failed')
+      setAddError(reasonOf(e, 'Could not add the connector.'))
+      return
+    } finally {
+      setSavingCustom(false)
+      void load()
+    }
     flow.finish('connector_add', 'done')
     setName('')
     setUrl('')
     setCommand('')
     setArgs('')
+    setSignIn(BROWSER_SIGN_IN)
+    setEnvKeys([])
     setAdding(false)
-    load()
+    if (withKey && id != null) setDetailId(id)
   }
 
   const test = async (id: number): Promise<void> => {
@@ -551,9 +616,46 @@ export function ConnectorsScreen(): ReactElement {
       load()
     }
   }
+  // On/Off changes what every connections view shows (Quick connections too): tell them all,
+  // and this screen reloads on the same event.
+  const connectionsChanged = (): void => {
+    window.dispatchEvent(new Event(CONNECTIONS_CHANGED_EVENT))
+  }
   const toggle = async (id: number, enabled: boolean): Promise<void> => {
     await api.mcpSetEnabled?.(id, enabled)
-    load()
+    connectionsChanged()
+  }
+  // Pick several connections and turn them on or off at once.
+  const [selecting, setSelecting] = useState(false)
+  const [picked, setPicked] = useState<Set<number>>(() => new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const switchable = items.filter((c) => !isPreviewOnly(c))
+  // Picked rows that still exist: a connection removed meanwhile no longer counts.
+  const pickedCount = switchable.filter((c) => picked.has(c.id)).length
+  const pick = (id: number, on: boolean): void =>
+    setPicked((prev) => {
+      const next = new Set(prev)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  const endSelecting = (): void => {
+    setSelecting(false)
+    setPicked(new Set())
+  }
+  const setPickedEnabled = async (enabled: boolean): Promise<void> => {
+    setBulkBusy(true)
+    try {
+      // Only what can be switched: a preview connection never turns on from here.
+      const ids = new Set(switchable.map((c) => c.id))
+      await Promise.all(
+        [...picked].filter((id) => ids.has(id)).map((id) => api.mcpSetEnabled?.(id, enabled))
+      )
+    } finally {
+      setBulkBusy(false)
+      endSelecting()
+      connectionsChanged()
+    }
   }
   const remove = async (id: number): Promise<void> => {
     await api.mcpRemove?.(id)
@@ -566,6 +668,10 @@ export function ConnectorsScreen(): ReactElement {
       command: c.command ?? '',
       args: c.args ? (JSON.parse(c.args) as string[]).join(' ') : ''
     })
+    setEditSignIn(
+      c.apiKeyHeader ? { method: 'key', header: c.apiKeyHeader, value: '' } : BROWSER_SIGN_IN
+    )
+    setEditEnvKeys([])
     setEditError('')
     setChangingToken(false)
     setConfirmRemove(false)
@@ -573,6 +679,29 @@ export function ConnectorsScreen(): ReactElement {
   }
   const saveEdit = async (c: Connector): Promise<void> => {
     setEditError('')
+    // A connector with a saved key keeps its key fields, even when renamed to a catalog name.
+    const custom =
+      c.transport === 'http' &&
+      (Boolean(c.apiKeyHeader) || !CONNECTOR_CATALOG.some((x) => x.name === c.name))
+    const key = custom && editSignIn.method === 'key' ? editSignIn : null
+    const newKey = Boolean(key?.value.trim())
+    const moved = edit.url.trim() !== c.url
+    // The saved key belongs to the old address and header, so a change to either asks for it again.
+    if (key && !newKey && (moved || key.header.trim() !== c.apiKeyHeader)) {
+      setEditError('Paste the API key for this address and header.')
+      return
+    }
+    // Check the header before anything is saved, so a refused one changes nothing.
+    if (key && newKey) {
+      if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/.test(key.header.trim() || 'Authorization')) {
+        setEditError('That header name is not valid.')
+        return
+      }
+      if (!/^[\x20-\x7e]+$/.test(key.value.trim())) {
+        setEditError('Enter the API key on one line.')
+        return
+      }
+    }
     try {
       await api.mcpUpdate?.(
         c.id,
@@ -584,11 +713,21 @@ export function ConnectorsScreen(): ReactElement {
               args: edit.args.trim() ? edit.args.trim().split(/\s+/) : []
             }
       )
+      if (key && newKey) {
+        await api.mcpSetApiKey?.(c.id, { header: key.header, value: key.value })
+      } else if (custom && !key && c.apiKeyHeader) {
+        await api.mcpSetApiKey?.(c.id, null)
+      }
+      const newEnvKeys = enteredEnvKeys(editEnvKeys)
+      if (c.transport === 'stdio' && Object.keys(newEnvKeys).length > 0) {
+        await persistConnectorSecrets(c.id, newEnvKeys)
+      }
       setEditing(false)
       window.dispatchEvent(new Event(CONNECTIONS_CHANGED_EVENT))
-      load()
+      if (newKey) await test(c.id)
+      else load()
     } catch (e) {
-      setEditError(e instanceof Error ? e.message : 'Could not save the changes.')
+      setEditError(reasonOf(e, 'Could not save the changes.'))
     }
   }
   const changeToken = async (id: number, values: Record<string, string>): Promise<void> => {
@@ -681,6 +820,12 @@ export function ConnectorsScreen(): ReactElement {
           const detail = detailId != null ? items.find((c) => c.id === detailId) : null
           if (detail) {
             const dcat = CONNECTOR_CATALOG.find((x) => x.name === detail.name)
+            const tokenSecrets =
+              dcat?.auth === 'token'
+                ? dcat.secrets
+                : dcat && detail.transport === 'stdio'
+                  ? LEGACY_STDIO_SECRETS[dcat.id]
+                  : undefined
             const dNotReady =
               dcat != null &&
               !dcat.ready &&
@@ -711,20 +856,20 @@ export function ConnectorsScreen(): ReactElement {
                     <div className="flex items-center gap-2">
                       <h2 className="text-lg tracking-tight text-white">{detail.name}</h2>
                       {dNotReady ? (
-                        <span className="rounded-sm bg-neutral-800 px-1 py-0.5 text-[9px] uppercase tracking-wide text-neutral-500">
+                        <span className="rounded-sm bg-neutral-800 px-1 py-0.5 text-[11px] uppercase tracking-wide text-neutral-500">
                           disabled · preview
                         </span>
                       ) : detail.status === 'ok' ? (
-                        <span className="text-[11px] text-green-500">connected</span>
+                        <span className="text-xs text-green-500">connected</span>
                       ) : detail.status === 'error' ? (
-                        <span className="text-[11px] text-red-400">error</span>
+                        <span className="text-xs text-red-400">error</span>
                       ) : (
-                        <span className="text-[11px] text-neutral-600">not tested</span>
+                        <span className="text-xs text-neutral-600">not tested</span>
                       )}
                     </div>
                     {/* What it is, in words. The server address or command is an internal detail; it
                         stays in Edit for a custom server. */}
-                    <div className="truncate text-[11px] text-neutral-500">
+                    <div className="truncate text-xs text-neutral-500">
                       {dcat ? dcat.blurb : serverHost(detail)}
                     </div>
                   </div>
@@ -752,7 +897,7 @@ export function ConnectorsScreen(): ReactElement {
                         </IconTip>
                         <button
                           onClick={() => toggle(detail.id, !detail.enabled)}
-                          className={`rounded-md px-2.5 py-1 text-xs ${detail.enabled ? 'text-green-500' : 'text-neutral-500'} hover:bg-neutral-800`}
+                          className={`rounded-md px-3 py-1 text-xs ${detail.enabled ? 'text-green-500' : 'text-neutral-500'} hover:bg-neutral-800`}
                         >
                           {detail.enabled ? 'On' : 'Off'}
                         </button>
@@ -789,14 +934,14 @@ export function ConnectorsScreen(): ReactElement {
                     aria-label={`Remove ${detail.name}?`}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-neutral-800 p-3"
                   >
-                    <p className="text-[11px] leading-4 text-neutral-400">
+                    <p className="text-xs leading-4 text-neutral-400">
                       Remove {detail.name}? Off Grid AI forgets its settings and sign-in. Items
                       already saved to memory stay.
                     </p>
                     <div className="flex gap-1">
                       <button
                         onClick={() => setConfirmRemove(false)}
-                        className="rounded-md px-2.5 py-1 text-xs text-neutral-300 hover:bg-neutral-800"
+                        className="rounded-md px-3 py-1 text-xs text-neutral-300 hover:bg-neutral-800"
                       >
                         Keep
                       </button>
@@ -806,7 +951,7 @@ export function ConnectorsScreen(): ReactElement {
                           await remove(detail.id)
                           setDetailId(null)
                         }}
-                        className="rounded-md bg-red-500/90 px-2.5 py-1 text-xs text-neutral-950 hover:bg-red-400"
+                        className="rounded-md bg-red-500/90 px-3 py-1 text-xs text-neutral-950 hover:bg-red-400"
                       >
                         Remove
                       </button>
@@ -822,7 +967,7 @@ export function ConnectorsScreen(): ReactElement {
                       void saveEdit(detail)
                     }}
                   >
-                    <label className="block space-y-1 text-[11px] text-neutral-500">
+                    <label className="block space-y-1 text-xs text-neutral-500">
                       Name
                       <input
                         value={edit.name}
@@ -831,7 +976,7 @@ export function ConnectorsScreen(): ReactElement {
                       />
                     </label>
                     {detail.transport === 'http' ? (
-                      <label className="block space-y-1 text-[11px] text-neutral-500">
+                      <label className="block space-y-1 text-xs text-neutral-500">
                         Server address
                         <input
                           value={edit.url}
@@ -841,7 +986,7 @@ export function ConnectorsScreen(): ReactElement {
                       </label>
                     ) : (
                       <>
-                        <label className="block space-y-1 text-[11px] text-neutral-500">
+                        <label className="block space-y-1 text-xs text-neutral-500">
                           Command
                           <input
                             value={edit.command}
@@ -854,17 +999,33 @@ export function ConnectorsScreen(): ReactElement {
                           value={edit.args}
                           onChange={(args) => setEdit((p) => ({ ...p, args }))}
                         />
+                        {dcat ? null : (
+                          <ConnectorEnvFields
+                            value={editEnvKeys}
+                            onChange={setEditEnvKeys}
+                            savedKeys={
+                              detail.env_keys ? (JSON.parse(detail.env_keys) as string[]) : []
+                            }
+                          />
+                        )}
                       </>
                     )}
-                    <p className="text-[11px] leading-4 text-neutral-500">
+                    {detail.transport === 'http' && (!dcat || detail.apiKeyHeader) ? (
+                      <ConnectorApiKeyFields
+                        value={editSignIn}
+                        onChange={setEditSignIn}
+                        saved={Boolean(detail.apiKeyHeader)}
+                      />
+                    ) : null}
+                    <p className="text-xs leading-4 text-neutral-500">
                       A new address or command signs out of the old server. Test the connection
                       after saving.
                     </p>
-                    {editError && <p className="text-[11px] text-red-400/80">{editError}</p>}
+                    {editError && <p className="text-xs text-red-400/80">{editError}</p>}
                     <div className="flex items-center gap-2">
                       <button
                         type="submit"
-                        className="rounded-md bg-green-500 px-3 py-1.5 text-xs text-neutral-950 hover:bg-green-400"
+                        className="rounded-md bg-green-500 px-3 py-2 text-xs text-neutral-950 hover:bg-green-400"
                       >
                         Save
                       </button>
@@ -883,11 +1044,11 @@ export function ConnectorsScreen(): ReactElement {
                     </div>
                   </form>
                 )}
-                {(editing || changingToken) && dcat?.auth === 'token' && dcat.secrets?.length ? (
+                {(editing || changingToken) && tokenSecrets?.length ? (
                   <div className="space-y-2">
                     {changingToken ? (
                       <ConnectorSecretsForm
-                        secrets={dcat.secrets}
+                        secrets={tokenSecrets}
                         connecting={testingId === detail.id}
                         onConnect={(values) => void changeToken(detail.id, values)}
                         onCancel={() => setChangingToken(false)}
@@ -904,7 +1065,7 @@ export function ConnectorsScreen(): ReactElement {
                   </div>
                 ) : null}
                 {dNotReady && (
-                  <p className="text-[11px] text-neutral-500">
+                  <p className="text-xs text-neutral-500">
                     This integration isn&apos;t verified yet — connect/test/sync are disabled. You
                     can remove this entry.
                   </p>
@@ -914,17 +1075,19 @@ export function ConnectorsScreen(): ReactElement {
                   // opens the token form here, a signed-out account signs in again with Test.
                   <FailureNotice
                     error={detail.status_detail}
-                    context={{ auth: dcat?.auth === 'token' ? 'token' : 'oauth' }}
-                    onRetry={() =>
-                      dcat?.auth === 'token' && dcat.secrets?.length
-                        ? setChangingToken(true)
-                        : void test(detail.id)
-                    }
+                    context={{
+                      auth: dcat?.auth === 'token' || detail.apiKeyHeader ? 'token' : 'oauth'
+                    }}
+                    onRetry={() => {
+                      if (dcat?.auth === 'token' && dcat.secrets?.length) setChangingToken(true)
+                      else if (detail.apiKeyHeader) startEdit(detail)
+                      else void test(detail.id)
+                    }}
                   />
                 )}
 
                 {!dNotReady && detail.status === 'ok' && detail.liveOnly && (
-                  <p className="text-[11px] leading-relaxed text-neutral-500">
+                  <p className="text-xs leading-relaxed text-neutral-500">
                     Read live when you ask. Nothing from this account is saved to memory.
                   </p>
                 )}
@@ -952,9 +1115,7 @@ export function ConnectorsScreen(): ReactElement {
                     />
                   </div>
                 )}
-                {syncMsg && (
-                  <p className="text-[11px] leading-relaxed text-neutral-400">{syncMsg}</p>
-                )}
+                {syncMsg && <p className="text-xs leading-relaxed text-neutral-400">{syncMsg}</p>}
 
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                   {/* Synced data — the meat (wide) */}
@@ -967,7 +1128,7 @@ export function ConnectorsScreen(): ReactElement {
                         Nothing yet. Sync, or pull something specific.
                       </p>
                     ) : (
-                      <div className="space-y-1.5">
+                      <div className="space-y-1">
                         {syncedItems.map((it) => (
                           <div key={it.id} className="flex items-start gap-2 text-xs">
                             <span className="shrink-0 text-neutral-600">{it.ts.slice(5, 16)}</span>
@@ -992,7 +1153,7 @@ export function ConnectorsScreen(): ReactElement {
                   {/* Tools (narrow side column) */}
                   {dtools.length > 0 && (
                     <section className="lg:col-span-1">
-                      <h3 className="mb-1.5 text-[11px] uppercase tracking-wide text-neutral-500">
+                      <h3 className="mb-1 text-[11px] uppercase tracking-wide text-neutral-500">
                         Tools · {dtools.length}
                       </h3>
                       <div className="flex flex-wrap gap-1">
@@ -1000,7 +1161,7 @@ export function ConnectorsScreen(): ReactElement {
                           <span
                             key={t.name}
                             title={t.description}
-                            className="rounded-sm bg-neutral-800 px-1.5 py-0.5 text-[10px] text-neutral-400"
+                            className="rounded-sm bg-neutral-800 px-2 py-0.5 text-xs text-neutral-400"
                           >
                             {toolLabel(t.name)}
                           </span>
@@ -1035,12 +1196,15 @@ export function ConnectorsScreen(): ReactElement {
                     ]}
                   />
                   {transport === 'http' ? (
-                    <input
-                      value={url}
-                      onChange={(e) => setUrl(e.target.value)}
-                      placeholder="https://mcp.example.com/endpoint"
-                      className="w-full rounded-md border border-neutral-800 bg-neutral-950 px-3 py-2 text-sm text-neutral-200 outline-none focus:border-neutral-600"
-                    />
+                    <>
+                      <input
+                        value={url}
+                        onChange={(e) => setUrl(e.target.value)}
+                        placeholder="https://mcp.example.com/endpoint"
+                        className="w-full rounded-md border border-neutral-800 bg-neutral-950 px-3 py-2 text-sm text-neutral-200 outline-none focus:border-neutral-600"
+                      />
+                      <ConnectorApiKeyFields value={signIn} onChange={setSignIn} />
+                    </>
                   ) : (
                     <>
                       <input
@@ -1050,14 +1214,22 @@ export function ConnectorsScreen(): ReactElement {
                         className="w-full rounded-md border border-neutral-800 bg-neutral-950 px-3 py-2 text-sm text-neutral-200 outline-none focus:border-neutral-600"
                       />
                       <ArgsTagsField value={args} onChange={setArgs} placeholder="args" />
+                      <ConnectorEnvFields value={envKeys} onChange={setEnvKeys} />
                     </>
+                  )}
+                  {addError && (
+                    <p role="alert" className="text-xs text-red-400/80">
+                      {addError}
+                    </p>
                   )}
                   <div className="flex items-center gap-2">
                     <button
                       onClick={addCustom}
-                      className="rounded-md bg-green-500 px-3 py-1.5 text-xs text-neutral-950 hover:bg-green-400"
+                      disabled={savingCustom}
+                      aria-busy={savingCustom || undefined}
+                      className="rounded-md bg-green-500 px-3 py-2 text-xs text-neutral-950 hover:bg-green-400 disabled:opacity-60"
                     >
-                      Add
+                      {savingCustom ? 'Adding…' : 'Add'}
                     </button>
                     <IconTip label="Cancel">
                       <Button
@@ -1081,7 +1253,7 @@ export function ConnectorsScreen(): ReactElement {
                   if (entries.length === 0) return null
                   return (
                     <section key={cat}>
-                      <h2 className="mb-3 text-[10px] uppercase tracking-widest text-neutral-500">
+                      <h2 className="mb-3 text-[11px] uppercase tracking-widest text-neutral-500">
                         {cat}
                       </h2>
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
@@ -1093,15 +1265,15 @@ export function ConnectorsScreen(): ReactElement {
                             <div className="flex items-center gap-3">
                               <Badge id={e.id} color={e.color} letter={e.letter} />
                               <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex items-center gap-1">
                                   <span className="text-sm text-neutral-100">{e.name}</span>
                                   {!e.ready && (
-                                    <span className="rounded-sm bg-neutral-800 px-1 py-0.5 text-[9px] uppercase tracking-wide text-neutral-500">
+                                    <span className="rounded-sm bg-neutral-800 px-1 py-0.5 text-[11px] uppercase tracking-wide text-neutral-500">
                                       disabled
                                     </span>
                                   )}
                                 </div>
-                                <p className="truncate text-[11px] text-neutral-500">{e.blurb}</p>
+                                <p className="truncate text-xs text-neutral-500">{e.blurb}</p>
                               </div>
                               {/* Connect sits on the row, as it does for the tools above; only a
                                   token form opens below it. */}
@@ -1127,19 +1299,32 @@ export function ConnectorsScreen(): ReactElement {
                             {/* The "disabled" badge beside the name is the one indicator here. */}
                             {e.ready && tokenFor?.id === e.id ? (
                               <div className="space-y-2">
-                                {(setupHintFor(e.id) || e.docsUrl) && (
-                                  <p className="text-[11px] leading-relaxed text-neutral-500">
-                                    {setupHintFor(e.id)}{' '}
-                                    {e.docsUrl && (
-                                      <a
-                                        href={e.docsUrl}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="text-green-500 hover:underline"
-                                      >
-                                        How to get this →
-                                      </a>
-                                    )}
+                                {e.ownAppSteps ? (
+                                  <ConnectorOwnAppSteps
+                                    service={e.name}
+                                    steps={e.ownAppSteps}
+                                    docsUrl={e.docsUrl}
+                                  />
+                                ) : (
+                                  (setupHintFor(e.id) || e.docsUrl) && (
+                                    <p className="text-xs leading-relaxed text-neutral-500">
+                                      {setupHintFor(e.id)}{' '}
+                                      {e.docsUrl && (
+                                        <a
+                                          href={e.docsUrl}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="text-green-500 hover:underline"
+                                        >
+                                          How to get this →
+                                        </a>
+                                      )}
+                                    </p>
+                                  )
+                                )}
+                                {errorFor[e.id] && (
+                                  <p className="text-xs leading-relaxed text-red-400/80">
+                                    {errorFor[e.id]}
                                   </p>
                                 )}
                                 <ConnectorSecretsForm
@@ -1160,9 +1345,61 @@ export function ConnectorsScreen(): ReactElement {
               {/* INSTALLED (Connected) */}
               {tab !== 'disconnected' && (
                 <section>
-                  <h2 className="mb-3 text-[10px] uppercase tracking-widest text-neutral-500">
-                    Connected
-                  </h2>
+                  <div className="mb-3 flex min-h-7 items-center gap-2">
+                    <h2 className="flex-1 text-[11px] uppercase tracking-widest text-neutral-500">
+                      Connected
+                    </h2>
+                    {(switchable.length > 1 || selecting) &&
+                      (selecting ? (
+                        <>
+                          <span className="text-xs text-neutral-500">{pickedCount} selected</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPicked(
+                                pickedCount === switchable.length
+                                  ? new Set()
+                                  : new Set(switchable.map((c) => c.id))
+                              )
+                            }
+                            className="rounded-md px-2 py-1 text-xs text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
+                          >
+                            {pickedCount === switchable.length ? 'Select none' : 'Select all'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={pickedCount === 0 || bulkBusy}
+                            onClick={() => void setPickedEnabled(false)}
+                            className="rounded-md border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
+                          >
+                            Turn off
+                          </button>
+                          <button
+                            type="button"
+                            disabled={pickedCount === 0 || bulkBusy}
+                            onClick={() => void setPickedEnabled(true)}
+                            className="rounded-md bg-green-500 px-2 py-1 text-xs text-neutral-950 hover:bg-green-400 disabled:opacity-40"
+                          >
+                            Turn on
+                          </button>
+                          <button
+                            type="button"
+                            onClick={endSelecting}
+                            className="rounded-md px-2 py-1 text-xs text-neutral-500 hover:bg-neutral-800 hover:text-neutral-200"
+                          >
+                            Done
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setSelecting(true)}
+                          className="rounded-md px-2 py-1 text-xs text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200"
+                        >
+                          Select
+                        </button>
+                      ))}
+                  </div>
                   {loading && items.length === 0 ? (
                     <div className="space-y-2" aria-busy="true" aria-label="Loading connections">
                       {[0, 1, 2].map((i) => (
@@ -1178,55 +1415,83 @@ export function ConnectorsScreen(): ReactElement {
                       <AnimatePresence initial={false}>
                         {items.map((c) => {
                           const cat = CONNECTOR_CATALOG.find((x) => x.name === c.name)
-                          // Preview catalog entries stay disabled. A verified internal local provider
-                          // can supply working tools without that catalog's third-party server.
-                          const notReady =
-                            cat != null &&
-                            !cat.ready &&
-                            !(c.tools && c.tools !== '[]' && c.url?.startsWith('offgrid-'))
+                          const notReady = isPreviewOnly(c)
                           return (
-                            <motion.button
+                            <motion.div
                               key={c.id}
                               layout
                               initial={{ opacity: 0, y: 6 }}
                               animate={{ opacity: 1, y: 0 }}
                               exit={{ opacity: 0 }}
                               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-                              onClick={() => openDetail(c)}
-                              className={`flex w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-neutral-800/40 ${notReady ? 'opacity-55' : ''}`}
+                              className={`flex w-full items-center gap-3 pr-3 transition-colors hover:bg-neutral-800/40 ${notReady ? 'opacity-55' : ''}`}
                             >
-                              {cat ? (
-                                <Badge id={cat.id} color={cat.color} letter={cat.letter} />
-                              ) : (
-                                <div className="h-9 w-9 shrink-0" />
+                              {selecting && notReady && <span className="w-7 pl-3" />}
+                              {selecting && !notReady && (
+                                <span className="pl-3">
+                                  <Checkbox
+                                    aria-label={`Select ${c.name}`}
+                                    checked={picked.has(c.id)}
+                                    onCheckedChange={(next) => pick(c.id, next === true)}
+                                  />
+                                </span>
                               )}
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-2">
-                                  <span className="text-sm text-neutral-100">{c.name}</span>
-                                  {notReady ? (
-                                    <span className="rounded-sm bg-neutral-800 px-1 py-0.5 text-[9px] uppercase tracking-wide text-neutral-500">
-                                      disabled · preview
-                                    </span>
-                                  ) : c.status === 'ok' ? (
-                                    <span className="flex items-center gap-1 text-[11px] text-green-500">
-                                      <IconCircleCheck className="h-3.5 w-3.5" /> connected
-                                    </span>
-                                  ) : c.status === 'error' ? (
-                                    <span className="flex items-center gap-1 text-[11px] text-red-400">
-                                      <IconAlertTriangle className="h-3.5 w-3.5" /> error
-                                    </span>
-                                  ) : (
-                                    <span className="text-[11px] text-neutral-600">not tested</span>
-                                  )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  selecting && !notReady
+                                    ? pick(c.id, !picked.has(c.id))
+                                    : openDetail(c)
+                                }
+                                className="flex min-w-0 flex-1 items-center gap-3 py-2 pl-3 text-left"
+                              >
+                                {cat ? (
+                                  <Badge id={cat.id} color={cat.color} letter={cat.letter} />
+                                ) : (
+                                  <div className="h-9 w-9 shrink-0" />
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-sm text-neutral-100">{c.name}</span>
+                                    {notReady ? (
+                                      <span className="rounded-sm bg-neutral-800 px-1 py-0.5 text-[11px] uppercase tracking-wide text-neutral-500">
+                                        disabled · preview
+                                      </span>
+                                    ) : c.status === 'ok' ? (
+                                      <span className="flex items-center gap-1 text-xs text-green-500">
+                                        <IconCircleCheck className="h-3.5 w-3.5" /> connected
+                                      </span>
+                                    ) : c.status === 'error' ? (
+                                      <span className="flex items-center gap-1 text-xs text-red-400">
+                                        <IconAlertTriangle className="h-3.5 w-3.5" /> error
+                                      </span>
+                                    ) : (
+                                      <span className="text-xs text-neutral-600">not tested</span>
+                                    )}
+                                  </div>
+                                  <div className="text-xs text-neutral-500">
+                                    {notReady
+                                      ? 'Integration not verified yet'
+                                      : `${c.synced_count ?? 0} items synced · last ${fmtAgo(c.last_synced)}`}
+                                  </div>
                                 </div>
-                                <div className="text-[11px] text-neutral-500">
-                                  {notReady
-                                    ? 'Integration not verified yet'
-                                    : `${c.synced_count ?? 0} items synced · last ${fmtAgo(c.last_synced)}`}
-                                </div>
-                              </div>
+                              </button>
+                              {!notReady && (
+                                <label className="flex shrink-0 cursor-pointer items-center gap-2 text-xs">
+                                  <span
+                                    className={c.enabled ? 'text-green-500' : 'text-neutral-500'}
+                                  >
+                                    {c.enabled ? 'On' : 'Off'}
+                                  </span>
+                                  <Switch
+                                    aria-label={`${c.name} on`}
+                                    checked={!!c.enabled}
+                                    onCheckedChange={(next) => void toggle(c.id, next)}
+                                  />
+                                </label>
+                              )}
                               <IconChevronRight className="h-4 w-4 shrink-0 text-neutral-600" />
-                            </motion.button>
+                            </motion.div>
                           )
                         })}
                       </AnimatePresence>

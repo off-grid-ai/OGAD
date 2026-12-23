@@ -5,6 +5,7 @@ import { GATEWAY_HOST, GATEWAY_PORT } from '@offgrid/core/shared/ports'
 import { CopyButton } from './ui/CopyButton'
 import { GatewayApiKeysSettings } from './GatewayApiKeysSettings'
 import { GatewayKeepLoaded } from './GatewayKeepLoaded'
+import { GatewayNetworkSwitch } from './GatewayNetworkSwitch'
 import { GatewayStatus } from './GatewayStatus'
 import { Segmented } from '@offgrid/operator-ui/operator/segmented'
 import { AnimatedGroup } from '@offgrid/operator-ui/operator/motion/animated-group'
@@ -21,8 +22,8 @@ import { SettingsSelect } from './SettingsSelect'
 
 // Explains the local OpenAI-compatible gateway with copyable quick-start snippets
 // and a link to the interactive playground the gateway serves. Core feature.
-const PORT = GATEWAY_PORT
-const BASE = `http://${GATEWAY_HOST}:${PORT}`
+/** The gateway's address on a port: the live bound one when main says, else the preferred one. */
+const baseOn = (port: number): string => `http://${GATEWAY_HOST}:${port}`
 
 const ENDPOINTS: { label: string; method: string; path: string; note: string }[] = [
   {
@@ -64,7 +65,7 @@ const ENDPOINTS: { label: string; method: string; path: string; note: string }[]
   { label: 'Models', method: 'GET', path: '/v1/models', note: 'active model per modality' }
 ]
 
-const SNIPPETS: { id: string; label: string; code: string }[] = [
+const snippets = (BASE: string): { id: string; label: string; code: string }[] => [
   {
     id: 'curl',
     label: 'curl',
@@ -153,7 +154,7 @@ function GatewayModeControl(): React.ReactElement | null {
     label,
     icon: (
       <IconTip label={tip}>
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-1">
           {icon}
           {label}
         </span>
@@ -208,7 +209,24 @@ function GatewayModeControl(): React.ReactElement | null {
 }
 
 export function GatewayScreen(): React.ReactElement {
-  const [tab, setTab] = useState(SNIPPETS[0]!.id)
+  // The port the gateway really bound: another app on 7878 moves it, and a URL to 7878 would then
+  // reach that app instead of this one.
+  const [port, setPort] = useState(GATEWAY_PORT)
+  useEffect(() => {
+    let live = true
+    void window.api
+      .gatewayPort()
+      .then((bound) => {
+        if (live && typeof bound === 'number' && bound > 0) setPort(bound)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
+  const BASE = baseOn(port)
+  const SNIPPETS = snippets(BASE)
+  const [tab, setTab] = useState('curl')
   const open = (p: string): void => {
     window.open(BASE + p, '_blank')
   }
@@ -218,7 +236,7 @@ export function GatewayScreen(): React.ReactElement {
     <PageShell
       className="font-mono"
       title="Gateway"
-      description="One OpenAI-compatible API for every model on this Mac."
+      description="One OpenAI-compatible API for every model on this computer."
       actions={
         <div className="flex items-center gap-2">
           <GatewayStatus />
@@ -253,7 +271,7 @@ export function GatewayScreen(): React.ReactElement {
                 <CopyButton text={`${BASE}/v1`} />
               </InputGroupAddon>
             </InputGroup>
-            <p className="mt-2 text-[11px] text-neutral-500">
+            <p className="mt-2 text-xs text-neutral-500">
               Headless: run with <code className="text-neutral-300">--server-only</code>.
             </p>
           </Section>
@@ -274,6 +292,12 @@ export function GatewayScreen(): React.ReactElement {
         </div>
 
         <div className="min-w-0 space-y-8">
+          <Section label="Network">
+            <section aria-label="Network">
+              <GatewayNetworkSwitch />
+            </section>
+          </Section>
+
           <Section label="Clients">
             <section aria-label="Clients">
               <GatewayModeControl />
@@ -301,11 +325,11 @@ export function GatewayScreen(): React.ReactElement {
                   title={e.note}
                   className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900/40 px-3 py-2 text-left transition-colors hover:border-green-500/40"
                 >
-                  <span className="shrink-0 rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400">
+                  <span className="shrink-0 rounded bg-neutral-800 px-2 py-0.5 text-xs font-medium text-emerald-400">
                     {e.method}
                   </span>
                   <span className="shrink-0 text-xs text-neutral-200">{e.label}</span>
-                  <code className="min-w-0 truncate text-[11px] text-neutral-500">{e.path}</code>
+                  <code className="min-w-0 truncate text-xs text-neutral-500">{e.path}</code>
                 </button>
               ))}
             </AnimatedGroup>

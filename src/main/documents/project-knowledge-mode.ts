@@ -1,12 +1,13 @@
 import type { ProjectDocumentsMode } from '@offgrid/rag/documents'
 
 /**
- * Settings → Text → Project knowledge. When needed (the default) leaves the knowledge base to the
- * model's search tool, as before 0.0.55: a question that does not need it costs nothing, however
- * large the project. Relevant passages searches it for every question; Every answer reads it all.
+ * Settings → Text → Project knowledge. Relevant passages (the default) searches the knowledge base
+ * for every question and adds the best passages: a small model rarely calls its search tool on its
+ * own, so leaving the knowledge base to it meant project chats answered without their files. When
+ * needed leaves it to the model's search tool; Every answer reads it all.
  */
 export function projectDocumentsMode(saved: unknown): ProjectDocumentsMode {
-  return saved === 'relevant' || saved === 'every-answer' ? saved : 'when-needed'
+  return saved === 'when-needed' || saved === 'every-answer' ? saved : 'relevant'
 }
 
 export type { ProjectDocumentsMode }

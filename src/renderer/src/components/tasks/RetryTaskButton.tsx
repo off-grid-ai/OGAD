@@ -165,7 +165,7 @@ export function RetryTaskButton({
                 <button
                   type="button"
                   aria-label="Continue from a saved plan step"
-                  className="h-6 border border-l-0 border-neutral-700 px-1.5 text-neutral-400 transition-colors hover:border-green-500 hover:text-green-500 focus-visible:border-green-500 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="h-6 border border-l-0 border-neutral-700 px-2 text-neutral-400 transition-colors hover:border-green-500 hover:text-green-500 focus-visible:border-green-500 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <CaretDown aria-hidden className="size-3" />
                 </button>
@@ -174,7 +174,7 @@ export function RetryTaskButton({
                 align="start"
                 className="max-w-80 border-neutral-800 bg-neutral-950 text-neutral-200 shadow-none"
               >
-                <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-neutral-500">
+                <DropdownMenuLabel className="text-[11px] uppercase tracking-wide text-neutral-500">
                   Continue from plan step
                 </DropdownMenuLabel>
                 {earlierPhases.map((phase) => (
@@ -195,7 +195,7 @@ export function RetryTaskButton({
       (!reasonInTooltip &&
         resolvedAvailability?.available === false &&
         resolvedAvailability.reason) ? (
-        <p role="alert" className="mt-1.5 text-[10px] text-red-500">
+        <p role="alert" className="mt-1 text-xs text-red-500">
           {failure ?? resolvedAvailability?.reason}
         </p>
       ) : null}

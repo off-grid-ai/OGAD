@@ -103,7 +103,7 @@ function VideoRuntimeRecovery({
 }): React.ReactElement | null {
   if (!issue) return null
   return (
-    <div className="mt-2 space-y-1.5 text-[11px] text-neutral-400" role="status">
+    <div className="mt-2 space-y-1 text-xs text-neutral-400" role="status">
       <p>{issue}</p>
       <div className="flex gap-2">
         <Button
@@ -269,7 +269,7 @@ export function SetupPanel({ onConfigured, hideHealth }: SetupPanelProps): React
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-sm font-medium text-white">Configure it for me</div>
-            <div className="text-[11.5px] leading-snug text-neutral-500">
+            <div className="text-xs leading-snug text-neutral-500">
               Pick how much of your {deviceNoun()} to use. Off Grid AI Desktop shows each model
               before it downloads anything.
             </div>
@@ -290,21 +290,21 @@ export function SetupPanel({ onConfigured, hideHealth }: SetupPanelProps): React
 
         <div className="mt-3 grid gap-x-6 gap-y-2 lg:grid-cols-2">
           <div>
-            <div className="flex items-center gap-2 text-[10px] uppercase tracking-widest text-neutral-400">
+            <div className="flex items-center gap-2 text-[11px] uppercase tracking-widest text-neutral-400">
               <DesktopTower className="h-4 w-4 text-green-500" />
               Local and remote
             </div>
-            <p className="mt-1 text-[11.5px] leading-snug text-neutral-500">
+            <p className="mt-1 text-xs leading-snug text-neutral-500">
               Installed models can handle Chat, images, videos, transcription, voice, and Computer
               Use on this {deviceNoun()}. A saved model server is an optional Chat source.
             </p>
           </div>
           <div>
-            <div className="flex items-center gap-2 text-[10px] uppercase tracking-widest text-neutral-400">
+            <div className="flex items-center gap-2 text-[11px] uppercase tracking-widest text-neutral-400">
               <Devices className="h-4 w-4 text-green-500" />
               Control from Mobile
             </div>
-            <p className="mt-1 text-[11.5px] leading-snug text-neutral-500">
+            <p className="mt-1 text-xs leading-snug text-neutral-500">
               Pair Off Grid AI Mobile through Personal Mesh. Choose this Desktop by name to see and
               switch its active models. Server API keys stay on this Desktop.
             </p>
@@ -351,7 +351,7 @@ export function SetupPanel({ onConfigured, hideHealth }: SetupPanelProps): React
             className="mt-5"
             label="Choose local models"
             actions={
-              <span className="text-[10px] text-neutral-500">
+              <span className="text-xs text-neutral-500">
                 {downloadGb > 0
                   ? `~${formatStorageBytes(downloadGb * 1e9)} to download`
                   : selectedItems.length
@@ -381,7 +381,7 @@ export function SetupPanel({ onConfigured, hideHealth }: SetupPanelProps): React
                     <Row
                       htmlFor={selectable ? `${selectionId}-${it.kind}` : undefined}
                       className={cn(
-                        'flex items-center gap-3 py-2.5',
+                        'flex items-center gap-3 py-3',
                         !selectable || running || loadingPlan ? 'cursor-default' : 'cursor-pointer'
                       )}
                     >
@@ -408,15 +408,15 @@ export function SetupPanel({ onConfigured, hideHealth }: SetupPanelProps): React
                         <div className="truncate text-xs text-white" title={it.name}>
                           {it.name}
                         </div>
-                        <div className="text-[10px] uppercase tracking-wider text-neutral-600">
+                        <div className="text-[11px] uppercase tracking-wider text-neutral-600">
                           {it.capability}
                         </div>
                       </div>
-                      <span className="shrink-0 text-[11px] tabular-nums text-neutral-400">
+                      <span className="shrink-0 text-xs tabular-nums text-neutral-400">
                         {shownGb ? formatStorageBytes(shownGb * 1e9) : 'size unknown'}
                       </span>
                       {it.installed && (
-                        <span className="flex shrink-0 items-center gap-1 text-[10px] text-green-500">
+                        <span className="flex shrink-0 items-center gap-1 text-xs text-green-500">
                           <CheckCircle weight="fill" className="h-3.5 w-3.5" />
                           {selectable ? 'installed' : 'included'}
                         </span>
@@ -428,7 +428,7 @@ export function SetupPanel({ onConfigured, hideHealth }: SetupPanelProps): React
               </AnimatePresence>
             </ul>
             {plan.items.some((item) => item.files?.length) && (
-              <details className="mt-1.5 text-[10px] text-neutral-500">
+              <details className="mt-1 text-xs text-neutral-500">
                 <summary className="w-fit cursor-pointer transition-colors hover:text-foreground">
                   Required files
                 </summary>
@@ -449,12 +449,12 @@ export function SetupPanel({ onConfigured, hideHealth }: SetupPanelProps): React
               </details>
             )}
             {plan.embeddingNote && (
-              <div className="mt-1.5 text-[11.5px] leading-snug text-neutral-500">
+              <div className="mt-1 text-xs leading-snug text-neutral-500">
                 {plan.embeddingNote}
               </div>
             )}
             {plan.videoNote && (
-              <div className="mt-1.5 text-[11.5px] leading-snug text-neutral-500">
+              <div className="mt-1 text-xs leading-snug text-neutral-500">
                 {plan.videoNote}
               </div>
             )}
@@ -467,15 +467,15 @@ export function SetupPanel({ onConfigured, hideHealth }: SetupPanelProps): React
               }}
             />
             {picked && picked.length > 1 ? (
-              <div className="mt-1.5 text-[11.5px] leading-snug text-neutral-500">
+              <div className="mt-1 text-xs leading-snug text-neutral-500">
                 Checked for what you picked. Add the rest any time.
               </div>
             ) : null}
-            <div className="mt-1.5 text-[11.5px] leading-snug text-neutral-500">
+            <div className="mt-1 text-xs leading-snug text-neutral-500">
               Only checked models download. Each video model includes all required files. Your saved
               active choices stay unchanged.
             </div>
-            <div className="mt-1 text-[11.5px] leading-snug text-neutral-500">
+            <div className="mt-1 text-xs leading-snug text-neutral-500">
               For solid reasoning and tool use,{' '}
               <span className="text-neutral-300">Gemma 4 E4B</span> is the recommended minimum (4B,
               ~6 GB - fine on a 16 GB {deviceNoun()}). Smaller 2B models are lighter and add vision,
@@ -522,7 +522,7 @@ export function SetupPanel({ onConfigured, hideHealth }: SetupPanelProps): React
                     </Button>
                   </IconTip>
                 </div>
-                <div className="mt-1 text-[10px] text-neutral-600">
+                <div className="mt-1 text-xs text-neutral-600">
                   {downloadProgress?.determinate ? (
                     <>
                       <AnimatedNumber value={Math.round(downloadProgress.percentage ?? 0)} />%

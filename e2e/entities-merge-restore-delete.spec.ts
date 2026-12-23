@@ -125,7 +125,7 @@ test.describe('Entities merge, restore and delete', () => {
     app = null
     seedPeople()
     await launch()
-    await nav('Entities').click()
+    await nav('People').click()
 
     // Merge Maya into Xavier.
     await row('Maya Chen').getByRole('button', { name: 'Merge into another entity' }).click()
@@ -135,12 +135,12 @@ test.describe('Entities merge, restore and delete', () => {
     await expect(page.getByRole('button', { name: 'Open Maya Chen' })).toHaveCount(0)
     // The survivor's dossier opens.
     await expect(page.getByRole('article', { name: 'Xavier Stone dossier' })).toBeVisible()
-    await page.getByRole('button', { name: 'Back to entities' }).click()
+    await page.getByRole('button', { name: 'Back to People' }).click()
 
     // Restore Zoe from the archive.
     await page.getByRole('button', { name: 'Show archived (1)' }).click()
     await row('Zoe Archer').getByRole('button', { name: 'Unhide' }).click()
-    await expect(page.getByText('No archived entities.')).toBeVisible()
+    await expect(page.getByText('Nothing archived.')).toBeVisible()
     await page.getByRole('button', { name: 'Hide archived' }).click()
     await expect(row('Zoe Archer')).toBeVisible()
 
@@ -155,7 +155,7 @@ test.describe('Entities merge, restore and delete', () => {
     await expect(page.getByRole('button', { name: 'Open Yara Holt' })).toHaveCount(0)
 
     await relaunch()
-    await nav('Entities').click()
+    await nav('People').click()
     await expect(row('Xavier Stone')).toBeVisible()
     await expect(row('Zoe Archer')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Open Maya Chen' })).toHaveCount(0)

@@ -1,3 +1,5 @@
 resources/bin/* filter=lfs diff=lfs merge=lfs -text
 resources/bin/** filter=lfs diff=lfs merge=lfs -text
 resources/models/*.gguf filter=lfs diff=lfs merge=lfs -text
+# License texts ship on every platform, including builds that skip the LFS binaries.
+resources/bin/licenses/*.txt -filter -diff -merge text

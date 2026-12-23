@@ -30,8 +30,8 @@ const LOCKED_FEATURES: readonly LockedFeature[] = [
   { label: 'Replay', route: 'replay', tagline: 'Rewind anything you saw.' },
   { label: 'Reflect', route: 'reflect', tagline: 'See where your time really goes.' },
   { label: 'Meetings', route: 'meetings', tagline: 'Record & transcribe meetings, locally.' },
-  { label: 'Actions', route: 'actions', tagline: 'To-dos and actions, handled.' },
-  { label: 'Entities', route: 'entities', tagline: 'A private graph of your work.' },
+  { label: 'To-dos', route: 'actions', tagline: 'To-dos and actions, handled.' },
+  { label: 'People', route: 'entities', tagline: 'A private graph of your work.' },
   { label: 'Voice', route: 'voice', tagline: 'Talk instead of type, fully local.' },
   {
     label: 'Vault',

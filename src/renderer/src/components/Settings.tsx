@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { translate } from '@offgrid/i18n'
 import { Button } from './ui/button'
-import { openModelSettingsPanel, type ModelSettingsPanelTab } from '@renderer/lib/model-settings-panel'
+import {
+  openModelSettingsPanel,
+  type ModelSettingsPanelTab
+} from '@renderer/lib/model-settings-panel'
 import { FEATURE_NAMES } from '@offgrid/features'
 import { motion } from 'motion/react'
 import { ProgressiveBlur } from './ui/progressive-blur'
@@ -9,7 +12,7 @@ import { Section } from '@offgrid/operator-ui/operator/experience'
 import { PageShell } from './PageShell'
 import { Badge } from '@offgrid/operator-ui/operator/coss/badge'
 import { SetupPanel } from './setup/SetupPanel'
-import { WhatYouUseSettings } from './onboarding/WhatYouUseSettings'
+import { FeaturesSettings } from './onboarding/FeaturesSettings'
 import { PerformancePackPanel } from './setup/PerformancePackPanel'
 import { EngineUpdatesSection } from './setup/EngineUpdatesSection'
 import { StoragePanel } from './setup/StoragePanel'
@@ -19,6 +22,7 @@ import { getRegisteredSettingsSections } from '../bootstrap/sectionRegistry'
 import { useRendererEntitlement } from '../bootstrap/useRendererEntitlement'
 import { getSlot, SLOTS } from '../bootstrap/slotRegistry'
 import { PRO_SETTINGS_SLOTS } from './pro/proSettingsCatalog'
+import { ProPlanUnlock } from './pro/UpgradeScreen'
 // Shared card chrome, in its own light module so the pro package can reuse it without
 // importing this whole god-file (which pulls SetupPanel/etc. + their window.api types).
 import { SettingsCard, ProPlaceholder, SettingsCardsGroup } from './SettingsCard'
@@ -33,17 +37,18 @@ import { BackupRestoreSection } from './BackupRestoreSection'
 import { SettingsPermissionsPanel } from './PermissionsPanel'
 import { RemoteVisionSettingsTab } from './RemoteVisionSettingsTab'
 import { AIRequestLogs } from './AIRequestLogs'
+import { WorkspaceSettingsSection } from './files-terminal/WorkspaceSettingsSection'
 export { ModelPipelineSection } from './ProcessingControls'
 
 const SETTINGS_SECTION_TITLES: Record<string, string> = {
-  'what-you-use': 'What you use',
   setup: 'Setup & health',
   permissions: 'Setup & health',
   performance: 'Engines',
   'model-settings': 'Model settings',
   capture: 'Capture & processing',
-  features: 'Vault and Scribe',
+  features: 'Features',
   'computer-use': 'Computer use',
+  'files-terminal': 'Files and terminal',
   remote: 'Remote model server',
   'ai-activity': 'AI activity',
   'god-twin': FEATURE_NAMES.assistant,
@@ -151,6 +156,7 @@ export function Settings({
   const registeredSections = getRegisteredSettingsSections()
   const captureSection = registeredSections.find((section) => section.id === 'capture')
   const CaptureContribution = captureSection?.component
+  const FeaturesContribution = registeredSections.find(({ id }) => id === 'features')?.component
   // God is Pro: its settings card comes from Pro through a slot, looked up once per opening.
   const [GodSettings] = useState(() => getSlot(SLOTS.godSettings))
   const [appVersion, setAppVersion] = useState('')
@@ -211,13 +217,8 @@ export function Settings({
             onOpenIdChange={(title) => onSectionChange?.(title ? sectionIdOf(title) : null)}
           >
             {/* Each section is a collapsed-by-default accordion (SettingsCard). */}
-            <SettingsCard
-              title="What you use"
-              summary="Pick what you use. It leads your menu and model setup."
-              delay={0.12}
-            >
-              <WhatYouUseSettings />
-            </SettingsCard>
+            {/* Pro draws the same card with its on/off switches. */}
+            {FeaturesContribution ? <FeaturesContribution /> : <FeaturesSettings />}
 
             <SettingsCard
               title="Setup & health"
@@ -253,7 +254,12 @@ export function Settings({
             >
               <div className="flex flex-wrap gap-2">
                 {MODEL_SETTINGS_TABS.map(([tab, label]) => (
-                  <Button key={tab} variant="outline" size="sm" onClick={() => openModelSettingsPanel(tab)}>
+                  <Button
+                    key={tab}
+                    variant="outline"
+                    size="sm"
+                    onClick={() => openModelSettingsPanel(tab)}
+                  >
                     {label}
                   </Button>
                 ))}
@@ -281,6 +287,14 @@ export function Settings({
             </SettingsCard>
 
             <SettingsCard
+              title="Files and terminal"
+              summary="The folders Off Grid AI can use, when it asks first, and the command sandbox."
+              delay={0.15}
+            >
+              <WorkspaceSettingsSection />
+            </SettingsCard>
+
+            <SettingsCard
               title="Remote model server"
               summary="Connect to a model server on your network or another trusted host."
               delay={0.16}
@@ -305,7 +319,7 @@ export function Settings({
               placeholders. Slot list, order, and placeholder copy live in
               proSettingsCatalog — core owns the inert shell, pro owns the logic. */}
             {PRO_SETTINGS_SLOTS.filter(
-              (slot) => slot.id !== 'capture' && slot.id !== 'proactive'
+              (slot) => !['features', 'capture', 'proactive'].includes(slot.id)
             ).map((slot) => {
               const section = registeredSections.find((s) => s.id === slot.id)
               if (section && proComingSoon && slot.id !== 'pro-plan') {
@@ -324,6 +338,22 @@ export function Settings({
               if (section) {
                 const Section = section.component
                 return <Section key={slot.id} />
+              }
+              if (slot.freeCard) {
+                return (
+                  <SettingsCard
+                    key={slot.id}
+                    title={SETTINGS_SECTION_TITLES['pro-plan'] ?? 'Your Pro plan'}
+                    summary={
+                      __OFFGRID_PRO__
+                        ? 'Get Pro, or enter the license key you bought.'
+                        : 'Get Pro: a one-time purchase.'
+                    }
+                    delay={slot.delay}
+                  >
+                    <ProPlanUnlock />
+                  </SettingsCard>
+                )
               }
               if (!slot.placeholder) return null
               return (
@@ -377,7 +407,7 @@ export function Settings({
 
             <SettingsCard
               title="UI"
-              summary="Turn animations on or off, everywhere or just on hover and click."
+              summary="Make text and everything else bigger or smaller, and turn animations on or off."
               delay={0.448}
             >
               <UiSettingsSection />

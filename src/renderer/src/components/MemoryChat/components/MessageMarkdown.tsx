@@ -181,7 +181,7 @@ function makeUserMessageComponents(navigation: ContextNavigation): Components {
           type="button"
           variant="outline"
           size="xs"
-          className="mx-0.5 inline-flex h-6 border-green-500/40 bg-green-500/10 px-1.5 align-baseline font-mono font-normal text-green-500 shadow-none hover:bg-green-500/20 hover:text-green-400"
+          className="mx-0.5 inline-flex h-6 border-green-500/40 bg-green-500/10 px-2 align-baseline font-mono font-normal text-green-500 shadow-none hover:bg-green-500/20 hover:text-green-400"
           aria-label={`Open /${name} skill`}
           title={`Open /${name}`}
           onClick={() => {

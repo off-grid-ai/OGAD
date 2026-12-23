@@ -15,12 +15,14 @@ export function GatewayStatus(): React.ReactElement {
   const [state, setState] = useState<GatewayState>('checking')
   const [restarting, setRestarting] = useState(false)
   const [error, setError] = useState('')
+  const [reason, setReason] = useState('')
 
   const refresh = useCallback(async (): Promise<void> => {
     try {
       const health = await window.api.systemHealth()
       const gateway = health.components.find((component) => component.id === 'gateway')
       setState(gateway?.status === 'ready' ? 'running' : 'down')
+      setReason(gateway?.status === 'ready' ? '' : (gateway?.detail ?? ''))
     } catch {
       setState('down')
     }
@@ -39,8 +41,8 @@ export function GatewayStatus(): React.ReactElement {
     try {
       const result = await window.api.restartComponent('gateway')
       if (!result.success) setError(result.error || 'Could not restart the gateway.')
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not restart the gateway.')
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not restart the gateway.')
     } finally {
       await refresh()
       setRestarting(false)
@@ -48,15 +50,15 @@ export function GatewayStatus(): React.ReactElement {
   }
 
   return (
-    <div className="flex items-center gap-2" title={error || undefined}>
+    <div className="flex items-center gap-2">
       <StatePill
         tone={state === 'running' ? 'on' : state === 'checking' ? 'busy' : 'warn'}
         label={
-          state === 'running' ? 'Running' : state === 'checking' ? 'Checking' : 'Not responding'
+          state === 'running' ? 'Running' : state === 'checking' ? 'Checking' : 'Not running'
         }
       />
       {state !== 'checking' && (
-        <IconTip label={error || 'Restart the gateway'}>
+        <IconTip label="Restart the gateway">
           <Button
             variant="outline"
             size="icon-sm"
@@ -74,6 +76,11 @@ export function GatewayStatus(): React.ReactElement {
             </GlyphSwap>
           </Button>
         </IconTip>
+      )}
+      {state === 'down' && (error || reason) && (
+        <span role="status" className="text-xs text-neutral-400">
+          {error || reason}
+        </span>
       )}
     </div>
   )

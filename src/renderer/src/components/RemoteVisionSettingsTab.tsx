@@ -1,7 +1,16 @@
 import { ReloadOnPanelChange } from './ReloadOnPanelChange'
 import { flow, track } from '@renderer/lib/analytics'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { modelDisplayName, type CapabilitySource } from '@offgrid/models'
+import {
+  BOOST_SAVING,
+  BOOST_SERVER,
+  CLOUD_MODEL_SERVERS,
+  boostPromoLink,
+  cloudModelServer,
+  modelDisplayName,
+  type CapabilitySource,
+  type CloudModelServer
+} from '@offgrid/models'
 import { ModelCapabilityIcons } from './ModelCapabilityIcons'
 import {
   remoteVisionApiBase,
@@ -201,6 +210,8 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
           normalized.servers[0]
         if (selected) {
           setForm(formFromServer(selected))
+          // A key pasted before the saved server arrived belongs to the address it was pasted for.
+          setApiKey('')
           setRemoteEnabled(selected.enabled !== false)
           catalogTurn.current++
           setModels(
@@ -433,6 +444,29 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
     setStatus('Enter the new server details.')
   }
 
+  const cloud = cloudModelServer(form.endpoint)
+  const boostPicked =
+    remoteVisionApiBase(form.endpoint) === remoteVisionApiBase(BOOST_SERVER.endpoint)
+  // The service whose key goes in the key field: Boost, or one of the other cloud services.
+  const keyService = boostPicked
+    ? { name: BOOST_SERVER.name, keyPage: boostPromoLink('desktop', 'remote_servers') }
+    : cloud
+
+  // Name and address filled in: the key is all that is left to paste.
+  const startCloud = (service: Pick<CloudModelServer, 'name' | 'endpoint'>): void => {
+    const saved = settings.servers.find(
+      (server) => remoteVisionApiBase(server.endpoint) === remoteVisionApiBase(service.endpoint)
+    )
+    if (saved) {
+      selectServer(saved)
+      return
+    }
+    addServer()
+    setForm({ ...EMPTY_FORM, name: service.name, endpoint: service.endpoint })
+    setStatus(`Paste your ${service.name} API key, then test the connection.`)
+    requestAnimationFrame(() => document.getElementById('remote-server-api-key')?.focus())
+  }
+
   const activeServer = settings.servers.find((server) => server.id === settings.activeServerId)
   const serversSummary =
     settings.servers.length === 0
@@ -444,7 +478,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
     form.name || 'New server',
     remoteEnabled ? (form.model ? modelName(form.model) : 'no text model') : 'off'
   ].join(' · ')
-  const otherModelsSummary = `Image: ${modelName(form.mediaModels.image)} · Transcription: ${modelName(form.mediaModels.transcription)} · Voice: ${modelName(form.mediaModels.voice)}`
+  const otherModelsSummary = `Image: ${modelName(form.mediaModels.image)} · Video: ${modelName(form.mediaModels.video)} · Transcription: ${modelName(form.mediaModels.transcription)} · Voice: ${modelName(form.mediaModels.voice)}`
 
   return (
     <>
@@ -456,7 +490,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
       >
         {/* The section header already names the group; one hint line carries the add action. */}
         <div className="flex items-center justify-between gap-3 py-1">
-          <p className="min-w-0 text-[11.5px] leading-snug text-neutral-500">
+          <p className="min-w-0 text-xs leading-snug text-neutral-500">
             Save model servers once, then switch between them when you need one.
           </p>
           <IconTip label="Add server">
@@ -537,7 +571,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
             </AnimatePresence>
           </div>
         ) : (
-          <p className="pb-1 text-[10px] text-neutral-600">No saved servers.</p>
+          <p className="pb-1 text-xs text-neutral-600">No saved servers.</p>
         )}
       </SettingsSection>
 
@@ -547,6 +581,45 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
           aria-label="Remote server details"
           className="grid grid-cols-1 gap-x-3 lg:grid-cols-2"
         >
+          <div className="lg:col-span-2">
+            <Row
+              inline
+              label="Use a cloud model"
+              hint="With your own API key. Your messages go to the service you pick."
+            >
+              <div role="group" aria-label="Cloud model services" className="flex flex-wrap gap-1">
+                {/* Our own cloud leads, with what it saves next to the others. */}
+                <Button
+                  type="button"
+                  size="xs"
+                  aria-pressed={boostPicked}
+                  disabled={busy}
+                  onClick={() => startCloud(BOOST_SERVER)}
+                  className="bg-green-600 text-white hover:bg-green-500"
+                >
+                  {BOOST_SERVER.name} · {BOOST_SAVING}
+                </Button>
+                {CLOUD_MODEL_SERVERS.map((service) => (
+                  <Button
+                    key={service.id}
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    aria-pressed={cloud === service}
+                    disabled={busy}
+                    onClick={() => startCloud(service)}
+                    className={
+                      cloud === service
+                        ? 'border-green-500 text-green-500'
+                        : 'border-neutral-700 text-neutral-300 hover:border-neutral-600 hover:text-white'
+                    }
+                  >
+                    {service.name}
+                  </Button>
+                ))}
+              </div>
+            </Row>
+          </div>
           <Row
             inline
             label="Use this server"
@@ -574,7 +647,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                   setStatus('Not saved.')
                 }}
                 placeholder="e.g., Home server"
-                className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-2.5 py-1.5 text-xs text-neutral-200 outline-none placeholder:text-neutral-600 focus-visible:border-green-500"
+                className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs text-neutral-200 outline-none placeholder:text-neutral-600 focus-visible:border-green-500"
               />
             </Row>
             <Row
@@ -606,16 +679,18 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                   setStatus('Not tested.')
                 }}
                 placeholder="https://models.example"
-                className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-2.5 py-1.5 text-xs text-neutral-200 outline-none placeholder:text-neutral-600 focus-visible:border-green-500"
+                className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs text-neutral-200 outline-none placeholder:text-neutral-600 focus-visible:border-green-500"
               />
             </Row>
             <Row
-              label="API key (optional)"
+              label={keyService ? 'API key' : 'API key (optional)'}
               controlId="remote-server-api-key"
               hint={
                 form.hasApiKey
                   ? 'A key is stored in the system credential store (••••••••).'
-                  : 'Optional for servers that do not require a key.'
+                  : keyService
+                    ? `Paste the key from your ${keyService.name} account.`
+                    : 'Optional for servers that do not require a key.'
               }
             >
               <input
@@ -630,8 +705,17 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                 placeholder={
                   form.hasApiKey ? 'Stored key - enter a new value to replace it' : 'API key'
                 }
-                className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-2.5 py-1.5 text-xs text-neutral-200 outline-none placeholder:text-neutral-600 focus-visible:border-green-500"
+                className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs text-neutral-200 outline-none placeholder:text-neutral-600 focus-visible:border-green-500"
               />
+              {keyService && !form.hasApiKey ? (
+                <button
+                  type="button"
+                  onClick={() => void window.api.openExternal(keyService.keyPage)}
+                  className="mt-1 text-xs text-green-500 hover:underline"
+                >
+                  Get a key
+                </button>
+              ) : null}
             </Row>
             {providerNeedsScreenDisclosure(remoteVisionProviderForEndpoint(form.endpoint)) ? (
               <div className="lg:col-span-2">
@@ -703,7 +787,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                   }}
                   placeholder="Search models"
                   autoComplete="off"
-                  className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-2.5 py-1.5 text-xs text-neutral-200 outline-none placeholder:text-neutral-600 focus-visible:border-green-500"
+                  className="w-full rounded-md border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs text-neutral-200 outline-none placeholder:text-neutral-600 focus-visible:border-green-500"
                 />
                 {showModels ? (
                   <div className="mt-1 max-h-56 overflow-y-auto border border-neutral-800 bg-neutral-950 p-1">
@@ -727,26 +811,26 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
                               catalogModelName(models, model.id)
                             )
                           }}
-                          className="block w-full px-2 py-1.5 text-left text-xs text-neutral-300 hover:bg-neutral-900 hover:text-white"
+                          className="block w-full px-2 py-2 text-left text-xs text-neutral-300 hover:bg-neutral-900 hover:text-white"
                         >
-                          <span className="flex items-center gap-1.5">
+                          <span className="flex items-center gap-1">
                             <span className="truncate">{catalogModelName(models, model.id)}</span>
                             <ModelCapabilityIcons model={remoteCapabilitySource(model)} />
                             {model.active ? (
-                              <span className="ml-auto shrink-0 text-[10px] text-green-500">
+                              <span className="ml-auto shrink-0 text-xs text-green-500">
                                 Running
                               </span>
                             ) : null}
                           </span>
                           {catalogModelName(models, model.id) !== model.id ? (
-                            <span className="block truncate text-[9px] text-neutral-600">
+                            <span className="block truncate text-xs text-neutral-600">
                               {model.id}
                             </span>
                           ) : null}
                         </button>
                       ))
                     ) : (
-                      <p className="px-2 py-3 text-[10px] text-neutral-600">No matching models.</p>
+                      <p className="px-2 py-3 text-xs text-neutral-600">No matching models.</p>
                     )}
                   </div>
                 ) : null}
@@ -793,68 +877,60 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
               />
             </Row>
           ))}
-          {(['image', 'video', 'transcription', 'voice'] as const)
-            .filter(
-              (kind) =>
-                kind !== 'video' ||
-                ['ogad', 'openrouter'].includes(
-                  form.provider ?? remoteVisionProviderForEndpoint(form.endpoint)
-                )
-            )
-            .map((kind) => (
-              <Row
-                inline
-                key={kind}
-                label={
-                  kind === 'video'
-                    ? 'Video'
-                    : kind === 'image'
-                      ? 'Image'
-                      : kind === 'voice'
-                        ? 'Voice'
-                        : 'Transcription'
-                }
-                hint={
-                  kind === 'video' &&
-                  remoteVisionProviderForEndpoint(form.endpoint) === 'openrouter'
-                    ? 'Uses the nearest supported clip size and duration. Stop ends the download; the provider may still finish and charge for the video.'
-                    : undefined
-                }
-                controlId={`remote-server-${kind}-model`}
-              >
-                <SettingsSelect
-                  id={`remote-server-${kind}-model`}
-                  label={`${kind} model`}
-                  value={form.mediaModels[kind] ?? ''}
-                  searchable
-                  options={[
-                    { value: '', label: `No ${kind} model` },
-                    ...models
-                      .filter((model) => model.kind === kind)
-                      .map((model) => ({ value: model.id, label: model.name }))
-                  ]}
-                  onValueChange={(value) => {
-                    setForm((current) => ({
-                      ...current,
-                      mediaModels: { ...current.mediaModels, [kind]: value || undefined }
-                    }))
-                    setStatus('Not saved.')
-                  }}
-                />
-              </Row>
-            ))}
+          {(['image', 'video', 'transcription', 'voice'] as const).map((kind) => (
+            <Row
+              inline
+              key={kind}
+              label={
+                kind === 'video'
+                  ? 'Video'
+                  : kind === 'image'
+                    ? 'Image'
+                    : kind === 'voice'
+                      ? 'Voice'
+                      : 'Transcription'
+              }
+              hint={
+                kind === 'video' &&
+                remoteVisionProviderForEndpoint(form.endpoint) === 'openrouter'
+                  ? 'Uses the nearest supported clip size and duration. Stop ends the download; the provider may still finish and charge for the video.'
+                  : undefined
+              }
+              controlId={`remote-server-${kind}-model`}
+            >
+              <SettingsSelect
+                id={`remote-server-${kind}-model`}
+                label={`${kind} model`}
+                value={form.mediaModels[kind] ?? ''}
+                searchable
+                options={[
+                  { value: '', label: `No ${kind} model` },
+                  ...models
+                    .filter((model) => model.kind === kind)
+                    .map((model) => ({ value: model.id, label: model.name }))
+                ]}
+                onValueChange={(value) => {
+                  setForm((current) => ({
+                    ...current,
+                    mediaModels: { ...current.mediaModels, [kind]: value || undefined }
+                  }))
+                  setStatus('Not saved.')
+                }}
+              />
+            </Row>
+          ))}
         </div>
       </SettingsSection>
 
       <div className="mt-3 flex items-center justify-between gap-3 border-t border-neutral-800 pt-3">
         <div className="min-w-0 flex-1">
-          <LiveStatus className="text-[10px] text-neutral-500">{status}</LiveStatus>
+          <LiveStatus className="text-xs text-neutral-500">{status}</LiveStatus>
         </div>
         <button
           type="button"
           onClick={() => void test()}
           disabled={busy}
-          className="rounded-md border border-neutral-700 px-3 py-1.5 text-xs text-neutral-300 hover:border-neutral-600 hover:text-white disabled:opacity-40"
+          className="rounded-md border border-neutral-700 px-3 py-2 text-xs text-neutral-300 hover:border-neutral-600 hover:text-white disabled:opacity-40"
         >
           Test connection
         </button>
@@ -862,7 +938,7 @@ function RemoteVisionSettingsTabBody(): React.JSX.Element {
           type="button"
           onClick={() => void save()}
           disabled={busy}
-          className="rounded-md border border-green-500 px-3 py-1.5 text-xs text-green-500 hover:bg-green-500/10 disabled:opacity-40"
+          className="rounded-md border border-green-500 px-3 py-2 text-xs text-green-500 hover:bg-green-500/10 disabled:opacity-40"
         >
           Save
         </button>
