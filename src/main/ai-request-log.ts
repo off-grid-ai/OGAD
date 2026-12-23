@@ -27,6 +27,16 @@ const context = new AsyncLocalStorage<AIRequestHandle>()
 const unrecorded = new AsyncLocalStorage<true>()
 /** Counts a caller attaches to the requests it starts, such as a prompt breakdown. */
 const extraMetrics = new AsyncLocalStorage<Record<string, unknown>>()
+/** Where a /v1/run request ran: the request log appends each finished top-level record here. */
+const ranOnSink = new AsyncLocalStorage<{ backend?: string; model?: string; engine?: string }[]>()
+
+/** Run `fn` so every top-level request it starts reports its backend, model and engine to `records` when it ends. */
+export function withRanOnCapture<T>(
+  records: { backend?: string; model?: string; engine?: string }[],
+  fn: () => T
+): T {
+  return ranOnSink.run(records, fn)
+}
 /** Who asked for this work: the browser extension, or (by default) the app or the gateway API. */
 const requestOrigin = new AsyncLocalStorage<'extension'>()
 
@@ -163,7 +173,7 @@ export function snapshotAIValue(value: unknown): unknown {
       }
       const result = v.slice(0, budget)
       budget -= result.length
-      return result.length < v.length ? result + '\n[Truncated: log size limit]' : result
+      return result.length < v.length ? `${result}\n[Truncated: log size limit]` : result
     }
     if (v === null || typeof v === 'number' || typeof v === 'boolean') {
       budget -= 16
@@ -256,6 +266,7 @@ export class AIRequestHandle {
     }
   }
   update(update: Update): void {
+    this.keepRanOn(update)
     if (!this.enabled) return
     try {
       Object.assign(this.record, snapshotAIValue(update))
@@ -265,6 +276,7 @@ export class AIRequestHandle {
   }
   /** Keep request evidence separate from the live state, which is cleared on unload. */
   useRuntime(runtime: RuntimeBackend): void {
+    if (runtime.state === 'loaded' && runtime.backend) this.keepRanOn({ backend: runtime.backend })
     if (
       (!this.enabled && !this.observed) ||
       this.done ||
@@ -370,8 +382,9 @@ export class AIRequestHandle {
     this.observe(result, error)
   }
   private observe(result: unknown, error: unknown): void {
-    if (!this.observed || this.record.status === 'running' || this.record.status === 'interrupted')
-      return
+    if (this.record.status === 'running' || this.record.status === 'interrupted') return
+    if (!this.parent) this.reportRanOn(result)
+    if (!this.observed) return
     try {
       const output = result && typeof result === 'object' ? (result as Record<string, unknown>) : {}
       const metrics =
@@ -400,6 +413,34 @@ export class AIRequestHandle {
     } catch {
       /* Statistics must never change the inference result. */
     }
+  }
+  /** Where it ran, kept even with the request log off: a /v1/run caller is told either way. */
+  private ranOn: { backend?: string; model?: string; engine?: string } = {}
+  private keepRanOn(update: Update): void {
+    if (!ranOnSink.getStore()) return
+    const engine = update.metrics?.engine
+    if (typeof update.backend === 'string') this.ranOn.backend = update.backend
+    if (typeof update.model === 'string') this.ranOn.model = update.model
+    if (typeof engine === 'string') this.ranOn.engine = engine
+  }
+  /** Tell a /v1/run caller where this request ran (withRanOnCapture). */
+  private reportRanOn(result: unknown): void {
+    const records = ranOnSink.getStore()
+    if (!records) return
+    const output = result && typeof result === 'object' ? (result as Record<string, unknown>) : {}
+    const backend =
+      this.runtime?.backend ??
+      (typeof output.computeBackend === 'string' ? output.computeBackend : undefined) ??
+      this.record.backend ??
+      this.ranOn.backend
+    const model =
+      typeof output.model === 'string' ? output.model : (this.record.model ?? this.ranOn.model)
+    const engine = this.record.metrics?.engine ?? this.ranOn.engine
+    records.push({
+      ...(backend ? { backend } : {}),
+      ...(model ? { model } : {}),
+      ...(typeof engine === 'string' ? { engine } : {})
+    })
   }
   run<T>(fn: () => T): T {
     return context.run(this, fn)
