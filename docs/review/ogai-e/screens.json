@@ -1,0 +1,62 @@
+[
+ {
+  "id": "engines",
+  "name": "Settings > Engines",
+  "group": "Engines",
+  "what": "Which engine does each job on which chip, from the same OGAI-E report as GET /v1/engines; the rest listed with the reason (a GPU build that did not start, the NVIDIA download, Lemonade config).",
+  "file": "screens/engines.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T00:00:00Z",
+    "file": "screens/engines.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ran-on-cuda",
+  "name": "Reply ran where planned",
+  "group": "Where it ran",
+  "what": "Generation details on a chat reply: CUDA, the plan, so no planned part.",
+  "file": "screens/ran-on-cuda.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T00:00:00Z",
+    "file": "screens/ran-on-cuda.jpg"
+   }
+  ]
+ },
+ {
+  "id": "ran-on-fallback",
+  "name": "Reply moved off the plan",
+  "group": "Where it ran",
+  "what": "CUDA build forced to fail: the reply reads Vulkan, planned CUDA. The engine log shows Vulkan0.",
+  "file": "screens/ran-on-fallback.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T00:00:00Z",
+    "file": "screens/ran-on-fallback.jpg"
+   }
+  ]
+ },
+ {
+  "id": "lemonade-image",
+  "name": "Image through Lemonade",
+  "group": "Gateway",
+  "what": "POST /v1/run image routed to Lemonade sd-cpp on Vulkan, planned Vulkan (live-run-9).",
+  "file": "screens/lemonade-image.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T00:00:00Z",
+    "file": "screens/lemonade-image.jpg"
+   }
+  ]
+ }
+]
