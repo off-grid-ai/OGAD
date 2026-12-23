@@ -213,9 +213,12 @@ export async function nativeLadder(
   modality: BackendModality,
   binaryName?: string,
   preference = getBackendPreference(modality),
-  prism = false
+  prism = false,
+  /** false: the ladder as planned before this session demoted a failing backend (OGAI-E reports against it). */
+  withDemotion = true
 ): Promise<NativeStep[]> {
   const facts = runtimeFacts()
+  if (!withDemotion) facts.demoted = {}
   facts.engines[modality] =
     preference === 'cpu'
       ? scanEngineCandidates(modality, binaryName, prism)

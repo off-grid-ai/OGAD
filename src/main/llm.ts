@@ -1705,11 +1705,12 @@ export class LLMService {
         ? [{ path: ogaiEServer, backend: 'cpu', cpuOnly: true }]
         : []
       : await nativeLadder('llm', undefined, getBackendPreference('llm'), requiresPrism)
-    this.plannedBackend = serverPaths[0]
-      ? serverPaths[0].cpuOnly
-        ? 'cpu'
-        : serverPaths[0].backend
-      : undefined
+    // OGAI-E: replies are reported against the plan before any demotion this session, so a backend that
+    // failed earlier still shows as the plan ("Vulkan, planned CUDA") instead of dropping out silently.
+    const plan = ogaiEPack
+      ? serverPaths
+      : await nativeLadder('llm', undefined, getBackendPreference('llm'), requiresPrism, false)
+    this.plannedBackend = plan[0] ? (plan[0].cpuOnly ? 'cpu' : plan[0].backend) : undefined
     this.backendFallbackReason =
       serverPaths[0]?.cpuOnly && this.recoveryModel && this.hasDeviceFault()
         ? 'The GPU stopped responding.'
