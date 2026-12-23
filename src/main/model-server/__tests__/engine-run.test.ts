@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { BackendFacts, BackendModality, BackendPreference } from '@offgrid/models'
 import { recordAIRequest, withRanOnCapture } from '../../ai-request-log'
-import { handleEngines, handleRun, type EngineRunDeps } from '../engine-run'
+import { enginesReport, handleEngines, handleRun, type EngineRunDeps } from '../engine-run'
 
 /** This Linux box: llama.cpp on CUDA, Vulkan and CPU; ONNX on CPU (the CUDA pack is not installed). */
 const linuxBox: BackendFacts = {
@@ -195,5 +195,23 @@ describe('GET /v1/engines', () => {
     expect(json.unavailable).toContainEqual(
       expect.objectContaining({ runtime: 'onnxruntime', device: 'cuda' })
     )
+  })
+})
+
+describe('Settings > Engines report', () => {
+  it('is the same report GET /v1/engines serves', async () => {
+    const res = {
+      status: 0,
+      body: '',
+      writeHead(status: number) {
+        this.status = status
+      },
+      end(body: string) {
+        this.body = body
+      }
+    }
+    await handleEngines(res as unknown as http.ServerResponse, deps())
+    expect(res.status).toBe(200)
+    expect(JSON.parse(res.body)).toEqual(await enginesReport(deps()))
   })
 })
