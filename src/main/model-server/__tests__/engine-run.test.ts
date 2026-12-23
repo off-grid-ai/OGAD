@@ -1,0 +1,124 @@
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { BackendFacts, BackendModality, BackendPreference } from '@offgrid/models'
+import { recordAIRequest, withRanOnCapture } from '../../ai-request-log'
+import { handleEngines, handleRun, type EngineRunDeps } from '../engine-run'
+
+/** This Linux box: llama.cpp on CUDA, Vulkan and CPU; ONNX on CPU (the CUDA pack is not installed). */
+const linuxBox: BackendFacts = {
+  platform: 'linux',
+  arch: 'x64',
+  nvidiaDriver: '580',
+  pack: { offered: true, installed: false },
+  onnxCuda: { usable: false, reason: { code: 'needs-pack' } },
+  demoted: {},
+  engines: {
+    llm: [
+      { id: 'llama', backend: 'cuda', usable: true },
+      { id: 'llama', backend: 'vulkan', usable: true },
+      { id: 'llama', backend: 'cpu', usable: true }
+    ]
+  }
+}
+
+/** The handler a type routes to: runs inside the real request log and reports `backend`, as the engines do. */
+const engineHandler =
+  (backend: string, engine?: string) =>
+  async (_req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
+    await recordAIRequest({ modality: 'text', source: 'engine-run test' }, async (log) => {
+      log.update({ backend, ...(engine ? { metrics: { engine } } : {}) })
+      return { ok: true }
+    })
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ ok: true }))
+  }
+
+function deps(over: Partial<EngineRunDeps> = {}): EngineRunDeps {
+  const cuda = engineHandler('CUDA')
+  return {
+    facts: async () => linuxBox,
+    handlers: { chat: cuda, embed: engineHandler('CPU'), image: cuda, stt: cuda, tts: engineHandler('CPU (ExecuTorch)', 'executorch') },
+    chatBackend: () => 'CUDA',
+    readJson: async (req) => {
+      const chunks: Buffer[] = []
+      for await (const chunk of req) chunks.push(chunk as Buffer)
+      return JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>
+    },
+    captureRanOn: withRanOnCapture,
+    userPreference: (_modality: BackendModality): BackendPreference => 'auto',
+    withPreference: (_modality, _preference, fn) => fn(),
+    ...over
+  }
+}
+
+let server: http.Server | undefined
+afterEach(() => server?.close())
+
+async function call(
+  path: string,
+  body: unknown,
+  d: EngineRunDeps
+): Promise<{ status: number; json: Record<string, unknown> }> {
+  server = http.createServer((req, res) => {
+    if (req.url === '/v1/engines') void handleEngines(res, d)
+    else void handleRun(req, res, 'test', d)
+  })
+  await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as AddressInfo
+  const res = await fetch(`http://127.0.0.1:${port}${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'content-type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  })
+  return { status: res.status, json: (await res.json()) as Record<string, unknown> }
+}
+
+describe('POST /v1/run', () => {
+  it('runs chat on the planned device and says where it ran', async () => {
+    const { status, json } = await call('/v1/run', { type: 'chat', input: { messages: [] } }, deps())
+    expect(status).toBe(200)
+    expect(json.ran_on).toMatchObject({ runtime: 'llama.cpp', device: 'cuda', fallback_from: [] })
+  })
+
+  it('names the move when another engine took the work', async () => {
+    const { json } = await call('/v1/run', { type: 'tts', input: { input: 'hi' } }, deps())
+    const ranOn = json.ran_on as { runtime: string; fallback_from: { runtime: string }[] }
+    expect(ranOn.runtime).toBe('executorch')
+    expect(ranOn.fallback_from[0]?.runtime).toBe('onnxruntime')
+  })
+
+  it('refuses a pin the machine cannot meet, with what it ruled out', async () => {
+    const { status, json } = await call('/v1/run', { type: 'tts', device: 'cuda', input: {} }, deps())
+    expect(status).toBe(422)
+    expect(Array.isArray((json.error as { rejected: unknown[] }).rejected)).toBe(true)
+  })
+
+  it('refuses a CPU pin while the chat model is loaded on CUDA, never swaps silently', async () => {
+    const { status, json } = await call('/v1/run', { type: 'chat', device: 'cpu', input: {} }, deps())
+    expect(status).toBe(409)
+    expect((json.error as { type: string }).type).toBe('engine_pin_not_met')
+  })
+
+  it('says a known type has no desktop engine yet, and rejects an unknown one', async () => {
+    expect((await call('/v1/run', { type: 'video', input: {} }, deps())).status).toBe(501)
+    expect((await call('/v1/run', { type: 'nonsense', input: {} }, deps())).status).toBe(400)
+  })
+
+  it('lets the person\'s backend setting lead an unpinned request', async () => {
+    const { json } = await call(
+      '/v1/run',
+      { type: 'chat', input: {} },
+      deps({ userPreference: () => 'vulkan', chatBackend: () => 'Vulkan', handlers: { ...deps().handlers, chat: engineHandler('Vulkan') } })
+    )
+    expect(json.ran_on).toMatchObject({ device: 'vulkan', planned: { device: 'vulkan' }, fallback_from: [] })
+  })
+})
+
+describe('GET /v1/engines', () => {
+  it('lists usable engines and keeps the unusable ones with their reason', async () => {
+    const { status, json } = await call('/v1/engines', undefined, deps())
+    expect(status).toBe(200)
+    expect(json.unavailable).toContainEqual(expect.objectContaining({ runtime: 'onnxruntime', device: 'cuda' }))
+  })
+})

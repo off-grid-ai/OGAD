@@ -1,0 +1,352 @@
+import type http from 'node:http'
+import { Readable } from 'node:stream'
+import { randomUUID } from 'node:crypto'
+import {
+  ENGINE_TYPES,
+  planRoute,
+  type BackendFacts,
+  type BackendModality,
+  type BackendPreference,
+  type EngineDevice,
+  type EngineModel,
+  type EngineRequest,
+  type ProviderPrefs,
+  type RoutePlan,
+  type RouteStep,
+  DESKTOP_ENGINE_TYPES as DESKTOP_TYPES,
+  backendPreferenceFor as preferenceFor,
+  desktopEngines,
+  isDesktopEngineType as isDesktopType,
+  reportedDevice,
+  engineRanOn,
+  type EngineRanOn,
+  unsizedModel,
+  type DesktopEngineType as DesktopType
+} from '@offgrid/models'
+
+const desktopModel = (type: DesktopType, id: string): EngineModel =>
+  unsizedModel(type, id, DESKTOP_TYPES[type].format)
+
+type Handler = (
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  rid: string
+) => Promise<void> | void
+
+/** One request's record of where it ran, filled by the request log when the work finishes. */
+export interface RanOnRecord {
+  backend?: string
+  model?: string
+  /** The engine by name, when the path logs it (tts: onnxruntime or executorch). */
+  engine?: string
+}
+
+export interface EngineRunDeps {
+  facts: () => Promise<BackendFacts>
+  /** The existing gateway handler for each type; /v1/run only routes and reports. */
+  handlers: Record<DesktopType, Handler>
+  /** The backend the loaded chat server runs on, when one is loaded. */
+  chatBackend: () => string | undefined
+  readJson: (req: http.IncomingMessage) => Promise<Record<string, unknown>>
+  /** Runs fn so the request log appends what ran to `sink`. */
+  captureRanOn: <T>(sink: RanOnRecord[], fn: () => T) => T
+  /** The person's backend setting for a modality ('auto' or a device). */
+  userPreference: (modality: BackendModality) => BackendPreference
+  /** Runs fn with one modality's backend setting replaced for this request only. */
+  withPreference: <T>(modality: BackendModality, preference: BackendPreference, fn: () => T) => T
+}
+
+export type RanOn = EngineRanOn
+
+function send(res: http.ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, { 'Content-Type': 'application/json' })
+  res.end(JSON.stringify(body))
+}
+
+function error(
+  res: http.ServerResponse,
+  status: number,
+  message: string,
+  extra: Record<string, unknown> = {}
+): void {
+  send(res, status, { error: { message, type: 'invalid_request_error', ...extra } })
+}
+
+/** GET /v1/engines: every runtime and device this machine has, what is unusable and why, and each type's plan. */
+export async function handleEngines(res: http.ServerResponse, deps: EngineRunDeps): Promise<void> {
+  const engines = desktopEngines(await deps.facts())
+  const plans = Object.fromEntries(
+    (Object.keys(DESKTOP_TYPES) as DesktopType[]).map((type) => {
+      const plan = planRoute(
+        { type, model: '', input: {} },
+        { ...engines, model: desktopModel(type, '') }
+      )
+      return [
+        type,
+        {
+          steps: plan.steps.map(({ runtime, device, rank, source }) => ({
+            runtime,
+            device,
+            rank,
+            source
+          })),
+          rejected: plan.rejected
+        }
+      ]
+    })
+  )
+  send(res, 200, {
+    object: 'engines',
+    device_class: engines.inventory.deviceClass,
+    devices: engines.inventory.devices,
+    runtimes: engines.capabilities,
+    unavailable: engines.unavailable,
+    plans
+  })
+}
+
+function multipartBody(
+  input: Record<string, unknown>
+): { body: Buffer; contentType: string } | string {
+  const audio =
+    typeof input.audio === 'string' ? input.audio : typeof input.file === 'string' ? input.file : ''
+  if (!audio) return 'stt needs input.audio: a data URL or base64 audio.'
+  const comma = audio.startsWith('data:') ? audio.indexOf(',') : -1
+  const data = Buffer.from(comma >= 0 ? audio.slice(comma + 1) : audio, 'base64')
+  const filename = typeof input.filename === 'string' ? input.filename : 'audio.wav'
+  const boundary = `ogai-${randomUUID()}`
+  const parts: Buffer[] = []
+  for (const [key, value] of Object.entries(input)) {
+    if (['audio', 'file', 'filename'].includes(key) || value === undefined || value === null)
+      continue
+    parts.push(
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="${key}"\r\n\r\n${String(value)}\r\n`
+      )
+    )
+  }
+  parts.push(
+    Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: application/octet-stream\r\n\r\n`
+    ),
+    data,
+    Buffer.from(`\r\n--${boundary}--\r\n`)
+  )
+  return { body: Buffer.concat(parts), contentType: `multipart/form-data; boundary=${boundary}` }
+}
+
+/** The gateway route each type's handler serves; the chat path forwards its URL to llama-server as is. */
+const ROUTES: Record<DesktopType, string> = {
+  chat: '/v1/chat/completions',
+  embed: '/v1/embeddings',
+  image: '/v1/images',
+  stt: '/v1/audio/transcriptions',
+  tts: '/v1/audio/speech'
+}
+
+/** The existing handlers read their own body; give them one built from the /v1/run input. */
+function innerRequest(
+  url: string,
+  outer: http.IncomingMessage,
+  body: Buffer,
+  contentType: string
+): http.IncomingMessage {
+  const inner = Readable.from([body]) as unknown as http.IncomingMessage
+  Object.assign(inner, {
+    method: 'POST',
+    url,
+    headers: {
+      ...outer.headers,
+      'content-type': contentType,
+      'content-length': String(body.length)
+    },
+    socket: outer.socket
+  })
+  return inner
+}
+
+function ranOnFor(step: RouteStep, records: RanOnRecord[]): RanOn {
+  const last = records.at(-1)
+  return engineRanOn(step, last?.backend, undefined, last?.engine)
+}
+
+/**
+ * JSON replies get a `ran_on` field; streams and binary replies get the plan in headers (what ran is
+ * then in the request log). A pinned request that ran somewhere else becomes a 409, never a quiet answer.
+ */
+function reportingResponse(
+  res: http.ServerResponse,
+  plan: RoutePlan,
+  step: RouteStep,
+  ranOn: () => RanOn
+): http.ServerResponse {
+  const writeHead = res.writeHead.bind(res) as (
+    status: number,
+    headers?: http.OutgoingHttpHeaders
+  ) => http.ServerResponse
+  const write = res.write.bind(res) as (chunk: unknown, ...rest: unknown[]) => boolean
+  const end = res.end.bind(res) as (chunk?: unknown, ...rest: unknown[]) => http.ServerResponse
+  let held: { status: number; headers: http.OutgoingHttpHeaders } | undefined
+  const chunks: Buffer[] = []
+  const planned = { 'x-ogai-planned-runtime': step.runtime, 'x-ogai-planned-device': step.device }
+  const isJson = (headers: http.OutgoingHttpHeaders = {}): boolean =>
+    Object.entries(headers).some(
+      ([key, value]) =>
+        key.toLowerCase() === 'content-type' && String(value).includes('application/json')
+    )
+
+  res.writeHead = ((status: number, ...rest: unknown[]) => {
+    const headers = (rest.find((value) => value && typeof value === 'object') ??
+      {}) as http.OutgoingHttpHeaders
+    if (isJson(headers)) held = { status, headers }
+    else writeHead(status, { ...headers, ...planned })
+    return res
+  }) as typeof res.writeHead
+  res.write = ((chunk: unknown, ...rest: unknown[]) => {
+    if (!held) return write(chunk, ...rest)
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
+    return true
+  }) as typeof res.write
+  res.end = ((chunk?: unknown, ...rest: unknown[]) => {
+    if (!held) return end(chunk, ...rest)
+    if (chunk !== undefined && typeof chunk !== 'function')
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
+    const ran = ranOn()
+    let status = held.status
+    let body: unknown
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    } catch {
+      body = { raw: Buffer.concat(chunks).toString('utf8') }
+    }
+    if (!plan.allowFallbacks && ran.fallback_from.length && status < 400) {
+      status = 409
+      body = {
+        error: {
+          message: `Pinned to ${step.runtime} on ${step.device}, but it ran on ${ran.device}.`,
+          type: 'engine_pin_not_met'
+        }
+      }
+    }
+    const out = Buffer.from(JSON.stringify({ ...(body as Record<string, unknown>), ran_on: ran }))
+    const headers = Object.fromEntries(
+      Object.entries(held.headers).filter(([key]) => key.toLowerCase() !== 'content-length')
+    )
+    writeHead(status, { ...headers, ...planned, 'content-length': String(out.length) })
+    return end(out)
+  }) as typeof res.end
+  return res
+}
+
+function providerOf(value: unknown): ProviderPrefs | undefined {
+  return value && typeof value === 'object' ? (value as ProviderPrefs) : undefined
+}
+
+/** The router request from a /v1/run body. The person's backend setting leads an unpinned request, as it
+ *  leads every other path; the other devices stay fallbacks. */
+function engineRequest(
+  type: DesktopType,
+  body: Record<string, unknown>,
+  setting: BackendPreference
+): EngineRequest {
+  const request: EngineRequest = {
+    type,
+    model: typeof body.model === 'string' ? body.model : '',
+    ...(typeof body.engine === 'string' ? { engine: body.engine } : {}),
+    ...(typeof body.device === 'string' ? { device: body.device as EngineDevice } : {}),
+    ...(providerOf(body.provider) ? { provider: providerOf(body.provider) } : {}),
+    input:
+      body.input && typeof body.input === 'object' ? (body.input as Record<string, unknown>) : {}
+  }
+  if (
+    setting !== 'auto' &&
+    !request.engine &&
+    !request.device &&
+    !request.provider?.prefer_devices
+  ) {
+    request.provider = { ...request.provider, prefer_devices: [setting as EngineDevice] }
+  }
+  return request
+}
+
+/**
+ * POST /v1/run: one OpenRouter-style request for every type. Plans the route with the shared router,
+ * keeps a pin honest (a pin the machine cannot meet is refused, never swapped), then hands the input to
+ * the existing handler for that type and reports where it ran.
+ */
+export async function handleRun(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  rid: string,
+  deps: EngineRunDeps
+): Promise<void> {
+  let body: Record<string, unknown>
+  try {
+    body = await deps.readJson(req)
+  } catch {
+    return error(res, 400, 'Invalid JSON body.')
+  }
+  const type = body.type
+  if (!isDesktopType(type)) {
+    const known = (ENGINE_TYPES as readonly string[]).includes(String(type))
+    return error(
+      res,
+      known ? 501 : 400,
+      known
+        ? `Type "${String(type)}" has no desktop engine yet.`
+        : `Field "type" must be one of: ${Object.keys(DESKTOP_TYPES).join(', ')}.`
+    )
+  }
+  const request = engineRequest(type, body, deps.userPreference(DESKTOP_TYPES[type].modality))
+  const model = request.model
+  const engines = desktopEngines(await deps.facts())
+  const plan = planRoute(request, { ...engines, model: desktopModel(type, model) })
+  const step = plan.steps[0]
+  if (!step) {
+    return error(res, 422, `Nothing on this machine can run this ${type} request.`, {
+      rejected: plan.rejected,
+      unavailable: engines.unavailable
+    })
+  }
+  const pinned = !plan.allowFallbacks
+  const { modality } = DESKTOP_TYPES[type]
+  if (pinned && type === 'chat') {
+    const loaded = reportedDevice(deps.chatBackend())
+    if (loaded && loaded !== step.device) {
+      return error(
+        res,
+        409,
+        `The chat model is loaded on ${loaded}; this request is pinned to ${step.device}. Change the text backend in Settings or drop the pin.`,
+        { type: 'engine_pin_not_met' }
+      )
+    }
+  }
+
+  let inner: http.IncomingMessage
+  if (type === 'stt') {
+    const built = multipartBody({ ...request.input, ...(model ? { model } : {}) })
+    if (typeof built === 'string') return error(res, 400, built)
+    inner = innerRequest(ROUTES[type], req, built.body, built.contentType)
+  } else {
+    const payload = {
+      ...request.input,
+      ...(model ? { model } : {}),
+      ...(typeof body.stream === 'boolean' ? { stream: body.stream } : {})
+    }
+    inner = innerRequest(
+      ROUTES[type],
+      req,
+      Buffer.from(JSON.stringify(payload)),
+      'application/json'
+    )
+  }
+
+  const records: RanOnRecord[] = []
+  const out = reportingResponse(res, plan, step, () => ranOnFor(step, records))
+  const preference = preferenceFor(step.device)
+  const run = (): Promise<void> | void => deps.handlers[type](inner, out, rid)
+  // The ladder starts on the planned device; a pin also refuses any other device (reportingResponse).
+  await deps.captureRanOn(records, () =>
+    preference ? deps.withPreference(modality, preference, run) : run()
+  )
+}

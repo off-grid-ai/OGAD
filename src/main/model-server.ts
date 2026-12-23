@@ -27,7 +27,8 @@ import http from 'http'
 import {
   AIRequestHandle,
   setGatewayRequestKeyName,
-  withGatewayRequestScope
+  withGatewayRequestScope,
+  withRanOnCapture
 } from './ai-request-log'
 import { observeAIResponse } from './ai-request-log-http'
 import https from 'https'
@@ -59,6 +60,9 @@ import { docsText, docsHtml, openApiSpec } from './api-docs'
 import { handleMcpRequest } from './mcp-server'
 import { logActionTokenForDev } from './mcp-auth'
 import { llm, type LlmSettings } from './llm'
+import { handleEngines, handleRun, type EngineRunDeps } from './model-server/engine-run'
+import { backendFacts } from './backend-facts'
+import { getBackendPreference, withRequestBackendPreference } from './backend-preferences'
 import { GATEWAY_HOST, GATEWAY_BIND_HOST, GATEWAY_PORT } from '../shared/ports'
 import { isPortFreeOnAll, onIsolatedProfile, pickFreePort, preferredPort } from './free-port'
 import { isPackagedHost } from './runtime-env'
@@ -1330,6 +1334,25 @@ async function handleSpecialistChat(
     }
   }
   return true
+}
+
+/** What /v1/run needs from the gateway: the engine scan and the existing handler for each type. */
+function engineRunDeps(): EngineRunDeps {
+  return {
+    facts: () => backendFacts(),
+    handlers: {
+      chat: handleChat,
+      embed: handleEmbeddings,
+      image: handleImagesUnified,
+      stt: handleTranscription,
+      tts: handleSpeech
+    },
+    chatBackend: () => (llm.isReady() ? (llm.gpuBackend() ?? 'cpu') : undefined),
+    readJson,
+    captureRanOn: withRanOnCapture,
+    userPreference: getBackendPreference,
+    withPreference: withRequestBackendPreference
+  }
 }
 
 async function handleChat(
@@ -2991,6 +3014,9 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
           )
         }
 
+        // OGAI-E: one request shape for every type, routed by the shared engine router.
+        if (url === '/v1/run' && method === 'POST') return void handleRun(req, res, rid, engineRunDeps())
+        if (url === '/v1/engines' && method === 'GET') return void handleEngines(res, engineRunDeps())
         if (url === '/v1/embeddings' && method === 'POST')
           return void handleEmbeddings(req, res, rid)
         if (url === '/v1/audio/transcriptions' && method === 'POST')
