@@ -226,16 +226,25 @@ export async function nativeLadder(
   binaryName?: string,
   preference = getBackendPreference(modality),
   prism = false,
-  /** false: the ladder as planned from the hardware, before any build failed: neither this session's demotions
-   * nor a failed start probe count, so a CUDA build that will not start reports as "planned CUDA" (OGAI-E). */
+  /** false: the ladder as planned before any build failed: neither this session's demotions nor a build that failed
+   * its start probe with its driver present count, so a CUDA build that will not start reports as "planned CUDA". */
   withDemotion = true
 ): Promise<NativeStep[]> {
   const facts = runtimeFacts()
   if (!withDemotion) facts.demoted = {}
-  facts.engines[modality] =
-    preference === 'cpu' || !withDemotion
+  const candidates =
+    preference === 'cpu'
       ? scanEngineCandidates(modality, binaryName, prism)
       : await engineCandidates(modality, binaryName, prism)
+  // The planned view counts a build that failed its own start probe with its driver present (probe-failed) as
+  // planned; a chip the probe found missing (no Vulkan device) stays out, so a CPU-only box never reads "planned Vulkan".
+  facts.engines[modality] = withDemotion
+    ? candidates
+    : candidates.map((candidate) =>
+        candidate.reason?.code === 'probe-failed'
+          ? { id: candidate.id, backend: candidate.backend, usable: true }
+          : candidate
+      )
   return backendLadder(modality, preference, facts).map((step) => ({
     path: step.engine,
     backend: step.backend as NativeBackend,
