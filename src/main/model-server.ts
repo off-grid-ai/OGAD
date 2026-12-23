@@ -1337,6 +1337,12 @@ async function handleSpecialistChat(
 }
 
 /** What /v1/run needs from the gateway: the engine scan and the existing handler for each type. */
+/** What the engine report needs: the backend scan, plus Lemonade when it runs beside the app. */
+export function engineReportDeps(): Pick<EngineRunDeps, 'facts' | 'lemonade'> {
+  const { facts, lemonade } = engineRunDeps()
+  return { facts, ...(lemonade ? { lemonade } : {}) }
+}
+
 function engineRunDeps(): EngineRunDeps {
   return {
     facts: () => backendFacts(),

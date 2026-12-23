@@ -620,6 +620,8 @@ const offGridApi = {
   backendChoices: (): Promise<
     Record<import('@offgrid/models').BackendModality, import('@offgrid/models').BackendChoice[]>
   > => ipcRenderer.invoke('runtime:backend:choices'),
+  engines: (): Promise<import('../shared/engines-report').EnginesReport> =>
+    ipcRenderer.invoke('runtime:engines'),
   backendRetry: (modality: string): Promise<void> =>
     ipcRenderer.invoke('runtime:backend:retry', modality),
   backendPreferencesGet: () => ipcRenderer.invoke('runtime:backend:get'),

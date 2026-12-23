@@ -29,6 +29,7 @@ import {
 } from '@offgrid/models'
 
 import { lemonadeInfo, runOnLemonade, type LemonadeHost } from './lemonade-host'
+import type { EnginesReport } from '../../shared/engines-report'
 
 const desktopModel = (type: DesktopType, id: string): EngineModel =>
   unsizedModel(type, id, DESKTOP_TYPES[type].format)
@@ -66,7 +67,7 @@ export interface EngineRunDeps {
 
 /** Every engine this machine offers: the desktop scan, plus Lemonade's own probe when it runs. */
 async function machineEngines(
-  deps: EngineRunDeps
+  deps: Pick<EngineRunDeps, 'facts' | 'lemonade'>
 ): Promise<{ all: HostEngines; own: HostEngines }> {
   const own = desktopEngines(await deps.facts())
   const info = deps.lemonade ? await lemonadeInfo(deps.lemonade) : undefined
@@ -89,8 +90,10 @@ function error(
   send(res, status, { error: { message, type: 'invalid_request_error', ...extra } })
 }
 
-/** GET /v1/engines: every runtime and device this machine has, what is unusable and why, and each type's plan. */
-export async function handleEngines(res: http.ServerResponse, deps: EngineRunDeps): Promise<void> {
+/** The machine's engine report: every runtime and device, what is unusable and why, and each type's plan. */
+export async function enginesReport(
+  deps: Pick<EngineRunDeps, 'facts' | 'lemonade'>
+): Promise<EnginesReport> {
   const { all: engines, own } = await machineEngines(deps)
   const plans = Object.fromEntries(
     (Object.keys(DESKTOP_TYPES) as DesktopType[]).map((type) => {
@@ -112,14 +115,19 @@ export async function handleEngines(res: http.ServerResponse, deps: EngineRunDep
       ]
     })
   )
-  send(res, 200, {
+  return {
     object: 'engines',
     device_class: engines.inventory.deviceClass,
     devices: engines.inventory.devices,
     runtimes: engines.capabilities,
     unavailable: engines.unavailable,
     plans
-  })
+  }
+}
+
+/** GET /v1/engines: the engine report over HTTP. */
+export async function handleEngines(res: http.ServerResponse, deps: EngineRunDeps): Promise<void> {
+  send(res, 200, await enginesReport(deps))
 }
 
 function multipartBody(

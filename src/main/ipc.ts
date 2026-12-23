@@ -325,7 +325,7 @@ export function setupIPC(): void {
       console.error('LLM Extraction failed:', e)
       // Fallback
       return {
-        summary: text.slice(0, 50) + '...',
+        summary: `${text.slice(0, 50)}...`,
         topic: 'General (Fallback)',
         entities: []
       }
@@ -711,6 +711,14 @@ export function setupIPC(): void {
     return setResidencyMode(modality, mode)
   })
   ipcMain.handle('runtime:backend:choices', () => backendChoicesForUi())
+  // OGAI-E: the same engine report as GET /v1/engines, for Settings.
+  ipcMain.handle('runtime:engines', async () => {
+    const [{ enginesReport }, { engineReportDeps }] = await Promise.all([
+      import('./model-server/engine-run'),
+      import('./model-server')
+    ])
+    return enginesReport(engineReportDeps())
+  })
   // "Try the GPU again": forget this session's demotion and restart the engine on its ladder.
   ipcMain.handle('runtime:backend:retry', async (_e, modality: BackendModality) => {
     const { clearDemotions, invalidateBackendFacts } = await import('./backend-facts')
