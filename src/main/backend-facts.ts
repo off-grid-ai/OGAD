@@ -127,6 +127,12 @@ export async function engineCandidates(
   return probeCandidates(modality, scanEngineCandidates(modality, binaryName, prism))
 }
 
+function hasNvidiaDriver(platform: NodeJS.Platform): boolean {
+  return platform === 'win32'
+    ? hasWindowsNvidiaDriver()
+    : platform === 'linux' && hasLinuxNvidiaDriver()
+}
+
 async function probeCandidates(
   modality: BackendModality,
   candidates: EngineCandidate[]
@@ -146,9 +152,15 @@ async function probeCandidates(
           process.platform
         )
       )
+      // With the NVIDIA driver present, a CUDA build that will not list a device failed itself: say so.
+      const driverPresent = candidate.backend === 'cuda' && hasNvidiaDriver(process.platform)
       return available
         ? candidate
-        : { ...candidate, usable: false, reason: { code: 'no-device' as const } }
+        : {
+            ...candidate,
+            usable: false,
+            reason: { code: driverPresent ? ('probe-failed' as const) : ('no-device' as const) }
+          }
     })
   )
 }
