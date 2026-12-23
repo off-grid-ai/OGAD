@@ -48,7 +48,7 @@
   "id": "lemonade-image",
   "name": "Image through Lemonade",
   "group": "Gateway",
-  "what": "POST /v1/run image routed to Lemonade sd-cpp on Vulkan, planned Vulkan (live-run-9).",
+  "what": "POST /v1/run image pinned to Lemonade: ran on Lemonade sd-cpp on Vulkan, planned Vulkan (live-run-9, 11-lemonade-image).",
   "file": "screens/lemonade-image.jpg",
   "versions": [
    {
