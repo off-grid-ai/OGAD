@@ -4,6 +4,7 @@
 // upward (+1, +2, …) for the first free port and bind there. The candidate math is pure (unit-
 // tested); the socket probe is injected so selection is testable without real sockets.
 
+import fs from 'node:fs'
 import net from 'node:net'
 import { ISOLATED_PORT_OFFSET } from '../shared/ports'
 
@@ -31,6 +32,33 @@ export function isPortFree(port: number, host = '127.0.0.1'): Promise<boolean> {
       resolve(false)
     }
   })
+}
+
+const TIME_WAIT = '06'
+
+/** Linux: a port whose last connection closed within the past minute. Node can still listen on it, but the
+ *  picture and dictation servers (cpp-httplib, SO_REUSEPORT) cannot: they exit as they start. */
+function justUsed(port: number): boolean {
+  if (process.platform !== 'linux') return false
+  const suffix = `:${port.toString(16).toUpperCase().padStart(4, '0')}`
+  return ['/proc/net/tcp', '/proc/net/tcp6'].some((file) => {
+    try {
+      return fs
+        .readFileSync(file, 'utf8')
+        .split('\n')
+        .some((line) => {
+          const [, local, , state] = line.trim().split(/\s+/)
+          return state === TIME_WAIT && Boolean(local?.endsWith(suffix))
+        })
+    } catch {
+      return false
+    }
+  })
+}
+
+/** Whether a bundled picture or dictation server can start on `port`: free, and not still closing. */
+export async function engineCanListen(port: number): Promise<boolean> {
+  return !justUsed(port) && (await isPortFree(port))
 }
 
 /** The port a service prefers. `override` (an env var) moves it only in an unpackaged build, so dev

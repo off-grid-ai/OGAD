@@ -24,7 +24,7 @@ import fs from 'fs'
 import { usableCpuCount } from './cpu-cores'
 import { isPackaged } from './runtime-env'
 import { killOrphansOnPort as reapOrphansOnPort } from './kill-orphan-port'
-import { isPortFree, pickFreePort } from './free-port'
+import { engineCanListen, pickFreePort } from './free-port'
 import { findSdBinaries, sdRuntimeLibraryEnv } from './imagegen/sd-runtime'
 import { getResidencyMode } from './runtime-residency'
 import { filesMB } from './model-footprint'
@@ -172,7 +172,10 @@ export function parseJobResult(job: unknown): JobOutcome {
   const progress = typeof j.progress === 'number' ? j.progress : undefined
   const p = (j.preview ?? null) as Record<string, unknown> | null
   const preview =
-    p && typeof p.b64_json === 'string' && typeof p.step === 'number' && typeof p.total_steps === 'number'
+    p &&
+    typeof p.b64_json === 'string' &&
+    typeof p.step === 'number' &&
+    typeof p.total_steps === 'number'
       ? { pngBase64: p.b64_json, step: p.step, total: p.total_steps }
       : undefined
   if (terminalOk) {
@@ -191,9 +194,7 @@ export function parseJobResult(job: unknown): JobOutcome {
   if (terminalFail) {
     // Newer servers send { code, message }; older ones a string.
     const message =
-      typeof j.error === 'string'
-        ? j.error
-        : (j.error as { message?: unknown } | null)?.message
+      typeof j.error === 'string' ? j.error : (j.error as { message?: unknown } | null)?.message
     const err = typeof message === 'string' && message ? message : `job ${status}`
     return { done: true, ok: false, error: err }
   }
@@ -328,13 +329,13 @@ class SdServerService {
     if (this.server && this.activeKey === key) return // already the right model
     if (this.server && this.activeKey !== key) this.stopProcess() // swap → restart
     if (this.startPromise !== null) return this.startPromise
-    this.startPromise = this.startWithFallback(ctx, key, this.startEpoch).finally(() => {
+    this.startPromise = this.startWithFallback(ctx, this.startEpoch).finally(() => {
       this.startPromise = null
     })
     return this.startPromise
   }
 
-  private async startWithFallback(ctx: SdServerContext, key: string, epoch: number): Promise<void> {
+  private async startWithFallback(ctx: SdServerContext, epoch: number): Promise<void> {
     const binaries = await findSdBinaries('sd-server')
     if (!binaries.length) throw new Error('No image engine is installed for this choice.')
     const failures: string[] = []
@@ -343,7 +344,6 @@ class SdServerService {
       try {
         await this.spawn(
           ctx,
-          key,
           step.path,
           step.cpuOnly && step.backend !== 'cpu',
           failures.length ? `Earlier engines did not start: ${failures.join('; ')}` : undefined
@@ -354,14 +354,13 @@ class SdServerService {
         this.stopProcess()
         failures.push(error instanceof Error ? error.message : String(error))
         if (epoch !== this.startEpoch || index === binaries.length - 1) throw error
-        console.warn(`[sd-server] Runtime failed; retrying ${binaries[index + 1]}`, error)
+        console.warn(`[sd-server] Runtime failed; retrying ${binaries[index + 1]?.path}`, error)
       }
     }
   }
 
   private async spawn(
     ctx: SdServerContext,
-    key: string,
     bin: string,
     cpuOnly: boolean,
     fallbackReason?: string
@@ -384,8 +383,8 @@ class SdServerService {
     // but never a foreign process that merely happened to bind it.
     await this.killOrphanOnPort()
     // A port another app holds (another Off Grid AI, say) is not ours to free: take the next one.
-    if (!(await isPortFree(this.port))) {
-      const free = await pickFreePort(this.port + 1, (port) => isPortFree(port))
+    if (!(await engineCanListen(this.port))) {
+      const free = await pickFreePort(this.port + 1, engineCanListen)
       if (free === null) throw new Error(`No free port for the image engine near ${this.port}.`)
       this.port = free
     }
@@ -422,9 +421,10 @@ class SdServerService {
       this.activeKey = null
       this.activeBinary = null
     })
-    proc.on('close', () => {
+    proc.on('close', (code, signal) => {
       backendState.stop()
       if (this.server !== proc) return // an already-replaced instance
+      this.stderrTail.push(signal ? `stopped by ${signal}` : `exit code ${code}`)
       this.server = null
       this.activeKey = null
       this.activeBinary = null
@@ -432,12 +432,13 @@ class SdServerService {
 
     try {
       await this.waitForReady()
-      backendState.ready(cpuOnly ? 'CPU' : undefined, undefined, fallbackReason)
+      backendState.ready(cpuOnly ? 'CPU' : undefined, undefined, fallbackReason, fallbackReason)
     } catch (error) {
       backendState.fail(error)
       throw error
     }
-    this.activeKey = key
+    // The port may have changed while starting: remember the model under the port it really has.
+    this.activeKey = contextKey({ ...ctx, port: this.port })
     this.activeContext = ctx
     this.activeBinary = bin
   }

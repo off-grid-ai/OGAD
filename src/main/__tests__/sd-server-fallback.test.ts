@@ -4,6 +4,7 @@
  * ladder finds, the real SdServerService spawns, probes over HTTP and tears down.
  */
 import fs from 'node:fs'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,7 +16,7 @@ const MODEL = path.join(ROOT, 'model.gguf')
 const previous = { data: process.env.OFFGRID_DATA_DIR, bin: process.env.OFFGRID_BIN_DIR }
 
 // An sd-server: `<folder>.fail` beside the engines makes that engine die at start with a load
-// error on stderr; `hold` keeps it loading. Each start is logged as `<folder> <pid>`.
+// error on stderr; `hold` keeps it loading. Each start is logged as `<folder> <pid> <port>`.
 const SCRIPT = `#!/usr/bin/env node
 const fs = require('node:fs')
 const http = require('node:http')
@@ -23,7 +24,7 @@ const path = require('node:path')
 const root = path.dirname(__dirname)
 const folder = path.basename(__dirname)
 const args = process.argv.slice(2)
-fs.appendFileSync(path.join(root, 'launches.log'), folder + ' ' + process.pid + '\\n')
+fs.appendFileSync(path.join(root, 'launches.log'), folder + ' ' + process.pid + ' ' + args[args.indexOf('--listen-port') + 1] + '\\n')
 if (fs.existsSync(path.join(root, folder + '.fail'))) {
   process.stderr.write(folder + ': ggml backend failed to initialize\\n')
   process.exit(1)
@@ -37,13 +38,14 @@ server.listen(Number(args[args.indexOf('--listen-port') + 1]), '127.0.0.1')
 process.on('SIGTERM', () => server.close(() => process.exit(0)))
 `
 
-function launches(): { folder: string; pid: number }[] {
+function launches(): { folder: string; pid: number; port: string }[] {
   try {
     return fs
       .readFileSync(path.join(BIN, 'launches.log'), 'utf8')
       .split('\n')
       .filter(Boolean)
-      .map((line) => ({ folder: line.split(' ')[0]!, pid: Number(line.split(' ')[1]) }))
+      .map((line) => line.split(' '))
+      .map(([folder, pid, port]) => ({ folder: folder!, pid: Number(pid), port: port! }))
   } catch {
     return []
   }
@@ -125,6 +127,25 @@ describe('resident image runtime fallback', () => {
     process.kill(launches()[0]!.pid, 'SIGKILL')
     await vi.waitFor(() => expect(sdServer.isUp()).toBe(false))
     expect(sdServer.getBinaryPath()).toBeNull()
+  })
+
+  it('keeps the loaded server when it had to start on another port', async () => {
+    await sdServer.ensureUp({ modelPath: MODEL })
+    const port = Number(launches()[0]!.port)
+    sdServer.stop()
+    await vi.waitFor(() => expect(processAlive(launches()[0]!.pid)).toBe(false))
+    // Another app takes the port between two pictures.
+    const other = net.createServer()
+    await new Promise<void>((resolve) => other.listen(port, '127.0.0.1', resolve))
+    try {
+      await sdServer.ensureUp({ modelPath: MODEL })
+      await sdServer.ensureUp({ modelPath: MODEL })
+      await sdServer.ensureUp({ modelPath: MODEL })
+      expect(launches()).toHaveLength(2)
+      expect(launches()[1]!.port).not.toBe(String(port))
+    } finally {
+      other.close()
+    }
   })
 
   it('reports failure when every image runtime fails to start', async () => {

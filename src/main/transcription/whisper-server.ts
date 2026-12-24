@@ -25,7 +25,7 @@ import { isPackaged } from '../runtime-env'
 import { findWhisperBinary, findWhisperBinaries, whisperRuntimeLibraryEnv } from './whisper-runtime'
 import type { Transcript } from './types'
 import { killOrphansOnPort as reapOrphansOnPort } from '../kill-orphan-port'
-import { isPortFree, pickFreePort } from '../free-port'
+import { engineCanListen, pickFreePort } from '../free-port'
 import { Mutex } from 'async-mutex'
 import { filesMB } from '../model-footprint'
 
@@ -159,13 +159,13 @@ export class WhisperServerService {
     if (this.server && this.activeKey === key) return // already the right model
     if (this.server && this.activeKey !== key) this.stopProcess() // swap -> restart
     if (this.startPromise !== null) return this.startPromise
-    this.startPromise = this.startWithFallback(ctx, key).finally(() => {
+    this.startPromise = this.startWithFallback(ctx).finally(() => {
       this.startPromise = null
     })
     return this.startPromise
   }
 
-  private async startWithFallback(ctx: WhisperServerContext, key: string): Promise<void> {
+  private async startWithFallback(ctx: WhisperServerContext): Promise<void> {
     let epoch = this.startEpoch
     const steps = await findWhisperBinaries('whisper-server')
     const failures: string[] = []
@@ -174,7 +174,6 @@ export class WhisperServerService {
       try {
         await this.spawn(
           ctx,
-          key,
           step,
           epoch,
           failures.length ? `Earlier engines did not start: ${failures.join('; ')}` : undefined
@@ -193,7 +192,6 @@ export class WhisperServerService {
 
   private async spawn(
     ctx: WhisperServerContext,
-    key: string,
     step: Awaited<ReturnType<typeof findWhisperBinaries>>[number],
     epoch: number,
     fallbackReason?: string
@@ -218,8 +216,8 @@ export class WhisperServerService {
     await this.killOrphanOnPort()
     if (epoch !== this.startEpoch) throw new Error('Transcription server startup canceled.')
     // A port another app holds (another Off Grid AI, say) is not ours to free: take the next one.
-    if (!(await isPortFree(this.port))) {
-      const free = await pickFreePort(this.port + 1, (port) => isPortFree(port))
+    if (!(await engineCanListen(this.port))) {
+      const free = await pickFreePort(this.port + 1, engineCanListen)
       if (free === null) throw new Error(`No free port for speech-to-text near ${this.port}.`)
       this.port = free
     }
@@ -256,12 +254,18 @@ export class WhisperServerService {
 
     try {
       await this.waitForReady()
-      backendState.ready(step.cpuOnly ? 'CPU' : undefined, undefined, fallbackReason)
+      backendState.ready(
+        step.cpuOnly ? 'CPU' : undefined,
+        undefined,
+        fallbackReason,
+        fallbackReason
+      )
     } catch (error) {
       backendState.fail(error)
       throw error
     }
-    this.activeKey = key
+    // The port may have changed while starting: remember the model under the port it really has.
+    this.activeKey = whisperContextKey({ ...ctx, port: this.port })
     this.activeModelPath = ctx.modelPath
   }
 
