@@ -225,7 +225,7 @@ export class LemonadeProcess {
     const spawned = { failed: false }
     child.once('error', () => (spawned.failed = true))
     this.child = child
-    const host = { url: `http://127.0.0.1:${port}`, key }
+    const host = { url: `http://127.0.0.1:${port}`, key, ours: true }
     for (let i = 0; i < READY_TRIES && !spawned.failed && child.exitCode === null; i++) {
       if (await this.health(host)) {
         this.host = host

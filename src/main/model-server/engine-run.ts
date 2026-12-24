@@ -40,7 +40,9 @@ import {
   ranHeaders,
   runOnLemonade,
   sendLemonadeVideo,
-  type LemonadeHost
+  type LemonadeBody,
+  type LemonadeHost,
+  type NotDone
 } from './lemonade-host'
 import type { EnginesReport } from '../../shared/engines-report'
 
@@ -104,10 +106,12 @@ export interface EngineRunDeps {
 /** Every engine this machine offers: the desktop scan, plus Lemonade's own probe when it runs. */
 async function machineEngines(
   deps: Pick<EngineRunDeps, 'facts' | 'lemonade'>
-): Promise<{ all: HostEngines; own: HostEngines }> {
+): Promise<{ all: HostEngines; own: HostEngines; api?: HostEngines }> {
   const own = desktopEngines(await deps.facts())
   const info = deps.lemonade ? await lemonadeInfo(deps.lemonade) : undefined
-  return { all: info ? mergeHosts(own, lemonadeEngines(info)) : own, own }
+  if (!info) return { all: own, own }
+  const second = lemonadeEngines(info)
+  return { all: mergeHosts(own, second), own, ...(deps.lemonade?.ours ? { api: second } : {}) }
 }
 
 export type RanOn = EngineRanOn
@@ -128,8 +132,10 @@ function error(
 
 const VIDEO_POLL_MS = 1_000
 
+const PRO_VIDEO = 'Video needs Off Grid AI Pro.'
+
 function proVideoOnly(res: http.ServerResponse): void {
-  error(res, 402, 'Video needs Off Grid AI Pro.', { type: 'pro_required' })
+  error(res, 402, PRO_VIDEO, { type: 'pro_required' })
 }
 
 /**
@@ -378,6 +384,89 @@ function engineRequest(
   return request
 }
 
+const refused = (status: number, message: string, type = 'invalid_request_error'): NotDone => ({
+  status,
+  message,
+  type
+})
+
+/** The request as Lemonade's engines take it, with the app's own settings, or why it cannot go there. */
+async function lemonadeBody(
+  type: DesktopType,
+  body: Record<string, unknown>,
+  request: EngineRequest,
+  deps: EngineRunDeps
+): Promise<LemonadeBody | NotDone> {
+  const { model } = request
+  const payload: Record<string, unknown> = { ...request.input, ...(model ? { model } : {}) }
+  // Lemonade gets the same two gates as our own video API: Pro, then the safety check.
+  if (type === 'video') {
+    if (!(await deps.gatewayJson('GET', '/v1/videos/models')))
+      return { status: 402, message: PRO_VIDEO, type: 'pro_required' }
+    const verdict = checkVideoSafety({
+      text: typeof payload.prompt === 'string' ? payload.prompt : '',
+      hasPersonPhoto: Boolean(payload.image ?? payload.references),
+      consent: body.consent === true
+    })
+    if (!verdict.ok) return { status: 422, message: verdict.reason, type: 'safety_refused' }
+    if (videoArchitecture(model)) {
+      // Our own video API's defaults and prompt form, so a clip looks the same on either engine.
+      const asked = { ...payload, model } as unknown as VideoGenerationRequestContract
+      try {
+        const clip = resolveVideoRequest(asked, deps.videoDefaults?.(model))
+        const settings = lemonadeVideoRequest(model, clip)
+        Object.assign(payload, { ...settings, ...payload, prompt: settings.prompt })
+      } catch (cause) {
+        return refused(400, (cause as Error).message)
+      }
+    }
+  }
+  if (type === 'tts' && !payload.raw_prompt && typeof payload.input === 'string') {
+    const voice = typeof payload.voice === 'string' ? payload.voice : ''
+    try {
+      if (voice) Object.assign(payload, await deps.speechInput(payload.input, voice))
+    } catch (cause) {
+      return refused(422, (cause as Error).message, 'voice_not_supported')
+    }
+  }
+  let revised: Record<string, unknown> | undefined
+  // Text past the model's limit is cut, as our own search does, not refused.
+  if (type === 'embed') payload.truncate ??= true
+  // Our own picture engine's settings, so a picture looks the same on either engine.
+  if (type === 'image' && model) {
+    const [first] = Array.isArray(payload.input_references) ? payload.input_references : []
+    const reference = typeof first === 'string' ? first : first?.image_url?.url
+    delete payload.input_references
+    let start: Buffer | undefined
+    if (typeof reference === 'string') {
+      try {
+        start = (await deps.fetchImage(reference)).data
+      } catch (cause) {
+        return refused(400, `Could not read the starting picture: ${(cause as Error).message}`)
+      }
+      payload.init_image = start.toString('base64')
+      payload.strength ??= DEFAULT_IMAGE_STRENGTH
+    }
+    Object.assign(payload, lemonadeImageRequest(model, payload, deps.imageDefaults?.(model)))
+    if (typeof payload.prompt === 'string' && deps.enhanceImagePrompt) {
+      payload.prompt = await deps.enhanceImagePrompt(payload.prompt, start)
+      revised = { revised_prompt: payload.prompt }
+    }
+  }
+  const form = type === 'stt' ? multipartBody(payload) : undefined
+  if (typeof form === 'string') return refused(400, form)
+  return form
+    ? { body: new Uint8Array(form.body), contentType: form.contentType }
+    : {
+        body: JSON.stringify({
+          ...payload,
+          ...(type === 'chat' && typeof body.stream === 'boolean' ? { stream: body.stream } : {})
+        }),
+        contentType: 'application/json',
+        notes: revised
+      }
+}
+
 /**
  * POST /v1/run: one OpenRouter-style request for every type. Plans the route with the shared router,
  * keeps a pin honest (a pin the machine cannot meet is refused, never swapped), then hands the input to
@@ -406,10 +495,11 @@ export async function handleRun(
         : `Field "type" must be one of: ${Object.keys(DESKTOP_TYPES).join(', ')}.`
     )
   }
-  const { all: engines, own } = await machineEngines(deps)
+  const { all: engines, own, api } = await machineEngines(deps)
   const request = ownEnginesFirst(
     engineRequest(type, body, deps.userPreference(DESKTOP_TYPES[type].modality)),
-    own
+    own,
+    api
   )
   const model = request.model
   const plan = planRoute(request, { ...engines, model: desktopModel(type, model, engines) })
@@ -422,74 +512,20 @@ export async function handleRun(
   }
   const pinned = !plan.allowFallbacks
   const { modality } = DESKTOP_TYPES[type]
+  let next: RouteStep | undefined
+  let moved: EngineRanOn['fallback_from'][number] | undefined
   if (step.runtime === 'lemonade' && deps.lemonade) {
-    const payload: Record<string, unknown> = { ...request.input, ...(model ? { model } : {}) }
-    // Lemonade gets the same two gates as our own video API: Pro, then the safety check.
-    if (type === 'video') {
-      if (!(await deps.gatewayJson('GET', '/v1/videos/models'))) return proVideoOnly(res)
-      const verdict = checkVideoSafety({
-        text: typeof payload.prompt === 'string' ? payload.prompt : '',
-        hasPersonPhoto: Boolean(payload.image ?? payload.references),
-        consent: body.consent === true
-      })
-      if (!verdict.ok) return error(res, 422, verdict.reason, { type: 'safety_refused' })
-      if (videoArchitecture(model)) {
-        // Our own video API's defaults and prompt form, so a clip looks the same on either engine.
-        const asked = { ...payload, model } as unknown as VideoGenerationRequestContract
-        try {
-          const clip = resolveVideoRequest(asked, deps.videoDefaults?.(model))
-          const settings = lemonadeVideoRequest(model, clip)
-          Object.assign(payload, { ...settings, ...payload, prompt: settings.prompt })
-        } catch (cause) {
-          return error(res, 400, (cause as Error).message)
-        }
-      }
+    next = pinned ? undefined : plan.steps.find(({ runtime }) => runtime !== 'lemonade')
+    const upstream = await lemonadeBody(type, body, request, deps)
+    const failed =
+      'message' in upstream
+        ? upstream
+        : await runOnLemonade(deps.lemonade, step, type, model, upstream, pinned, res, !!next)
+    if (!failed) return
+    if (!next || failed.type === 'safety_refused' || failed.type === 'pro_required') {
+      return error(res, failed.status, failed.message, { type: failed.type })
     }
-    // Our own picture engine's settings, so a picture looks the same on either engine.
-    if (type === 'tts' && !payload.raw_prompt && typeof payload.input === 'string') {
-      const voice = typeof payload.voice === 'string' ? payload.voice : ''
-      try {
-        if (voice) Object.assign(payload, await deps.speechInput(payload.input, voice))
-      } catch (cause) {
-        return error(res, 422, (cause as Error).message, { type: 'voice_not_supported' })
-      }
-    }
-    let revised: Record<string, unknown> | undefined
-    // Text past the model's limit is cut, as our own search does, not refused.
-    if (type === 'embed') payload.truncate ??= true
-    if (type === 'image' && model) {
-      const [first] = Array.isArray(payload.input_references) ? payload.input_references : []
-      const reference = typeof first === 'string' ? first : first?.image_url?.url
-      delete payload.input_references
-      let start: Buffer | undefined
-      if (typeof reference === 'string') {
-        try {
-          start = (await deps.fetchImage(reference)).data
-        } catch (cause) {
-          return error(res, 400, `Could not read the starting picture: ${(cause as Error).message}`)
-        }
-        payload.init_image = start.toString('base64')
-        payload.strength ??= DEFAULT_IMAGE_STRENGTH
-      }
-      Object.assign(payload, lemonadeImageRequest(model, payload, deps.imageDefaults?.(model)))
-      if (typeof payload.prompt === 'string' && deps.enhanceImagePrompt) {
-        payload.prompt = await deps.enhanceImagePrompt(payload.prompt, start)
-        revised = { revised_prompt: payload.prompt }
-      }
-    }
-    const form = type === 'stt' ? multipartBody(payload) : undefined
-    if (typeof form === 'string') return error(res, 400, form)
-    const upstream = form
-      ? { body: new Uint8Array(form.body), contentType: form.contentType }
-      : {
-          body: JSON.stringify({
-            ...payload,
-            ...(type === 'chat' && typeof body.stream === 'boolean' ? { stream: body.stream } : {})
-          }),
-          contentType: 'application/json',
-          notes: revised
-        }
-    return runOnLemonade(deps.lemonade, step, type, model, upstream, pinned, res)
+    moved = { runtime: step.runtime, device: step.device, reason: failed.message }
   }
   if (pinned && type === 'chat') {
     const loaded = reportedDevice(deps.chatBackend())
@@ -503,11 +539,18 @@ export async function handleRun(
     }
   }
 
+  // The app's own engine does the work: planned, or taking over from the API.
+  const runs = next && moved ? next : step
+  const records: RanOnRecord[] = []
+  const out = reportingResponse(res, plan, step, () => {
+    const ran = ranOnFor(runs, records)
+    if (!moved) return ran
+    const planned = { runtime: step.runtime, device: step.device }
+    return { ...ran, planned, fallback_from: [moved, ...ran.fallback_from] }
+  })
+  const preference = preferenceFor(runs.device)
   if (type === 'video') {
-    const records: RanOnRecord[] = []
-    const out = reportingResponse(res, plan, step, () => ranOnFor(step, records))
     const payload = { ...request.input, ...(model ? { model } : {}) }
-    const preference = preferenceFor(step.device)
     const job = (): Promise<void> => runVideoJob(deps, payload, out)
     await deps.captureRanOn(records, () =>
       preference ? deps.withPreference(modality, preference, job) : job()
@@ -534,9 +577,6 @@ export async function handleRun(
     )
   }
 
-  const records: RanOnRecord[] = []
-  const out = reportingResponse(res, plan, step, () => ranOnFor(step, records))
-  const preference = preferenceFor(step.device)
   const run = (): Promise<void> | void => deps.handlers[type](inner, out, rid)
   // The ladder starts on the planned device; a pin also refuses any other device (reportingResponse).
   await deps.captureRanOn(records, () =>

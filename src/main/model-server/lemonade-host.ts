@@ -15,6 +15,15 @@ export interface LemonadeHost {
   url: string
   /** Its LEMONADE_API_KEY, when it is locked. */
   key?: string
+  /** Started by the app from its own engine folder: it may lead, with the app's engines as its fallback. */
+  ours?: boolean
+}
+
+/** Why the API did not do the work; nothing has been answered yet, so the next engine can. */
+export interface NotDone {
+  status: number
+  message: string
+  type: string
 }
 
 function ask(host: LemonadeHost, path: string, init: RequestInit = {}): Promise<Response> {
@@ -144,7 +153,8 @@ function send(res: http.ServerResponse, status: number, body: unknown): void {
 
 /**
  * Run one planned step on Lemonade and say where it ran, from Lemonade's own health report. A pinned request
- * that Lemonade put on another device is refused, as on our own engines.
+ * that Lemonade put on another device is refused, as on our own engines. With `canMove` a failure is handed
+ * back instead of answered, for the next engine to do the work.
  */
 export async function runOnLemonade(
   host: LemonadeHost,
@@ -153,8 +163,9 @@ export async function runOnLemonade(
   model: string,
   request: LemonadeBody,
   pinned: boolean,
-  res: http.ServerResponse
-): Promise<void> {
+  res: http.ServerResponse,
+  canMove = false
+): Promise<NotDone | undefined> {
   const route = LEMONADE_ROUTES[type]
   if (!route) {
     send(res, 501, {
@@ -163,7 +174,7 @@ export async function runOnLemonade(
         type: 'invalid_request_error'
       }
     })
-    return
+    return undefined
   }
   // A client that leaves stops the work on Lemonade too.
   const left = new AbortController()
@@ -178,13 +189,17 @@ export async function runOnLemonade(
     })
     if (type === 'video') upstream = await finishedVideo(host, upstream, res.req.headers.host)
   } catch (error) {
-    send(res, 502, {
-      error: {
-        message: `Lemonade did not answer: ${(error as Error).message}`,
-        type: 'engine_unavailable'
-      }
-    })
-    return
+    const type = 'engine_unavailable'
+    const message = `Lemonade did not answer: ${(error as Error).message}`
+    if (canMove && !left.signal.aborted) return { status: 502, message, type }
+    send(res, 502, { error: { message, type } })
+    return undefined
+  }
+  if (canMove && !upstream.ok) {
+    const said = (await upstream.json().catch(() => undefined)) as
+      { error?: { message?: string } } | undefined
+    const message = said?.error?.message ?? `Lemonade answered ${upstream.status}.`
+    return { status: upstream.status, message, type: 'refused' }
   }
   const contentType = upstream.headers.get('content-type') ?? ''
   const live = upstream.ok && upstream.body && contentType.startsWith('text/event-stream')
@@ -201,7 +216,7 @@ export async function runOnLemonade(
       },
       ran_on: ranOn
     })
-    return
+    return undefined
   }
   if (!reply) {
     res.writeHead(200, {
@@ -211,13 +226,13 @@ export async function runOnLemonade(
     })
     // Either side can hang up mid-reply; the other is closed with it.
     await pipeline(Readable.fromWeb(upstream.body as WebStream), res).catch(() => undefined)
-    return
+    return undefined
   }
   if (upstream.ok && contentType.startsWith('audio/')) {
     // Audio has no JSON body to carry the record: the same headers our own voice replies use.
     res.writeHead(200, { 'Content-Type': contentType, ...ranHeaders(ranOn) })
     res.end(reply)
-    return
+    return undefined
   }
   let body: Record<string, unknown>
   try {
@@ -229,4 +244,5 @@ export async function runOnLemonade(
   if (type === 'stt' && typeof body.text === 'string')
     body.text = body.text.replace(/\s+/g, ' ').trim()
   send(res, upstream.status, { ...body, ...(upstream.ok ? request.notes : {}), ran_on: ranOn })
+  return undefined
 }

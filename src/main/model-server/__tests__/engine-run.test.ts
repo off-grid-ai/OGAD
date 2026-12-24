@@ -281,7 +281,11 @@ describe('Settings > Engines report', () => {
 /** Our Lemonade is locked: every call needs its key. */
 const LOCK = 'lemonade-key'
 
-async function lemonade(ranOn?: { device: string }): Promise<{
+async function lemonade(
+  ranOn?: { device: string },
+  chip = 'vulkan',
+  broken = false
+): Promise<{
   url: string
   seen: { url: string; type: string; body: string }[]
   firstWordRead: () => unknown
@@ -290,7 +294,7 @@ async function lemonade(ranOn?: { device: string }): Promise<{
   const seen: { url: string; type: string; body: string }[] = []
   let polls = 0
   let firstWordRead = (): unknown => undefined
-  const installed = { backends: { vulkan: { state: 'installed' } } }
+  const installed = { backends: { [chip]: { state: 'installed' } } }
   const host = http.createServer(async (req, res) => {
     const chunks: Buffer[] = []
     for await (const chunk of req) chunks.push(chunk as Buffer)
@@ -308,9 +312,14 @@ async function lemonade(ranOn?: { device: string }): Promise<{
     const loaded = ['llamacpp', 'sd-cpp', 'whispercpp'].map((recipe) => ({
       model_name: recipe,
       recipe,
-      recipe_options: { [`${recipe}_backend`]: 'vulkan' },
+      recipe_options: { [`${recipe}_backend`]: chip },
       ...(ranOn ? { ran_on: ranOn } : {})
     }))
+    if (broken && req.method === 'POST') {
+      res.writeHead(500, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ error: { message: 'model failed to load' } }))
+      return
+    }
     if (url === '/api/v1/videos/job-1/content') {
       res.writeHead(200, { 'content-type': 'video/webm' })
       res.end('CLIP')
@@ -351,6 +360,62 @@ async function lemonade(ranOn?: { device: string }): Promise<{
     close: () => host.close()
   }
 }
+
+describe('our own API leads where it is measured as good', () => {
+  const embed = { type: 'embed', model: 'llamacpp', input: { input: ['harbour'] } }
+  const ask = async (
+    body: Record<string, unknown>,
+    { chip = 'cuda', broken = false, ours = true } = {}
+  ): Promise<{ status: number; json: Record<string, unknown>; asked: number }> => {
+    const host = await lemonade(undefined, chip, broken)
+    try {
+      const reply = await call(
+        '/v1/run',
+        body,
+        deps({ lemonade: { url: host.url, key: LOCK, ours } })
+      )
+      return { ...reply, asked: host.seen.length }
+    } finally {
+      host.close()
+    }
+  }
+
+  it('does an unpinned request on NVIDIA', async () => {
+    const { json } = await ask(embed)
+    expect(json.ran_on).toMatchObject({ runtime: 'lemonade', device: 'cuda', fallback_from: [] })
+  })
+
+  it("hands over to the app's engine when it fails, and the reply says so", async () => {
+    const { status, json, asked } = await ask(embed, { broken: true })
+    expect(status).toBe(200)
+    expect(asked).toBe(1)
+    expect(json.ok).toBe(true)
+    expect(json.ran_on).toMatchObject({
+      device: 'cpu',
+      planned: { runtime: 'lemonade', device: 'cuda' },
+      fallback_from: [
+        {
+          runtime: 'lemonade',
+          device: 'cuda',
+          reason: 'model failed to load'
+        }
+      ]
+    })
+  })
+
+  it('a pinned request that fails is refused, never handed over', async () => {
+    const { status, json } = await ask({ ...embed, engine: 'lemonade' }, { broken: true })
+    expect(status).toBe(500)
+    expect(json.ok).toBeUndefined()
+  })
+
+  it("waits behind the app's engines on Vulkan, for video, and when it is not ours", async () => {
+    const vulkan = await ask(embed, { chip: 'vulkan' })
+    const video = await ask({ type: 'video', model: 'wan2.2-ti2v-5b', input: { prompt: 'a boat' } })
+    const someone = await ask(embed, { ours: false })
+    expect([vulkan.asked, video.asked, someone.asked]).toEqual([0, 0, 0])
+  })
+})
 
 describe('POST /v1/run on Lemonade', () => {
   const pro: EngineRunDeps['gatewayJson'] = async () => ({ status: 200, body: {} })
