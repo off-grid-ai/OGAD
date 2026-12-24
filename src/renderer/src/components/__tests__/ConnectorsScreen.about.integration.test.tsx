@@ -73,6 +73,77 @@ describe('connector details', () => {
     await waitFor(() => expect(within(panel).getByText('Connected')).toBeTruthy())
   })
 
+  it('does not call it connected when only another server has its name', async () => {
+    const row = { id: 7, name: 'Alfred', transport: 'http', enabled: 1, tools: '[]' }
+    const saved: Record<string, unknown>[] = []
+    let fail = (): void => {}
+    ;(window as unknown as { api: unknown }).api = {
+      mcpList: async () => saved.map((item) => ({ ...item })),
+      mcpAdd: async (entry: object) => {
+        saved.push({ ...entry, id: 8, enabled: 1, status: 'unknown', tools: null })
+        return 8
+      },
+      mcpRemove: async (id: number) => {
+        saved.splice(
+          saved.findIndex((item) => item.id === id),
+          1
+        )
+      },
+      mcpTest: () =>
+        new Promise((resolve) => {
+          fail = () => resolve({ ok: false, error: 'No answer' })
+        })
+    }
+    vi.resetModules()
+    const { ConnectorsScreen } = await import('../ConnectorsScreen')
+    const user = userEvent.setup()
+    render(<ConnectorsScreen />)
+    await user.click(await screen.findByRole('button', { name: 'About Alfred' }))
+    const panel = await screen.findByRole('dialog', { name: 'About Alfred' })
+    await user.click(within(panel).getByRole('button', { name: 'Connect' }))
+    await within(panel).findByRole('button', { name: /Cancel authorization/i })
+    saved.push({ ...row, url: 'https://another.example/mcp', status: 'ok' })
+    fail()
+
+    expect(await within(panel).findByRole('button', { name: 'Connect' })).toBeTruthy()
+    await screen.findByRole('button', { name: /^Alfred/ })
+    expect(within(panel).queryByText('Connected')).toBeNull()
+    expect(saved.map((item) => item.id)).toEqual([7])
+  })
+
+  it('keeps a connector the user edited while its first sign-in was failing', async () => {
+    const saved: Record<string, unknown>[] = []
+    let fail = (): void => {}
+    ;(window as unknown as { api: unknown }).api = {
+      mcpList: async () => saved.map((item) => ({ ...item })),
+      mcpAdd: async (entry: object) => {
+        saved.push({ ...entry, id: 7, enabled: 1, status: 'unknown', tools: null })
+        return 7
+      },
+      mcpRemove: async () => void saved.splice(0),
+      mcpTest: () =>
+        new Promise((resolve) => {
+          fail = () => resolve({ ok: false, error: 'Authorization cancelled' })
+        })
+    }
+    vi.resetModules()
+    const { ConnectorsScreen } = await import('../ConnectorsScreen')
+    const user = userEvent.setup()
+    render(<ConnectorsScreen />)
+    await user.click(await screen.findByRole('button', { name: 'About Alfred' }))
+    const panel = await screen.findByRole('dialog', { name: 'About Alfred' })
+    await user.click(within(panel).getByRole('button', { name: 'Connect' }))
+    await within(panel).findByRole('button', { name: /Cancel authorization/i })
+    saved[0]!.url = 'https://mine.example/mcp'
+    fail()
+
+    await waitFor(() =>
+      expect(within(panel).queryByRole('button', { name: /Cancel authorization/i })).toBeNull()
+    )
+    expect(await screen.findByRole('button', { name: /^Alfred/ })).toBeTruthy()
+    expect(saved[0]?.url).toBe('https://mine.example/mcp')
+  })
+
   it('leaves out what a service receives once the connector points at another server', async () => {
     const row = { id: 7, name: 'Alfred', transport: 'http', enabled: 1, status: 'ok', tools: '[]' }
     let url = 'https://www.wednesday.is/api/mcp'

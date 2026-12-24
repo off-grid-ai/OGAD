@@ -314,6 +314,26 @@ async function removePendingConnector(id: number | undefined): Promise<void> {
   await api.mcpRemove?.(id)
 }
 
+/**
+ * Clear away a failed attempt's connector, unless the user edited it meanwhile: then it is theirs
+ * and stays. Returns whether it was cleared.
+ */
+async function removeFailedConnector(
+  id: number | undefined,
+  entry: CatalogEntry
+): Promise<boolean> {
+  if (id == null) return true
+  const row = ((await api.mcpList?.()) ?? []).find((c: Connector) => c.id === id)
+  const edited =
+    row &&
+    (row.name !== entry.name ||
+      (row.url ?? null) !== (entry.url ?? null) ||
+      (row.command ?? null) !== (entry.command ?? null))
+  if (edited) return false
+  await removePendingConnector(id)
+  return true
+}
+
 async function persistConnectorSecrets(
   id: number | undefined,
   secretValues: Record<string, string>
@@ -330,6 +350,7 @@ interface ConnectionOutcome {
 
 async function settleConnectionAttempt(
   id: number | undefined,
+  entry: CatalogEntry,
   cancelled: boolean,
   result: { ok?: boolean; error?: string } | undefined
 ): Promise<ConnectionOutcome> {
@@ -338,7 +359,7 @@ async function settleConnectionAttempt(
     return { connected: false }
   }
   if (result?.ok) return { connected: true }
-  await removePendingConnector(id)
+  if (!(await removeFailedConnector(id, entry))) return { connected: false }
   return { connected: false, error: cleanError(result?.error ?? 'Could not connect') }
 }
 
@@ -529,6 +550,7 @@ export function ConnectorsScreen(): ReactElement {
       const res = await api.mcpTest?.(id)
       const outcome = await settleConnectionAttempt(
         id,
+        entry,
         cancelledConnections.current.has(entry.id),
         res
       )
@@ -541,11 +563,12 @@ export function ConnectorsScreen(): ReactElement {
       } else if (outcome.error) {
         flow.finish('connector_add', 'failed', 'connect_failed')
         setErrorFor((p) => ({ ...p, [entry.id]: outcome.error ?? '' }))
-      } else if (cancelledConnections.current.has(entry.id)) {
+      } else {
         flow.finish('connector_add', 'cancelled')
       }
     } catch (e) {
-      await removePendingConnector(id)
+      if (cancelledConnections.current.has(entry.id)) await removePendingConnector(id)
+      else await removeFailedConnector(id, entry)
       if (cancelledConnections.current.has(entry.id)) flow.finish('connector_add', 'cancelled')
       else flow.finish('connector_add', 'failed', 'connect_failed')
       if (!cancelledConnections.current.has(entry.id)) {
@@ -1569,7 +1592,8 @@ export function ConnectorsScreen(): ReactElement {
           >
             {!connecting.has(aboutFor.id) &&
             items.some(
-              (c) => c.status === 'ok' && c.name.toLowerCase() === aboutFor.name.toLowerCase()
+              // The address, not the name: anyone can call another server by this name.
+              (c) => c.status === 'ok' && c.url === aboutFor.url
             ) ? (
               <span className="flex h-7 items-center gap-1 text-xs text-green-500">
                 <IconCircleCheck className="h-3.5 w-3.5" /> Connected
