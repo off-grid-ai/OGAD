@@ -626,6 +626,38 @@ function proxyToLlama(
           ...(pooled ? { agent: localAgent(targetPort ?? upstreamPort()) } : {})
         },
         (proxyRes) => {
+          // The engine is up but still loading the model: wait for it, as for a reload.
+          if (proxyRes.statusCode === 503 && bodyOverride) {
+            let raw = ''
+            proxyRes.on('error', reject)
+            proxyRes.on('data', (chunk) => (raw += String(chunk)))
+            proxyRes.on('end', () => {
+              if (raw.includes('Loading model') && !res.destroyed) {
+                setTimeout(() => attempt().then(resolve, reject), 500)
+                return
+              }
+              responded = true
+              early?.stop()
+              activity?.finish(undefined, new Error(raw.slice(0, 200)))
+              if (res.headersSent) {
+                let parsed: unknown
+                try {
+                  parsed = JSON.parse(raw)
+                } catch {
+                  parsed = errBody(
+                    raw.slice(0, 500) || 'The model server failed.',
+                    'upstream_error'
+                  )
+                }
+                endStreamWithError(res, parsed)
+              } else {
+                res.writeHead(503, safeProxyResponse(503, proxyRes.headers).headers)
+                res.end(raw)
+              }
+              resolve()
+            })
+            return
+          }
           responded = true
           early?.stop()
           const safeResponse = safeProxyResponse(proxyRes.statusCode, proxyRes.headers)
