@@ -552,6 +552,15 @@ function label(n) {
   return panes(s).length > 1 ? (v === "before" ? "B" : "A") + i : String(i);
 }
 function allOnScreen(id) { return notes.filter((n) => n.screen === id); }
+// Where a screen's notes are when none are on the shots showing: each phone and version, with its count.
+function notesElsewhere(id) {
+  const s = screenOf(id), at = new Map();
+  for (const n of allOnScreen(id)) {
+    const where = [hasAndroid(s) && (notePlatform(n) === "android" ? "Android" : "iPhone"), versions(s).length > 1 && `v${noteVersion(n)}`].filter(Boolean).join(" ") || "this screen";
+    at.set(where, (at.get(where) || 0) + 1);
+  }
+  return [...at].map(([where, count]) => `${where} (${count})`).join(", ");
+}
 function openOn(id) { return allOnScreen(id).filter((n) => !n.done).length; }
 // What a screen still needs from the reviewer: its undecided calls and its open notes.
 function openCalls(s) { return (s?.calls || []).filter((c) => !decided[c.id]); }
@@ -1046,8 +1055,10 @@ async function renderThread() {
   foldAllLabel(list);
   if (!list.length) {
     const e = document.createElement("div"); e.className = "empty";
-    const other = allOnScreen(screenId()).filter((n) => notePlatform(n) !== platform).length;
-    e.textContent = db && other ? `${other} on the ${platform === "android" ? "iPhone" : "Android"} shot. Switch above to see ${other === 1 ? "it" : "them"}.` : db ? "No notes here yet. Click the screen where something should change, then write what you want." : "Notes need you signed in to claude.ai.";
+    const elsewhere = notesElsewhere(screenId());
+    e.textContent = !db ? "Notes need you signed in to claude.ai."
+      : elsewhere ? `Notes on other shots: ${elsewhere}. Pick that shot above to see them.`
+      : "No notes here yet. Click the screen where something should change, then write what you want.";
     box.append(e);
     return;
   }
