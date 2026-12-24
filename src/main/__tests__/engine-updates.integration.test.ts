@@ -9,6 +9,7 @@ import path from 'node:path'
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createEngineUpdater, type EngineUpdater } from '../engine-updates'
+import { binRoots, engineFolderDir } from '../runtime-env'
 import type { EngineRelease } from '../../shared/engine-updates'
 
 const sha = (data: string | Buffer): string => createHash('sha256').update(data).digest('hex')
@@ -160,6 +161,52 @@ describe('engine updates', () => {
     expect(requested.filter((url) => url.startsWith('/files/'))).toEqual([
       `/files/${sha(engineScript('b11551'))}`
     ])
+  })
+
+  it('installs our one-core engines as one folder, reusing the pack’s CUDA libraries, and the app finds it', async () => {
+    const body = engineScript('b13705')
+    const config = Buffer.from(JSON.stringify({ backend: 'cuda', models: [] }))
+    const release: EngineRelease = {
+      id: 'ogai-cuda',
+      version: 'b13705-ogai2',
+      requires: 'nvidia',
+      smokeTest: 'engine/bin/llama-cuda/llama-server',
+      files: [
+        { path: 'engine/engine.json', sha256: sha(config), size: config.length },
+        {
+          path: 'engine/bin/llama-cuda/llama-server',
+          sha256: sha(body),
+          size: body.length,
+          mode: 0o755
+        },
+        {
+          path: 'engine/bin/cuda-runtime/libcudart.so.12',
+          sha256: sha(RUNTIME),
+          size: RUNTIME.length
+        }
+      ]
+    }
+    const index = Buffer.from(
+      JSON.stringify({ schemaVersion: 1, platform: 'linux', engines: [release] })
+    )
+    routes.set('/index.json', index)
+    routes.set(
+      '/index.json.sig',
+      Buffer.from(sign(null, index, keys.privateKey).toString('base64'))
+    )
+    routes.set(`/files/${sha(config)}`, config)
+    routes.set(`/files/${sha(body)}`, body)
+
+    expect(engineFolderDir()).toBeNull()
+    expect((await updater().check()).installed).toEqual({ 'ogai-cuda': 'b13705-ogai2' })
+    const folder = path.join(dataDir, 'engines', 'linux-ogai-cuda-b13705-ogai2', 'engine')
+    expect(engineFolderDir()).toBe(folder)
+    expect(binRoots()[0]).toBe(path.join(folder, 'bin'))
+    // The CUDA library came from the pack: it is in place, and was never asked for.
+    expect(fs.readFileSync(path.join(folder, 'bin', 'cuda-runtime', 'libcudart.so.12'))).toEqual(
+      RUNTIME
+    )
+    expect(requested).not.toContain(`/files/${sha(RUNTIME)}`)
   })
 
   it('refuses an index signed by another key and installs nothing', async () => {

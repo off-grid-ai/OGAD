@@ -197,9 +197,13 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
     fs.mkdirSync(filesDir(), { recursive: true })
     const partial = `${target}.partial`
     const currentFolder = readRecord()?.engines[release.id]?.folder
-    const localCopies = [deps.packBin(), currentFolder ? path.join(root(), currentFolder) : null]
-      .filter((folder): folder is string => Boolean(folder))
-      .map((folder) => path.join(folder, ...file.path.split('/')))
+    const packFolder = deps.packBin()
+    // Our one-core engines keep their engines under `engine/bin/`; the pack's own bin folder is the same level.
+    const packPath = file.path.replace(/^engine\/bin\//, '')
+    const localCopies = [
+      ...(packFolder ? [path.join(packFolder, ...packPath.split('/'))] : []),
+      ...(currentFolder ? [path.join(root(), currentFolder, ...file.path.split('/'))] : [])
+    ]
     for (const copy of localCopies) {
       if (!fs.existsSync(copy) || fs.statSync(copy).size !== file.size) continue
       if ((await sha256Of(copy)) !== file.sha256) continue

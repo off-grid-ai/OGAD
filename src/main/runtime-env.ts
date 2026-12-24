@@ -121,9 +121,15 @@ export function requireModelStorage(directory?: string): void {
   if (error) throw new Error(error)
 }
 
-/** Our one-core engines, when this build carries them (`engine.json` names their chip and models). */
+/** Our one-core engines (`engine.json` names their chip and models): installed from the engine store as an
+ *  `engine/` folder, or carried by this build. */
 export function engineFolderDir(): string | null {
-  const dir = process.env.OFFGRID_ENGINE_FOLDER ?? resourceFile('engine')
+  const installed = (process.env.OFFGRID_ENGINE_ROOTS ?? '')
+    .split(path.delimiter)
+    .filter(Boolean)
+    .map((root) => path.join(root, 'engine'))
+    .find((folder) => fs.existsSync(path.join(folder, 'engine.json')))
+  const dir = process.env.OFFGRID_ENGINE_FOLDER ?? installed ?? resourceFile('engine')
   return dir && fs.existsSync(path.join(dir, 'engine.json')) ? dir : null
 }
 

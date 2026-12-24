@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+// Stage our one-core engines (chat, pictures, video, speech, search and voice behind one API) as one
+// updatable engine, ready for scripts/publish-engine.mjs.
+//
+//   node scripts/stage-one-core.mjs --bin <engines> --api <lemond folder> --models <folder> \
+//     --config <engine.json> --cuda-runtime <folder> --version b13705-ogai2 --min-app 0.0.70 --out <dir>
+//
+// Becomes `<out>/ogai-cuda/engine/...`, the folder engineFolderDir() finds (src/main/runtime-env.ts).
+// `--min-app` is required: an older app would download it and never use it.
+import fs from 'node:fs'
+import path from 'node:path'
+import { parseArgs } from 'node:util'
+
+const names = ['bin', 'api', 'models', 'config', 'cuda-runtime', 'version', 'min-app', 'out']
+const { values } = parseArgs({
+  options: Object.fromEntries(names.map((name) => [name, { type: 'string' }]))
+})
+const missing = names.filter((name) => !values[name])
+if (missing.length) {
+  console.error(`stage-one-core.mjs needs --${missing.join(', --')}`)
+  process.exit(1)
+}
+
+const id = 'ogai-cuda'
+const target = path.join(path.resolve(values.out), id)
+const engine = path.join(target, 'engine')
+fs.rmSync(target, { recursive: true, force: true })
+fs.mkdirSync(path.join(engine, 'bin'), { recursive: true })
+/** Folders given as links are followed; the library links inside them stay links. */
+const copy = (from, to) =>
+  fs.cpSync(fs.realpathSync(from), path.join(engine, to), {
+    recursive: true,
+    verbatimSymlinks: true
+  })
+for (const folder of ['core-cuda', 'llama-cuda', 'sd-cuda', 'whisper-cuda'])
+  copy(path.join(values.bin, folder), `bin/${folder}`)
+copy(values['cuda-runtime'], 'bin/cuda-runtime')
+for (const entry of fs.readdirSync(values.api)) copy(path.join(values.api, entry), entry)
+const config = JSON.parse(fs.readFileSync(values.config, 'utf8'))
+for (const file of new Set(config.models.flatMap((model) => model.files)))
+  copy(path.join(values.models, file), `models/${file}`)
+fs.writeFileSync(path.join(engine, 'engine.json'), `${JSON.stringify(config, null, 2)}\n`)
+fs.writeFileSync(
+  path.join(target, 'engine.json'),
+  `${JSON.stringify(
+    {
+      id,
+      version: values.version,
+      minApp: values['min-app'],
+      smokeTest: 'engine/bin/llama-cuda/llama-server',
+      requires: 'nvidia'
+    },
+    null,
+    2
+  )}\n`
+)
+console.log(`Staged ${id} ${values.version} in ${target}`)
