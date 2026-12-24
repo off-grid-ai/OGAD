@@ -265,3 +265,117 @@ describe('Settings > Engines report', () => {
     expect(JSON.parse(res.body)).toEqual(await enginesReport(deps()))
   })
 })
+
+/** A Lemonade with Vulkan engines, speaking its real routes: requests are kept so a test can read them. */
+async function lemonade(): Promise<{
+  url: string
+  seen: { url: string; type: string; body: string }[]
+  close: () => void
+}> {
+  const seen: { url: string; type: string; body: string }[] = []
+  let polls = 0
+  const installed = { backends: { vulkan: { state: 'installed' } } }
+  const host = http.createServer(async (req, res) => {
+    const chunks: Buffer[] = []
+    for await (const chunk of req) chunks.push(chunk as Buffer)
+    const url = req.url ?? ''
+    if (req.method === 'POST')
+      seen.push({
+        url,
+        type: String(req.headers['content-type']),
+        body: Buffer.concat(chunks).toString('utf8')
+      })
+    const loaded = ['llamacpp', 'sd-cpp', 'whispercpp'].map((recipe) => ({
+      model_name: recipe,
+      recipe,
+      recipe_options: { [`${recipe}_backend`]: 'vulkan' }
+    }))
+    const replies: Record<string, unknown> = {
+      '/api/v1/system-info': {
+        recipes: { llamacpp: installed, 'sd-cpp': installed, whispercpp: installed }
+      },
+      '/internal/config': {},
+      '/api/v1/health': { all_models_loaded: loaded },
+      '/api/v1/embeddings': { data: [{ embedding: [1, 0] }] },
+      '/api/v1/audio/transcriptions': { text: 'hello' },
+      '/api/v1/videos': { id: 'job-1', status: 'queued' },
+      '/api/v1/videos/job-1': { id: 'job-1', status: polls++ < 4 ? 'running' : 'completed' }
+    }
+    res.writeHead(url in replies ? 200 : 404, { 'content-type': 'application/json' })
+    res.end(JSON.stringify(replies[url] ?? {}))
+  })
+  await new Promise<void>((resolve) => host.listen(0, '127.0.0.1', resolve))
+  return {
+    url: `http://127.0.0.1:${(host.address() as AddressInfo).port}`,
+    seen,
+    close: () => host.close()
+  }
+}
+
+describe('POST /v1/run on Lemonade', () => {
+  const pro: EngineRunDeps['gatewayJson'] = async () => ({ status: 200, body: {} })
+  const run = async (
+    body: Record<string, unknown>,
+    gatewayJson: EngineRunDeps['gatewayJson'] = pro
+  ): Promise<{
+    status: number
+    json: Record<string, unknown>
+    seen: { url: string; type: string; body: string }[]
+  }> => {
+    const host = await lemonade()
+    try {
+      const reply = await call(
+        '/v1/run',
+        { engine: 'lemonade', ...body },
+        deps({ gatewayJson, lemonade: { url: host.url } })
+      )
+      return { ...reply, seen: host.seen }
+    } finally {
+      host.close()
+    }
+  }
+
+  it('runs search and says which chip ran it', async () => {
+    const { status, json } = await run({
+      type: 'embed',
+      model: 'llamacpp',
+      input: { input: ['hi'] }
+    })
+    expect(status).toBe(200)
+    expect(json.data).toEqual([{ embedding: [1, 0] }])
+    expect(json.ran_on).toMatchObject({ runtime: 'lemonade', device: 'vulkan', fallback_from: [] })
+  })
+
+  it('sends speech as the audio form Lemonade reads', async () => {
+    const { json, seen } = await run({
+      type: 'stt',
+      model: 'whispercpp',
+      input: { audio: Buffer.from('RIFF-audio').toString('base64') }
+    })
+    expect(json).toMatchObject({ text: 'hello', ran_on: { device: 'vulkan' } })
+    expect(seen[0]?.type).toMatch(/^multipart\/form-data; boundary=/)
+    expect(seen[0]?.body).toContain('RIFF-audio')
+  })
+
+  it('waits for a video to finish and links to the clip', async () => {
+    const { status, json } = await run({
+      type: 'video',
+      model: 'sd-cpp',
+      input: { prompt: 'a boat on a lake' }
+    })
+    expect(status).toBe(200)
+    expect(json).toMatchObject({ status: 'completed', ran_on: { device: 'vulkan' } })
+    expect(json.url).toMatch(/\/api\/v1\/videos\/job-1\/content$/)
+  })
+
+  it('keeps the Pro and safety gates on video', async () => {
+    const free = await run({ type: 'video', input: { prompt: 'a boat' } }, async () => null)
+    expect(free.status).toBe(402)
+    const photo = await run({
+      type: 'video',
+      input: { prompt: 'waving', image: 'data:image/png;base64,AA==' }
+    })
+    expect(photo.status).toBe(422)
+    expect([...free.seen, ...photo.seen]).toEqual([])
+  })
+})

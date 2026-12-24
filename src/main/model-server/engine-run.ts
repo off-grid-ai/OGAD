@@ -3,6 +3,7 @@ import { Readable } from 'node:stream'
 import { randomUUID } from 'node:crypto'
 import {
   ENGINE_TYPES,
+  checkVideoSafety,
   planRoute,
   type BackendFacts,
   type BackendModality,
@@ -31,8 +32,15 @@ import {
 import { lemonadeInfo, runOnLemonade, type LemonadeHost } from './lemonade-host'
 import type { EnginesReport } from '../../shared/engines-report'
 
-const desktopModel = (type: DesktopType, id: string): EngineModel =>
-  unsizedModel(type, id, DESKTOP_TYPES[type].format)
+/** The model in every format this machine's engines read for the type: search is ONNX here, GGUF on Lemonade. */
+function desktopModel(type: DesktopType, id: string, engines: HostEngines): EngineModel {
+  const own = unsizedModel(type, id, DESKTOP_TYPES[type].format)
+  const formats = engines.capabilities
+    .filter((c) => c.types.includes(type))
+    .flatMap((c) => [...c.formats])
+  const others = [...new Set(formats)].filter((format) => format !== DESKTOP_TYPES[type].format)
+  return { ...own, files: [...own.files, ...others.map((format) => ({ format, bytes: 0 }))] }
+}
 
 type Handler = (
   req: http.IncomingMessage,
@@ -98,6 +106,10 @@ function error(
 
 const VIDEO_POLL_MS = 1_000
 
+function proVideoOnly(res: http.ServerResponse): void {
+  error(res, 402, 'Video needs Off Grid AI Pro.', { type: 'pro_required' })
+}
+
 /**
  * Video through /v1/run: submit to the Pro video API, wait for the job to finish, then answer with
  * its Video object, so where it ran is what the finished job reported (never the plan alone).
@@ -108,7 +120,7 @@ async function runVideoJob(
   res: http.ServerResponse
 ): Promise<void> {
   const submitted = await deps.gatewayJson('POST', '/v1/videos', payload)
-  if (!submitted) return error(res, 402, 'Video needs Off Grid AI Pro.', { type: 'pro_required' })
+  if (!submitted) return proVideoOnly(res)
   const id = (submitted.body as { id?: unknown }).id
   if (submitted.status >= 400 || typeof id !== 'string')
     return send(res, submitted.status, submitted.body)
@@ -131,7 +143,7 @@ export async function enginesReport(
     (Object.keys(DESKTOP_TYPES) as DesktopType[]).map((type) => {
       const plan = planRoute(ownEnginesFirst({ type, model: '', input: {} }, own), {
         ...engines,
-        model: desktopModel(type, '')
+        model: desktopModel(type, '', engines)
       })
       return [
         type,
@@ -389,7 +401,7 @@ export async function handleRun(
     own
   )
   const model = request.model
-  const plan = planRoute(request, { ...engines, model: desktopModel(type, model) })
+  const plan = planRoute(request, { ...engines, model: desktopModel(type, model, engines) })
   const step = plan.steps[0]
   if (!step) {
     return error(res, 422, `Nothing on this machine can run this ${type} request.`, {
@@ -400,8 +412,26 @@ export async function handleRun(
   const pinned = !plan.allowFallbacks
   const { modality } = DESKTOP_TYPES[type]
   if (step.runtime === 'lemonade' && deps.lemonade) {
-    const payload = { ...request.input, ...(model ? { model } : {}) }
-    return runOnLemonade(deps.lemonade, step, type, payload, pinned, res)
+    const payload: Record<string, unknown> = { ...request.input, ...(model ? { model } : {}) }
+    // Lemonade gets the same two gates as our own video API: Pro, then the safety check.
+    if (type === 'video') {
+      if (!(await deps.gatewayJson('GET', '/v1/videos/models'))) return proVideoOnly(res)
+      const verdict = checkVideoSafety({
+        text: typeof payload.prompt === 'string' ? payload.prompt : '',
+        hasPersonPhoto: Boolean(payload.image ?? payload.references),
+        consent: body.consent === true
+      })
+      if (!verdict.ok) return error(res, 422, verdict.reason, { type: 'safety_refused' })
+    }
+    const form = type === 'stt' ? multipartBody(payload) : undefined
+    if (typeof form === 'string') return error(res, 400, form)
+    const upstream = form
+      ? { body: new Uint8Array(form.body), contentType: form.contentType }
+      : {
+          body: JSON.stringify(type === 'chat' ? { ...payload, stream: false } : payload),
+          contentType: 'application/json'
+        }
+    return runOnLemonade(deps.lemonade, step, type, model, upstream, pinned, res)
   }
   if (pinned && type === 'chat') {
     const loaded = reportedDevice(deps.chatBackend())

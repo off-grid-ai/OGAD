@@ -15,7 +15,38 @@ export interface LemonadeHost {
 /** Lemonade's OpenAI-style route for each type it serves through /v1/run. */
 const LEMONADE_ROUTES: Partial<Record<EngineType, string>> = {
   chat: '/api/v1/chat/completions',
-  image: '/api/v1/images/generations'
+  embed: '/api/v1/embeddings',
+  image: '/api/v1/images/generations',
+  stt: '/api/v1/audio/transcriptions',
+  video: '/api/v1/videos'
+}
+
+const VIDEO_POLL_MS = 1_000
+
+/** A request body ready to send: JSON, or the multipart form a transcription needs. */
+export interface LemonadeBody {
+  body: string | Uint8Array<ArrayBuffer>
+  contentType: string
+}
+
+/** Lemonade answers a video with a job; wait for it, then return the finished job with a link to the clip. */
+async function finishedVideo(host: LemonadeHost, submitted: Response): Promise<Response> {
+  if (!submitted.ok) return submitted
+  const { id } = (await submitted.json()) as { id: string }
+  const url = `${host.url}${LEMONADE_ROUTES.video}/${id}`
+  for (;;) {
+    const res = await fetch(url)
+    if (!res.ok) return res
+    const job = (await res.json()) as { status?: string }
+    if (job.status !== 'queued' && job.status !== 'running') {
+      const done = job.status === 'completed'
+      return Response.json(
+        { object: 'video', ...job, ...(done ? { url: `${url}/content` } : {}) },
+        { status: done ? 200 : 500 }
+      )
+    }
+    await new Promise((resolve) => setTimeout(resolve, VIDEO_POLL_MS))
+  }
 }
 
 /** Lemonade's own probe of what it can run here; undefined when it is not running. */
@@ -67,7 +98,8 @@ export async function runOnLemonade(
   host: LemonadeHost,
   step: RouteStep,
   type: EngineType,
-  payload: Record<string, unknown>,
+  model: string,
+  request: LemonadeBody,
   pinned: boolean,
   res: http.ServerResponse
 ): Promise<void> {
@@ -85,9 +117,10 @@ export async function runOnLemonade(
   try {
     upstream = await fetch(`${host.url}${route}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...payload, stream: false })
+      headers: { 'content-type': request.contentType },
+      body: request.body
     })
+    if (type === 'video') upstream = await finishedVideo(host, upstream)
   } catch (error) {
     send(res, 502, {
       error: {
@@ -104,7 +137,6 @@ export async function runOnLemonade(
   } catch {
     body = { raw: text }
   }
-  const model = typeof payload.model === 'string' ? payload.model : ''
   const backend = await loadedBackend(host, model)
   const ranOn: EngineRanOn = engineRanOn(step, backend, undefined, 'lemonade')
   if (pinned && upstream.ok && ranOn.fallback_from.length) {
