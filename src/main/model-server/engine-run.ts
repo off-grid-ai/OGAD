@@ -18,6 +18,7 @@ import {
   backendPreferenceFor as preferenceFor,
   desktopEngines,
   lemonadeEngines,
+  lemonadeImageRequest,
   lemonadeVideoRequest,
   resolveVideoRequest,
   videoArchitecture,
@@ -87,6 +88,8 @@ export interface EngineRunDeps {
   withPreference: <T>(modality: BackendModality, preference: BackendPreference, fn: () => T) => T
   /** Lemonade, when it runs beside the app: a second host the router can plan onto. */
   lemonade?: LemonadeHost
+  /** The person's size, steps and guidance for a picture model. */
+  imageDefaults?: (model: string) => Parameters<typeof lemonadeImageRequest>[2]
   /** A video model's own settings on this computer. */
   videoDefaults?: (weight: string) => Partial<VideoGenerationRequestContract>
 }
@@ -435,6 +438,9 @@ export async function handleRun(
         }
       }
     }
+    // Our own picture engine's settings, so a picture looks the same on either engine.
+    if (type === 'image' && model)
+      Object.assign(payload, lemonadeImageRequest(model, payload, deps.imageDefaults?.(model)))
     const form = type === 'stt' ? multipartBody(payload) : undefined
     if (typeof form === 'string') return error(res, 400, form)
     const upstream = form

@@ -461,6 +461,15 @@ describe('POST /v1/run on Lemonade', () => {
     expect(json.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/v1\/run\/videos\/job-1\/content$/)
   })
 
+  it('sends a picture model the same settings our own engine gets', async () => {
+    const model = 'offgrid-ai/dreamshaper-xl-v2-turbo-GGUF'
+    const { seen } = await run({ type: 'image', model, input: { prompt: 'a boat', steps: 6 } })
+    const sent = JSON.parse(seen[0]!.body) as Record<string, unknown>
+    expect(sent).toMatchObject({ steps: 6, sample_method: 'dpm++2m', scheduler: 'karras' })
+    expect(sent.negative_prompt).toContain('blurry')
+    expect(sent.size).toMatch(/^\d+x\d+$/)
+  })
+
   it('sends a known video model its own settings and prompt form', async () => {
     const model = 'LingBot-Video-Dense-1.3B-Q4_K_S.gguf'
     const { seen } = await run({ type: 'video', model, input: { prompt: 'a boat', steps: 12 } })

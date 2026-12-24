@@ -42,6 +42,7 @@ import path from 'path'
 import { randomUUID, randomBytes, createHash } from 'crypto'
 import { getSecret, setSecret, listSecretKeys } from './secrets'
 import { getSetting, saveSetting } from './database'
+import { resolveImageDimensions, type ImageDimensionStore } from '../shared/image-dimensions'
 import { authorizeBearer } from './mcp-auth-logic'
 import { GATEWAY_HEALTH_COMPUTER_ID } from '@offgrid/sync'
 import type { GatewayApiKeyContract, GatewayApiKeySettingsContract } from '../shared/ipc-contracts'
@@ -1471,6 +1472,8 @@ async function engineRunDeps(): Promise<EngineRunDeps> {
     userPreference: getBackendPreference,
     withPreference: withRequestBackendPreference,
     lemonade: await lemonadeHost(),
+    imageDefaults: (model) =>
+      resolveImageDimensions({ id: model }, getSetting<ImageDimensionStore>('imageParams', {})),
     videoDefaults: videoDefaultsHere
   }
 }
