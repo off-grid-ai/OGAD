@@ -1,5 +1,5 @@
 {
- "title": "Connectors: Chime Scheduler, Right Suite, Alfred",
+ "title": "Connectors and the phone's own voice",
  "verdict": "",
  "lenses": [
   {
@@ -30,8 +30,9 @@
  ],
  "map": [],
  "collides": [
-  "Devices and sync",
-  "Model library"
+  "Model library",
+  "Agents",
+  "Text models"
  ],
  "platforms": [
   {
@@ -64,7 +65,7 @@
     "name": "Connectors",
     "does": "",
     "files": 78,
-    "tests": 69,
+    "tests": 70,
     "rows": [
      "#71 Connector can be added",
      "#72 Connector tools load",
@@ -82,6 +83,60 @@
      "#136 MCP tool error handled",
      "#137 MCP guide screen renders"
     ]
+   },
+   {
+    "key": "tts",
+    "name": "Text to speech",
+    "does": "Voice replies from a local voice model",
+    "files": 62,
+    "tests": 53,
+    "rows": [
+     "#20 TTS model downloads",
+     "#29 Active modal models survive relaunch",
+     "#88 Replay playback uses media server",
+     "#106 Mic and TTS stop cleanly",
+     "#129 Runtime residency toggles persist",
+     "#11 Download a TTS (voice) model",
+     "#90 Sidecars co-reside with a heavy",
+     "#91 TTS co-resident in a voice turn",
+     "#109 Stale TTS pressure cleared on delete",
+     "#110 Delete mid-playback does not kill audio",
+     "#154 Speak a reply",
+     "#155 TTS text is markdown-stripped",
+     "#189 TTS download respects the concurrency cap",
+     "#202 Voice note playback is audible",
+     "#203 TTS autoplays the reply"
+    ]
+   },
+   {
+    "key": "stt",
+    "name": "Speech to text",
+    "does": "Whisper on your computer, in the language spoken",
+    "files": 97,
+    "tests": 71,
+    "rows": [
+     "#19 Speech model downloads",
+     "#29 Active modal models survive relaunch",
+     "#97 Meeting transcript and summary",
+     "#102 Dictation engine selection",
+     "#103 Import media for transcription",
+     "#104 Voice retention settings apply",
+     "#129 Runtime residency toggles persist",
+     "#9 Download an STT (whisper) model",
+     "#10 Download a second whisper model",
+     "#55 Voice note carries transcript (chat mode)",
+     "#56 Voice note transcript on litert + tool",
+     "#59 Voice-mode transcript renders",
+     "#86 Whisper not resident on download",
+     "#89 Text + whisper co-reside (roomy)",
+     "#93 Idle STT reclaimed for a text turn",
+     "#94 Idle STT reclaimed in a voice turn",
+     "#95 Whisper blocked then freed then retried",
+     "#96 OS memory-warning evicts idle sidecars",
+     "#106 Eject one resident from In Memory",
+     "#192 Mic during a background STT download is not a loader",
+     "#195 Voice turn modes are selectable"
+    ]
    }
   ],
   "places": [
@@ -89,7 +144,7 @@
     "key": "shared",
     "name": "Shared rules",
     "path": "shared",
-    "n": 1,
+    "n": 3,
     "live": {
      "branch": "feature/connector-logos",
      "files": [
@@ -101,12 +156,13 @@
     "key": "desktop",
     "name": "Desktop",
     "path": "desktop",
-    "n": 31,
+    "n": 64,
     "live": {
      "branch": "feature/connector-logos",
      "files": [
       "desktop/src/main/mcp-oauth-cancellation.ts",
       "desktop/src/main/mcp-oauth.ts",
+      "desktop/src/main/mcp.ts",
       "desktop/src/renderer/src/components/ConnectorAbout.tsx",
       "desktop/src/renderer/src/components/ConnectorsScreen.tsx",
       "desktop/src/renderer/src/components/connectorCatalog.ts"
@@ -117,24 +173,51 @@
     "key": "desktop-pro",
     "name": "Desktop Pro",
     "path": "desktop/pro",
-    "n": 5,
+    "n": 10,
     "live": null
    },
    {
     "key": "mobile",
     "name": "Mobile",
     "path": "mobile",
-    "n": 2,
-    "live": null
+    "n": 34,
+    "live": {
+     "branch": "feature/connector-logos",
+     "files": [
+      "mobile/src/components/TranscriptionLanguageSelect.tsx",
+      "mobile/src/components/models/WhisperPickerSheet.tsx",
+      "mobile/src/screens/ModelsScreen/TranscriptionModelsTab.tsx",
+      "mobile/src/services/qwenAsrEngine.ts",
+      "mobile/src/services/systemRecognizer.ts",
+      "mobile/src/services/systemSpeech.ts",
+      "mobile/src/services/whisperModelFiles.ts",
+      "mobile/src/services/whisperModels.ts",
+      "mobile/src/services/whisperService.ts",
+      "mobile/src/stores/whisperStore.ts"
+     ]
+    }
    },
    {
     "key": "mobile-pro",
     "name": "Mobile Pro",
     "path": "mobile/pro",
-    "n": 34,
+    "n": 76,
     "live": {
      "branch": "feature/connector-logos",
      "files": [
+      "mobile/pro/audio/engine/tts/engines/kokoro/KokoroEngine.ts",
+      "mobile/pro/audio/engine/tts/engines/kokoro/KokoroTTSBridge.tsx",
+      "mobile/pro/audio/engine/tts/engines/kokoro/kokoroSpeaker.ts",
+      "mobile/pro/audio/engine/tts/engines/outetts/OuteTTSEngine.ts",
+      "mobile/pro/audio/engine/tts/engines/system/SystemVoiceEngine.ts",
+      "mobile/pro/audio/engine/tts/engines/system/index.ts",
+      "mobile/pro/audio/phoneVoiceOffer.ts",
+      "mobile/pro/audio/ttsDownloadProvider.ts",
+      "mobile/pro/audio/ttsEngineLoad.ts",
+      "mobile/pro/audio/ttsEngineSubscription.ts",
+      "mobile/pro/audio/ttsSettings.ts",
+      "mobile/pro/audio/ttsStore.ts",
+      "mobile/pro/audio/ui/useTTSModelAvailability.ts",
       "mobile/pro/ui/McpAddServerSheet.tsx",
       "mobile/pro/ui/McpPresetAbout.tsx",
       "mobile/pro/ui/logos/McpPresetLogo.tsx",
@@ -144,10 +227,17 @@
     }
    },
    {
+    "key": "extension",
+    "name": "Extension",
+    "path": "extension",
+    "n": 2,
+    "live": null
+   },
+   {
     "key": "website",
     "name": "Website",
     "path": "website",
-    "n": 5,
+    "n": 48,
     "live": null
    }
   ],
@@ -173,7 +263,7 @@
      "logic": 19,
      "view": 12
     },
-    "tests": 31,
+    "tests": 32,
     "files": [
      "desktop/src/main/actions/chat-connector-action.ts",
      "desktop/src/main/actions/connector-rail.ts",
@@ -304,6 +394,328 @@
      "website/articles/how-to-let-a-local-ai-assistant-work-with-your-apps-through-mcp-in-2026.md"
     ],
     "more": 0
+   },
+   {
+    "c": "tts",
+    "s": "desktop",
+    "n": 9,
+    "layers": {
+     "logic": 7,
+     "view": 2
+    },
+    "tests": 15,
+    "files": [
+     "desktop/src/main/tts-espeak.ts",
+     "desktop/src/main/tts-ipc.ts",
+     "desktop/src/main/tts-logic.ts",
+     "desktop/src/main/tts-onnx-worker.ts",
+     "desktop/src/main/tts-onnx.ts",
+     "desktop/src/main/tts-piper.ts",
+     "desktop/src/main/tts.ts",
+     "desktop/src/renderer/src/lib/pass-playback.ts",
+     "desktop/src/renderer/src/lib/voice-playback-bus.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "tts",
+    "s": "desktop-pro",
+    "n": 2,
+    "layers": {
+     "view": 2
+    },
+    "tests": 2,
+    "files": [
+     "desktop/pro/renderer/components/browser/tasks/TaskVisualPlayback.tsx",
+     "desktop/pro/renderer/components/browser/tasks/task-visual-playback.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "tts",
+    "s": "mobile",
+    "n": 7,
+    "layers": {
+     "engine": 5,
+     "logic": 2
+    },
+    "tests": 36,
+    "files": [
+     "mobile/android/app/src/main/java/ai/offgridmobile/systemspeech/OnDeviceRecognition.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/systemspeech/SystemSpeechModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/systemspeech/SystemSpeechPackage.kt",
+     "mobile/ios/SystemSpeechModule.m",
+     "mobile/ios/SystemSpeechModule.swift",
+     "mobile/src/services/remoteVoicePlayback.ts",
+     "mobile/src/services/systemSpeech.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "tts",
+    "s": "mobile-pro",
+    "n": 40,
+    "layers": {
+     "logic": 31,
+     "view": 9
+    },
+    "tests": 0,
+    "files": [
+     "mobile/pro/audio/constants/kokoroModels.ts",
+     "mobile/pro/audio/constants/ttsModels.ts",
+     "mobile/pro/audio/engine/tts/engines/kokoro/KokoroBridgeHandle.ts",
+     "mobile/pro/audio/engine/tts/engines/kokoro/KokoroBridgeReadiness.ts",
+     "mobile/pro/audio/engine/tts/engines/kokoro/KokoroEngine.ts",
+     "mobile/pro/audio/engine/tts/engines/kokoro/index.ts",
+     "mobile/pro/audio/engine/tts/engines/kokoro/kokoroSpeaker.ts",
+     "mobile/pro/audio/engine/tts/engines/kokoro/voices.ts",
+     "mobile/pro/audio/engine/tts/engines/outetts/OuteTTSEngine.ts",
+     "mobile/pro/audio/engine/tts/engines/outetts/index.ts",
+     "mobile/pro/audio/engine/tts/engines/outetts/models.ts",
+     "mobile/pro/audio/engine/tts/engines/qwen3/Qwen3TTSEngine.ts",
+     "mobile/pro/audio/engine/tts/engines/qwen3/index.ts",
+     "mobile/pro/audio/engine/tts/engines/qwen3/models.ts",
+     "mobile/pro/audio/engine/tts/engines/system/SystemVoiceEngine.ts",
+     "mobile/pro/audio/engine/tts/engines/system/index.ts",
+     "mobile/pro/audio/hooks/useTTS.ts",
+     "mobile/pro/audio/phoneVoiceOffer.ts",
+     "mobile/pro/audio/playbackMachine.ts",
+     "mobile/pro/audio/services/ttsService.ts",
+     "mobile/pro/audio/streamPlaybackClock.ts",
+     "mobile/pro/audio/streamingSpeech.ts",
+     "mobile/pro/audio/ttsDownloadActions.ts",
+     "mobile/pro/audio/ttsDownloadProvider.ts",
+     "mobile/pro/audio/ttsEngineLoad.ts",
+     "mobile/pro/audio/ttsEngineSubscription.ts",
+     "mobile/pro/audio/ttsLog.ts",
+     "mobile/pro/audio/ttsPlayback.ts",
+     "mobile/pro/audio/ttsSettings.ts",
+     "mobile/pro/audio/ttsStore.ts",
+     "mobile/pro/audio/ttsVoiceSwitch.ts",
+     "mobile/pro/audio/engine/tts/engines/kokoro/KokoroTTSBridge.tsx",
+     "mobile/pro/audio/ui/AudioMessageBubble/PlaybackControls.tsx",
+     "mobile/pro/audio/ui/TTSButton.tsx",
+     "mobile/pro/audio/ui/TTSLanguageSelect.tsx",
+     "mobile/pro/audio/ui/TTSSection.tsx",
+     "mobile/pro/audio/ui/TTSSummary.tsx",
+     "mobile/pro/audio/ui/useTTSLanguageVoices.ts",
+     "mobile/pro/audio/ui/useTTSModelAvailability.ts",
+     "mobile/pro/ui/task-card/TaskSessionPlayback.tsx"
+    ],
+    "more": 0
+   },
+   {
+    "c": "tts",
+    "s": "extension",
+    "n": 1,
+    "layers": {
+     "view": 1
+    },
+    "tests": 0,
+    "files": [
+     "browser-extension/src/sidepanel/task-card/SessionPlayback.tsx"
+    ],
+    "more": 0
+   },
+   {
+    "c": "tts",
+    "s": "website",
+    "n": 3,
+    "layers": {
+     "copy": 3
+    },
+    "tests": 0,
+    "files": [
+     "website/articles/how-to-run-qwen3-tts-on-your-mac-in-2026-offline-voice.md",
+     "website/articles/how-to-run-text-to-speech-locally-on-your-desktop-in-2026-kokoro-offline-voice.md",
+     "website/articles/the-all-in-one-local-voice-ai-built-in-tts-stt-and-audio-mode-on-device.md"
+    ],
+    "more": 0
+   },
+   {
+    "c": "stt",
+    "s": "shared",
+    "n": 2,
+    "layers": {
+     "owner": 2
+    },
+    "tests": 2,
+    "files": [
+     "shared/packages/models/src/transcription-engine.ts",
+     "shared/packages/speech/src/live-transcript.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "stt",
+    "s": "desktop",
+    "n": 24,
+    "layers": {
+     "logic": 21,
+     "view": 3
+    },
+    "tests": 26,
+    "files": [
+     "desktop/src/main/model-server/transcription-request.ts",
+     "desktop/src/main/transcription/bin-resolution.ts",
+     "desktop/src/main/transcription/chunk.ts",
+     "desktop/src/main/transcription/classify.ts",
+     "desktop/src/main/transcription/fallback-notice.ts",
+     "desktop/src/main/transcription/ffmpeg-decode.ts",
+     "desktop/src/main/transcription/native-process.ts",
+     "desktop/src/main/transcription/parakeet-cli.ts",
+     "desktop/src/main/transcription/qwen3-asr.ts",
+     "desktop/src/main/transcription/select.ts",
+     "desktop/src/main/transcription/silence-gate.ts",
+     "desktop/src/main/transcription/team-lanes.ts",
+     "desktop/src/main/transcription/types.ts",
+     "desktop/src/main/transcription/vad.ts",
+     "desktop/src/main/transcription/wav.ts",
+     "desktop/src/main/transcription/whisper-cli.ts",
+     "desktop/src/main/transcription/whisper-runtime.ts",
+     "desktop/src/main/transcription/whisper-server-transcription.ts",
+     "desktop/src/main/transcription/whisper-server.ts",
+     "desktop/src/main/voice-transcription-ipc.ts",
+     "desktop/src/shared/transcription-recovery.ts",
+     "desktop/src/renderer/src/components/LiveTranscript.tsx",
+     "desktop/src/renderer/src/components/TranscriptionFallbackNotice.tsx",
+     "desktop/src/renderer/src/components/chat-live-transcription.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "stt",
+    "s": "desktop-pro",
+    "n": 3,
+    "layers": {
+     "logic": 1,
+     "view": 2
+    },
+    "tests": 1,
+    "files": [
+     "desktop/pro/main/retranscribe-job.ts",
+     "desktop/pro/renderer/components/voice/TranscriptionModels.tsx",
+     "desktop/pro/renderer/screens/MeetingTranscript.tsx"
+    ],
+    "more": 0
+   },
+   {
+    "c": "stt",
+    "s": "mobile",
+    "n": 25,
+    "layers": {
+     "engine": 5,
+     "logic": 13,
+     "view": 7
+    },
+    "tests": 42,
+    "files": [
+     "mobile/android/app/src/main/java/ai/offgridmobile/systemspeech/OnDeviceRecognition.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/systemspeech/SystemSpeechModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/systemspeech/SystemSpeechPackage.kt",
+     "mobile/ios/SystemSpeechModule.m",
+     "mobile/ios/SystemSpeechModule.swift",
+     "mobile/src/services/ensureWhisperForTranscription.ts",
+     "mobile/src/services/modelDownloadService/providers/sttProvider.ts",
+     "mobile/src/services/qwenAsrEngine.ts",
+     "mobile/src/services/qwenAsrModel.ts",
+     "mobile/src/services/systemRecognizer.ts",
+     "mobile/src/services/systemSpeech.ts",
+     "mobile/src/services/whisperDecodeOptions.ts",
+     "mobile/src/services/whisperModelDownloads.ts",
+     "mobile/src/services/whisperModelFiles.ts",
+     "mobile/src/services/whisperModels.ts",
+     "mobile/src/services/whisperService.ts",
+     "mobile/src/stores/whisperStore.ts",
+     "mobile/src/types/whisper.rn.d.ts",
+     "mobile/src/components/ChatInput/transcriptionOutcome.ts",
+     "mobile/src/components/TranscriptionLanguageSelect.tsx",
+     "mobile/src/components/models/WhisperPickerSheet.tsx",
+     "mobile/src/hooks/useSttDownloadState.ts",
+     "mobile/src/hooks/useTranscriptionModelSetting.ts",
+     "mobile/src/hooks/useWhisperTranscription.ts",
+     "mobile/src/screens/ModelsScreen/TranscriptionModelsTab.tsx"
+    ],
+    "more": 0
+   },
+   {
+    "c": "stt",
+    "s": "mobile-pro",
+    "n": 2,
+    "layers": {
+     "logic": 2
+    },
+    "tests": 0,
+    "files": [
+     "mobile/pro/sync/whisperModelTransferAdapter.ts",
+     "mobile/pro/types/whisper-rn.d.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "stt",
+    "s": "extension",
+    "n": 1,
+    "layers": {
+     "view": 1
+    },
+    "tests": 0,
+    "files": [
+     "browser-extension/src/sidepanel/Transcript.tsx"
+    ],
+    "more": 0
+   },
+   {
+    "c": "stt",
+    "s": "website",
+    "n": 40,
+    "layers": {
+     "copy": 40
+    },
+    "tests": 0,
+    "files": [
+     "website/articles/best-offline-speech-to-text-apps-in-2026-dictation-and-transcription-that-keep-your-voice-on-your-computer.md",
+     "website/articles/handy-vs-voiceink-vs-superwhisper-vs-off-grid-ai-2026-private-dictation-into-any-app-compared.md",
+     "website/articles/how-to-batch-transcribe-audio-files-on-your-computer-with-a-local-api-in-2026.md",
+     "website/articles/how-to-dictate-into-any-mac-app-with-local-ai-in-2026-no-cloud-transcription.md",
+     "website/articles/how-to-find-potential-quotes-in-an-interview-transcript-with-local-ai-in-2026.md",
+     "website/articles/how-to-fix-inaccurate-audio-transcripts-on-your-mac-in-2026-no-cloud-uploads.md",
+     "website/articles/how-to-get-automatic-google-meet-notes-on-your-mac-in-2026-no-cloud-transcription.md",
+     "website/articles/how-to-get-automatic-zoom-meeting-notes-on-your-mac-in-2026-no-cloud-transcription.md",
+     "website/articles/how-to-get-meeting-transcripts-in-multiple-languages-on-linux-in-2026.md",
+     "website/articles/how-to-get-meeting-transcripts-in-multiple-languages-on-windows-in-2026.md",
+     "website/articles/how-to-get-meeting-transcripts-in-multiple-languages-on-your-mac-in-2026-no-cloud-uploads.md",
+     "website/articles/how-to-get-meeting-transcripts-with-speaker-names-on-your-computer-in-2026-no-bot-no-cloud.md",
+     "website/articles/how-to-record-and-transcribe-an-in-person-meeting-on-your-mac-in-2026-no-internet-required.md",
+     "website/articles/how-to-record-and-transcribe-meetings-on-linux-in-2026-without-cloud-processing.md",
+     "website/articles/how-to-run-nvidia-parakeet-speech-to-text-on-mac-windows-and-linux-in-2026-offline-no-python.md",
+     "website/articles/how-to-run-qwen3-asr-on-your-android-phone-in-2026-offline-speech-to-text-in-30-languages.md",
+     "website/articles/how-to-run-qwen3-asr-on-your-iphone-in-2026-offline-speech-to-text-in-30-languages.md",
+     "website/articles/how-to-run-voice-to-text-locally-on-your-desktop-whisper-offline-dictation.md",
+     "website/articles/how-to-search-user-research-transcripts-with-local-ai-in-2026.md",
+     "website/articles/how-to-search-your-recorded-meeting-transcripts-on-your-mac-in-2026.md",
+     "website/articles/how-to-transcribe-audio-in-multiple-languages-on-android-in-2026-no-internet-required.md",
+     "website/articles/how-to-transcribe-audio-in-multiple-languages-on-iphone-in-2026-completely-offline.md",
+     "website/articles/how-to-transcribe-audio-in-multiple-languages-on-windows-in-2026-completely-offline.md",
+     "website/articles/how-to-transcribe-audio-in-multiple-languages-on-your-mac-in-2026-no-cloud-uploads.md",
+     "website/articles/how-to-transcribe-audio-when-you-do-not-know-the-language-in-2026-offline.md",
+     "website/articles/how-to-transcribe-long-audio-recordings-on-your-mac-in-2026-no-cloud-uploads.md",
+     "website/articles/how-to-transcribe-meetings-locally-in-2026-whisper-on-device.md",
+     "website/articles/how-to-transcribe-phone-audio-using-your-computer-in-2026.md",
+     "website/articles/how-to-transcribe-research-interviews-without-cloud-processing-in-2026.md",
+     "website/articles/how-to-transcribe-training-recordings-without-uploading-them-in-2026.md",
+     "website/articles/how-to-turn-a-podcast-transcript-into-show-notes-without-cloud-ai-in-2026.md",
+     "website/articles/how-to-turn-a-video-into-a-searchable-transcript-on-your-mac-in-2026-offline.md",
+     "website/articles/off-grid-ai-vs-macwhisper-2026-local-transcription-on-every-computer-not-just-mac.md",
+     "website/articles/off-grid-ai-vs-superwhisper-2026-local-dictation-plus-meetings-memory-and-linux.md",
+     "website/articles/off-grid-ai-vs-twinmind-2026-meeting-memory-transcribed-on-your-own-computer.md",
+     "website/articles/run-llms-stable-diffusion-vision-ai-whisper-and-tool-calling-on-your-phone-using-react-native.md",
+     "website/articles/the-all-in-one-local-voice-ai-built-in-tts-stt-and-audio-mode-on-device.md",
+     "website/articles/whisper-vs-parakeet-vs-qwen3-asr-in-2026-which-offline-speech-to-text-model-should-you-use.md",
+     "website/articles/wispr-flow-vs-superwhisper-vs-macwhisper-vs-off-grid-ai-2026-dictation-compared.md",
+     "website/guides/voice-stt.md"
+    ],
+    "more": 0
    }
   ],
   "platforms": [
@@ -315,27 +727,33 @@
       "desktop-list",
       "desktop-waiting",
       "desktop-light"
-     ]
+     ],
+     "tts": [],
+     "stt": []
     },
     "first": "desktop-list"
    },
    {
     "name": "Android",
-    "n": 4,
+    "n": 6,
     "by": {
      "connectors": [
       "mobile-list"
-     ]
+     ],
+     "tts": [],
+     "stt": []
     },
     "first": "mobile-list"
    },
    {
     "name": "iPhone",
-    "n": 4,
+    "n": 6,
     "by": {
      "connectors": [
       "mobile-list"
-     ]
+     ],
+     "tts": [],
+     "stt": []
     },
     "first": "mobile-list"
    }
@@ -376,6 +794,50 @@
   ],
   "collides": [
    {
+    "a": "stt",
+    "b": "text",
+    "name": "Text models",
+    "n": 3,
+    "files": [
+     "desktop/src/main/model-server/transcription-request.ts",
+     "mobile/src/components/ChatInput/transcriptionOutcome.ts",
+     "desktop/src/renderer/src/components/chat-live-transcription.ts"
+    ]
+   },
+   {
+    "a": "stt",
+    "b": "agents",
+    "name": "Agents",
+    "n": 3,
+    "files": [
+     "mobile/src/hooks/useSttDownloadState.ts",
+     "mobile/src/hooks/useWhisperTranscription.ts",
+     "mobile/src/hooks/useTranscriptionModelSetting.ts"
+    ]
+   },
+   {
+    "a": "stt",
+    "b": "models",
+    "name": "Model library",
+    "n": 3,
+    "files": [
+     "mobile/src/hooks/useSttDownloadState.ts",
+     "mobile/src/services/whisperModelDownloads.ts",
+     "mobile/src/services/modelDownloadService/providers/sttProvider.ts"
+    ]
+   },
+   {
+    "a": "tts",
+    "b": "agents",
+    "name": "Agents",
+    "n": 3,
+    "files": [
+     "mobile/pro/audio/hooks/useTTS.ts",
+     "mobile/pro/audio/ui/useTTSLanguageVoices.ts",
+     "mobile/pro/audio/ui/useTTSModelAvailability.ts"
+    ]
+   },
+   {
     "a": "connectors",
     "b": "sync",
     "name": "Devices and sync",
@@ -397,7 +859,21 @@
     ]
    }
   ],
-  "inside": [],
+  "inside": [
+   {
+    "a": "stt",
+    "b": "tts",
+    "n": 6,
+    "files": [
+     "mobile/ios/SystemSpeechModule.m",
+     "mobile/ios/SystemSpeechModule.swift",
+     "mobile/src/services/systemSpeech.ts",
+     "mobile/android/app/src/main/java/ai/offgridmobile/systemspeech/SystemSpeechModule.kt",
+     "mobile/android/app/src/main/java/ai/offgridmobile/systemspeech/OnDeviceRecognition.kt"
+    ],
+    "inside": true
+   }
+  ],
   "calls": []
  }
 }

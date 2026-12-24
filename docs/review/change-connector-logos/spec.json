@@ -1,8 +1,10 @@
 {
- "title": "Connectors: Chime Scheduler, Right Suite, Alfred",
+ "title": "Connectors and the phone's own voice",
  "features": [],
  "concepts": [
-  "connectors"
+  "connectors",
+  "tts",
+  "stt"
  ],
  "reviews": [
   {
