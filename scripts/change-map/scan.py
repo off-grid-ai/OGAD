@@ -41,6 +41,7 @@ CONCEPTS = {
   'agents':    ('Agents', 'feature', r'(computer-use|web-use|automation|operator|(^|[/-])agent|(^|[/-])use([/-]|$)|action-pipeline)'),
   'sync':      ('Devices and sync', 'feature', r'((^|[/-])sync|pair|mesh|transfer|discovery|companion)'),
   'models':    ('Model library', 'infra', r'(model-(download|manager|browser|catalog|residency|picks)|download|catalog|hugging-?face|huggingface|active-model|engine-pack|device-picks|best-settings|fastest-settings|recommend|boost-promo|bundled-model|asset-pack|ai-pack|arriving-chat-model)'),
+  'connectors': ('Connectors', 'infra', r'(connector|quick-connection|(^|[/-])mcp([/-]|\.|$))'),
   'licensing': ('Pro licensing', 'infra', r'(licens|keygen|entitlement|fingerprint|paywall|purchase|revenuecat|checkout|pro-pricing|pro-detail|pro-unlock|get-pro)'),
   'analytics': ('Analytics', 'infra', r'(analytics|session-tally|usage-snapshot|(^|[/-])utm([/-]|\.|$))'),
   'guide': ('What it does for you', 'infra', r'(feature-guide|guide-ask|guide-knowledge|guide-media|product-guide|(?<!mcp-)guide-screen|guide-topic|guide-picture|use-guide-action)'),
@@ -60,6 +61,7 @@ PRODUCTS = ['desktop', 'mobile', 'extension']
 NARROW = {'share': (['mobile'], 'the mark says "on my phone"; desktop and the extension have no share loop'),
           'rating': (['mobile'], 'store review prompts exist only in the phone stores'),
           'models': (['desktop', 'mobile'], 'the extension runs on the computer app\'s models'),
+          'connectors': (['desktop', 'mobile'], 'the extension uses the computer app\'s connectors'),
           'websearch': (['desktop', 'mobile'], 'the extension searches through the computer app\'s tools'),
           'files': (['desktop'], 'phones are sandboxed and the extension has no file system; only the computer app reaches files and a shell'),
           'browser': (['desktop'], 'the built-in browser is the computer app\'s own Chromium; phones and the extension use the system browser')}
