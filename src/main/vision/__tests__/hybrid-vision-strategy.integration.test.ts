@@ -187,9 +187,9 @@ describe('Text + Specialist visual task journey', () => {
   it('keeps Bonsai and the configured specialist as separate hybrid roles', async () => {
     const bonsai = {
       id: 'prism-ml/Ternary-Bonsai-2-27B-gguf',
-      primaryFile: 'Ternary-Bonsai-2-27B-PQ2_0.gguf',
+      primaryFile: 'Ternary-Bonsai-2-27B-PTQ1_0.gguf',
       projectorFile: 'Ternary-Bonsai-2-27B-mmproj-Q8_0.gguf',
-      availableFiles: ['Ternary-Bonsai-2-27B-PQ2_0.gguf', 'Ternary-Bonsai-2-27B-mmproj-Q8_0.gguf']
+      availableFiles: ['Ternary-Bonsai-2-27B-PTQ1_0.gguf', 'Ternary-Bonsai-2-27B-mmproj-Q8_0.gguf']
     }
     const dependencies: VisionTaskModelStrategyDependencies = {
       strategy: () => 'text_plus_specialist',

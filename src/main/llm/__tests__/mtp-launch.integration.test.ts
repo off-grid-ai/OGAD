@@ -174,9 +174,9 @@ describe('MTP installation and persisted launch contract', () => {
     }
   )
 
-  it('does not offer the Qwen MTP companion to Bonsai Prism', async () => {
+  it('does not offer the Qwen MTP companion to Bonsai', async () => {
     gguf(path.join(profile, 'models', companion.name), true, companion.sizeBytes)
-    const service = await load('Ternary-Bonsai-2-27B-PQ2_0.gguf')
+    const service = await load('Ternary-Bonsai-2-27B-PTQ1_0.gguf')
     expect(service.getSettings()).toMatchObject({ supportsMtp: false, speculativeDecoding: 'off' })
     expect(service.launchArgs()).not.toContain('--spec-type')
     expect(service.launchArgs()).not.toContain('--spec-draft-model')
@@ -231,7 +231,7 @@ describe('MTP installation and persisted launch contract', () => {
     }
   )
 
-  it.each([primary, 'Ternary-Bonsai-2-27B-PQ2_0.gguf'])(
+  it.each([primary, 'Ternary-Bonsai-2-27B-PTQ1_0.gguf'])(
     'preserves N-gram decoding for %s without adding an MTP companion',
     async (selected) => {
       gguf(path.join(profile, 'models', companion.name), true, companion.sizeBytes)

@@ -203,7 +203,7 @@ afterAll(() => {
 describe('model download release matrix', () => {
   it('downloads the GGUF selected in the file picker even when the repo is cataloged', async () => {
     const repoId = 'prism-ml/Ternary-Bonsai-2-27B-gguf'
-    const selected = 'Ternary-Bonsai-2-27B-PTQ1_0.gguf'
+    const selected = 'Ternary-Bonsai-2-27B-Q2_0.gguf'
     const projector = 'Ternary-Bonsai-2-27B-mmproj-Q8_0.gguf'
     const requested: string[] = []
     vi.stubGlobal(
@@ -238,12 +238,12 @@ describe('model download release matrix', () => {
     try {
       expect(await manager.downloadModel(repoId, undefined, selected)).toEqual({ success: true })
       expect(requested.some((url) => url.endsWith(selected))).toBe(true)
-      expect(requested.some((url) => url.endsWith('Ternary-Bonsai-2-27B-PQ2_0.gguf'))).toBe(false)
+      expect(requested.some((url) => url.endsWith('Ternary-Bonsai-2-27B-PTQ1_0.gguf'))).toBe(false)
       expect(fs.existsSync(path.join(dataDir, 'models', selected))).toBe(true)
       expect(
         (await manager.getStorageInfo()).models.find((model) => model.name === 'Bonsai 2 27B')?.kind
       ).toBe('vision')
-      const catalogPrimary = 'Ternary-Bonsai-2-27B-PQ2_0.gguf'
+      const catalogPrimary = 'Ternary-Bonsai-2-27B-PTQ1_0.gguf'
       fs.writeFileSync(path.join(dataDir, 'models', catalogPrimary), 'GGUF')
       expect(await manager.setActiveModel(repoId)).toEqual({ success: true })
       const active = JSON.parse(
@@ -253,7 +253,7 @@ describe('model download release matrix', () => {
     } finally {
       fs.rmSync(path.join(dataDir, 'models', selected), { force: true })
       fs.rmSync(path.join(dataDir, 'models', projector), { force: true })
-      fs.rmSync(path.join(dataDir, 'models', 'Ternary-Bonsai-2-27B-PQ2_0.gguf'), { force: true })
+      fs.rmSync(path.join(dataDir, 'models', 'Ternary-Bonsai-2-27B-PTQ1_0.gguf'), { force: true })
       await manager.clearDownload(repoId)
     }
   })
