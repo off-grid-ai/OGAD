@@ -126,6 +126,23 @@ describe('engine updates', () => {
     expect((await engines.check()).installed).toEqual({ 'llama-cuda': 'b11551' })
   })
 
+  it.skipIf(!fs.existsSync('/dev/full'))(
+    'reports a full disk as a failed update, and installs once there is room',
+    async () => {
+      const body = engineScript('b11551')
+      publish([{ version: 'b11551', server: body }])
+      // /dev/full refuses every write with the real "no space left on device" error.
+      const files = path.join(dataDir, 'engines', 'files')
+      fs.mkdirSync(files, { recursive: true })
+      fs.symlinkSync('/dev/full', path.join(files, `${sha(body)}.partial`))
+      const engines = updater()
+      const status = await engines.check()
+      expect(status.phase).toBe('failed')
+      expect(status.error).toMatch(/ENOSPC/)
+      expect((await engines.check()).installed).toEqual({ 'llama-cuda': 'b11551' })
+    }
+  )
+
   it('installs a signed engine, reuses the pack’s identical files, and searches it first', async () => {
     publish([{ version: 'b11551', server: engineScript('b11551') }])
     const engines = updater()

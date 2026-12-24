@@ -222,20 +222,27 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
       if (!response.ok || !response.body) {
         throw new Error(`Downloading ${file.path} failed with HTTP ${response.status}.`)
       }
-      out = fs.createWriteStream(partial)
+      const output = fs.createWriteStream(partial)
+      out = output
+      // A write that fails (a full disk) fails this download; without a listener it would end the app.
+      const writeFailed = new Promise<never>((_resolve, reject) => output.once('error', reject))
+      writeFailed.catch(() => {})
       for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
         clearTimeout(idle)
         idle = setTimeout(() => controller.abort(), idleTimeout)
         received += chunk.byteLength
         if (received > file.size) throw new Error(`${file.path} is larger than published.`)
         hash.update(chunk)
-        if (!out.write(chunk))
-          await new Promise<void>((resolve) => out!.once('drain', () => resolve()))
+        if (!output.write(chunk))
+          await Promise.race([
+            new Promise<void>((resolve) => output.once('drain', () => resolve())),
+            writeFailed
+          ])
         downloadedBytes += chunk.byteLength
         publish()
       }
       await new Promise<void>((resolve, reject) =>
-        out!.end((err?: Error | null) => (err ? reject(err) : resolve()))
+        output.end((err?: Error | null) => (err ? reject(err) : resolve()))
       )
     } catch (err) {
       out?.destroy()
