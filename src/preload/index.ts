@@ -1237,6 +1237,17 @@ const offGridApi = {
       models: string[]
       active: string | null
       reason?: string
+      defaults?: Record<
+        string,
+        {
+          width: number
+          height: number
+          frames: number
+          fps: number
+          steps: number
+          guidance: number
+        }
+      >
     }>,
   listGeneratedVideos: (scope?: { conversationId?: string; projectId?: string | null }) =>
     ipcRenderer.invoke('videogen:list', scope) as Promise<
