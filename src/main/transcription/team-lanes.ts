@@ -5,7 +5,7 @@
 // after five idle minutes, as the resident server always has.
 
 import { mayStartMediaWorker } from '@offgrid/models'
-import { isPortFree, pickFreePort } from '../free-port'
+import { engineCanListen, pickFreePort } from '../free-port'
 import { measuredAvailableMB } from '../runtime-manager'
 import { filesMB } from '../model-footprint'
 import { WhisperServerService, whisperServer } from './whisper-server'
@@ -29,7 +29,7 @@ const lanes: Lane[] = [
 let adding: Promise<Lane> | null = null
 
 async function addLane(): Promise<Lane> {
-  const port = await pickFreePort(LANE_PORT_START + lanes.length, (p) => isPortFree(p))
+  const port = await pickFreePort(LANE_PORT_START + lanes.length, engineCanListen)
   if (port === null) throw new Error('No free port for another transcription lane.')
   const server = new WhisperServerService(port)
   const lane = { server, service: new WhisperServerTranscription(server), inFlight: 0 }

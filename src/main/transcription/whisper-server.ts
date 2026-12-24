@@ -118,6 +118,10 @@ export function parseInferenceResponse(body: unknown): { text: string } {
   return { text: '' }
 }
 
+/** Which server holds each port, from before it starts until it stops. Team mode runs several side by side, and the
+ *  orphan cleanup kills any engine of ours on a port, so a server must never go near a sibling's. */
+const portHolders = new Map<number, WhisperServerService>()
+
 /** The resident whisper server. One instance (the exported `whisperServer`). */
 export class WhisperServerService {
   private server: ChildProcess | null = null
@@ -190,6 +194,20 @@ export class WhisperServerService {
     }
   }
 
+  /** Reserve `port` for this server when it can listen there and no sibling holds it. */
+  private async holdPort(port: number): Promise<boolean> {
+    const holder = portHolders.get(port)
+    if (holder && holder !== this) return false
+    portHolders.set(port, this)
+    if (await engineCanListen(port)) return true
+    if (portHolders.get(port) === this) portHolders.delete(port)
+    return false
+  }
+
+  private releasePorts(): void {
+    for (const [port, holder] of portHolders) if (holder === this) portHolders.delete(port)
+  }
+
   private async spawn(
     ctx: WhisperServerContext,
     step: Awaited<ReturnType<typeof findWhisperBinaries>>[number],
@@ -213,13 +231,19 @@ export class WhisperServerService {
 
     // Kill an orphaned whisper-server from a prior app process still holding the
     // port, but never a foreign process that merely happened to bind it.
-    await this.killOrphanOnPort()
-    if (epoch !== this.startEpoch) throw new Error('Transcription server startup canceled.')
-    // A port another app holds (another Off Grid AI, say) is not ours to free: take the next one.
-    if (!(await engineCanListen(this.port))) {
-      const free = await pickFreePort(this.port + 1, engineCanListen)
+    if (!portHolders.has(this.port)) {
+      portHolders.set(this.port, this)
+      await this.killOrphanOnPort()
+    }
+    // A port another app or a sibling holds is not ours to free: take the next one.
+    if (!(await this.holdPort(this.port))) {
+      const free = await pickFreePort(this.port + 1, (port) => this.holdPort(port))
       if (free === null) throw new Error(`No free port for speech-to-text near ${this.port}.`)
       this.port = free
+    }
+    if (epoch !== this.startEpoch) {
+      this.releasePorts()
+      throw new Error('Transcription server startup canceled.')
     }
 
     const args = buildWhisperServerArgs({ ...ctx, port: this.port })
@@ -248,6 +272,7 @@ export class WhisperServerService {
     proc.on('close', () => {
       backendState.stop()
       if (this.server !== proc) return // an already-replaced instance
+      this.releasePorts()
       this.server = null
       this.activeKey = null
     })
@@ -352,6 +377,7 @@ export class WhisperServerService {
 
   private stopProcess(): void {
     this.startEpoch++
+    this.releasePorts()
     this.backendState?.stop()
     if (this.server) {
       try {
