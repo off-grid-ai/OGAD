@@ -1,6 +1,6 @@
 name: Publish engine update
 
-# Publishes every inference engine pinned in resources/engine-pins.json (llama.cpp, Prism,
+# Publishes every inference engine pinned in resources/engine-pins.json (llama.cpp,
 # stable-diffusion.cpp, whisper.cpp; CPU, Vulkan, Metal and CUDA builds) to the runtime store's
 # signed engine indexes for macOS, Linux and Windows, and names the CUDA pack pinned in
 # resources/performance-packs.json in the Linux and Windows indexes. Apps with "Keep engines up to date" on (the
@@ -81,7 +81,7 @@ jobs:
             "https://github.com/off-grid-ai/OGAD/releases/download/$(pin archives.release)/$(pin "archives['mac-native'].name")"
           echo "$(pin "archives['mac-native'].sha256")  $RUNNER_TEMP/mac.tar.gz" | shasum -a 256 -c -
           mkdir -p "$RUNNER_TEMP/bin"
-          tar -xzf "$RUNNER_TEMP/mac.tar.gz" -C "$RUNNER_TEMP/bin" llama llama-prism sd whisper
+          tar -xzf "$RUNNER_TEMP/mac.tar.gz" -C "$RUNNER_TEMP/bin" llama sd whisper
       - name: Sign with the Developer ID
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
@@ -103,7 +103,7 @@ jobs:
               codesign --force --timestamp --options runtime --sign "$identity" --keychain "$keychain" "$file"
             fi
           done
-          for engine in llama llama-prism; do
+          for engine in llama; do
             codesign --verify --strict "$RUNNER_TEMP/bin/$engine/llama-server"
             DYLD_LIBRARY_PATH="$RUNNER_TEMP/bin/$engine" "$RUNNER_TEMP/bin/$engine/llama-server" --version
           done
@@ -141,11 +141,10 @@ jobs:
           echo "$(pin "archives['linux-native'].sha256")  $RUNNER_TEMP/linux.tar.gz" | sha256sum -c -
           mkdir -p build/linux-bin
           tar -xzf "$RUNNER_TEMP/linux.tar.gz" -C build/linux-bin --no-same-owner
-          LLAMA_VARIANT=prism LLAMA_ACCELERATOR=cuda bash scripts/build-llama-linux.sh
           bash scripts/build-image-cuda-linux.sh
           bash scripts/build-voice-linux.sh
           node scripts/stage-llama-engine.mjs --platform linux --ref "$(pin llama.ref)" --out "$RUNNER_TEMP/llama-cuda"
-          for engine in llama-cuda llama-prism-cuda; do
+          for engine in llama-cuda; do
             dir="build/linux-bin"; [ "$engine" = llama-cuda ] && dir="$RUNNER_TEMP/llama-cuda"
             deps="$(LD_LIBRARY_PATH="$dir/$engine:$dir/cuda-runtime:build/linux-bin/cuda-runtime" ldd "$dir/$engine/llama-server")"
             if printf '%s\n' "$deps" | grep 'not found' | grep -v 'libcuda.so.1'; then exit 1; fi
@@ -177,7 +176,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           # The checkout holds macOS LFS pointers in these folders; publish only what the fetch stages.
-          foreach ($name in 'llama', 'llama-cpu', 'llama-prism', 'llama-prism-cpu', 'sd', 'sd-cpu', 'whisper', 'whisper-cpu') {
+          foreach ($name in 'llama', 'llama-cpu', 'sd', 'sd-cpu', 'whisper', 'whisper-cpu') {
             Remove-Item -Recurse -Force (Join-Path 'resources/bin' $name) -ErrorAction SilentlyContinue
           }
           ./scripts/fetch-win-binaries.ps1 -EnginesOnly

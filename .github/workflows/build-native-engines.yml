@@ -2,10 +2,10 @@ name: Build native engines
 
 # Builds the engine archives that macOS and Linux releases unpack, from the versions pinned in
 # resources/engine-pins.json, and smoke-tests each engine on its own platform:
-#   mac-native     llama.cpp, Prism, stable-diffusion.cpp and whisper.cpp from source (universal,
+#   mac-native     llama.cpp, stable-diffusion.cpp and whisper.cpp from source (universal,
 #                  macOS 13+), plus the Kev runtime carried over from the current archive (rebuilt
 #                  when the MLX pin moved)
-#   linux-native   upstream llama.cpp and Prism (Vulkan and CPU), stable-diffusion.cpp (Vulkan) from source,
+#   linux-native   llama.cpp (Vulkan and CPU), stable-diffusion.cpp (Vulkan) from source,
 #                  plus whisper, FFmpeg, executorch-speech and licences carried over from the
 #                  current archive (or from a new whisper archive when whisper moved)
 #   linux-sd-cuda  stable-diffusion.cpp CUDA 12.8, all GPU architectures, only when sd moved
@@ -37,7 +37,7 @@ permissions:
   contents: write
 
 env:
-  # Tiny public models for the smoke tests (llama and Prism chat, whisper transcription).
+  # Tiny public models for the smoke tests (llama chat, whisper transcription).
   CHAT_MODEL_URL: https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q8_0.gguf
   WHISPER_MODEL_URL: https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin
   WHISPER_SAMPLE_URL: https://github.com/ggml-org/whisper.cpp/raw/master/samples/jfk.wav
@@ -249,13 +249,6 @@ jobs:
           for accelerator in vulkan cpu; do
             LLAMA_VARIANT=standard LLAMA_ACCELERATOR=$accelerator bash scripts/build-llama-linux.sh
           done
-      - name: Stage Prism (Vulkan, CPU)
-        id: prism
-        continue-on-error: true
-        run: |
-          for accelerator in vulkan cpu; do
-            LLAMA_VARIANT=prism LLAMA_ACCELERATOR=$accelerator bash scripts/build-llama-linux.sh
-          done
       - name: Build stable-diffusion.cpp (Vulkan)
         id: sd
         if: needs.plan.outputs.hold_sd != 'true'
@@ -265,7 +258,6 @@ jobs:
         id: hold
         env:
           LLAMA: ${{ steps.llama.outcome }}
-          PRISM: ${{ steps.prism.outcome }}
           SD: ${{ steps.sd.outcome }}
           WHISPER_HELD: ${{ needs.linux-whisper.outputs.held }}
         run: |
@@ -279,14 +271,13 @@ jobs:
             held="$held $engine"
           }
           [ "$LLAMA" = success ] || restore llama llama llama-cpu
-          [ "$PRISM" = success ] || restore prism llama-prism llama-prism-cpu
           [ "$SD" = success ] || restore sd sd
           echo "held=$(echo $held)" >> "$GITHUB_OUTPUT"
       - name: Smoke-test every engine
         run: |
           bin=build/linux-bin
           curl -fsSL -o "$RUNNER_TEMP/chat.gguf" "$CHAT_MODEL_URL"
-          for engine in llama-cpu llama-prism-cpu; do
+          for engine in llama-cpu; do
             LD_LIBRARY_PATH="$bin/$engine" "$bin/$engine/llama-server" -m "$RUNNER_TEMP/chat.gguf" --port 18080 -c 2048 &
             pid=$!
             for _ in $(seq 1 60); do curl -sf localhost:18080/health >/dev/null && break; sleep 1; done
@@ -296,7 +287,6 @@ jobs:
             kill $pid; wait $pid || true
           done
           LD_LIBRARY_PATH="$bin/llama" "$bin/llama/llama-server" --version
-          LD_LIBRARY_PATH="$bin/llama-prism" "$bin/llama-prism/llama-server" --version
           LD_LIBRARY_PATH="$bin/sd" "$bin/sd/sd-cli" --version
           curl -fsSL -o "$RUNNER_TEMP/model.bin" "$WHISPER_MODEL_URL"
           curl -fsSL -o "$RUNNER_TEMP/jfk.wav" "$WHISPER_SAMPLE_URL"
@@ -367,12 +357,6 @@ jobs:
           ccache --zero-stats
           rm -rf resources/bin/llama
           LLAMA_VARIANT=standard bash scripts/build-llama.sh
-      - name: Build Prism
-        id: prism
-        continue-on-error: true
-        run: |
-          rm -rf resources/bin/llama-prism
-          LLAMA_VARIANT=prism bash scripts/build-llama.sh
       - name: Build stable-diffusion.cpp
         id: sd
         if: needs.plan.outputs.hold_sd != 'true'
@@ -391,7 +375,6 @@ jobs:
         id: hold
         env:
           LLAMA: ${{ steps.llama.outcome }}
-          PRISM: ${{ steps.prism.outcome }}
           SD: ${{ steps.sd.outcome }}
           WHISPER: ${{ steps.whisper.outcome }}
           MLX: ${{ steps.mlx.outcome }}
@@ -403,7 +386,6 @@ jobs:
             held="$held $1"
           }
           [ "$LLAMA" = success ] || restore llama llama
-          [ "$PRISM" = success ] || restore prism llama-prism
           [ "$SD" = success ] || restore sd sd
           [ "$WHISPER" = success ] || restore whisper whisper
           [ "$MLX" = success ] || restore mlx kev-runtime
@@ -418,7 +400,7 @@ jobs:
         run: |
           bin=resources/bin
           curl -fsSL -o "$RUNNER_TEMP/chat.gguf" "$CHAT_MODEL_URL"
-          for engine in llama llama-prism; do
+          for engine in llama; do
             lipo -archs "$bin/$engine/llama-server" | grep -q x86_64
             lipo -archs "$bin/$engine/llama-server" | grep -q arm64
             DYLD_LIBRARY_PATH="$bin/$engine" "$bin/$engine/llama-server" -m "$RUNNER_TEMP/chat.gguf" --port 18080 -c 2048 &
@@ -438,7 +420,7 @@ jobs:
       - name: Package
         run: |
           name="ogad-mac-native-${{ needs.plan.outputs.stamp }}.tar.gz"
-          tar -czf "$RUNNER_TEMP/$name" -C resources/bin llama llama-prism whisper kev-runtime sd
+          tar -czf "$RUNNER_TEMP/$name" -C resources/bin llama whisper kev-runtime sd
           mkdir -p out && mv "$RUNNER_TEMP/$name" out/
           (cd out && shasum -a 256 "$name" > mac-native.sha256 && echo "$name" > mac-native.name)
       - uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4

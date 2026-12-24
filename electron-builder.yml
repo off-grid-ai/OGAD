@@ -72,7 +72,6 @@ win:
       filter:
         - '**/*'
         - '!llama-cuda/**'
-        - '!llama-prism-cuda/**'
         - '!cuda-runtime/**'
         - '!onnx-cuda/**'
         - '!sd-cuda/**'
@@ -169,7 +168,6 @@ linux:
       filter:
         - '**/*'
         - '!llama-cuda/**'
-        - '!llama-prism-cuda/**'
         - '!cuda-runtime/**'
         - '!onnx-cuda/**'
         - '!sd-cuda/**'

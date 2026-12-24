@@ -33,7 +33,7 @@ export default async function verifyElectronBuilderArtifact(event) {
     assertAsarArchiveInventory(path.join(appOutDir, 'resources', 'app.asar'))
     const executable = artifact.endsWith('.exe') ? 'llama-server.exe' : 'llama-server'
     const required = [
-      ...['llama', 'llama-cpu', 'llama-prism', 'llama-prism-cpu'].map((variant) =>
+      ...['llama', 'llama-cpu'].map((variant) =>
         path.join('bin', variant, executable)
       )
     ]
@@ -55,7 +55,7 @@ export default async function verifyElectronBuilderArtifact(event) {
         path.join('bin', 'whisper', 'whisper-cli'),
         path.join('bin', 'whisper-cpu', 'whisper-cli'),
         path.join('bin', 'whisper', 'LICENSE'),
-        ...['llama', 'llama-prism', 'whisper'].map((folder) =>
+        ...['llama', 'whisper'].map((folder) =>
           path.join('bin', folder, 'libvulkan.so.1')
         ),
         path.join('bin', 'ffmpeg'),
@@ -82,7 +82,6 @@ export default async function verifyElectronBuilderArtifact(event) {
     }
     const optionalGpuFolders = [
       'llama-cuda',
-      'llama-prism-cuda',
       'cuda-runtime',
       'sd-cuda',
       'kev-runtime',

@@ -19,7 +19,6 @@ fi
 
 case "$VARIANT" in
   standard) ENGINE=llama; REF="${LLAMA_REF:-$(pin llama.ref)}"; DIR=llama ;;
-  prism) ENGINE=prism; REF="${PRISM_LLAMA_REF:-$(pin prism.ref)}"; DIR=llama-prism ;;
   *) echo "[build-llama-linux] unknown variant: $VARIANT" >&2; exit 1 ;;
 esac
 case "$ACCELERATOR" in
@@ -36,11 +35,7 @@ fi
 
 case "$ACCELERATOR" in
   cuda)
-    if [ "$VARIANT" = prism ]; then
-      ARCHIVE="llama-$REF-bin-linux-cuda-12.8-x64.tar.gz"
-    else
-      ARCHIVE="llama-$REF-bin-ubuntu-cuda-12.8-x64.tar.gz"
-    fi
+    ARCHIVE="llama-$REF-bin-ubuntu-cuda-12.8-x64.tar.gz"
     DIR="$DIR-cuda"
     ;;
   vulkan) ARCHIVE="llama-$REF-bin-ubuntu-vulkan-x64.tar.gz" ;;
@@ -90,7 +85,7 @@ rm -rf -- "$DEST"
 mkdir -p "$DEST"
 cp "$SOURCE/llama-server" "$DEST/"
 # Preserve versioned .so symlinks. Dereferencing each name duplicates hundreds
-# of megabytes of Prism's CUDA backend inside every installer.
+# of megabytes of the CUDA backend inside every installer.
 cp -a "$SOURCE"/lib*.so* "$DEST/"
 cp "$SOURCE/LICENSE" "$DEST/"
 

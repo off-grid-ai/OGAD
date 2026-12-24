@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Moves resources/engine-pins.json to the newest upstream engines: llama.cpp, the Prism fork,
+// Moves resources/engine-pins.json to the newest upstream engines: llama.cpp,
 // stable-diffusion.cpp, whisper.cpp, sherpa-onnx (Parakeet), MLX (the macOS Kev runtime) and the
 // NVIDIA CUDA libraries the ONNX pack carries. FFmpeg is tracked but not moved: a newer release is
 // reported, because moving it means new mirrored Linux and Windows builds and a rebuilt macOS binary.
@@ -8,7 +8,7 @@
 // upstream layout never produces a half-updated pin.
 //
 //   node scripts/update-engine-pins.mjs [--summary <file.md>] [--dry-run]
-//     [--engines llama,prism,sd,whisper,sherpa,mlx,ffmpeg,nvidia] [--llama-min-builds <n>]
+//     [--engines llama,sd,whisper,sherpa,mlx,ffmpeg,nvidia] [--llama-min-builds <n>]
 //
 // llama.cpp tags several builds a day; --llama-min-builds moves it only once upstream is at least
 // that many builds ahead, so a nightly run does not rebuild every engine every night.
@@ -21,7 +21,7 @@ const { values } = parseArgs({
   options: {
     summary: { type: 'string' },
     'dry-run': { type: 'boolean', default: false },
-    engines: { type: 'string', default: 'llama,prism,sd,whisper,sherpa,mlx,ffmpeg,nvidia' },
+    engines: { type: 'string', default: 'llama,sd,whisper,sherpa,mlx,ffmpeg,nvidia' },
     'llama-min-builds': { type: 'string', default: '1' }
   }
 })
@@ -115,22 +115,6 @@ async function updateLlama() {
     'win-cpu': `llama-${ref}-bin-win-cpu-x64.zip`
   })
   apply('llama', { ref, sha256, missing }, pins.llama.ref, ref)
-}
-
-async function updatePrism() {
-  const release = await latestRelease(pins.prism.repo, /^prism-b\d+-[0-9a-f]+$/, {
-    prerelease: true
-  })
-  const ref = release.tag_name
-  const { sha256, missing } = digests(release, {
-    'linux-cuda': `llama-${ref}-bin-linux-cuda-12.8-x64.tar.gz`,
-    'linux-vulkan': `llama-${ref}-bin-ubuntu-vulkan-x64.tar.gz`,
-    'linux-cpu': `llama-${ref}-bin-ubuntu-x64.tar.gz`,
-    'win-cuda': `llama-${ref}-bin-win-cuda-12.4-x64.zip`,
-    'win-vulkan': `llama-${ref}-bin-win-vulkan-x64.zip`,
-    'win-cpu': `llama-${ref}-bin-win-cpu-x64.zip`
-  })
-  apply('prism', { ref, sha256, missing }, pins.prism.ref, ref)
 }
 
 async function updateSd() {
@@ -282,7 +266,6 @@ async function updateNvidia() {
 
 const updates = {
   llama: updateLlama,
-  prism: updatePrism,
   sd: updateSd,
   whisper: updateWhisper,
   sherpa: updateSherpa,

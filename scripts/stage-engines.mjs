@@ -37,16 +37,12 @@ const exe = (name) => (platform === 'win32' ? `${name}.exe` : name)
 const ENGINES = {
   darwin: {
     llama: ['llama', 'llama-server', false],
-    'llama-prism': ['prism', 'llama-server', false],
     sd: ['sd', 'sd-cli', false],
     whisper: ['whisper', 'whisper-cli', false]
   },
   linux: {
     llama: ['llama', 'llama-server', false],
     'llama-cpu': ['llama', 'llama-server', false],
-    'llama-prism': ['prism', 'llama-server', false],
-    'llama-prism-cpu': ['prism', 'llama-server', false],
-    'llama-prism-cuda': ['prism', 'llama-server', true],
     sd: ['sd', 'sd-cli', false],
     'sd-cuda': ['sd', 'sd-cli', true],
     whisper: ['whisper', 'whisper-cli', false],
@@ -56,9 +52,6 @@ const ENGINES = {
   win32: {
     llama: ['llama', 'llama-server', false],
     'llama-cpu': ['llama', 'llama-server', false],
-    'llama-prism': ['prism', 'llama-server', false],
-    'llama-prism-cpu': ['prism', 'llama-server', false],
-    'llama-prism-cuda': ['prism', 'llama-server', true],
     sd: ['sd', 'sd-cli', false],
     'sd-cpu': ['sd', 'sd-cli', false],
     'sd-cuda': ['sd', 'sd-cli', true],

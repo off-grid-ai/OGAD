@@ -53,7 +53,6 @@ stage_native_helpers() {
     exit 1
   }
   bash scripts/build-llama.sh
-  LLAMA_VARIANT=prism bash scripts/build-llama.sh
   bash scripts/build-whisper-cli.sh
   bash scripts/build-meeting-recorder.sh
   MACOS_DEPLOYMENT_TARGET=13.0 bash scripts/build-computer-use-capture.sh resources/bin

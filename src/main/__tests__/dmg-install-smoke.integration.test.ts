@@ -29,7 +29,6 @@ esac
 `
   for (const relative of [
     'bin/llama/llama-server',
-    'bin/llama-prism/llama-server',
     'bin/computer-use-capture',
     'bin/ffmpeg',
     'bin/whisper/whisper-cli',

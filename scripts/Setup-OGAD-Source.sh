@@ -155,7 +155,6 @@ export OFFGRID_FORCE_CORE=0
 npm run typecheck:node
 npm run build:linux
 for executable in build/linux-bin/llama-cuda/llama-server \
-  build/linux-bin/llama-prism-cuda/llama-server \
   build/linux-bin/whisper-cuda/whisper-cli \
   build/linux-bin/sd-cuda/sd-cli \
   build/linux-bin/whisper/whisper-cli; do

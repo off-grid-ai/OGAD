@@ -5,7 +5,6 @@
 #
 #   resources/bin/llama-cuda/llama-server.exe (+ CUDA backend DLLs) <- NVIDIA
 #   resources/bin/llama/llama-server.exe      (+ Vulkan DLLs)       <- other GPUs
-#   resources/bin/llama-prism-cuda/llama-server.exe                <- Bonsai 2 NVIDIA
 #   resources/bin/cuda-runtime/*.dll                               <- shared CUDA runtime
 #   resources/bin/sd-cuda/sd-cli.exe       (+ shared CUDA DLLs)  <- NVIDIA image path
 #   resources/bin/sd/sd-cli.exe            (+ Vulkan DLLs)       <- other GPU path
@@ -128,29 +127,15 @@ if ($LlamaRef -ne $DefaultLlamaRef) {
 }
 Write-Host "== llama.cpp (pinned $LlamaRef): CUDA + Vulkan + CPU =="
 if ($IncludeCuda) {
-  $x = Expand-Asset 'ggml-org/llama.cpp' '^llama-.+-bin-win-cuda-12\.4-x64\.zip$' $LlamaRef $LlamaHashes.cuda
+  $x = Expand-Asset $Pins.llama.repo '^llama-.+-bin-win-cuda-12\.4-x64\.zip$' $LlamaRef $LlamaHashes.cuda
   Copy-Runtime $x 'llama-cuda' | Out-Null
-  $x = Expand-Asset 'ggml-org/llama.cpp' '^cudart-llama-bin-win-cuda-12\.4-x64\.zip$' $LlamaRef $LlamaHashes.cudart
+  $x = Expand-Asset $Pins.llama.repo '^cudart-llama-bin-win-cuda-12\.4-x64\.zip$' $LlamaRef $LlamaHashes.cudart
   Copy-Runtime $x 'cuda-runtime' | Out-Null
 }
-$x = Expand-Asset 'ggml-org/llama.cpp' 'bin-win-vulkan-x64\.zip$' $LlamaRef $LlamaHashes.vulkan
+$x = Expand-Asset $Pins.llama.repo 'bin-win-vulkan-x64\.zip$' $LlamaRef $LlamaHashes.vulkan
 Copy-Runtime $x 'llama' | Out-Null
-$x = Expand-Asset 'ggml-org/llama.cpp' 'bin-win-cpu-x64\.zip$' $LlamaRef $LlamaHashes.cpu
+$x = Expand-Asset $Pins.llama.repo 'bin-win-cpu-x64\.zip$' $LlamaRef $LlamaHashes.cpu
 Copy-Runtime $x 'llama-cpu' | Out-Null
-
-# Bonsai 2 uses packed ternary weights that require PrismML's llama.cpp fork.
-# Try CUDA on NVIDIA, Vulkan on other GPUs, then CPU.
-# Keep these DLLs separate from the standard llama.cpp DLLs.
-$PrismLlamaRef = $Pins.prism.ref
-Write-Host "== Prism llama.cpp (pinned $PrismLlamaRef): CUDA + Vulkan + CPU =="
-if ($IncludeCuda) {
-  $x = Expand-Asset 'PrismML-Eng/llama.cpp' '^llama-.+-bin-win-cuda-12\.4-x64\.zip$' $PrismLlamaRef $Pins.prism.sha256.'win-cuda'
-  Copy-Runtime $x 'llama-prism-cuda' | Out-Null
-}
-$x = Expand-Asset 'PrismML-Eng/llama.cpp' 'bin-win-vulkan-x64\.zip$' $PrismLlamaRef $Pins.prism.sha256.'win-vulkan'
-Copy-Runtime $x 'llama-prism' | Out-Null
-$x = Expand-Asset 'PrismML-Eng/llama.cpp' 'bin-win-cpu-x64\.zip$' $PrismLlamaRef $Pins.prism.sha256.'win-cpu'
-Copy-Runtime $x 'llama-prism-cpu' | Out-Null
 
 # --- whisper.cpp (whisper-cli.exe + DLLs): CUDA GPU + CPU fallback -----------
 # The newest semantic release can have no binary assets. Pin the current build
@@ -274,16 +259,6 @@ if (-not (Test-Path -LiteralPath $llama)) {
   Write-Error "REQUIRED binary missing: $llama (the llama.cpp fetch failed above). Cannot run the model server."
   exit 1
 }
-$prism = Join-Path $bin 'llama-prism\llama-server.exe'
-if (-not (Test-Path -LiteralPath $prism)) {
-  Write-Error "REQUIRED binary missing: $prism (the Prism llama.cpp fetch failed above). Cannot run Bonsai 2."
-  exit 1
-}
-$prismCpu = Join-Path $bin 'llama-prism-cpu\llama-server.exe'
-if (-not (Test-Path -LiteralPath $prismCpu)) {
-  Write-Error "REQUIRED binary missing: $prismCpu (the Prism CPU fallback fetch failed above). Cannot run Bonsai 2 without Vulkan."
-  exit 1
-}
 foreach ($p in @(
     (Join-Path $bin 'whisper-cpu\whisper-cli.exe'),
     (Join-Path $bin 'sd\sd-cli.exe'),
@@ -294,7 +269,6 @@ foreach ($p in @(
 if ($IncludeCuda) {
   foreach ($p in @(
       (Join-Path $bin 'llama-cuda\llama-server.exe'),
-      (Join-Path $bin 'llama-prism-cuda\llama-server.exe'),
       (Join-Path $bin 'cuda-runtime\cudart64_12.dll'),
       (Join-Path $bin 'cuda-runtime\cublas64_12.dll'),
       (Join-Path $bin 'cuda-runtime\cublasLt64_12.dll'),
@@ -316,4 +290,3 @@ $cpuLlama = Join-Path $bin 'llama-cpu\llama-server.exe'
 if (-not (Test-Path -LiteralPath $cpuLlama)) { throw "REQUIRED Windows runtime missing: $cpuLlama" }
 Write-Host ''
 Write-Host "OK: llama-server.exe present at $llama"
-Write-Host "OK: Prism llama-server.exe present at $prism"

@@ -5,7 +5,6 @@ name: Publish optional CUDA pack
 # release.yml checks they are absent), so nothing here reads an installer:
 #   llama-cuda, cuda-runtime  scripts/stage-llama-engine.mjs (official ggml-org asset, GitHub SHA-256),
 #                             the same staging the engine update channel publishes
-#   llama-prism-cuda          Linux scripts/build-llama-linux.sh, Windows scripts/fetch-win-binaries.ps1
 #   whisper-cuda / whisper    Linux scripts/build-voice-linux.sh, Windows scripts/fetch-win-binaries.ps1
 #   sd-cuda                   Linux scripts/build-image-cuda-linux.sh, Windows scripts/fetch-win-binaries.ps1
 #   kev-runtime               Linux scripts/build-kev-runtime-linux.sh, Windows scripts/build-kev-runtime.ps1
@@ -84,7 +83,7 @@ jobs:
         # resources/bin/whisper holds macOS LFS pointers in a checkout without LFS; the fetch below
         # copies the CUDA Whisper build into the same folder, and the pack must carry only that.
         run: rm -rf resources/bin/whisper
-      - name: Fetch pinned Windows engines (Prism CUDA, Whisper CUDA, image CUDA)
+      - name: Fetch pinned Windows engines (Whisper CUDA, image CUDA)
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }} # raises the GitHub API rate limit
@@ -103,16 +102,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in llama-prism-cuda/llama-server.exe sd-cuda/sd-cli.exe sd-cuda/ggml-cuda.dll \
+          for file in sd-cuda/sd-cli.exe sd-cuda/ggml-cuda.dll \
             whisper/whisper-cli.exe whisper/ggml-cuda.dll kev-runtime/python/python.exe; do
             test -s "resources/bin/$file"
           done
-          du -sh resources/bin/llama-prism-cuda resources/bin/sd-cuda resources/bin/whisper resources/bin/kev-runtime
+          du -sh resources/bin/sd-cuda resources/bin/whisper resources/bin/kev-runtime
       - name: Bundle the runtimes into one file
         shell: bash
         # upload-artifact opens every file at once and fails with EMFILE on the Kev runtime's
         # ~19,000 files, so hand over one uncompressed tar. A relative path keeps GNU tar off "D:".
-        run: tar -cf win32-cuda-runtimes.tar -C resources/bin llama-prism-cuda sd-cuda whisper kev-runtime
+        run: tar -cf win32-cuda-runtimes.tar -C resources/bin sd-cuda whisper kev-runtime
       - name: Hand the runtimes to the pack job
         uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4
         with:
@@ -181,10 +180,6 @@ jobs:
         run: |
           tar -xf "$RUNNER_TEMP/win-bin/win32-cuda-runtimes.tar" -C "$RUNNER_TEMP/win-bin"
           rm "$RUNNER_TEMP/win-bin/win32-cuda-runtimes.tar"
-      - name: Stage Linux Prism CUDA engine
-        if: inputs.platform == 'linux'
-        # Also writes build/linux-bin/cuda-runtime; the next step replaces it with the engine's copy.
-        run: LLAMA_VARIANT=prism LLAMA_ACCELERATOR=cuda bash scripts/build-llama-linux.sh
       - name: Stage llama-cuda and cuda-runtime
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -204,7 +199,7 @@ jobs:
       - name: Check the Linux llama engines' libraries resolve
         if: inputs.platform == 'linux'
         run: |
-          for engine in llama-cuda llama-prism-cuda; do
+          for engine in llama-cuda; do
             deps="$(LD_LIBRARY_PATH="$BIN_ROOT/$engine:$BIN_ROOT/cuda-runtime" ldd "$BIN_ROOT/$engine/llama-server")"
             printf '%s\n' "$deps"
             # The NVIDIA driver library comes from the user's machine, never from the pack.

@@ -136,7 +136,7 @@ jobs:
             # binaries below. Fetching everything (~200 MB) blew the org's monthly LFS
             # bandwidth budget and failed the release checkout ("exceeded its LFS budget").
       - name: Pull shipped LFS binaries
-        run: git lfs pull --exclude="resources/bin/llama,resources/bin/llama-prism,resources/bin/whisper,resources/bin/kev-runtime,resources/bin/sd"
+        run: git lfs pull --exclude="resources/bin/llama,resources/bin/whisper,resources/bin/kev-runtime,resources/bin/sd"
       # Private pro source into pro/ → __OFFGRID_PRO__ true, at the commit Core pins.
       - name: Resolve pinned Pro source
         id: pro_source
@@ -173,7 +173,7 @@ jobs:
         uses: ./.github/actions/macos-image-engine
       - name: Verify cached macOS engines
         run: |
-          for variant in llama llama-prism; do
+          for variant in llama; do
             test -x "resources/bin/$variant/llama-server"
             DYLD_LIBRARY_PATH="resources/bin/$variant" "resources/bin/$variant/llama-server" --help >/dev/null
           done
@@ -566,10 +566,10 @@ jobs:
         shell: bash
         run: |
           test -s dist/win-unpacked/resources/performance-packs.json
-          for binary in llama/llama-server.exe llama-cpu/llama-server.exe llama-prism/llama-server.exe llama-prism-cpu/llama-server.exe whisper-cpu/whisper-cli.exe whisper-vulkan/whisper-cli.exe whisper-vulkan/whisper-server.exe sd/sd-cli.exe sd-cpu/sd-cli.exe ffmpeg.exe parakeet/bin/sherpa-onnx-offline.exe parakeet/bin/onnxruntime.dll parakeet/LICENSE; do
+          for binary in llama/llama-server.exe llama-cpu/llama-server.exe whisper-cpu/whisper-cli.exe whisper-vulkan/whisper-cli.exe whisper-vulkan/whisper-server.exe sd/sd-cli.exe sd-cpu/sd-cli.exe ffmpeg.exe parakeet/bin/sherpa-onnx-offline.exe parakeet/bin/onnxruntime.dll parakeet/LICENSE; do
             test -s "dist/win-unpacked/resources/bin/$binary"
           done
-          for folder in llama-cuda llama-prism-cuda cuda-runtime sd-cuda whisper kev-runtime onnx-cuda; do
+          for folder in llama-cuda cuda-runtime sd-cuda whisper kev-runtime onnx-cuda; do
             test ! -e "dist/win-unpacked/resources/bin/$folder"
           done
       - name: Verify every Windows binary finds its DLLs on a clean install
@@ -718,7 +718,7 @@ jobs:
         run: |
           source="$(ldconfig -p | awk '$1 == "libvulkan.so.1" && /x86-64/ && !found { found=$NF } END { print found }')"
           test -n "$source"
-          for folder in llama llama-prism whisper; do
+          for folder in llama whisper; do
             install -m 755 "$(readlink -f "$source")" "build/linux-bin/$folder/libvulkan.so.1"
             test -s "build/linux-bin/$folder/libvulkan.so.1"
           done
@@ -754,7 +754,7 @@ jobs:
             -path '*/onnxruntime-node/*' -name libonnxruntime_providers_cuda.so -type f -print -quit)"
           test -n "$provider"
           test -s "$provider"
-          for folder in llama llama-prism whisper; do
+          for folder in llama whisper; do
             test -s "dist/linux-unpacked/resources/bin/$folder/libvulkan.so.1"
           done
           while IFS= read -r -d '' binary; do
@@ -764,10 +764,10 @@ jobs:
             fi
           done < <(find dist/linux-unpacked/resources/bin -type f -print0)
           cmp resources/bin/kev-local-server.py dist/linux-unpacked/resources/bin/kev-local-server.py
-          for folder in llama-cuda llama-prism-cuda cuda-runtime sd-cuda whisper-cuda kev-runtime onnx-cuda; do
+          for folder in llama-cuda cuda-runtime sd-cuda whisper-cuda kev-runtime onnx-cuda; do
             test ! -e "dist/linux-unpacked/resources/bin/$folder"
           done
-          for variant in llama llama-cpu llama-prism llama-prism-cpu; do
+          for variant in llama llama-cpu; do
             engine="dist/linux-unpacked/resources/bin/$variant/llama-server"
             test -x "$engine"
             file "$engine" | grep -q 'ELF 64-bit.*x86-64'
@@ -775,7 +775,7 @@ jobs:
             if grep -q 'not found' "$RUNNER_TEMP/$variant-ldd.txt"; then exit 1; fi
             LD_LIBRARY_PATH="$(dirname "$engine")" "$engine" --version
           done
-          for variant in llama llama-prism; do
+          for variant in llama; do
             test -f "dist/linux-unpacked/resources/bin/$variant/libggml-vulkan.so"
           done
           for helper in whisper/whisper-cli whisper-cpu/whisper-cli ffmpeg; do
@@ -834,12 +834,12 @@ jobs:
           extraction="$(mktemp -d)"
           trap 'rm -rf -- "$extraction"' EXIT
           (cd "$extraction" && "$GITHUB_WORKSPACE/$appimage" --appimage-extract >/dev/null)
-          for variant in llama llama-cpu llama-prism llama-prism-cpu; do
+          for variant in llama llama-cpu; do
             bundled="$(find "$extraction/squashfs-root" -path "*/resources/bin/$variant/llama-server" -type f -print -quit)"
             test -n "$bundled"
             cmp "dist/linux-unpacked/resources/bin/$variant/llama-server" "$bundled"
           done
-          for helper in llama/libvulkan.so.1 llama-prism/libvulkan.so.1 whisper/libvulkan.so.1 whisper/whisper-cli whisper-cpu/whisper-cli whisper/LICENSE ffmpeg licenses/ffmpeg.txt sd/sd-cli sd/sd-server sd/libggml-vulkan.so sd/libgomp.so.1 sd/libvulkan.so.1 executorch-speech parakeet/bin/sherpa-onnx-offline parakeet/lib/libonnxruntime.so parakeet/LICENSE licenses/libgomp1.txt licenses/libvulkan1.txt; do
+          for helper in llama/libvulkan.so.1 whisper/libvulkan.so.1 whisper/whisper-cli whisper-cpu/whisper-cli whisper/LICENSE ffmpeg licenses/ffmpeg.txt sd/sd-cli sd/sd-server sd/libggml-vulkan.so sd/libgomp.so.1 sd/libvulkan.so.1 executorch-speech parakeet/bin/sherpa-onnx-offline parakeet/lib/libonnxruntime.so parakeet/LICENSE licenses/libgomp1.txt licenses/libvulkan1.txt; do
             bundled="$(find "$extraction/squashfs-root" -path "*/resources/bin/$helper" -type f -print -quit)"
             test -n "$bundled"
             cmp "dist/linux-unpacked/resources/bin/$helper" "$bundled"
@@ -851,12 +851,12 @@ jobs:
           cmp dist/linux-unpacked/resources/app.asar "$bundled_asar"
           rm -rf -- "$extraction/squashfs-root"
           dpkg-deb --extract "$deb" "$extraction/deb"
-          for variant in llama llama-cpu llama-prism llama-prism-cpu; do
+          for variant in llama llama-cpu; do
             bundled="$(find "$extraction/deb" -path "*/resources/bin/$variant/llama-server" -type f -print -quit)"
             test -n "$bundled"
             cmp "dist/linux-unpacked/resources/bin/$variant/llama-server" "$bundled"
           done
-          for helper in llama/libvulkan.so.1 llama-prism/libvulkan.so.1 whisper/libvulkan.so.1 whisper/whisper-cli whisper-cpu/whisper-cli whisper/LICENSE ffmpeg licenses/ffmpeg.txt sd/sd-cli sd/sd-server sd/libggml-vulkan.so sd/libgomp.so.1 sd/libvulkan.so.1 executorch-speech parakeet/bin/sherpa-onnx-offline parakeet/lib/libonnxruntime.so parakeet/LICENSE licenses/libgomp1.txt licenses/libvulkan1.txt; do
+          for helper in llama/libvulkan.so.1 whisper/libvulkan.so.1 whisper/whisper-cli whisper-cpu/whisper-cli whisper/LICENSE ffmpeg licenses/ffmpeg.txt sd/sd-cli sd/sd-server sd/libggml-vulkan.so sd/libgomp.so.1 sd/libvulkan.so.1 executorch-speech parakeet/bin/sherpa-onnx-offline parakeet/lib/libonnxruntime.so parakeet/LICENSE licenses/libgomp1.txt licenses/libvulkan1.txt; do
             bundled="$(find "$extraction/deb" -path "*/resources/bin/$helper" -type f -print -quit)"
             test -n "$bundled"
             cmp "dist/linux-unpacked/resources/bin/$helper" "$bundled"

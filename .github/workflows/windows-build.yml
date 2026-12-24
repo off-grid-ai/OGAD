@@ -335,7 +335,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for variant in llama llama-cpu llama-prism llama-prism-cpu; do
+          for variant in llama llama-cpu; do
             engine="dist/linux-unpacked/resources/bin/$variant/llama-server"
             test -x "$engine"
             file "$engine" | grep -q 'ELF 64-bit.*x86-64'
@@ -343,7 +343,7 @@ jobs:
             if grep -q 'not found' "$RUNNER_TEMP/$variant-ldd.txt"; then exit 1; fi
             LD_LIBRARY_PATH="$(dirname "$engine")" "$engine" --version
           done
-          for variant in llama-cuda llama-prism-cuda; do
+          for variant in llama-cuda; do
             test -x "dist/linux-unpacked/resources/bin/$variant/llama-server"
             test -f "dist/linux-unpacked/resources/bin/$variant/libggml-cuda.so"
           done
@@ -367,7 +367,7 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm -v "$PWD/dist/linux-unpacked/resources/bin:/engines:ro" ubuntu:24.04 bash -euo pipefail -c '
-            for variant in llama-cuda llama-prism-cuda; do
+            for variant in llama-cuda; do
               export LD_LIBRARY_PATH="/engines/$variant:/engines/cuda-runtime"
               dependencies="$(ldd "/engines/$variant/llama-server"; ldd "/engines/$variant/libggml-cuda.so")"
               missing="$(printf "%s\n" "$dependencies" | grep "not found" | grep -v "libcuda.so.1" || true)"

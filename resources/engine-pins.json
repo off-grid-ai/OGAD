@@ -15,19 +15,6 @@
     },
     "minApp": "0.0.63"
   },
-  "prism": {
-    "repo": "PrismML-Eng/llama.cpp",
-    "ref": "prism-b12387-38ae4ab",
-    "sha256": {
-      "linux-cuda": "4c6122e368b8904e2c9515e0c3cf3801f85d52d0ce0e15d6fb93fdfc466504d1",
-      "linux-vulkan": "18bdeb1a1523bc7b048c8b40c52b43c02ea502df478a673eb3b986ea725a4402",
-      "linux-cpu": "a1b2d155d5a8df32cf7685631eff61925163910bd85eb00329ea8d4bfbbb5326",
-      "win-cuda": "12da16acd39bccd76c0dd580e881ba941c3aee566365e9aaf0ed443af4df4473",
-      "win-vulkan": "338a2d181693b83ccc9391e2b990e56da7fc1f70e601c1924199a03f54942791",
-      "win-cpu": "cb49b04963a8a188b60086d7f47260e13620c8443bdf94a95108d18c53fad8f2"
-    },
-    "minApp": "0.0.62"
-  },
   "sd": {
     "repo": "leejet/stable-diffusion.cpp",
     "ref": "master-1127-79dc7ca",

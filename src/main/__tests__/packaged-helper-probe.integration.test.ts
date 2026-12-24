@@ -9,7 +9,6 @@ const PROBE = path.join(REPO_ROOT, 'scripts', 'probe-packaged-helpers.mjs')
 const CAN_COMPILE_NATIVE = process.platform === 'darwin' && fs.existsSync('/usr/bin/clang')
 const HELPER_PATHS = [
   'bin/llama/llama-server',
-  'bin/llama-prism/llama-server',
   'bin/ffmpeg',
   'bin/whisper/whisper-cli',
   'bin/computer-use-capture',

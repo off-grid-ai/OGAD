@@ -22,7 +22,6 @@ const folders =
   platform === 'win32'
     ? [
         'llama-cuda',
-        'llama-prism-cuda',
         'cuda-runtime',
         'sd-cuda',
         'whisper',
@@ -31,7 +30,6 @@ const folders =
       ]
     : [
         'llama-cuda',
-        'llama-prism-cuda',
         'cuda-runtime',
         'sd-cuda',
         'whisper-cuda',
@@ -49,7 +47,6 @@ const required =
   platform === 'win32'
     ? [
         'llama-cuda/llama-server.exe',
-        'llama-prism-cuda/llama-server.exe',
         'cuda-runtime/cudart64_12.dll',
         'sd-cuda/sd-cli.exe',
         'whisper/whisper-cli.exe',
@@ -62,7 +59,6 @@ const required =
       ]
     : [
         'llama-cuda/llama-server',
-        'llama-prism-cuda/llama-server',
         'cuda-runtime/libcudart.so.12',
         'sd-cuda/sd-cli',
         'whisper-cuda/whisper-cli',
