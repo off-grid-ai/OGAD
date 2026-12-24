@@ -32,6 +32,8 @@ const engines = new Set(
     .filter(Boolean)
 )
 const llamaMinBuilds = Number(values['llama-min-builds'])
+/** Where our llama.cpp fork takes its updates from. */
+const LLAMA_UPSTREAM = 'ggml-org/llama.cpp'
 const PINS_FILE = new URL('../resources/engine-pins.json', import.meta.url)
 const pins = JSON.parse(fs.readFileSync(PINS_FILE, 'utf8'))
 
@@ -98,6 +100,17 @@ async function updateLlama() {
   const release = await latestRelease(pins.llama.repo, /^b\d+(?:-ogai\d+)?$/, { prerelease: true })
   const ref = release.tag_name
   const ahead = parseInt(ref.slice(1), 10) - parseInt(pins.llama.ref.slice(1), 10)
+  if (pins.llama.repo !== LLAMA_UPSTREAM) {
+    const upstream = (await latestRelease(LLAMA_UPSTREAM, /^b\d+$/, { prerelease: true })).tag_name
+    const behind = parseInt(upstream.slice(1), 10) - parseInt(ref.slice(1), 10)
+    if (behind > 0)
+      skipped.push({
+        engine: 'llama',
+        reason:
+          `our fork's newest release ${ref} is ${behind} builds behind upstream ${upstream}; ` +
+          `run scripts/ogai-upstream.sh in ${pins.llama.repo}`
+      })
+  }
   if (ahead > 0 && ahead < llamaMinBuilds) {
     skipped.push({
       engine: 'llama',
@@ -115,7 +128,8 @@ async function updateLlama() {
     'win-vulkan': `llama-${ref}-bin-win-vulkan-x64.zip`,
     'win-cpu': `llama-${ref}-bin-win-cpu-x64.zip`
   })
-  apply('llama', { ref, sha256, missing }, pins.llama.ref, ref)
+  // The Mac engine is built from source at macRef, which may run ahead of the archives; a new ref moves both.
+  apply('llama', { ref, macRef: ref, sha256, missing }, pins.llama.ref, ref)
 }
 
 async function updateSd() {
@@ -289,7 +303,7 @@ if (changed.length && !values['dry-run']) {
 /** Desktop's llama.cpp build beside the one mobile ships in @ogai/llama.rn, so the two apps
  *  cannot drift apart unnoticed. A gap over 50 builds is flagged. */
 async function llamaDriftLine() {
-  const desktop = Number(pins.llama.ref.slice(1))
+  const desktop = parseInt(pins.llama.ref.slice(1), 10)
   try {
     const { version } = await json('https://registry.npmjs.org/@ogai%2Fllama.rn/latest')
     const mobile = Number(/-b(\d+)/.exec(version)?.[1])
@@ -307,7 +321,9 @@ if (values.summary) {
   const body = [
     changed.length
       ? '| Engine | From | To |\n|---|---|---|\n' + lines.join('\n')
-      : 'Every engine is on its newest release.',
+      : skipped.length
+        ? 'No pin moved.'
+        : 'Every engine is on its newest release.',
     ...(skipped.length
       ? ['', '**Left on the current pin:**', ...skipped.map((s) => `- ${s.engine}: ${s.reason}`)]
       : []),

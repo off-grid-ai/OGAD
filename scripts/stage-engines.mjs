@@ -84,7 +84,8 @@ for (const [id, [engine, executable, nvidia]] of Object.entries(ENGINES)) {
   }
   const release = {
     id,
-    version: pins[engine].ref,
+    // The Mac engine is built from source at macRef when the pin names one (scripts/build-llama.sh).
+    version: (platform === 'darwin' && pins[engine].macRef) || pins[engine].ref,
     // The oldest app that can run this version (scripts/engine-floors.mjs); publish signs it into the index.
     ...(pins[engine].minApp ? { minApp: pins[engine].minApp } : {}),
     smokeTest: `${id}/${exe(executable)}`,

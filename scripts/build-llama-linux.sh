@@ -62,7 +62,7 @@ if [ "$ACCELERATOR" = cuda ] &&
     [ ! -f "$CUDA_DEST/libcudart.so.12" ] ||
     [ ! -f "$CUDA_DEST/libcublas.so.12" ] ||
     [ ! -f "$CUDA_DEST/libcublasLt.so.12" ]; }; then
-  CUDA_URL="https://github.com/ggml-org/llama.cpp/releases/download/$CUDART_REF/$CUDA_ARCHIVE"
+  CUDA_URL="https://github.com/$REPO/releases/download/$CUDART_REF/$CUDA_ARCHIVE"
   download_archive "$CUDA_URL" "$CUDA_ARCHIVE"
   printf '%s  %s\n' "$CUDA_SHA256" "$WORK/$CUDA_ARCHIVE" | sha256sum --check --status
   tar -xzf "$WORK/$CUDA_ARCHIVE" -C "$WORK"

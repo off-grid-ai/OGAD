@@ -11,12 +11,12 @@ set -euo pipefail
 # official llama.cpp release binaries are now minos 26. The only reliable fix is
 # to build it ourselves with the target pinned. Run in CI before packaging.
 #
-#   LLAMA_REF=<tag> MACOS_DEPLOYMENT_TARGET=13.0 scripts/build-llama.sh   (override; default is resources/engine-pins.json llama.ref)
+#   LLAMA_REF=<tag> MACOS_DEPLOYMENT_TARGET=13.0 scripts/build-llama.sh   (override; default is resources/engine-pins.json llama.macRef, else llama.ref)
 
 # ONE owner for every engine version: resources/engine-pins.json, shared with the Windows and Linux
 # fetch scripts and rewritten by scripts/update-engine-pins.mjs.
 PINS="$(cd "$(dirname "$0")/.." && pwd)/resources/engine-pins.json"
-LLAMA_REF="${LLAMA_REF:-$(node -p "require('$PINS').llama.ref")}"
+LLAMA_REF="${LLAMA_REF:-$(node -p "const l = require('$PINS').llama; l.macRef ?? l.ref")}"
 LLAMA_VARIANT=standard
 LLAMA_REPO="https://github.com/$(node -p "require('$PINS').llama.repo")"
 LLAMA_DIR=llama

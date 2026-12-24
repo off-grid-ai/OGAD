@@ -1,17 +1,18 @@
 {
   "schemaVersion": 1,
   "llama": {
-    "repo": "ggml-org/llama.cpp",
-    "ref": "b13598",
+    "repo": "off-grid-ai/llama.cpp",
+    "ref": "b13681-ogai1",
+    "macRef": "b13681-ogai3",
     "sha256": {
-      "linux-cuda": "1643b8cb04da986b94add5a47ca8b39dc7f05ebb7e4ccfeb818d2c4478f2ebbd",
-      "linux-cudart": "1de8c24ddab9463ae06d1f977cc597ed63a5fb213806159f9b084cab9ac5f611",
-      "linux-vulkan": "5ef7bdaf358989e046cb9260bb35b4b2f0afcecf0e85b1a8b3cab0d3feb54843",
-      "linux-cpu": "dcd784b4287a24f57f3632809ad7483e3ba96aebbffba5689a98e6c0de4633d8",
-      "win-cuda": "f265868822d2ca3159245a1325a105f0eef4117c21f041e79ceb630c039df160",
+      "linux-cuda": "8a0b5a55903a3cf2859bb0b8079f841fab43cde3a12a77128e8c2cb210cbb1d2",
+      "linux-cudart": "256abbb2b01c553245079ce87d1d758c2a8e2611da9a5935850ed131312342af",
+      "linux-vulkan": "7c38dc768e0fe67313f794c34bb331a57ee2359a9b6e0bd31eafe92f0cdf8fe6",
+      "linux-cpu": "4c24e8424a99c61ae89775cf61fc540fa7059fd545ce3921479689ac95585562",
+      "win-cuda": "27f7239648d055dd4cc66b59df92e838b21e880c78433290119543841a6334bd",
       "win-cudart": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
-      "win-vulkan": "affdf5a87f6bf6cc6ace883b0c848b80b85fc5303aa399fe3834906fee840fa6",
-      "win-cpu": "570a05048497678f732a779620721096a44110b7f1ee064cb8388e02fa875577"
+      "win-vulkan": "8a8e6611ddfe7ecbfe1b013f472c6c88557fc5246572367813a8207ab92d9b4e",
+      "win-cpu": "662925e106f8d67f22f99f4b55fd68c9f90a3a22fa43c1bf86ba3c931b04e22b"
     },
     "minApp": "0.0.63"
   },
