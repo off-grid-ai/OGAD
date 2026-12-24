@@ -717,7 +717,7 @@ export function setupIPC(): void {
       import('./model-server/engine-run'),
       import('./model-server')
     ])
-    return enginesReport(engineReportDeps())
+    return enginesReport(await engineReportDeps())
   })
   // "Try the GPU again": forget this session's demotion and restart the engine on its ladder.
   ipcMain.handle('runtime:backend:retry', async (_e, modality: BackendModality) => {

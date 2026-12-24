@@ -66,11 +66,13 @@ import {
   handleRunVideo,
   type EngineRunDeps
 } from './model-server/engine-run'
+import type { LemonadeHost } from './model-server/lemonade-host'
+import { engineFolder, LemonadeProcess } from './model-server/lemonade-process'
 import { backendFacts } from './backend-facts'
 import { getBackendPreference, withRequestBackendPreference } from './backend-preferences'
 import { GATEWAY_HOST, GATEWAY_BIND_HOST, GATEWAY_PORT } from '../shared/ports'
 import { isPortFreeOnAll, onIsolatedProfile, pickFreePort, preferredPort } from './free-port'
-import { isPackagedHost } from './runtime-env'
+import { dataDir, isPackagedHost, resourceFile } from './runtime-env'
 import { retryWithDeadline } from './lib/retry'
 import { resolveDims } from './model-server/dimensions'
 import { guardProxyStreams } from './stream-guards'
@@ -1380,8 +1382,8 @@ async function handleSpecialistChat(
 
 /** What /v1/run needs from the gateway: the engine scan and the existing handler for each type. */
 /** What the engine report needs: the backend scan, plus Lemonade when it runs beside the app. */
-export function engineReportDeps(): Pick<EngineRunDeps, 'facts' | 'lemonade'> {
-  const { facts, lemonade } = engineRunDeps()
+export async function engineReportDeps(): Promise<Pick<EngineRunDeps, 'facts' | 'lemonade'>> {
+  const { facts, lemonade } = await engineRunDeps()
   return { facts, ...(lemonade ? { lemonade } : {}) }
 }
 
@@ -1411,7 +1413,38 @@ async function gatewayJson(
   return answered ? reply : null
 }
 
-function engineRunDeps(): EngineRunDeps {
+const lemonade = new LemonadeProcess(
+  () => engineFolder(process.env.OFFGRID_ENGINE_FOLDER ?? resourceFile('engine')),
+  async () => {
+    const { getTransferableModel, listInstalled } = await import('./models-manager')
+    const models = await Promise.all((await listInstalled()).map((id) => getTransferableModel(id)))
+    return models.filter((model) => model !== null)
+  },
+  () => path.join(dataDir(), 'engine')
+)
+
+/** Lemonade: one already running at an address given by hand, else the app's own. */
+async function lemonadeHost(): Promise<LemonadeHost | undefined> {
+  const url = process.env.OFFGRID_LEMONADE_URL
+  return url ? { url, key: process.env.OFFGRID_LEMONADE_KEY } : lemonade.ensure()
+}
+
+/** Run a /v1/run route once the engines are known; a failure to find them is answered, not left hanging. */
+async function withEngines(
+  res: http.ServerResponse,
+  route: (deps: EngineRunDeps) => Promise<void> | void
+): Promise<void> {
+  let deps: EngineRunDeps
+  try {
+    deps = await engineRunDeps()
+  } catch (error) {
+    json(res, 500, errBody(`Could not list the engines: ${(error as Error).message}`))
+    return
+  }
+  await route(deps)
+}
+
+async function engineRunDeps(): Promise<EngineRunDeps> {
   return {
     facts: () => backendFacts(),
     handlers: {
@@ -1427,15 +1460,7 @@ function engineRunDeps(): EngineRunDeps {
     captureRanOn: withRanOnCapture,
     userPreference: getBackendPreference,
     withPreference: withRequestBackendPreference,
-    // Lemonade beside the app (OGAI-E second host): opt-in by its address.
-    ...(process.env.OFFGRID_LEMONADE_URL
-      ? {
-          lemonade: {
-            url: process.env.OFFGRID_LEMONADE_URL,
-            key: process.env.OFFGRID_LEMONADE_KEY
-          }
-        }
-      : {})
+    lemonade: await lemonadeHost()
   }
 }
 
@@ -3115,11 +3140,12 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
 
         // OGAI-E: one request shape for every type, routed by the shared engine router.
         if (url === '/v1/run' && method === 'POST')
-          return void handleRun(req, res, rid, engineRunDeps())
+          return void withEngines(res, (deps) => handleRun(req, res, rid, deps))
         const clip = /^\/v1\/run\/videos\/([\w-]+)\/content$/.exec(url)
-        if (clip && method === 'GET') return void handleRunVideo(clip[1]!, res, engineRunDeps())
+        if (clip && method === 'GET')
+          return void withEngines(res, (deps) => handleRunVideo(clip[1]!, res, deps))
         if (url === '/v1/engines' && method === 'GET')
-          return void handleEngines(res, engineRunDeps())
+          return void withEngines(res, (deps) => handleEngines(res, deps))
         if (url === '/v1/embeddings' && method === 'POST')
           return void handleEmbeddings(req, res, rid)
         if (url === '/v1/audio/transcriptions' && method === 'POST')
@@ -3409,6 +3435,7 @@ export async function rebindModelServer(): Promise<void> {
 export function stopModelServer(): void {
   rebindPort = null
   shutdownKeepLoaded()
+  void lemonade.stop()
   server?.close()
   server = null
   keepAwake?.release()
