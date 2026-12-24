@@ -87,7 +87,12 @@ import {
   keptModelIds,
   shutdownKeepLoaded
 } from './model-server/keep-loaded'
-import { endStreamWithError, openEarlyStream, type EarlyStream } from './model-server/early-stream'
+import {
+  endStreamWithError,
+  FALLBACK_HEADER,
+  openEarlyStream,
+  type EarlyStream
+} from './model-server/early-stream'
 import { handleExtensionBridge, handleExtensionUpgrade } from './extension-bridge/bridge-http'
 import { isAsync, matchPollRoute } from './model-server/async-request'
 import {
@@ -1516,6 +1521,7 @@ async function handleChat(
             early?.status('loading', { model: displayModelName(active) ?? active })
           await llm.init()
         }
+        reportFallbackModel(res, early, requested)
       }
       try {
         let changed = await inlineChatImages(body)
@@ -1839,6 +1845,19 @@ async function admitTeamRequest(
   }
 }
 
+/** Whatever the reason, a named model that is not the one answering is said out loud: a header on
+ *  a plain response, a status frame on a stream that is already open. */
+function reportFallbackModel(
+  res: http.ServerResponse,
+  early: EarlyStream | null,
+  requested: string
+): void {
+  const answering = llm.activeModelInfo()?.id
+  if (!requested || requested === 'active' || !answering || answering === requested) return
+  early?.fallback(requested, answering)
+  if (!res.headersSent) res.setHeader(FALLBACK_HEADER, encodeURI(answering))
+}
+
 async function handleTeamChat(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -1869,6 +1888,7 @@ async function handleTeamChat(
       json(res, failure.status, errBody(failure.message, failure.type))
       return
     }
+    reportFallbackModel(res, early, requested)
     teamLimiter('chat')
   }
 

@@ -23,6 +23,7 @@ describe('early stream for a waiting chat', () => {
       early.status('queued', { ahead: 2 })
       early.status('queued', { ahead: 2 })
       early.status('loading', { model: 'Flint' })
+      early.fallback('gpt-6', 'flint-9b')
       finish = () => {
         early.stop()
         res.end('data: [DONE]\n\n')
@@ -43,7 +44,8 @@ describe('early stream for a waiting chat', () => {
     // A repeated status is sent once; each frame is an OpenAI chunk with no choices.
     expect(frames.map((frame) => frame.offgrid_status)).toEqual([
       { phase: 'queued', ahead: 2 },
-      { phase: 'loading', model: 'Flint' }
+      { phase: 'loading', model: 'Flint' },
+      { phase: 'fallback', requested: 'gpt-6', model: 'flint-9b' }
     ])
     expect(frames.every((frame) => frame.choices.length === 0)).toBe(true)
   })

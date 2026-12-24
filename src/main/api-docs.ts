@@ -257,6 +257,8 @@ On-device models behind the API (all local; none are cloud-hosted):
 
 Every response carries an \`X-Request-Id\`. Any POST can run async — \`?async=true\`, body \`"async": true\`, or header \`X-Async: true\` → \`202\` with a \`request_id\` and \`poll_url\`. Poll RESTfully with \`GET /v1/requests/{request_id}\` (canonical) or the per-collection resource (e.g. \`GET /v1/images/{id}\`). There is no \`/poll\` verb — you read the resource.
 
+A chat that names a model this computer cannot serve is answered by its active chat model, and says so: the response carries \`X-Offgrid-Fallback-Model\` with the model that answered. A stream sends it as an \`offgrid_status\` frame with \`phase: "fallback"\`, \`requested\` and \`model\`.
+
 Cancel an image request with \`DELETE /v1/requests/{request_id}\`. The response carries \`request_id\`, \`status\`, and \`cancelled\`. A stopped request polls as \`failed\` with \`error.type: cancelled\`. Repeating cancellation is safe. Completed work stays completed; unknown IDs return 404; other modalities return 409. Closing an async response does not cancel its work.
 
 ## Performance & memory
