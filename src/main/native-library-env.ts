@@ -1,5 +1,15 @@
 import path from 'path'
 
+/** NVIDIA's Linux driver keeps every app's compiled GPU programs in one cache and stops saving at
+ *  1 GB. Past that, each engine start compiles again: the first picture took 41 s, not 0.8 s. */
+export function nvidiaShaderCacheEnv(
+  inherited: Record<string, string | undefined> = {}
+): Record<string, string> {
+  return inherited.__GL_SHADER_DISK_CACHE_SIZE === undefined
+    ? { __GL_SHADER_DISK_CACHE_SIZE: '4294967296' }
+    : {}
+}
+
 /** Loader search path for a native server and libraries staged in one directory. */
 export function nativeLibraryEnv(
   platform: NodeJS.Platform,
@@ -17,6 +27,7 @@ export function nativeLibraryEnv(
   if (platform === 'linux') {
     return {
       ...cudaEnv,
+      ...nvidiaShaderCacheEnv(inherited),
       LD_LIBRARY_PATH: inherited.LD_LIBRARY_PATH ? `${binDir}:${inherited.LD_LIBRARY_PATH}` : binDir
     }
   }

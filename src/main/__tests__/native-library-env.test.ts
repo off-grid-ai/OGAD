@@ -7,8 +7,12 @@ describe('nativeLibraryEnv', () => {
   })
 
   it('uses the Linux loader path and keeps an existing search path', () => {
-    expect(nativeLibraryEnv('linux', '/app/bin')).toEqual({ LD_LIBRARY_PATH: '/app/bin' })
+    expect(nativeLibraryEnv('linux', '/app/bin')).toEqual({
+      __GL_SHADER_DISK_CACHE_SIZE: '4294967296',
+      LD_LIBRARY_PATH: '/app/bin'
+    })
     expect(nativeLibraryEnv('linux', '/app/bin', { LD_LIBRARY_PATH: '/usr/local/lib' })).toEqual({
+      __GL_SHADER_DISK_CACHE_SIZE: '4294967296',
       LD_LIBRARY_PATH: '/app/bin:/usr/local/lib'
     })
   })

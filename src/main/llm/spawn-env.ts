@@ -4,6 +4,7 @@
 // being inferred from the host the tests happen to run on.
 
 import path from 'path'
+import { nvidiaShaderCacheEnv } from '../native-library-env'
 
 /**
  * ggml-vulkan's opt-out for `VK_KHR_shader_bfloat16`. Set on Windows ONLY.
@@ -70,6 +71,7 @@ export function engineSpawnEnv(i: EngineSpawnEnvInput): Record<string, string> {
     if (inherited.LD_LIBRARY_PATH) libraryDirs.push(inherited.LD_LIBRARY_PATH)
     return {
       ...cudaEnv,
+      ...nvidiaShaderCacheEnv(inherited),
       LD_LIBRARY_PATH: libraryDirs.join(path.posix.delimiter)
     }
   }

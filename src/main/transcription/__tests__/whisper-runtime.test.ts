@@ -9,6 +9,7 @@ describe('Whisper CUDA libraries', () => {
       })
     ).toEqual({
       CUDA_CACHE_MAXSIZE: '4294967296',
+      __GL_SHADER_DISK_CACHE_SIZE: '4294967296',
       LD_LIBRARY_PATH: '/app/bin/whisper-cuda:/app/bin/cuda-runtime:/host/lib'
     })
   })
@@ -27,6 +28,7 @@ describe('Whisper CUDA libraries', () => {
 
   it('does not add CUDA libraries to the CPU binary', () => {
     expect(whisperRuntimeLibraryEnv('linux', '/app/bin/whisper-cpu/whisper-cli', {})).toEqual({
+      __GL_SHADER_DISK_CACHE_SIZE: '4294967296',
       LD_LIBRARY_PATH: '/app/bin/whisper-cpu'
     })
   })

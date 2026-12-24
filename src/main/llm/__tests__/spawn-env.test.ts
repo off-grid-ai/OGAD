@@ -67,7 +67,9 @@ describe('engineSpawnEnv', () => {
         binDir: 'C:\\OffGrid\\bin\\llama-cuda',
         currentEnv: { PATH: 'C:\\Windows\\System32' }
       })
-      expect(env.PATH).toBe('C:\\OffGrid\\bin\\llama-cuda;C:\\OffGrid\\bin\\cuda-runtime;C:\\Windows\\System32')
+      expect(env.PATH).toBe(
+        'C:\\OffGrid\\bin\\llama-cuda;C:\\OffGrid\\bin\\cuda-runtime;C:\\Windows\\System32'
+      )
     })
 
     it('omits the override so an explicit inherited value survives', () => {
@@ -90,7 +92,9 @@ describe('engineSpawnEnv', () => {
         binDir: '/opt/off-grid/bin/llama-cuda',
         currentEnv: { LD_LIBRARY_PATH: '/usr/local/lib' }
       })
-      expect(env.LD_LIBRARY_PATH).toBe('/opt/off-grid/bin/llama-cuda:/opt/off-grid/bin/cuda-runtime:/usr/local/lib')
+      expect(env.LD_LIBRARY_PATH).toBe(
+        '/opt/off-grid/bin/llama-cuda:/opt/off-grid/bin/cuda-runtime:/usr/local/lib'
+      )
     })
     it('finds co-located shared libraries without changing macOS or Windows settings', () => {
       const env = engineSpawnEnv({
@@ -101,6 +105,20 @@ describe('engineSpawnEnv', () => {
       expect(env.LD_LIBRARY_PATH).toBe(`${BIN}:/usr/local/lib`)
       expect(env[VULKAN_DISABLE_BFLOAT16]).toBeUndefined()
       expect(env.DYLD_LIBRARY_PATH).toBeUndefined()
+    })
+
+    it('gives the NVIDIA driver room to keep compiled GPU programs, unless the user chose a size', () => {
+      expect(
+        engineSpawnEnv({ platform: 'linux', binDir: BIN, currentEnv: {} })
+          .__GL_SHADER_DISK_CACHE_SIZE
+      ).toBe('4294967296')
+      expect(
+        engineSpawnEnv({
+          platform: 'linux',
+          binDir: BIN,
+          currentEnv: { __GL_SHADER_DISK_CACHE_SIZE: '1000' }
+        }).__GL_SHADER_DISK_CACHE_SIZE
+      ).toBeUndefined()
     })
 
     it('does not add the current directory when no library path is inherited', () => {
