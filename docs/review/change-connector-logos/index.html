@@ -1057,7 +1057,7 @@ async function renderThread() {
     const e = document.createElement("div"); e.className = "empty";
     const elsewhere = notesElsewhere(screenId());
     e.textContent = !db ? "Notes need you signed in to claude.ai."
-      : elsewhere ? `Notes on other shots: ${elsewhere}. Pick that shot above to see them.`
+      : elsewhere ? `Notes on other shots: ${elsewhere}. Pick that shot above${shownView(screenOf(screenId())) === "before" ? " and switch to After" : ""} to see them.`
       : "No notes here yet. Click the screen where something should change, then write what you want.";
     box.append(e);
     return;
