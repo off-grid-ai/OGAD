@@ -1,0 +1,403 @@
+{
+ "title": "Connectors: Chime Scheduler, Right Suite, Alfred",
+ "verdict": "",
+ "lenses": [
+  {
+   "name": "Tech",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Design",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Product",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Business",
+   "verdict": "GO",
+   "line": ""
+  },
+  {
+   "name": "Quality",
+   "verdict": "GO",
+   "line": ""
+  }
+ ],
+ "map": [],
+ "collides": [
+  "Devices and sync",
+  "Model library"
+ ],
+ "platforms": [
+  {
+   "name": "Linux",
+   "shown": true
+  },
+  {
+   "name": "Android",
+   "shown": true
+  },
+  {
+   "name": "iPhone",
+   "shown": true
+  }
+ ],
+ "missing": [
+  {
+   "name": "Connectors \u00b7 Mac",
+   "why": "not shot yet"
+  }
+ ],
+ "noScreen": [],
+ "proven": [
+  "Checked, not a copy: connector-about"
+ ],
+ "graph": {
+  "concepts": [
+   {
+    "key": "connectors",
+    "name": "Connectors",
+    "does": "",
+    "files": 78,
+    "tests": 69,
+    "rows": [
+     "#71 Connector can be added",
+     "#72 Connector tools load",
+     "#73 Connector tool executes",
+     "#74 Write tool requires approval",
+     "#75 Stop prevents connector side effect",
+     "#76 Expired connector becomes error",
+     "#77 Dead connector does not hang all tools",
+     "#78 Connector delete removes secrets",
+     "#90 Unified search finds each source",
+     "#136 Delete all is complete",
+     "#133 Add / connect an MCP server",
+     "#134 MCP server tools listed",
+     "#135 Execute an MCP tool",
+     "#136 MCP tool error handled",
+     "#137 MCP guide screen renders"
+    ]
+   }
+  ],
+  "places": [
+   {
+    "key": "shared",
+    "name": "Shared rules",
+    "path": "shared",
+    "n": 1,
+    "live": {
+     "branch": "feature/connector-logos",
+     "files": [
+      "shared/packages/features/src/connector-about.ts"
+     ]
+    }
+   },
+   {
+    "key": "desktop",
+    "name": "Desktop",
+    "path": "desktop",
+    "n": 31,
+    "live": {
+     "branch": "feature/connector-logos",
+     "files": [
+      "desktop/src/main/mcp-oauth-cancellation.ts",
+      "desktop/src/main/mcp-oauth.ts",
+      "desktop/src/renderer/src/components/ConnectorAbout.tsx",
+      "desktop/src/renderer/src/components/ConnectorsScreen.tsx",
+      "desktop/src/renderer/src/components/connectorCatalog.ts"
+     ]
+    }
+   },
+   {
+    "key": "desktop-pro",
+    "name": "Desktop Pro",
+    "path": "desktop/pro",
+    "n": 5,
+    "live": null
+   },
+   {
+    "key": "mobile",
+    "name": "Mobile",
+    "path": "mobile",
+    "n": 2,
+    "live": null
+   },
+   {
+    "key": "mobile-pro",
+    "name": "Mobile Pro",
+    "path": "mobile/pro",
+    "n": 34,
+    "live": {
+     "branch": "feature/connector-logos",
+     "files": [
+      "mobile/pro/ui/McpAddServerSheet.tsx",
+      "mobile/pro/ui/McpPresetAbout.tsx",
+      "mobile/pro/ui/logos/McpPresetLogo.tsx",
+      "mobile/pro/ui/logos/mcpLogoData.ts",
+      "mobile/pro/ui/mcpPresets.ts"
+     ]
+    }
+   },
+   {
+    "key": "website",
+    "name": "Website",
+    "path": "website",
+    "n": 5,
+    "live": null
+   }
+  ],
+  "edges": [
+   {
+    "c": "connectors",
+    "s": "shared",
+    "n": 1,
+    "layers": {
+     "owner": 1
+    },
+    "tests": 0,
+    "files": [
+     "shared/packages/features/src/connector-about.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "connectors",
+    "s": "desktop",
+    "n": 31,
+    "layers": {
+     "logic": 19,
+     "view": 12
+    },
+    "tests": 31,
+    "files": [
+     "desktop/src/main/actions/chat-connector-action.ts",
+     "desktop/src/main/actions/connector-rail.ts",
+     "desktop/src/main/connector-events.ts",
+     "desktop/src/main/connector-tool-types.ts",
+     "desktop/src/main/mcp-auth-logic.ts",
+     "desktop/src/main/mcp-auth.ts",
+     "desktop/src/main/mcp-ipc.ts",
+     "desktop/src/main/mcp-oauth-cancellation.ts",
+     "desktop/src/main/mcp-oauth-loopback.ts",
+     "desktop/src/main/mcp-oauth-pkce.ts",
+     "desktop/src/main/mcp-oauth.ts",
+     "desktop/src/main/mcp-parse-data-url.ts",
+     "desktop/src/main/mcp-server.ts",
+     "desktop/src/main/mcp-tool-schema.ts",
+     "desktop/src/main/mcp.ts",
+     "desktop/src/main/tools/mcpConnectorToolExtension-logic.ts",
+     "desktop/src/main/tools/mcpConnectorToolExtension.ts",
+     "desktop/src/shared/connector-groups.ts",
+     "desktop/src/shared/mcp-oauth-callback.ts",
+     "desktop/src/renderer/src/components/ConnectorAbout.tsx",
+     "desktop/src/renderer/src/components/ConnectorApiKeyFields.tsx",
+     "desktop/src/renderer/src/components/ConnectorEnvFields.tsx",
+     "desktop/src/renderer/src/components/ConnectorOwnAppSteps.tsx",
+     "desktop/src/renderer/src/components/ConnectorPullQueryField.tsx",
+     "desktop/src/renderer/src/components/ConnectorSecretsForm.tsx",
+     "desktop/src/renderer/src/components/ConnectorsScreen.tsx",
+     "desktop/src/renderer/src/components/QuickConnections.tsx",
+     "desktop/src/renderer/src/components/connector-sign-in.ts",
+     "desktop/src/renderer/src/components/connectorCatalog.ts",
+     "desktop/src/renderer/src/components/quickConnectionCatalog.ts",
+     "desktop/src/renderer/src/components/useQuickConnection.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "connectors",
+    "s": "desktop-pro",
+    "n": 5,
+    "layers": {
+     "logic": 1,
+     "view": 4
+    },
+    "tests": 6,
+    "files": [
+     "desktop/pro/main/mcp-account-identity.ts",
+     "desktop/pro/renderer/AccountQuickConnection.tsx",
+     "desktop/pro/renderer/GoogleQuickConnection.tsx",
+     "desktop/pro/renderer/MicrosoftQuickConnection.tsx",
+     "desktop/pro/renderer/ObsidianQuickConnection.tsx"
+    ],
+    "more": 0
+   },
+   {
+    "c": "connectors",
+    "s": "mobile",
+    "n": 2,
+    "layers": {
+     "logic": 2
+    },
+    "tests": 29,
+    "files": [
+     "mobile/src/services/mcpContextBoost.ts",
+     "mobile/src/services/mcpOAuthNativeAdapters.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "connectors",
+    "s": "mobile-pro",
+    "n": 34,
+    "layers": {
+     "logic": 20,
+     "view": 14
+    },
+    "tests": 3,
+    "files": [
+     "mobile/pro/mcp/McpToolExtension.ts",
+     "mobile/pro/mcp/companionTaskMesh.ts",
+     "mobile/pro/mcp/companionTaskMeshLogic.ts",
+     "mobile/pro/mcp/mcpClient.ts",
+     "mobile/pro/mcp/mcpService.ts",
+     "mobile/pro/mcp/mcpStore.ts",
+     "mobile/pro/mcp/mcpToolGrantService.ts",
+     "mobile/pro/mcp/oauth/adapters.ts",
+     "mobile/pro/mcp/oauth/index.ts",
+     "mobile/pro/mcp/oauth/metadata.ts",
+     "mobile/pro/mcp/oauth/oauthClient.ts",
+     "mobile/pro/mcp/oauth/pkce.ts",
+     "mobile/pro/mcp/oauth/tokenStore.ts",
+     "mobile/pro/mcp/oauth/types.ts",
+     "mobile/pro/mcp/pairing.ts",
+     "mobile/pro/mcp/schemaTrim.ts",
+     "mobile/pro/mcp/selfSetupConnectors.ts",
+     "mobile/pro/mcp/toolGrant.ts",
+     "mobile/pro/mcp/toolGrantResolve.ts",
+     "mobile/pro/mcp/types.ts",
+     "mobile/pro/ui/McpAddServerSheet.tsx",
+     "mobile/pro/ui/McpGuideScreen.tsx",
+     "mobile/pro/ui/McpOwnAppSteps.tsx",
+     "mobile/pro/ui/McpPresetAbout.tsx",
+     "mobile/pro/ui/McpServerModal.tsx",
+     "mobile/pro/ui/McpServersScreen.styles.ts",
+     "mobile/pro/ui/McpServersScreen.tsx",
+     "mobile/pro/ui/McpSettingsSection.tsx",
+     "mobile/pro/ui/McpToolPickerSheet.tsx",
+     "mobile/pro/ui/McpToolsScreen.tsx",
+     "mobile/pro/ui/logos/McpPresetLogo.tsx",
+     "mobile/pro/ui/logos/mcpLogoData.ts",
+     "mobile/pro/ui/mcpPresets.ts",
+     "mobile/pro/ui/mcpServerModal.helpers.ts"
+    ],
+    "more": 0
+   },
+   {
+    "c": "connectors",
+    "s": "website",
+    "n": 5,
+    "layers": {
+     "copy": 5
+    },
+    "tests": 0,
+    "files": [
+     "website/articles/connector-support-in-off-grid-ai-desktop-private-approval-gated-integrations.md",
+     "website/articles/how-to-connect-notion-linear-and-jira-to-a-local-ai-private-mcp.md",
+     "website/articles/how-to-connect-your-phones-local-ai-to-apps-and-tools-with-mcp-in-2026.md",
+     "website/articles/how-to-expose-on-device-ai-models-as-mcp-tools-local-mcp-server-no-cloud.md",
+     "website/articles/how-to-let-a-local-ai-assistant-work-with-your-apps-through-mcp-in-2026.md"
+    ],
+    "more": 0
+   }
+  ],
+  "platforms": [
+   {
+    "name": "Linux",
+    "n": 6,
+    "by": {
+     "connectors": [
+      "desktop-list",
+      "desktop-waiting",
+      "desktop-light"
+     ]
+    },
+    "first": "desktop-list"
+   },
+   {
+    "name": "Android",
+    "n": 4,
+    "by": {
+     "connectors": [
+      "mobile-list"
+     ]
+    },
+    "first": "mobile-list"
+   },
+   {
+    "name": "iPhone",
+    "n": 4,
+    "by": {
+     "connectors": [
+      "mobile-list"
+     ]
+    },
+    "first": "mobile-list"
+   }
+  ],
+  "pedges": [
+   {
+    "s": "shared",
+    "p": "iPhone"
+   },
+   {
+    "s": "shared",
+    "p": "Android"
+   },
+   {
+    "s": "desktop",
+    "p": "Linux"
+   },
+   {
+    "s": "desktop-pro",
+    "p": "Linux"
+   },
+   {
+    "s": "mobile",
+    "p": "iPhone"
+   },
+   {
+    "s": "mobile",
+    "p": "Android"
+   },
+   {
+    "s": "mobile-pro",
+    "p": "iPhone"
+   },
+   {
+    "s": "mobile-pro",
+    "p": "Android"
+   }
+  ],
+  "collides": [
+   {
+    "a": "connectors",
+    "b": "sync",
+    "name": "Devices and sync",
+    "n": 3,
+    "files": [
+     "mobile/pro/mcp/pairing.ts",
+     "mobile/pro/mcp/companionTaskMesh.ts",
+     "mobile/pro/mcp/companionTaskMeshLogic.ts"
+    ]
+   },
+   {
+    "a": "connectors",
+    "b": "models",
+    "name": "Model library",
+    "n": 2,
+    "files": [
+     "desktop/src/renderer/src/components/connectorCatalog.ts",
+     "desktop/src/renderer/src/components/quickConnectionCatalog.ts"
+    ]
+   }
+  ],
+  "inside": [],
+  "calls": []
+ }
+}
