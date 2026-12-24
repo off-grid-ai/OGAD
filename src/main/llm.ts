@@ -303,6 +303,7 @@ export class LLMService {
   private initGeneration = 0
   private modelPath = ''
   private mmProjPath = '' // empty for text-only models (no vision projector)
+  private unusableProjector = '' // the vision file last reported unusable, so the log says it once
   private runtimeModelOverride: { id: string; primary: string; mmproj: string | null } | null = null
   // The model's trained context window (from GGUF metadata), memoized per model path.
   // Reported to the settings UI; the selected launch context is never silently reduced.
@@ -1398,6 +1399,19 @@ export class LLMService {
     await run
   }
 
+  /** The vision file's path, or '' when it is missing or incomplete: the model then loads text-only.
+   *  Checked wherever the path is set, because status reads resolve the model again during a start. */
+  private usableProjector(reference?: string | null): string {
+    if (!reference) return ''
+    const file = resolveModelReference(reference)
+    if (this.validateGguf(file)) return file
+    if (this.unusableProjector !== file) {
+      this.unusableProjector = file
+      console.warn(`[LLMService] vision file missing or incomplete; loading text-only: ${file}`)
+    }
+    return ''
+  }
+
   // Resolve the active model's files. The Models screen writes active-model.json
   // ({ id, primary, mmproj }) after resolving a catalog entry; default to the
   // bundled Qwen3-VL vision model when nothing is selected yet.
@@ -1409,16 +1423,14 @@ export class LLMService {
     }
     if (this.runtimeModelOverride) {
       this.modelPath = resolveModelReference(this.runtimeModelOverride.primary)
-      this.mmProjPath = this.runtimeModelOverride.mmproj
-        ? resolveModelReference(this.runtimeModelOverride.mmproj)
-        : ''
+      this.mmProjPath = this.usableProjector(this.runtimeModelOverride.mmproj)
       return
     }
     try {
       const cfg = JSON.parse(fs.readFileSync(modelMetadataFile('active-model.json'), 'utf-8'))
       if (cfg?.primary) {
         this.modelPath = resolveModelReference(cfg.primary)
-        this.mmProjPath = cfg.mmproj ? resolveModelReference(cfg.mmproj) : ''
+        this.mmProjPath = this.usableProjector(cfg.mmproj)
         return
       }
     } catch {
@@ -1430,7 +1442,7 @@ export class LLMService {
     // (The old default named a non-existent Qwen3-VL-4B and dead-ended fresh
     // installs at a 502 — never auto-resolvable. Keep this aligned with the catalog.)
     this.modelPath = resolveModelReference('gemma-4-E4B-it-Q4_K_M.gguf')
-    this.mmProjPath = resolveModelReference('mmproj-gemma-4-E4B-it-F16.gguf')
+    this.mmProjPath = this.usableProjector('mmproj-gemma-4-E4B-it-F16.gguf')
   }
 
   private applyModelReload(): void {
@@ -1681,11 +1693,6 @@ export class LLMService {
       if (!this.mmProjPath || !this.validateGguf(this.mmProjPath)) {
         throw new Error('The UI-Mate mmproj file is corrupt or incomplete. Re-download it.')
       }
-    }
-    // Other model families keep the existing optional-projector behavior.
-    if (this.mmProjPath && !this.validateGguf(this.mmProjPath)) {
-      console.warn(`[LLMService] mmproj failed validation; loading text-only: ${this.mmProjPath}`)
-      this.mmProjPath = ''
     }
 
     // Bonsai's PQ2_0 packs ran only on PrismML's llama.cpp fork, which is retired. llama.cpp reads the PTQ1_0 packs.

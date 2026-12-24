@@ -123,4 +123,13 @@ describe('reconcileActiveModelProjector', () => {
     expect(processAlive(pid)).toBe(true)
     expect(engine.launches()).toHaveLength(1)
   })
+
+  it('loads text-only when the vision file is missing, even when status is read during the start', async () => {
+    writeActive(PROJECTOR)
+    const starting = llm.init()
+    const reads = setInterval(() => llm.hasVision(), 1)
+    await starting.finally(() => clearInterval(reads))
+    expect(llm.isReady()).toBe(true)
+    expect(projectorArg(engine.launches().at(-1)!.args)).toBeUndefined()
+  })
 })
