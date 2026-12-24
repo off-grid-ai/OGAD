@@ -55,6 +55,8 @@ const VIDEO_POLL_MS = 1_000
 export interface LemonadeBody {
   body: string | Uint8Array<ArrayBuffer>
   contentType: string
+  /** What the app itself changed, added to a successful JSON reply. */
+  notes?: Record<string, unknown>
 }
 
 /** Lemonade answers a video with a job; wait for it, then return the finished job with a link to the clip. */
@@ -223,5 +225,5 @@ export async function runOnLemonade(
   } catch {
     body = { raw: reply.toString('utf8') }
   }
-  send(res, upstream.status, { ...body, ran_on: ranOn })
+  send(res, upstream.status, { ...body, ...(upstream.ok ? request.notes : {}), ran_on: ranOn })
 }

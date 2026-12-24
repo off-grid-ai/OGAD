@@ -330,6 +330,7 @@ async function lemonade(ranOn?: { device: string }): Promise<{
       '/internal/config': {},
       '/api/v1/health': { all_models_loaded: loaded },
       '/api/v1/embeddings': { data: [{ embedding: [1, 0] }] },
+      '/api/v1/images/generations': { data: [{ b64_json: 'AA==' }] },
       '/api/v1/audio/transcriptions': { text: 'hello' },
       '/api/v1/videos': { id: 'job-1', status: 'queued' },
       '/api/v1/videos/job-1': { id: 'job-1', status: polls++ < 4 ? 'running' : 'completed' }
@@ -351,7 +352,8 @@ describe('POST /v1/run on Lemonade', () => {
   const run = async (
     body: Record<string, unknown>,
     gatewayJson: EngineRunDeps['gatewayJson'] = pro,
-    ranOn?: { device: string }
+    ranOn?: { device: string },
+    more: Partial<EngineRunDeps> = {}
   ): Promise<{
     status: number
     json: Record<string, unknown>
@@ -362,7 +364,7 @@ describe('POST /v1/run on Lemonade', () => {
       const reply = await call(
         '/v1/run',
         { engine: 'lemonade', ...body },
-        deps({ gatewayJson, lemonade: { url: host.url, key: LOCK } })
+        deps({ gatewayJson, lemonade: { url: host.url, key: LOCK }, ...more })
       )
       return { ...reply, seen: host.seen }
     } finally {
@@ -468,6 +470,24 @@ describe('POST /v1/run on Lemonade', () => {
     expect(sent).toMatchObject({ steps: 6, sample_method: 'dpm++2m', scheduler: 'karras' })
     expect(sent.negative_prompt).toContain('blurry')
     expect(sent.size).toMatch(/^\d+x\d+$/)
+  })
+
+  it("draws the chat model's richer prompt, and says so", async () => {
+    const { json, seen } = await run(
+      { type: 'image', model: 'dream', input: { prompt: 'a boat' } },
+      pro,
+      undefined,
+      { enhanceImagePrompt: async (prompt) => `${prompt} at dawn` }
+    )
+    expect(JSON.parse(seen[0]!.body)).toMatchObject({ prompt: 'a boat at dawn' })
+    expect(json.revised_prompt).toBe('a boat at dawn')
+  })
+
+  it('refuses a starting picture instead of leaving it out', async () => {
+    const input = { prompt: 'a boat', input_references: ['data:image/png;base64,AA=='] }
+    const { status, seen } = await run({ type: 'image', model: 'dream', input })
+    expect(status).toBe(501)
+    expect(seen).toEqual([])
   })
 
   it('sends a known video model its own settings and prompt form', async () => {

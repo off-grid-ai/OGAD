@@ -797,7 +797,7 @@ export async function generateImage(
  *  model, when `enhanceImagePrompts` is on. Runs through the queue as a foreground
  *  text job (tier 2, evicts a resident image server) so it's serialized with chat.
  *  Any failure returns the original prompt unchanged — enhancement is best-effort. */
-async function maybeEnhancePrompt(
+export async function maybeEnhancePrompt(
   prompt: string,
   onUpdate?: (update: ImageGenerationPipelineUpdateContract) => void,
   requestOverride?: boolean,
@@ -1225,7 +1225,8 @@ async function runImageGen(
     })
   }
 
-  if (!coreml && process.platform === 'darwin') args.push('--diffusion-conv-direct', '--vae-conv-direct')
+  if (!coreml && process.platform === 'darwin')
+    args.push('--diffusion-conv-direct', '--vae-conv-direct')
 
   // Point sd-cli at the LoRA folder so the <lora:NAME:weight> tags resolve.
   if (!coreml && loras.length) {

@@ -88,6 +88,8 @@ export interface EngineRunDeps {
   withPreference: <T>(modality: BackendModality, preference: BackendPreference, fn: () => T) => T
   /** Lemonade, when it runs beside the app: a second host the router can plan onto. */
   lemonade?: LemonadeHost
+  /** The chat model's richer version of a picture prompt, when the person has that on. */
+  enhanceImagePrompt?: (prompt: string) => Promise<string>
   /** The person's size, steps and guidance for a picture model. */
   imageDefaults?: (model: string) => Parameters<typeof lemonadeImageRequest>[2]
   /** A video model's own settings on this computer. */
@@ -439,8 +441,16 @@ export async function handleRun(
       }
     }
     // Our own picture engine's settings, so a picture looks the same on either engine.
-    if (type === 'image' && model)
+    let revised: Record<string, unknown> | undefined
+    if (type === 'image' && model) {
+      if (payload.input_references)
+        return error(res, 501, 'Lemonade does not take input_references through /v1/run yet.')
       Object.assign(payload, lemonadeImageRequest(model, payload, deps.imageDefaults?.(model)))
+      if (typeof payload.prompt === 'string' && deps.enhanceImagePrompt) {
+        payload.prompt = await deps.enhanceImagePrompt(payload.prompt)
+        revised = { revised_prompt: payload.prompt }
+      }
+    }
     const form = type === 'stt' ? multipartBody(payload) : undefined
     if (typeof form === 'string') return error(res, 400, form)
     const upstream = form
@@ -450,7 +460,8 @@ export async function handleRun(
             ...payload,
             ...(type === 'chat' && typeof body.stream === 'boolean' ? { stream: body.stream } : {})
           }),
-          contentType: 'application/json'
+          contentType: 'application/json',
+          notes: revised
         }
     return runOnLemonade(deps.lemonade, step, type, model, upstream, pinned, res)
   }

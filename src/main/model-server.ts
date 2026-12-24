@@ -54,6 +54,7 @@ import {
   imageGenStatus,
   activeImageModel,
   listImageModels,
+  maybeEnhancePrompt,
   type ImageGenParams
 } from './imagegen'
 import { whisperModel } from './media-text'
@@ -1472,6 +1473,7 @@ async function engineRunDeps(): Promise<EngineRunDeps> {
     userPreference: getBackendPreference,
     withPreference: withRequestBackendPreference,
     lemonade: await lemonadeHost(),
+    enhanceImagePrompt: (prompt) => maybeEnhancePrompt(prompt),
     imageDefaults: (model) =>
       resolveImageDimensions({ id: model }, getSetting<ImageDimensionStore>('imageParams', {})),
     videoDefaults: videoDefaultsHere
