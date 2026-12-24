@@ -55,6 +55,9 @@ function deps(over: Partial<EngineRunDeps> = {}): EngineRunDeps {
     // No Pro in these tests: no gateway route answers, as in the free app.
     gatewayJson: async () => null,
     chatBackend: () => 'CUDA',
+    fetchImage: async () => {
+      throw new Error('no picture here')
+    },
     readJson: async (req) => {
       const chunks: Buffer[] = []
       for await (const chunk of req) chunks.push(chunk as Buffer)
@@ -483,11 +486,15 @@ describe('POST /v1/run on Lemonade', () => {
     expect(json.revised_prompt).toBe('a boat at dawn')
   })
 
-  it('refuses a starting picture instead of leaving it out', async () => {
-    const input = { prompt: 'a boat', input_references: ['data:image/png;base64,AA=='] }
-    const { status, seen } = await run({ type: 'image', model: 'dream', input })
-    expect(status).toBe(501)
-    expect(seen).toEqual([])
+  it('starts from the picture it is given', async () => {
+    const input = { prompt: 'a boat', input_references: ['data:image/png;base64,AAAA'] }
+    const { seen } = await run({ type: 'image', model: 'dream', input }, pro, undefined, {
+      fetchImage: async () => ({ data: Buffer.from('PICTURE') })
+    })
+    const sent = JSON.parse(seen[0]!.body) as Record<string, unknown>
+    expect(sent).toMatchObject({ init_image: Buffer.from('PICTURE').toString('base64') })
+    expect(sent.strength).toBe(0.75)
+    expect(sent.input_references).toBeUndefined()
   })
 
   it('sends a known video model its own settings and prompt form', async () => {

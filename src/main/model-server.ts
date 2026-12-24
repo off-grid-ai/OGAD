@@ -1485,7 +1485,18 @@ async function engineRunDeps(): Promise<EngineRunDeps> {
     userPreference: getBackendPreference,
     withPreference: withRequestBackendPreference,
     lemonade: await lemonadeHost(),
-    enhanceImagePrompt: (prompt) => maybeEnhancePrompt(prompt),
+    fetchImage,
+    // The chat model looks at the starting picture too, from a file, as in our own picture engine.
+    enhanceImagePrompt: async (prompt, start) => {
+      if (!start) return maybeEnhancePrompt(prompt)
+      const file = path.join(os.tmpdir(), `offgrid-imgref-${randomUUID()}.png`)
+      await fs.promises.writeFile(file, start)
+      try {
+        return await maybeEnhancePrompt(prompt, undefined, undefined, [file])
+      } finally {
+        await fs.promises.rm(file, { force: true })
+      }
+    },
     imageDefaults: (model) =>
       resolveImageDimensions({ id: model }, getSetting<ImageDimensionStore>('imageParams', {})),
     videoDefaults: videoDefaultsHere

@@ -18,6 +18,7 @@ import {
   backendPreferenceFor as preferenceFor,
   desktopEngines,
   lemonadeEngines,
+  DEFAULT_IMAGE_STRENGTH,
   lemonadeImageRequest,
   lemonadeVideoRequest,
   resolveVideoRequest,
@@ -89,7 +90,9 @@ export interface EngineRunDeps {
   /** Lemonade, when it runs beside the app: a second host the router can plan onto. */
   lemonade?: LemonadeHost
   /** The chat model's richer version of a picture prompt, when the person has that on. */
-  enhanceImagePrompt?: (prompt: string) => Promise<string>
+  enhanceImagePrompt?: (prompt: string, start?: Buffer) => Promise<string>
+  /** A picture named by a data URL or an address. */
+  fetchImage: (reference: string) => Promise<{ data: Buffer }>
   /** The person's size, steps and guidance for a picture model. */
   imageDefaults?: (model: string) => Parameters<typeof lemonadeImageRequest>[2]
   /** A video model's own settings on this computer. */
@@ -445,11 +448,22 @@ export async function handleRun(
     // Text past the model's limit is cut, as our own search does, not refused.
     if (type === 'embed') payload.truncate ??= true
     if (type === 'image' && model) {
-      if (payload.input_references)
-        return error(res, 501, 'Lemonade does not take input_references through /v1/run yet.')
+      const [first] = Array.isArray(payload.input_references) ? payload.input_references : []
+      const reference = typeof first === 'string' ? first : first?.image_url?.url
+      delete payload.input_references
+      let start: Buffer | undefined
+      if (typeof reference === 'string') {
+        try {
+          start = (await deps.fetchImage(reference)).data
+        } catch (cause) {
+          return error(res, 400, `Could not read the starting picture: ${(cause as Error).message}`)
+        }
+        payload.init_image = start.toString('base64')
+        payload.strength ??= DEFAULT_IMAGE_STRENGTH
+      }
       Object.assign(payload, lemonadeImageRequest(model, payload, deps.imageDefaults?.(model)))
       if (typeof payload.prompt === 'string' && deps.enhanceImagePrompt) {
-        payload.prompt = await deps.enhanceImagePrompt(payload.prompt)
+        payload.prompt = await deps.enhanceImagePrompt(payload.prompt, start)
         revised = { revised_prompt: payload.prompt }
       }
     }
