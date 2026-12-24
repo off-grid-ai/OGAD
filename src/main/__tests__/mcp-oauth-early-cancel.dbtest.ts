@@ -23,9 +23,12 @@ vi.mock('electron', () => ({
 }))
 
 import { addConnector, removeConnector, testConnector } from '../mcp'
+import { hasOAuthTokens } from '../mcp-oauth'
 
 let server: http.Server
 let address = ''
+/** Set once the app asks for the tokens; calling it answers with them. */
+let giveTokens: (() => void) | undefined
 
 function answer(req: http.IncomingMessage, res: http.ServerResponse): void {
   const json = (body: unknown, status = 200): void => {
@@ -46,6 +49,8 @@ function answer(req: http.IncomingMessage, res: http.ServerResponse): void {
     let body = ''
     req.on('data', (part) => (body += part))
     req.on('end', () => json({ ...JSON.parse(body), client_id: 'made-up-client' }, 201))
+  } else if (req.url === '/token') {
+    giveTokens = () => json({ access_token: 'made-up-token', token_type: 'Bearer' })
   } else res.writeHead(401).end('unauthorized')
 }
 
@@ -77,4 +82,22 @@ it('opens no browser page for a sign-in cancelled the moment it began', async ()
   removeConnector(id)
   await expect(attempt).resolves.toMatchObject({ ok: false, error: 'Authorization cancelled' })
   expect(opened).toHaveLength(1)
+})
+
+it('keeps no sign-in when it is cancelled while the tokens are on their way', async () => {
+  const id = add()
+  const before = opened.length
+  const attempt = testConnector(id)
+  await vi.waitFor(() => expect(opened).toHaveLength(before + 1), { timeout: 5000 })
+  const page = new URL(opened[before]!)
+  const callback = new URL(page.searchParams.get('redirect_uri')!)
+  callback.searchParams.set('code', 'made-up-code')
+  callback.searchParams.set('state', page.searchParams.get('state')!)
+  await fetch(callback)
+  await vi.waitFor(() => expect(giveTokens).toBeDefined(), { timeout: 5000 })
+
+  removeConnector(id)
+  giveTokens!()
+  await expect(attempt).resolves.toMatchObject({ ok: false, error: 'Authorization cancelled' })
+  expect(hasOAuthTokens(id)).toBe(false)
 })

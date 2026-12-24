@@ -324,7 +324,7 @@ const API_KEY_REFUSED = '401: the server refused the API key.'
 async function connect(
   c: Connector,
   interactive: boolean,
-  throwIfCancelled?: () => void
+  throwIfCancelled: () => void = watchOAuthCancellation(c.id)
 ): Promise<{ client: Client; close: () => Promise<void> }> {
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
   let client = new Client({ name: 'Off Grid AI Desktop', version: '1.0.0' }, { capabilities: {} })
@@ -439,6 +439,7 @@ async function connect(
     // exchange it (saves tokens), reconnect with a fresh client + transport.
     const finishOAuth = async (): Promise<void> => {
       const code = await authProvider.getCodePromise()
+      throwIfCancelled()
       console.log('[oauth] got code, exchanging for tokens…')
       await transport.finishAuth(code)
       console.log(
@@ -447,6 +448,7 @@ async function connect(
       )
       client = new Client({ name: 'Off Grid AI Desktop', version: '1.0.0' }, { capabilities: {} })
       transport = mkTransport()
+      throwIfCancelled()
       await client.connect(transport)
     }
     try {
@@ -524,6 +526,8 @@ export async function testConnector(
         await close()
       }
     }
+    // Its address may have changed since: this result is the old one's.
+    throwIfCancelled()
     getDB()
       .prepare("UPDATE connectors SET status='ok', status_detail=NULL, tools=? WHERE id=?")
       .run(JSON.stringify(tools), id)

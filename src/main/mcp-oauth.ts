@@ -103,12 +103,15 @@ export function makeOAuthProvider(
     },
     saveClientInformation(info: unknown): void {
       if (fixedClient) return // fixed client — nothing to persist
+      throwIfCancelled()
       setSecret(skey('client'), JSON.stringify(info))
     },
     tokens() {
       return loadJson('tokens')
     },
     saveTokens(t: unknown): void {
+      // Cancelled, removed or pointed elsewhere while the code was exchanged: nothing is kept.
+      throwIfCancelled()
       if (!setSecret(skey('tokens'), JSON.stringify(t))) {
         throw new Error(
           'Signed in, but this computer could not store the sign-in securely. Try again.'
