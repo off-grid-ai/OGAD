@@ -80,9 +80,18 @@ import {
   readGgufContextLength,
   readGgufExpertCount,
   readGgufKvShape,
-  readGgufMtpSupport
+  readGgufMtpSupport,
+  readGgufDraftIdentity,
+  draftCompatibility,
+  draftHeadType
 } from './models/gguf-metadata'
-import { dflashFileName, primaryFileName, type CatalogEntry } from './models/catalog-logic'
+import {
+  dflashFileName,
+  isMtpFileName,
+  isProjectorFileName,
+  primaryFileName,
+  type CatalogEntry
+} from './models/catalog-logic'
 import { pickFreePort, isPortFree, preferredPort, onIsolatedProfile } from './free-port'
 import { ModelServerError, postCompletionOnce } from './llm/http-post'
 import { modalityQueue } from './modality-queue/queue'
@@ -664,12 +673,39 @@ export class LLMService {
       (entry) => primaryFileName(entry) === selectedFile
     )
     const dflash = selectedEntry ? dflashFileName(selectedEntry) : undefined
-    const installedDflash = dflash && isValidGgufFile(resolveModelReference(dflash), fs)
-    return {
-      // No ordinary draft pair is declared by the catalog. Do not guess from an arbitrary
-      // installed GGUF: llama.cpp also requires an exact vocabulary contract.
-      compatibleDraftModels: [],
-      compatibleDflashModels: installedDflash ? [dflash] : []
+    const heads = new Set<string>(
+      dflash && isValidGgufFile(resolveModelReference(dflash), fs) ? [dflash] : []
+    )
+    const drafts: string[] = []
+    // Every other installed GGUF is judged by its own header: speculation needs the exact
+    // vocabulary of the active model, and a draft head needs its hidden size too.
+    const target = this.modelPath ? readGgufDraftIdentity(this.modelPath, fs) : null
+    for (const name of target ? this.installedDraftCandidates() : []) {
+      const fit = draftCompatibility(target, readGgufDraftIdentity(resolveModelReference(name), fs))
+      if (fit === 'head') heads.add(name)
+      else if (fit === 'model') drafts.push(name)
+    }
+    return { compatibleDraftModels: drafts, compatibleDflashModels: [...heads] }
+  }
+
+  /** Installed GGUFs that could draft for the active model: chat weights well under its size. */
+  private installedDraftCandidates(): string[] {
+    try {
+      const dir = getModelsDir()
+      const limit = fs.statSync(this.modelPath).size / 2
+      return fs
+        .readdirSync(dir)
+        .filter(
+          (name) =>
+            /\.gguf$/i.test(name) &&
+            name !== path.basename(this.modelPath) &&
+            !isProjectorFileName(name) &&
+            !isMtpFileName(name) &&
+            !/embed|rerank/i.test(name) &&
+            fs.statSync(path.join(dir, name)).size < limit
+        )
+    } catch {
+      return []
     }
   }
 
@@ -880,6 +916,7 @@ export class LLMService {
         : useRuntimeMtp
           ? 'mtp'
           : 'off',
+      draftHeadType: this.selectedDraftHeadType(),
       draftModelPath: useSelectedModelSpeculation
         ? this.draftModelPath()
         : useRuntimeMtp
@@ -1058,6 +1095,13 @@ export class LLMService {
    *  deadline (team mode; in single mode no stream holds the gate). */
   setRelaunchGate(gate: ((relaunch: () => Promise<void>) => Promise<void>) | null): void {
     this.relaunchGate = gate
+  }
+
+  /** The engine type of the chosen draft head, read from the file itself. */
+  private selectedDraftHeadType(): 'draft-dflash' | 'draft-eagle3' | undefined {
+    const file = this.speculativeDecoding === 'dflash' ? this.draftModelPath() : undefined
+    const identity = file ? readGgufDraftIdentity(file, fs) : null
+    return identity ? draftHeadType(identity.architecture) : undefined
   }
 
   private draftModelPath(): string | undefined {
@@ -1781,11 +1825,7 @@ export class LLMService {
       this.currentBackend = cpuOnly ? 'cpu' : ladderBackend
       const engineDir = path.basename(path.dirname(serverPath))
       // The ladder ranks engines by what they were built for; this probe asks the engine itself.
-      const backend = engineDir.endsWith('-cuda')
-        ? 'CUDA'
-        : engineDir === 'llama'
-          ? 'Vulkan'
-          : null
+      const backend = engineDir.endsWith('-cuda') ? 'CUDA' : engineDir === 'llama' ? 'Vulkan' : null
       if (!cpuOnly && (process.platform === 'win32' || process.platform === 'linux') && backend) {
         if (this.placedGpuLayers() === 0) continue
         if (!(await gpuDeviceAvailable(serverPath, backend, process.platform))) {

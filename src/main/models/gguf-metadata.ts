@@ -9,6 +9,7 @@
 // v2+. We only need two scalar keys, both written before the big tokenizer arrays, so we walk the
 // KVs in order and stop as soon as both are known (never touching the huge token array).
 
+import { createHash } from 'node:crypto'
 import { promises as fsp } from 'node:fs'
 import type { GgufFs } from './gguf'
 import { detectThinkingDialect } from '../llm/thinking-dialect'
@@ -309,6 +310,96 @@ export function readGgufMtpSupport(
   }
 }
 
+/** What decides whether one GGUF can draft for another. */
+export interface GgufDraftIdentity {
+  architecture: string
+  /** Fingerprint of the exact token list: speculation needs the same vocabulary on both sides. */
+  vocabulary: string
+  /** The hidden size a draft head reads from its target; a model's own hidden size otherwise. */
+  targetHiddenSize?: number
+}
+
+/** Read the draft identity from a GGUF header, or null when it is not all there. */
+export function parseGgufDraftIdentity(buf: Buffer): GgufDraftIdentity | null {
+  if (buf.length < 8 || buf.subarray(0, 4).toString('ascii') !== 'GGUF') return null
+  const c = new Cursor(buf, 4)
+  const values = new Map<string, unknown>()
+  let vocabulary: string | undefined
+  try {
+    if (c.u32() < 2) return null
+    c.u64() // tensor_count (unused)
+    const kvCount = c.u64()
+    for (let i = 0; i < kvCount; i++) {
+      const key = c.str()
+      const type = c.u32()
+      const start = c.off
+      const value = readValue(c, type)
+      if (key === 'tokenizer.ggml.tokens')
+        vocabulary = createHash('sha256').update(buf.subarray(start, c.off)).digest('hex')
+      else if (value !== undefined && !key.startsWith('tokenizer.')) values.set(key, value)
+    }
+  } catch {
+    // A header longer than what was read: the vocabulary may still be complete.
+  }
+  const architecture = values.get('general.architecture')
+  if (typeof architecture !== 'string' || !vocabulary) return null
+  const hidden =
+    values.get(`${architecture}.target_hidden_size`) ??
+    values.get(`${architecture}.embedding_length`)
+  return {
+    architecture,
+    vocabulary,
+    ...(typeof hidden === 'number' ? { targetHiddenSize: hidden } : {})
+  }
+}
+
+const draftIdentityCache = new Map<string, GgufDraftIdentity | null>()
+
+/** A GGUF file's draft identity, remembered per path, size and modification time. Never throws. */
+export function readGgufDraftIdentity(
+  p: string,
+  fs: GgufFs,
+  maxBytes = GGUF_METADATA_PREFIX_BYTES * 8
+): GgufDraftIdentity | null {
+  try {
+    const { size, mtimeMs } = fs.statSync(p)
+    const key = `${p}\0${size}\0${mtimeMs}`
+    const known = draftIdentityCache.get(key)
+    if (known !== undefined) return known
+    const fd = fs.openSync(p, 'r')
+    const buf = Buffer.alloc(Math.min(size, maxBytes))
+    try {
+      fs.readSync(fd, buf, 0, buf.length, 0)
+    } finally {
+      fs.closeSync(fd)
+    }
+    const identity = parseGgufDraftIdentity(buf)
+    if (mtimeMs !== undefined) draftIdentityCache.set(key, identity)
+    return identity
+  } catch {
+    return null
+  }
+}
+
+/** The engine's speculation type for a draft head file, or undefined for an ordinary model.
+ *  draft-dflash runs the whole DFlash family (DFlash, DFlash2, DSpark, LiliCorr). */
+export function draftHeadType(architecture: string): 'draft-dflash' | 'draft-eagle3' | undefined {
+  if (architecture === 'dflash') return 'draft-dflash'
+  if (architecture === 'eagle3') return 'draft-eagle3'
+  return undefined
+}
+
+/** How `draft` can speed up `target`: as its draft head, as a draft model, or not at all. */
+export function draftCompatibility(
+  target: GgufDraftIdentity | null,
+  draft: GgufDraftIdentity | null
+): 'head' | 'model' | null {
+  if (!target || !draft || target.vocabulary !== draft.vocabulary) return null
+  if (draftHeadType(target.architecture)) return null
+  if (!draftHeadType(draft.architecture)) return 'model'
+  return draft.targetHiddenSize === target.targetHiddenSize ? 'head' : null
+}
+
 const expertCountCache = new Map<string, number>()
 
 /** The GGUF's `<arch>.expert_count`: above zero for a mixture-of-experts model, 0 for a dense one
@@ -478,7 +569,8 @@ export function readGgufKvShape(
     const heads = num('attention.head_count')
     const kvHeads = num('attention.head_count_kv') ?? heads
     const embedding = num('embedding_length')
-    const keyDim = num('attention.key_length') ?? (embedding && heads ? embedding / heads : undefined)
+    const keyDim =
+      num('attention.key_length') ?? (embedding && heads ? embedding / heads : undefined)
     const valueDim = num('attention.value_length') ?? keyDim
     if (!blocks || !kvHeads || !keyDim || !valueDim) return null
     let attentionLayers = blocks

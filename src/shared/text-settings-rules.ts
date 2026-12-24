@@ -72,7 +72,7 @@ export function speculativeOptions(
       disabled: s.supportsMtp === false
     },
     { value: 'draft', label: 'Draft model', disabled: !s.compatibleDraftModels?.length },
-    { value: 'dflash', label: 'DFlash', disabled: !s.compatibleDflashModels?.length }
+    { value: 'dflash', label: 'Draft head', disabled: !s.compatibleDflashModels?.length }
   ]
 }
 
@@ -138,5 +138,13 @@ export function installedDraftModels(
       draft.set(primary, { value: primary, label: model.name })
     }
   }
+  // A compatible file the catalog does not list (added by hand) goes by its file name.
+  for (const [files, options] of [
+    [draftFiles, draft],
+    [dflashFiles, dflashOptions]
+  ] as const)
+    for (const file of files)
+      if (!options.has(file))
+        options.set(file, { value: file, label: file.replace(/\.gguf$/i, '') })
   return { draft: [...draft.values()], dflash: [...dflashOptions.values()] }
 }
