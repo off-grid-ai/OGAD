@@ -1485,6 +1485,7 @@ async function engineRunDeps(): Promise<EngineRunDeps> {
     userPreference: getBackendPreference,
     withPreference: withRequestBackendPreference,
     lemonade: await lemonadeHost(),
+    speechInput: tts.kokoroCoreInput,
     fetchImage,
     // The chat model looks at the starting picture too, from a file, as in our own picture engine.
     enhanceImagePrompt: async (prompt, start) => {

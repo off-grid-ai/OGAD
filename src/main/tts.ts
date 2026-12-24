@@ -64,6 +64,20 @@ function espeakVoiceFor(voice: string): string | undefined {
   const language = speechCapabilities.voices.find(({ id }) => id === voice)?.language
   return language ? kokoroEspeakVoice(language) : undefined
 }
+/** Text as Kokoro on our own core reads it: English as written, another language as phonemes. */
+export async function kokoroCoreInput(
+  text: string,
+  voice: string
+): Promise<{ input: string; raw_prompt?: true }> {
+  const language = speechCapabilities.voices.find(({ id }) => id === voice)?.language
+  if (!language || !onnxSpeaksLanguage(language))
+    throw new Error(`The voice ${voice} is not available on this engine yet.`)
+  const espeakVoice = kokoroEspeakVoice(language)
+  if (!espeakVoice) return { input: text }
+  const { espeakKokoroPhonemes } = await import('./tts-espeak')
+  return { input: await espeakKokoroPhonemes(text, espeakVoice), raw_prompt: true }
+}
+
 /** The Kokoro voice helper process; index.ts restarts it on wake and after a CUDA check. */
 export const ttsOnnxRuntime = new OnnxSpeechRuntime()
 const onnxSpeech = ttsOnnxRuntime

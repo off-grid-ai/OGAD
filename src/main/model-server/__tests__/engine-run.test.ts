@@ -1,3 +1,4 @@
+import { kokoroCoreInput } from '../../tts'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -55,6 +56,7 @@ function deps(over: Partial<EngineRunDeps> = {}): EngineRunDeps {
     // No Pro in these tests: no gateway route answers, as in the free app.
     gatewayJson: async () => null,
     chatBackend: () => 'CUDA',
+    speechInput: kokoroCoreInput,
     fetchImage: async () => {
       throw new Error('no picture here')
     },
@@ -484,6 +486,25 @@ describe('POST /v1/run on Lemonade', () => {
     )
     expect(JSON.parse(seen[0]!.body)).toMatchObject({ prompt: 'a boat at dawn' })
     expect(json.revised_prompt).toBe('a boat at dawn')
+  })
+
+  it('sends a Spanish voice the sounds, not the letters', async () => {
+    const input = { input: 'La biblioteca abre a las nueve.', voice: 'ef_dora' }
+    const { seen } = await run({ type: 'tts', model: 'kokoro-82m', input })
+    const sent = JSON.parse(seen[0]!.body) as Record<string, unknown>
+    expect(sent.raw_prompt).toBe(true)
+    expect(sent.input).toMatch(/ˈ/)
+    expect(sent.input).not.toContain('biblioteca')
+  })
+
+  it('leaves English as written, and refuses a voice it cannot speak', async () => {
+    const english = { input: 'The library opens at nine.', voice: 'af_heart' }
+    const spoken = await run({ type: 'tts', model: 'kokoro-82m', input: english })
+    expect(JSON.parse(spoken.seen[0]!.body)).toMatchObject(english)
+    const japanese = { input: '図書館', voice: 'jf_tebukuro' }
+    const refused = await run({ type: 'tts', model: 'kokoro-82m', input: japanese })
+    expect(refused.status).toBe(422)
+    expect(refused.seen).toEqual([])
   })
 
   it('starts from the picture it is given', async () => {

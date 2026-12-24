@@ -91,6 +91,8 @@ export interface EngineRunDeps {
   lemonade?: LemonadeHost
   /** The chat model's richer version of a picture prompt, when the person has that on. */
   enhanceImagePrompt?: (prompt: string, start?: Buffer) => Promise<string>
+  /** The text as our core's voice reads it; throws for a voice it cannot speak. */
+  speechInput: (text: string, voice: string) => Promise<Record<string, unknown>>
   /** A picture named by a data URL or an address. */
   fetchImage: (reference: string) => Promise<{ data: Buffer }>
   /** The person's size, steps and guidance for a picture model. */
@@ -444,6 +446,14 @@ export async function handleRun(
       }
     }
     // Our own picture engine's settings, so a picture looks the same on either engine.
+    if (type === 'tts' && !payload.raw_prompt && typeof payload.input === 'string') {
+      const voice = typeof payload.voice === 'string' ? payload.voice : ''
+      try {
+        if (voice) Object.assign(payload, await deps.speechInput(payload.input, voice))
+      } catch (cause) {
+        return error(res, 422, (cause as Error).message, { type: 'voice_not_supported' })
+      }
+    }
     let revised: Record<string, unknown> | undefined
     // Text past the model's limit is cut, as our own search does, not refused.
     if (type === 'embed') payload.truncate ??= true
