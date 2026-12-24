@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from 'react'
 import { IconX } from '@tabler/icons-react'
-import type { CatalogEntry, ConnectorAboutInfo } from './connectorCatalog'
+import type { ConnectorAbout as ConnectorAboutText } from '@offgrid/features'
+import type { CatalogEntry } from './connectorCatalog'
 import { SidePanel } from './SidePanel'
 import { IconTip } from './IconTip'
 import { Button } from './ui/button'
@@ -19,7 +20,7 @@ export function ConnectorAbout({
   about,
   docsUrl
 }: {
-  about: ConnectorAboutInfo
+  about: ConnectorAboutText
   docsUrl?: string
 }): ReactElement {
   return (
@@ -77,7 +78,7 @@ export function ConnectorAboutPanel({
   children
 }: {
   entry: CatalogEntry
-  about: ConnectorAboutInfo
+  about: ConnectorAboutText
   icon: ReactNode
   onClose: () => void
   children: ReactNode
@@ -86,7 +87,9 @@ export function ConnectorAboutPanel({
     <SidePanel ariaLabel={`About ${entry.name}`} onClose={onClose} className="w-[420px]">
       <div className="flex items-center gap-3 border-b border-neutral-800 px-4 py-3">
         {icon}
-        <h2 className="min-w-0 flex-1 truncate text-sm text-neutral-100">{entry.name}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-xl font-light tracking-tight text-neutral-100">
+          {entry.name}
+        </h2>
         <IconTip label="Close">
           <Button
             size="icon-sm"

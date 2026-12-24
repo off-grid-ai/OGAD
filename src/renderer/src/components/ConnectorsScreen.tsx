@@ -150,6 +150,9 @@ const LOGO_SLUGS: Record<string, string> = {
   zapier: 'zapier'
 }
 
+/** Marks drawn in plain black: turned white on the dark theme, where they disappeared. */
+const BLACK_LOGOS = new Set(['vercel', 'github', 'notion'])
+
 /** Where a custom server lives, in a word: its host for a web server, its program for a local one.
  *  The full address (paths, query strings) and argument list stay in Edit. */
 /**
@@ -216,7 +219,12 @@ function Badge({
   if (src && !failed) {
     return (
       <div className="flex h-9 w-9 shrink-0 items-center justify-center">
-        <img src={src} alt="" className="h-7 w-7 object-contain" onError={() => setFailed(true)} />
+        <img
+          src={src}
+          alt=""
+          className={BLACK_LOGOS.has(id) ? 'connection-app-logo' : 'h-7 w-7 object-contain'}
+          onError={() => setFailed(true)}
+        />
       </div>
     )
   }
@@ -238,6 +246,8 @@ interface ConnectorConnectControlsProps {
   error: string
   onConnect: () => void
   onCancel: () => void
+  /** The one action of its surface (the details panel): filled, not outlined. */
+  primary?: boolean
 }
 
 function ConnectorConnectControls({
@@ -246,7 +256,8 @@ function ConnectorConnectControls({
   connecting,
   error,
   onConnect,
-  onCancel
+  onCancel,
+  primary = false
 }: Readonly<ConnectorConnectControlsProps>): ReactElement {
   const byoBlocked = entry.oauthClient === 'byo' && !byoReady
   const isAuthorizing = connecting && entry.auth === 'oauth'
@@ -265,7 +276,11 @@ function ConnectorConnectControls({
                 ? 'Opens your browser to sign in'
                 : undefined
           }
-          className="flex h-7 items-center gap-1 rounded-md border border-neutral-700 px-3 text-xs text-neutral-200 transition-all duration-150 hover:border-green-500 hover:text-green-500 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-700 disabled:hover:text-neutral-200"
+          className={`flex items-center gap-1 rounded-md border px-3 text-xs transition-all duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 ${
+            primary
+              ? 'h-8 border-transparent bg-green-500 text-neutral-950 hover:bg-green-400'
+              : 'h-7 border-neutral-700 text-neutral-200 hover:border-green-500 hover:text-green-500 disabled:hover:border-neutral-700 disabled:hover:text-neutral-200'
+          }`}
         >
           {connecting ? (
             <>
@@ -567,7 +582,7 @@ export function ConnectorsScreen(): ReactElement {
     }
   }
 
-  const connectControls = (entry: CatalogEntry): ReactElement => (
+  const connectControls = (entry: CatalogEntry, primary = false): ReactElement => (
     <ConnectorConnectControls
       entry={entry}
       byoReady={Boolean(byoReady[entry.id])}
@@ -575,6 +590,7 @@ export function ConnectorsScreen(): ReactElement {
       error={errorFor[entry.id] ?? ''}
       onConnect={() => onConnect(entry)}
       onCancel={() => void cancelConnect(entry.id)}
+      primary={primary}
     />
   )
 
@@ -1555,7 +1571,7 @@ export function ConnectorsScreen(): ReactElement {
                 <IconCircleCheck className="h-3.5 w-3.5" /> Connected
               </span>
             ) : (
-              connectControls(aboutFor)
+              connectControls(aboutFor, true)
             )}
           </ConnectorAboutPanel>
         )}
