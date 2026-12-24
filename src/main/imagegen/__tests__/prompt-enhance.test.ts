@@ -84,7 +84,9 @@ describe('enhancePrompt - gate → run → clean → fallback (injected model)',
       hasReferenceImage: true,
       chat
     })
-    expect(out).toBe('Keep the diagram layout; replace model names with role labels')
+    expect(out).toBe(
+      'Make the labels generic. Keep the diagram layout; replace model names with role labels'
+    )
     expect(chat.mock.calls[0]![0]).toMatch(/inspect the attached reference image/i)
   })
 
@@ -112,5 +114,16 @@ describe('enhancePrompt - gate → run → clean → fallback (injected model)',
     const chat = vi.fn(async () => 'x')
     expect(await enhancePrompt('   ', { enabled: true, chat })).toBe('   ')
     expect(chat).not.toHaveBeenCalled()
+  })
+
+  it("keeps the person's request when the model only describes the attached picture", async () => {
+    const described = await enhancePrompt('a red bicycle in deep snow, ', {
+      enabled: true,
+      hasReferenceImage: true,
+      chat: async () => 'A red bicycle parked against a blue brick wall.'
+    })
+    expect(described).toBe(
+      'a red bicycle in deep snow. A red bicycle parked against a blue brick wall.'
+    )
   })
 })

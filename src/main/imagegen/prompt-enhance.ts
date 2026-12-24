@@ -81,6 +81,13 @@ export interface EnhanceDeps {
   onText?: (text: string) => void
 }
 
+/** A small model often describes the attached picture and loses the change that was asked for, so
+ *  the person's own words always lead. */
+function keepRequest(request: string, enhanced: string): string {
+  if (enhanced.toLowerCase().includes(request.toLowerCase())) return enhanced
+  return `${request.replace(/[\s.,;]+$/, '')}. ${enhanced}`
+}
+
 /** Gate → build → run → clean → fall back. The orchestration, dependency-injected
  *  so it's testable without Electron/queue. Returns the original prompt unchanged
  *  when disabled, empty, or on any failure (best-effort — never blocks generation). */
@@ -93,7 +100,8 @@ export async function enhancePrompt(userPrompt: string, deps: EnhanceDeps): Prom
       buildEnhancePrompt(userPrompt, deps.hasReferenceImage === true),
       deps.onText ?? (() => undefined)
     )
-    return cleanEnhancedPrompt(raw, userPrompt)
+    const enhanced = cleanEnhancedPrompt(raw, userPrompt)
+    return deps.hasReferenceImage ? keepRequest(userPrompt.trim(), enhanced) : enhanced
   } catch {
     return userPrompt
   }
