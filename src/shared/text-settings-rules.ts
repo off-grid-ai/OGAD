@@ -71,8 +71,16 @@ export function speculativeOptions(
       label: s.supportsMtp === false ? 'MTP · Not supported by this model' : 'MTP',
       disabled: s.supportsMtp === false
     },
-    { value: 'draft', label: 'Draft model', disabled: !s.compatibleDraftModels?.length },
-    { value: 'dflash', label: 'Draft head', disabled: !s.compatibleDflashModels?.length }
+    {
+      value: 'draft',
+      label: s.compatibleDraftModels?.length ? 'Draft model' : 'Draft model · None fits this model',
+      disabled: !s.compatibleDraftModels?.length
+    },
+    {
+      value: 'dflash',
+      label: s.compatibleDflashModels?.length ? 'Draft head' : 'Draft head · None fits this model',
+      disabled: !s.compatibleDflashModels?.length
+    }
   ]
 }
 
@@ -80,7 +88,11 @@ export function speculativePatch<T extends TextRuleSettings>(s: TextRuleSettings
   const next = { ...s, ...patch }
   const mode = next.speculativeDecoding ?? 'off'
   if (speculativeOptions(s).find((option) => option.value === mode)?.disabled) {
-    return { ...patch, speculativeDecoding: 'off' }
+    // Only a choice made now is refused. Saving another setting leaves an earlier choice alone:
+    // this model skips it, and the next model that supports it uses it.
+    return patch.speculativeDecoding === undefined
+      ? patch
+      : { ...patch, speculativeDecoding: 'off' }
   }
   const drafts =
     mode === 'draft'

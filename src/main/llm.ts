@@ -557,14 +557,8 @@ export class LLMService {
     } catch {
       /* defaults */
     }
-    if (!this.speculativeModeSupported(this.speculativeDecoding, this.draftModel)) {
-      this.speculativeDecoding = 'off'
-      try {
-        this.persist()
-      } catch (error) {
-        console.error('[LLMService] could not save the corrected speculative setting:', error)
-      }
-    }
+    // A speculative mode the active model cannot use stays saved: launchArgsFor leaves it out for
+    // this model, and it applies again with a model that supports it.
   }
 
   /** Subscribe to process-lifecycle invalidations. This does not define health
