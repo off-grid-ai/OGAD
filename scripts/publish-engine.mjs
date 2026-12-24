@@ -6,7 +6,7 @@
 //   node scripts/publish-engine.mjs --platform linux|win32 --pack resources/performance-packs.json
 //
 // The folder comes from scripts/stage-engines.mjs or scripts/stage-llama-engine.mjs and holds
-// engine.json ({id, version, minApp?, smokeTest, requires?}) beside the files the engine runs. `--index v2`
+// engine.json ({id, version, minApp?, smokeTest, requires?, skipOn?}) beside the files the engine runs. `--index v2`
 // (the default) writes index-v2.json, which current apps read; `--index legacy` writes index.json,
 // which apps before every engine was updatable read and which should only ever list llama-cuda. Each file is uploaded once under its SHA-256 and never changes;
 // the index for the platform is rewritten with this release in place of the engine's previous one,
@@ -245,6 +245,7 @@ const release = {
     ? { minAppVersion: values['min-app'] || engine.minApp }
     : {}),
   ...(engine.requires ? { requires: engine.requires } : {}),
+  ...(engine.skipOn ? { skipOn: engine.skipOn } : {}),
   smokeTest: engine.smokeTest,
   files: files.map(({ full: _full, ...file }) => file),
   ...(links.length ? { links } : {})

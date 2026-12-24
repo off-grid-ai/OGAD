@@ -149,8 +149,11 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
   function activeRoots(): string[] {
     const record = readRecord()
     if (!record) return []
-    return Object.values(record.engines)
-      .map((engine) => path.join(root(), engine.folder))
+    // A machine that gained the CUDA pack keeps its earlier engine beside the CUDA one, which leads.
+    const cudaFirst = ([id]: [string, unknown]): number => (id.endsWith('-cuda') ? 0 : 1)
+    return Object.entries(record.engines)
+      .sort((a, b) => cudaFirst(a) - cudaFirst(b))
+      .map(([, engine]) => path.join(root(), engine.folder))
       .filter((folder) => fs.existsSync(folder))
   }
 

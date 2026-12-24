@@ -245,6 +245,52 @@ describe('engine updates', () => {
     expect(requested.filter((url) => url === `/files/${sha(core)}`)).toHaveLength(1)
   })
 
+  it('gives each machine one of our engines, and the CUDA one leads once its pack arrives', async () => {
+    const ours = (chip: 'cuda' | 'vulkan'): EngineRelease => {
+      const config = Buffer.from(JSON.stringify({ backend: chip, models: [] }))
+      const body = engineScript(chip)
+      const program = `engine/bin/llama${chip === 'cuda' ? '-cuda' : ''}/llama-server`
+      routes.set(`/files/${sha(config)}`, config)
+      routes.set(`/files/${sha(body)}`, body)
+      return {
+        id: `ogai-${chip}`,
+        version: 'b13705-ogai2',
+        smokeTest: program,
+        ...(chip === 'cuda' ? { requires: 'nvidia' } : { skipOn: 'nvidia' }),
+        files: [
+          { path: 'engine/engine.json', sha256: sha(config), size: config.length },
+          { path: program, sha256: sha(body), size: body.length, mode: 0o755 }
+        ]
+      }
+    }
+    const index = Buffer.from(
+      JSON.stringify({
+        schemaVersion: 1,
+        platform: 'linux',
+        engines: [ours('vulkan'), ours('cuda')]
+      })
+    )
+    routes.set('/index.json', index)
+    routes.set(
+      '/index.json.sig',
+      Buffer.from(sign(null, index, keys.privateKey).toString('base64'))
+    )
+    const pack = packBin
+    const chip = (): unknown =>
+      JSON.parse(fs.readFileSync(path.join(engineFolderDir()!, 'engine.json'), 'utf8')).backend
+
+    packBin = ''
+    expect((await updater().check()).installed).toEqual({ 'ogai-vulkan': 'b13705-ogai2' })
+    expect(chip()).toBe('vulkan')
+
+    packBin = pack
+    await updater().check()
+    expect(chip()).toBe('cuda')
+
+    fs.rmSync(path.join(dataDir, 'engines'), { recursive: true })
+    expect((await updater().check()).installed).toEqual({ 'ogai-cuda': 'b13705-ogai2' })
+  })
+
   it('refuses an index signed by another key and installs nothing', async () => {
     publish(
       [{ version: 'b11551', server: engineScript('b11551') }],

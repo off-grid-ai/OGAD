@@ -54,6 +54,8 @@ export interface EngineRelease {
   minAppVersion?: string
   /** Hardware the engine needs; machines without it skip the engine. */
   requires?: EngineRequirement
+  /** Hardware with a better engine of its own in this index; machines that run that one skip this. */
+  skipOn?: EngineRequirement
   /** The executable used to check the engine starts, relative to the bin root. */
   smokeTest: string
   files: EngineFile[]
@@ -170,6 +172,7 @@ function parseRelease(value: unknown): EngineRelease | null {
   if (typeof release.version !== 'string' || !SAFE_VERSION.test(release.version)) return null
   if (release.minAppVersion !== undefined && typeof release.minAppVersion !== 'string') return null
   if (release.requires !== undefined && release.requires !== 'nvidia') return null
+  if (release.skipOn !== undefined && release.skipOn !== 'nvidia') return null
   if (!safeEnginePath(release.smokeTest)) return null
   if (!Array.isArray(release.files) || release.files.length === 0) return null
   const files = release.files.map(parseFile)
@@ -184,6 +187,7 @@ function parseRelease(value: unknown): EngineRelease | null {
     version: release.version,
     ...(release.minAppVersion ? { minAppVersion: release.minAppVersion } : {}),
     ...(release.requires ? { requires: release.requires } : {}),
+    ...(release.skipOn ? { skipOn: release.skipOn } : {}),
     smokeTest: release.smokeTest,
     files: files as EngineFile[],
     ...(links.length ? { links: links as EngineLink[] } : {})
@@ -242,7 +246,7 @@ export function enginesToInstall(
     (engine) =>
       installed[engine.id] !== engine.version &&
       (!engine.minAppVersion || appVersionAtLeast(appVersion, engine.minAppVersion)) &&
-      (machine.nvidia || !engineNeedsNvidia(engine))
+      (machine.nvidia ? engine.skipOn !== 'nvidia' : !engineNeedsNvidia(engine))
   )
 }
 
