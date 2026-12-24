@@ -12,7 +12,9 @@ describe('the installed models Lemonade is told about', () => {
       { id: 'org/chat', kind: 'text', files: [file('chat-Q4.gguf')] },
       { id: 'org/see', kind: 'vision', files: [file('see.gguf'), file('mmproj-see.gguf')] },
       { id: 'whisper-base', kind: 'transcription', files: [file('ggml-base.bin')] },
-      { id: 'dream', kind: 'image', files: [file('dream.safetensors')] }
+      { id: 'dream', kind: 'image', files: [file('dream.safetensors')] },
+      { id: 'search', kind: 'embedding', files: [file('search.gguf')] },
+      { id: 'kokoro', kind: 'voice', files: [file('kokoro.gguf'), file('mmproj-kokoro.gguf')] }
     ])
     expect(out).toMatchObject({
       'org/chat': { recipe: 'llamacpp', checkpoint: '/m/chat-Q4.gguf' },
@@ -22,7 +24,9 @@ describe('the installed models Lemonade is told about', () => {
         checkpoints: { main: '/m/see.gguf', mmproj: '/m/mmproj-see.gguf' }
       },
       'whisper-base': { recipe: 'whispercpp', checkpoint: '/m/ggml-base.bin' },
-      dream: { recipe: 'sd-cpp', checkpoint: '/m/dream.safetensors' }
+      dream: { recipe: 'sd-cpp', checkpoint: '/m/dream.safetensors' },
+      search: { recipe: 'llamacpp', labels: ['custom', 'embeddings'] },
+      kokoro: { recipe: 'llamacpp', labels: ['custom', 'tts'] }
     })
   })
 
@@ -49,6 +53,14 @@ describe('starting Lemonade', () => {
       () => dir
     )
     expect(await running.ensure()).toBeUndefined()
+  })
+
+  it('finds the search and voice models that ship beside the engines', () => {
+    const models = [{ id: 'search', kind: 'embedding', files: ['search.gguf'] }]
+    fs.writeFileSync(path.join(dir, 'engine.json'), JSON.stringify({ backend: 'vulkan', models }))
+    expect(engineFolder(dir)?.models[0]?.files[0]?.path).toBe(
+      path.join(dir, 'models', 'search.gguf')
+    )
   })
 
   it('says so and carries on when lemond cannot start', async () => {

@@ -20,20 +20,31 @@ export interface HostModel {
 export interface EngineFolder {
   dir: string
   backend: string
+  /** Models that ship with the engines: search and voice in the form our core runs. */
+  models: HostModel[]
 }
 
 const FIRST_PORT = 13_620
 const READY_TRIES = 100
 const READY_WAIT_MS = 200
 
-/** `engine.json` names the chip ({"backend": "vulkan"}); without it this build carries no engine folder. */
+/** `engine.json` names the chip ({"backend": "vulkan"}) and the models beside it; without it this build carries no engine folder. */
 export function engineFolder(dir: string | null | undefined): EngineFolder | null {
   if (!dir) return null
   try {
-    const { backend } = JSON.parse(fs.readFileSync(path.join(dir, 'engine.json'), 'utf8')) as {
+    const { backend, models = [] } = JSON.parse(
+      fs.readFileSync(path.join(dir, 'engine.json'), 'utf8')
+    ) as {
       backend?: unknown
+      models?: { id: string; kind: string; files: string[] }[]
     }
-    return typeof backend === 'string' ? { dir, backend } : null
+    if (typeof backend !== 'string') return null
+    const own = models.map(({ id, kind, files }) => ({
+      id,
+      kind,
+      files: files.map((name) => ({ name, path: path.join(dir, 'models', name) }))
+    }))
+    return { dir, backend, models: own }
   } catch {
     return null
   }
@@ -58,6 +69,11 @@ export function lemonadeModels(models: readonly HostModel[]): Record<string, unk
         const checkpoints = { main: main.path, mmproj: projector.path }
         add(id, 'llamacpp', ['vision'], { checkpoints })
       } else add(id, 'llamacpp', [], { checkpoint: main.path })
+    } else if (kind === 'embedding' && main.name.endsWith('.gguf')) {
+      add(id, 'llamacpp', ['embeddings'], { checkpoint: main.path })
+    } else if (kind === 'voice' && main.name.endsWith('.gguf') && projector) {
+      const checkpoints = { main: main.path, mmproj: projector.path }
+      add(id, 'llamacpp', ['tts'], { checkpoints })
     } else if (kind === 'transcription' && /^ggml-.*\.bin$/.test(path.basename(main.name))) {
       add(id, 'whispercpp', ['transcription'], { checkpoint: main.path })
     } else if (kind === 'image' && /\.(gguf|safetensors)$/.test(main.name)) {
@@ -110,7 +126,11 @@ export class LemonadeProcess {
     return this.starting.runExclusive(async () => {
       const folder = this.folder()
       if (!folder || this.broken) return undefined
-      const models = JSON.stringify(lemonadeModels(await this.installed()), null, 2)
+      const models = JSON.stringify(
+        lemonadeModels([...folder.models, ...(await this.installed())]),
+        null,
+        2
+      )
       if (this.host && this.child?.exitCode === null) {
         // Lemonade reads its model list at start. A job in progress is never cut for a new model.
         if (models === this.models || (await this.busy())) return this.host
