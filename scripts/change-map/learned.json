@@ -29,7 +29,7 @@
     },
     {
       "match": "connector-about",
-      "kind": "SSOT",
+      "kind": "DRY",
       "why": "Desktop's file only draws the details panel; the words live once in @offgrid/features.",
       "at": "2026-12-24"
     }
