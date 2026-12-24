@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { Mutex } from 'async-mutex'
-import { pickFreePort } from '../free-port'
+import { engineCanListen, pickFreePort } from '../free-port'
 import { reapOrphanEngines } from '../kill-orphan-port'
 import { engineSpawnEnv } from '../llm/spawn-env'
 import { exe } from '../runtime-env'
@@ -232,7 +232,7 @@ export class LemonadeProcess {
     // A crashed app leaves lemond running, and lemond its engines: those are orphans only once it is gone.
     const ours = (command: string): boolean => command.startsWith(folder.dir + path.sep)
     if (reapOrphanEngines(ours) > 0) reapOrphanEngines(ours)
-    const port = await pickFreePort(FIRST_PORT)
+    const port = await pickFreePort(FIRST_PORT, engineCanListen)
     if (port === null) return undefined
     const key = randomBytes(24).toString('hex')
     const work = this.workDir()
