@@ -1,4 +1,4 @@
-// Keeps the inference engines (llama.cpp, Prism, stable-diffusion.cpp, whisper.cpp) current between
+// Keeps the inference engines (llama.cpp, stable-diffusion.cpp, whisper.cpp) current between
 // app releases, on macOS, Linux and Windows.
 //
 // The runtime store publishes a signed engine index per platform (see src/shared/engine-updates.ts).

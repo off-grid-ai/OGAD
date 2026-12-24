@@ -43,19 +43,16 @@ function hasLinuxGpuDevice(): boolean {
 /** Scan paths here; ordering and fallback belong to the shared policy. */
 function scanEngineCandidates(
   modality: BackendModality,
-  binaryName?: string,
-  prism = false
+  binaryName?: string
 ): EngineCandidate[] {
   if (modality === 'tts' || modality === 'embeddings') return []
   const platform = process.platform
   const native = platform === 'darwin' ? 'metal' : 'vulkan'
   const llama = ['llm', 'grounding', 'decision'].includes(modality)
-  const prefix = prism ? 'llama-prism' : 'llama'
   const folders: [string, NativeBackend][] = []
   if (llama) {
-    if (platform === 'win32' || platform === 'linux') folders.push([`${prefix}-cuda`, 'cuda'])
-    folders.push([prefix, native], [`${prefix}-cpu`, 'cpu'])
-    if (!prism) folders.push(['', native])
+    if (platform === 'win32' || platform === 'linux') folders.push(['llama-cuda', 'cuda'])
+    folders.push(['llama', native], ['llama-cpu', 'cpu'], ['', native])
   } else if (modality === 'image' || modality === 'video') {
     // Video runs on the image engine (stable-diffusion.cpp's sd-cli).
     folders.push(['sd-cuda', 'cuda'], ['sd', native], ['sd-cpu', 'cpu'])
@@ -121,10 +118,9 @@ function scanEngineCandidates(
 
 export async function engineCandidates(
   modality: BackendModality,
-  binaryName?: string,
-  prism = false
+  binaryName?: string
 ): Promise<EngineCandidate[]> {
-  return probeCandidates(modality, scanEngineCandidates(modality, binaryName, prism))
+  return probeCandidates(modality, scanEngineCandidates(modality, binaryName))
 }
 
 function hasNvidiaDriver(platform: NodeJS.Platform): boolean {
@@ -225,7 +221,6 @@ export async function nativeLadder(
   modality: BackendModality,
   binaryName?: string,
   preference = getBackendPreference(modality),
-  prism = false,
   /** false: the ladder as planned before any build failed: neither this session's demotions nor a build that failed
    * its start probe with its driver present count, so a CUDA build that will not start reports as "planned CUDA". */
   withDemotion = true
@@ -234,8 +229,8 @@ export async function nativeLadder(
   if (!withDemotion) facts.demoted = {}
   const candidates =
     preference === 'cpu'
-      ? scanEngineCandidates(modality, binaryName, prism)
-      : await engineCandidates(modality, binaryName, prism)
+      ? scanEngineCandidates(modality, binaryName)
+      : await engineCandidates(modality, binaryName)
   // The planned view counts a build that failed its own start probe with its driver present (probe-failed) as
   // planned; a chip the probe found missing (no Vulkan device) stays out, so a CPU-only box never reads "planned Vulkan".
   facts.engines[modality] = withDemotion

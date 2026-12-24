@@ -7,7 +7,7 @@
 // app runs, so the index must carry a valid signature from the publishing key before any file is
 // trusted.
 //
-// `index-v2.json` lists every engine (llama.cpp, Prism, stable-diffusion.cpp, whisper.cpp) for
+// `index-v2.json` lists every engine (llama.cpp, stable-diffusion.cpp, whisper.cpp) for
 // macOS, Linux and Windows. Apps before it read `index.json`, which only ever lists the CUDA chat
 // engine, because they install whatever their index lists on an NVIDIA machine.
 //

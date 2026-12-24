@@ -32,7 +32,7 @@ export function acceleratorForEngine(i: EngineAcceleratorInput): EngineAccelerat
   if (i.platform === 'darwin') return 'Metal'
   if (i.platform === 'win32' || i.platform === 'linux') {
     if (engineDir.endsWith('-cuda')) return 'CUDA'
-    if (engineDir === 'llama' || engineDir === 'llama-prism') return 'Vulkan'
+    if (engineDir === 'llama') return 'Vulkan'
   }
   return null
 }

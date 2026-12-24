@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { modelStartupQuietLimit, startupStalled } from '../startup-timeout'
 
-it.each(['llama', 'llama-cpu', 'llama-cuda', 'llama-prism', 'llama-prism-cuda'])(
+it.each(['llama', 'llama-cpu', 'llama-cuda'])(
   'allows %s to load from a slow drive without output for several minutes',
   (engine) => {
     const quietLimit = modelStartupQuietLimit(engine)

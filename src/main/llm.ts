@@ -1688,12 +1688,12 @@ export class LLMService {
       this.mmProjPath = ''
     }
 
-    // Bonsai 2 and 2.5's packed ternary weights require PrismML's llama.cpp fork. Never
-    // fall through to the stock server: it may accept a Q2_0 pack but produce
-    // incorrect output without the fork's Hadamard activation runtime.
-    const requiresPrism = /^Ternary-Bonsai-2(?:\.\d+)?-\d+B-(?!mmproj).+\.gguf$/i.test(
-      path.basename(this.modelPath)
-    )
+    // Bonsai's PQ2_0 packs ran only on PrismML's llama.cpp fork, which is retired. llama.cpp reads the PTQ1_0 packs.
+    if (/^Ternary-Bonsai-2(?:\.\d+)?-\d+B-PQ2_0/i.test(path.basename(this.modelPath))) {
+      throw new Error(
+        'This Bonsai file uses a retired format. Download Bonsai 2 again from the Models screen: the new file is smaller.'
+      )
+    }
     // Try CUDA on NVIDIA, Vulkan on other GPUs, then the CPU-only engine.
     // macOS has its own Metal engines, so the absent CUDA/Vulkan paths are skipped.
     const roots = binRoots()
@@ -1704,18 +1704,18 @@ export class LLMService {
       ? ogaiEServer
         ? [{ path: ogaiEServer, backend: 'cpu', cpuOnly: true }]
         : []
-      : await nativeLadder('llm', undefined, getBackendPreference('llm'), requiresPrism)
+      : await nativeLadder('llm', undefined, getBackendPreference('llm'))
     // OGAI-E: replies are reported against the plan before any demotion this session, so a backend that
     // failed earlier still shows as the plan ("Vulkan, planned CUDA") instead of dropping out silently.
     const plan = ogaiEPack
       ? serverPaths
-      : await nativeLadder('llm', undefined, getBackendPreference('llm'), requiresPrism, false)
+      : await nativeLadder('llm', undefined, getBackendPreference('llm'), false)
     this.plannedBackend = plan[0] ? (plan[0].cpuOnly ? 'cpu' : plan[0].backend) : undefined
     this.backendFallbackReason =
       serverPaths[0]?.cpuOnly && this.recoveryModel && this.hasDeviceFault()
         ? 'The GPU stopped responding.'
         : undefined
-    const candidates = ogaiEPack ? [] : await engineCandidates('llm', undefined, requiresPrism)
+    const candidates = ogaiEPack ? [] : await engineCandidates('llm')
     const firstGpu = candidates.find((candidate) => candidate.backend !== 'cpu')
     if (
       !ogaiEPack &&
@@ -1730,11 +1730,6 @@ export class LLMService {
       if (ogaiEPack) {
         throw new Error(
           'This model is an OGAI-E pack and needs the OGAI-E engine, which is missing from this build.'
-        )
-      }
-      if (requiresPrism) {
-        throw new Error(
-          'Bonsai 2 requires the bundled Prism llama.cpp engine, which is missing from this build.'
         )
       }
       throw new Error(`No chat engine is installed. Searched: ${roots.join(', ')}`)
@@ -1781,7 +1776,7 @@ export class LLMService {
       // The ladder ranks engines by what they were built for; this probe asks the engine itself.
       const backend = engineDir.endsWith('-cuda')
         ? 'CUDA'
-        : engineDir === 'llama' || engineDir === 'llama-prism'
+        : engineDir === 'llama'
           ? 'Vulkan'
           : null
       if (!cpuOnly && (process.platform === 'win32' || process.platform === 'linux') && backend) {

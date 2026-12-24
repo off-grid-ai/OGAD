@@ -87,10 +87,10 @@ describe('engineSpawnEnv', () => {
     it('adds the shared CUDA runtime for a CUDA server', () => {
       const env = engineSpawnEnv({
         platform: 'linux',
-        binDir: '/opt/off-grid/bin/llama-prism-cuda',
+        binDir: '/opt/off-grid/bin/llama-cuda',
         currentEnv: { LD_LIBRARY_PATH: '/usr/local/lib' }
       })
-      expect(env.LD_LIBRARY_PATH).toBe('/opt/off-grid/bin/llama-prism-cuda:/opt/off-grid/bin/cuda-runtime:/usr/local/lib')
+      expect(env.LD_LIBRARY_PATH).toBe('/opt/off-grid/bin/llama-cuda:/opt/off-grid/bin/cuda-runtime:/usr/local/lib')
     })
     it('finds co-located shared libraries without changing macOS or Windows settings', () => {
       const env = engineSpawnEnv({
