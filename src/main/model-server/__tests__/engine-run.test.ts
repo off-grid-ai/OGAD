@@ -158,6 +158,34 @@ describe('POST /v1/run', () => {
     expect((json.error as { type: string }).type).toBe('engine_pin_not_met')
   })
 
+  it('names an earlier engine that did not start, even when the next one uses the same card', async () => {
+    const chat = async (_req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
+      await recordAIRequest({ modality: 'text', source: 'engine-run test' }, async (log) => {
+        log.update({ backend: 'CUDA', metrics: { takeover: 'The first engine did not start.' } })
+        return { ok: true }
+      })
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end('{"ok":true}')
+    }
+    const d = deps({ handlers: { ...deps().handlers, chat } })
+    const { json } = await call('/v1/run', { type: 'chat', input: { messages: [] } }, d)
+    expect(json.ran_on).toMatchObject({
+      runtime: 'llama.cpp',
+      device: 'cuda',
+      fallback_from: [
+        { runtime: 'llama.cpp', device: 'cuda', reason: 'The first engine did not start.' }
+      ]
+    })
+    // A pin on llama.cpp and this card is still met.
+    server?.close()
+    const pinned = await call(
+      '/v1/run',
+      { type: 'chat', engine: 'llama.cpp', device: 'cuda', input: { messages: [] } },
+      d
+    )
+    expect(pinned.status).toBe(200)
+  })
+
   it('says a known type has no desktop engine yet, and rejects an unknown one', async () => {
     expect((await call('/v1/run', { type: 'rerank', input: {} }, deps())).status).toBe(501)
     expect((await call('/v1/run', { type: 'nonsense', input: {} }, deps())).status).toBe(400)

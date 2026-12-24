@@ -1,13 +1,6 @@
 /** Live model placement. Availability and model selection are separate from residency. */
 export type RuntimeId =
-  | 'chat'
-  | 'image'
-  | 'video'
-  | 'speech'
-  | 'transcription'
-  | 'embeddings'
-  | 'grounding'
-  | 'decision'
+  'chat' | 'image' | 'video' | 'speech' | 'transcription' | 'embeddings' | 'grounding' | 'decision'
 export interface RuntimeBackend {
   id: RuntimeId
   model?: string
@@ -16,6 +9,8 @@ export interface RuntimeBackend {
   device?: string
   detail?: string
   fallbackReason?: string
+  /** Why an earlier engine did not start, when this one took over from it. */
+  takeover?: string
   lastError?: string
   /** Layers on the GPU and in the model, when the engine reports them. */
   gpuLayers?: number

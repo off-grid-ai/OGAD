@@ -302,8 +302,13 @@ class WhisperCliTranscription implements TranscriptionService {
                   } catch (error) {
                     lastError = error
                     if (opts.signal?.aborted || index === binaries.length - 1) throw error
+                    log.update({
+                      metrics: {
+                        takeover: `An earlier engine failed: ${error instanceof Error ? error.message.slice(0, 300) : String(error)}`
+                      }
+                    })
                     console.warn(
-                      `[transcription] Whisper runtime failed; retrying ${binaries[index + 1]}`,
+                      `[transcription] Whisper runtime failed; retrying ${binaries[index + 1]?.path}`,
                       error
                     )
                   }

@@ -33,7 +33,7 @@ export function beginRuntimeBackend(
   model: string
 ): {
   recordRequest: (request?: ReturnType<typeof currentAIRequest>) => void
-  ready: (backend?: string, device?: string, detail?: string) => void
+  ready: (backend?: string, device?: string, detail?: string, takeover?: string) => void
   observe: (chunk: string, loaded?: boolean) => void
   stop: () => void
   fail: (error: unknown) => void
@@ -100,11 +100,12 @@ export function beginRuntimeBackend(
     recordRequest: (request = currentAIRequest()): void => {
       request?.useRuntime(record)
     },
-    ready: (backend?: string, device?: string, detail?: string): void => {
+    ready: (backend?: string, device?: string, detail?: string, takeover?: string): void => {
       update({
         state: 'loaded',
         loadingSince: undefined,
         lastError: undefined,
+        takeover,
         ...(backend ? { backend } : {}),
         ...(device ? { device } : {}),
         ...(detail ? { detail, fallbackReason: detail } : { fallbackReason: undefined })
@@ -175,7 +176,9 @@ export function parseNativeBackend(
   }
   // New sd.cpp releases report the selected Metal device during context
   // allocation. Device enumeration alone does not confirm a loaded backend.
-  const metalDevice = /ggml_metal_init:\s*picking default device:\s*([^\r\n]+)/i.exec(output)?.[1]?.trim()
+  const metalDevice = /ggml_metal_init:\s*picking default device:\s*([^\r\n]+)/i
+    .exec(output)?.[1]
+    ?.trim()
   if (metalDevice && /ggml_metal_init:\s*allocating\b/i.test(output)) selected.add('Metal')
   const used = allocated.size ? allocated : selected
   for (const failed of output.matchAll(

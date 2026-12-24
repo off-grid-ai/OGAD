@@ -6,6 +6,7 @@ import {
   recordAIRequest,
   setAIRequestSink,
   snapshotAIValue,
+  withRanOnCapture,
   withoutAIRequestLog
 } from '../ai-request-log'
 import type { AIRequestRecord } from '../../shared/ai-request-log'
@@ -20,6 +21,34 @@ function capture(): AIRequestRecord[] {
   setAIRequestSink((row) => rows.push(structuredClone(row)))
   return rows
 }
+describe('an engine that took over', () => {
+  const engine = (id: 'chat' | 'image', takeover: string): void =>
+    currentAIRequest()?.useRuntime({ id, state: 'loaded', takeover })
+
+  it('is named by the request it answered, even when it does not say its chip', async () => {
+    const records: { takeover?: string }[] = []
+    await withRanOnCapture(records, () =>
+      recordAIRequest({ modality: 'image', source: 'test' }, () =>
+        recordAIRequest({ modality: 'image', source: 'attempt' }, async () => {
+          engine('image', 'The first engine did not start.')
+        })
+      )
+    )
+    expect(records).toEqual([{ takeover: 'The first engine did not start.' }])
+  })
+
+  it('is not blamed on a picture when only its prompt used that engine', async () => {
+    const records: { takeover?: string }[] = []
+    await withRanOnCapture(records, () =>
+      recordAIRequest({ modality: 'image', source: 'test' }, () =>
+        recordAIRequest({ modality: 'text', source: 'prompt' }, async () => {
+          engine('chat', 'The first chat engine did not start.')
+        })
+      )
+    )
+    expect(records).toEqual([{}])
+  })
+})
 describe('AI request recording does not own inference', () => {
   it('keeps nothing of work run without the log, nested requests and audio included', async () => {
     const rows = capture()

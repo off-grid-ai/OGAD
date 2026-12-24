@@ -70,6 +70,8 @@ export interface RanOnRecord {
   model?: string
   /** The engine by name, when the path logs it (tts: onnxruntime or executorch). */
   engine?: string
+  /** Why an earlier engine did not do the work, when another one of the same kind took over. */
+  takeover?: string
 }
 
 export interface EngineRunDeps {
@@ -275,7 +277,17 @@ function innerRequest(
 
 function ranOnFor(step: RouteStep, records: RanOnRecord[]): RanOn {
   const last = records.at(-1)
-  return engineRanOn(step, last?.backend, undefined, last?.engine)
+  return engineRanOn(step, last?.backend, undefined, last?.engine, last?.takeover)
+}
+
+/** A pin names a runtime and a device: another build of that runtime on that device still meets it. */
+function pinMissed(plan: RoutePlan, ran: RanOn): boolean {
+  return (
+    !plan.allowFallbacks &&
+    ran.fallback_from.some(
+      ({ runtime, device }) => runtime !== ran.runtime || device !== ran.device
+    )
+  )
 }
 
 /**
@@ -323,7 +335,7 @@ function reportingResponse(
     // Audio and streams: say where it ran when the engine has already reported it (a finished voice
     // clip has), and refuse a pin that moved, exactly as a JSON reply does.
     const ran = ranOn()
-    if (!plan.allowFallbacks && ran.fallback_from.length && status < 400) {
+    if (pinMissed(plan, ran) && status < 400) {
       held = { status: 409, headers: { 'content-type': 'application/json' } }
       refused = true
       chunks.push(Buffer.from(JSON.stringify(pinMoved(step, ran))))
@@ -350,7 +362,7 @@ function reportingResponse(
     } catch {
       body = { raw: Buffer.concat(chunks).toString('utf8') }
     }
-    if (!plan.allowFallbacks && ran.fallback_from.length && status < 400) {
+    if (pinMissed(plan, ran) && status < 400) {
       status = 409
       body = pinMoved(step, ran)
     }

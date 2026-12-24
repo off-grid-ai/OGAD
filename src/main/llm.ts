@@ -327,6 +327,8 @@ export class LLMService {
   /** When the current engine started loading, for the first-load notice. */
   private loadingSince: number | undefined
   private backendFallbackReason: string | undefined
+  /** Why an earlier engine did not start, when the running one took over from it. */
+  private engineTakeover: string | undefined
   /** The backend the ladder put first for the loaded model (OGAI-E: the plan a reply is reported against). */
   private plannedBackend: string | undefined
   // A model selection is durable as soon as the manager writes active-model.json, but
@@ -746,6 +748,7 @@ export class LLMService {
       device: placement?.device,
       detail: this.lastError() ?? this.backendFallbackReason,
       fallbackReason: this.backendFallbackReason,
+      ...(this.engineTakeover ? { takeover: this.engineTakeover } : {}),
       lastError: this.lastError() ?? undefined,
       ...(placement && this.offloadedLayers
         ? { gpuLayers: this.offloadedLayers.gpu, totalLayers: this.offloadedLayers.total }
@@ -1814,6 +1817,8 @@ export class LLMService {
     serverPaths: Awaited<ReturnType<typeof nativeLadder>>,
     generation = this.launchGeneration
   ): Promise<boolean> {
+    let failed: string | undefined
+    this.engineTakeover = undefined
     for (const { path: serverPath, cpuOnly, backend: ladderBackend } of serverPaths) {
       if (generation !== this.launchGeneration) return false
       this.currentBackend = cpuOnly ? 'cpu' : ladderBackend
@@ -1824,6 +1829,7 @@ export class LLMService {
         if (this.placedGpuLayers() === 0) continue
         if (!(await gpuDeviceAvailable(serverPath, backend, process.platform))) {
           this.backendFallbackReason = `${backend} did not report a usable device. Another engine was selected.`
+          failed = this.backendFallbackReason
           console.warn(
             `[LLMService] no usable ${backend} device for ${serverPath}; trying next engine`
           )
@@ -1847,6 +1853,7 @@ export class LLMService {
         const launchedWith = { settings: this.getSettings(), explicit: new Set(this.userExplicit) }
         if (await this.launchServer(serverPath, args)) {
           this.lastWorkingLaunch = launchedWith
+          this.engineTakeover = failed
           if (a > 0) {
             console.warn(`[LLMService] model loaded via fallback: ${at.reason}`)
           }
@@ -1877,9 +1884,11 @@ export class LLMService {
           const retriedWith = { settings: this.getSettings(), explicit: new Set(this.userExplicit) }
           if (await this.launchServer(serverPath, retryArgs)) {
             this.lastWorkingLaunch = retriedWith
+            this.engineTakeover = failed
             return true
           }
         }
+        failed = failure?.reason ?? 'The previous engine could not load the model.'
         // launchServer already tore its process down; free the port before any retry.
         await this.prepareModelPort()
         // Try CPU only for a memory failure; other failures move to the next engine.
@@ -3031,6 +3040,11 @@ export class LLMService {
 
   hasDeviceFault(): boolean {
     return this.deviceFaultAt !== null
+  }
+
+  /** Why an earlier engine did not start, when the running one took over from it. */
+  takeover(): string | undefined {
+    return this.engineTakeover
   }
 
   gpuBackend(): NativeBackend | undefined {
