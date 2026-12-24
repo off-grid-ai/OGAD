@@ -4,6 +4,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { Mutex } from 'async-mutex'
 import { pickFreePort } from '../free-port'
+import { reapOrphanEngines } from '../kill-orphan-port'
+import { engineSpawnEnv } from '../llm/spawn-env'
 import { exe } from '../runtime-env'
 import type { LemonadeHost } from './lemonade-host'
 
@@ -130,6 +132,9 @@ export class LemonadeProcess {
   }
 
   private async start(folder: EngineFolder, models: string): Promise<LemonadeHost | undefined> {
+    // A crashed app leaves lemond running, and lemond its engines: those are orphans only once it is gone.
+    const ours = (command: string): boolean => command.startsWith(folder.dir + path.sep)
+    if (reapOrphanEngines(ours) > 0) reapOrphanEngines(ours)
     const port = await pickFreePort(FIRST_PORT)
     if (port === null) return undefined
     const key = randomBytes(24).toString('hex')
@@ -147,7 +152,16 @@ export class LemonadeProcess {
       ['--port', String(port), '--host', '127.0.0.1', '--no-broadcast', cache, config],
       {
         cwd: folder.dir,
-        env: { ...process.env, LEMONADE_API_KEY: key, LLAMA_API_KEY: key },
+        env: {
+          ...process.env,
+          ...engineSpawnEnv({
+            platform: process.platform,
+            binDir: path.join(folder.dir, 'engines'),
+            currentEnv: process.env
+          }),
+          LEMONADE_API_KEY: key,
+          LLAMA_API_KEY: key
+        },
         stdio: ['ignore', log, log]
       }
     )
