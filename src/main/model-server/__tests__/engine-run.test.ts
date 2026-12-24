@@ -290,6 +290,11 @@ async function lemonade(): Promise<{
       recipe,
       recipe_options: { [`${recipe}_backend`]: 'vulkan' }
     }))
+    if (url === '/api/v1/audio/speech') {
+      res.writeHead(200, { 'content-type': 'audio/wav' })
+      res.end('RIFF')
+      return
+    }
     const replies: Record<string, unknown> = {
       '/api/v1/system-info': {
         recipes: { llamacpp: installed, 'sd-cpp': installed, whispercpp: installed }
@@ -355,6 +360,20 @@ describe('POST /v1/run on Lemonade', () => {
     expect(json).toMatchObject({ text: 'hello', ran_on: { device: 'vulkan' } })
     expect(seen[0]?.type).toMatch(/^multipart\/form-data; boundary=/)
     expect(seen[0]?.body).toContain('RIFF-audio')
+  })
+
+  it('speaks, and says on the headers which chip made the audio', async () => {
+    const { status, json } = await run({
+      type: 'tts',
+      model: 'llamacpp',
+      input: { input: 'hi', voice: 'af_heart' }
+    })
+    expect(status).toBe(200)
+    expect(json.headers).toMatchObject({
+      'content-type': 'audio/wav',
+      'x-ogai-ran-runtime': 'lemonade',
+      'x-ogai-ran-device': 'vulkan'
+    })
   })
 
   it('waits for a video to finish and links to the clip', async () => {

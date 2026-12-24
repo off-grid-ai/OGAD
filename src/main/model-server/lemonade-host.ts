@@ -18,6 +18,7 @@ const LEMONADE_ROUTES: Partial<Record<EngineType, string>> = {
   embed: '/api/v1/embeddings',
   image: '/api/v1/images/generations',
   stt: '/api/v1/audio/transcriptions',
+  tts: '/api/v1/audio/speech',
   video: '/api/v1/videos'
 }
 
@@ -85,6 +86,17 @@ async function loadedBackend(host: LemonadeHost, model: string): Promise<string 
   }
 }
 
+/** Where a reply without a JSON body ran, once the engine has said so; nothing is claimed before that. */
+export function ranHeaders(ran: EngineRanOn): Record<string, string> {
+  if (ran.device === 'unknown') return {}
+  const moved = ran.fallback_from[0]
+  return {
+    'x-ogai-ran-runtime': ran.runtime,
+    'x-ogai-ran-device': ran.device,
+    ...(moved ? { 'x-ogai-fallback-from': `${moved.runtime}/${moved.device}` } : {})
+  }
+}
+
 function send(res: http.ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' })
   res.end(JSON.stringify(body))
@@ -130,13 +142,7 @@ export async function runOnLemonade(
     })
     return
   }
-  const text = await upstream.text()
-  let body: Record<string, unknown>
-  try {
-    body = JSON.parse(text) as Record<string, unknown>
-  } catch {
-    body = { raw: text }
-  }
+  const reply = Buffer.from(await upstream.arrayBuffer())
   const backend = await loadedBackend(host, model)
   const ranOn: EngineRanOn = engineRanOn(step, backend, undefined, 'lemonade')
   if (pinned && upstream.ok && ranOn.fallback_from.length) {
@@ -148,6 +154,19 @@ export async function runOnLemonade(
       ran_on: ranOn
     })
     return
+  }
+  const contentType = upstream.headers.get('content-type') ?? ''
+  if (upstream.ok && contentType.startsWith('audio/')) {
+    // Audio has no JSON body to carry the record: the same headers our own voice replies use.
+    res.writeHead(200, { 'Content-Type': contentType, ...ranHeaders(ranOn) })
+    res.end(reply)
+    return
+  }
+  let body: Record<string, unknown>
+  try {
+    body = JSON.parse(reply.toString('utf8')) as Record<string, unknown>
+  } catch {
+    body = { raw: reply.toString('utf8') }
   }
   send(res, upstream.status, { ...body, ran_on: ranOn })
 }

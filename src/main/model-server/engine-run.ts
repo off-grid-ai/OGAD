@@ -29,7 +29,7 @@ import {
   type DesktopEngineType as DesktopType
 } from '@offgrid/models'
 
-import { lemonadeInfo, runOnLemonade, type LemonadeHost } from './lemonade-host'
+import { lemonadeInfo, ranHeaders, runOnLemonade, type LemonadeHost } from './lemonade-host'
 import type { EnginesReport } from '../../shared/engines-report'
 
 /** The model in every format this machine's engines read for the type: search is ONNX here, GGUF on Lemonade. */
@@ -249,17 +249,6 @@ function pinMoved(step: RouteStep, ran: RanOn): Record<string, unknown> {
       message: `Pinned to ${step.runtime} on ${step.device}, but it ran on ${ran.runtime} on ${ran.device}.`,
       type: 'engine_pin_not_met'
     }
-  }
-}
-
-/** Where a reply without a JSON body ran, once the engine has said so; nothing is claimed before that. */
-function ranHeaders(ran: RanOn): Record<string, string> {
-  if (ran.device === 'unknown') return {}
-  const moved = ran.fallback_from[0]
-  return {
-    'x-ogai-ran-runtime': ran.runtime,
-    'x-ogai-ran-device': ran.device,
-    ...(moved ? { 'x-ogai-fallback-from': `${moved.runtime}/${moved.device}` } : {})
   }
 }
 
