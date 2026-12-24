@@ -225,5 +225,8 @@ export async function runOnLemonade(
   } catch {
     body = { raw: reply.toString('utf8') }
   }
+  // Whisper puts each segment on its own line; our own reply is one line.
+  if (type === 'stt' && typeof body.text === 'string')
+    body.text = body.text.replace(/\s+/g, ' ').trim()
   send(res, upstream.status, { ...body, ...(upstream.ok ? request.notes : {}), ran_on: ranOn })
 }

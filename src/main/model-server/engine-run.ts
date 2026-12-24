@@ -442,6 +442,8 @@ export async function handleRun(
     }
     // Our own picture engine's settings, so a picture looks the same on either engine.
     let revised: Record<string, unknown> | undefined
+    // Text past the model's limit is cut, as our own search does, not refused.
+    if (type === 'embed') payload.truncate ??= true
     if (type === 'image' && model) {
       if (payload.input_references)
         return error(res, 501, 'Lemonade does not take input_references through /v1/run yet.')

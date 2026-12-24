@@ -1,8 +1,15 @@
+import { buildLaunchArgs } from '../../llm/settings-math'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { engineFolder, lemonadeModels, LemonadeProcess, type HostModel } from '../lemonade-process'
+import {
+  engineFolder,
+  lemonadeModels,
+  LemonadeProcess,
+  type HostModel,
+  lemonadeChatOptions
+} from '../lemonade-process'
 
 const file = (name: string): { name: string; path: string } => ({ name, path: `/m/${name}` })
 
@@ -78,5 +85,36 @@ describe('starting Lemonade', () => {
       () => path.join(dir, 'w')
     )
     expect(await running.ensure()).toBeUndefined()
+  })
+})
+
+describe("the app's chat settings on Lemonade", () => {
+  const argv = buildLaunchArgs({
+    modelPath: '/m/chat.gguf',
+    mmProjPath: '/m/mmproj.gguf',
+    port: 8439,
+    effectiveCtxSize: 16384,
+    gpuLayers: 'auto',
+    flashAttn: true,
+    kvCacheType: 'q8_0',
+    threads: undefined,
+    batchSize: undefined,
+    speculativeDecoding: 'dflash',
+    draftModelPath: '/my models/draft.gguf',
+    reportModelPlacement: true
+  })
+
+  it('hands the selected model its context, memory and draft settings', () => {
+    const { ctx_size, llamacpp_args } = lemonadeChatOptions(argv, true)
+    expect(ctx_size).toBe(16384)
+    expect(llamacpp_args).toContain('--cache-type-k q8_0 --cache-type-v q8_0')
+    expect(llamacpp_args).toContain('--spec-draft-model "/my models/draft.gguf"')
+    expect(llamacpp_args).not.toMatch(/8439|chat\.gguf|mmproj|--parallel/)
+  })
+
+  it("does not give another model the selected one's draft", () => {
+    const { llamacpp_args } = lemonadeChatOptions(argv, false)
+    expect(llamacpp_args).toContain('--cache-type-k q8_0')
+    expect(llamacpp_args).not.toContain('draft')
   })
 })

@@ -73,7 +73,7 @@ import {
   type EngineRunDeps
 } from './model-server/engine-run'
 import type { LemonadeHost } from './model-server/lemonade-host'
-import { engineFolder, LemonadeProcess } from './model-server/lemonade-process'
+import { engineFolder, LemonadeProcess, lemonadeChatOptions } from './model-server/lemonade-process'
 import { backendFacts } from './backend-facts'
 import { getBackendPreference, withRequestBackendPreference } from './backend-preferences'
 import { GATEWAY_HOST, GATEWAY_BIND_HOST, GATEWAY_PORT } from '../shared/ports'
@@ -1430,7 +1430,19 @@ const lemonade = new LemonadeProcess(
     })
     // A video pack is listed once, with its parts named.
     const others = models.filter((model) => model !== null).filter(({ kind }) => kind !== 'video')
-    return [...others, ...videos]
+    const argv = llm.hasTextModel() ? llm.launchArgs() : []
+    const chat = others.map((model) =>
+      argv.length && (model.kind === 'text' || model.kind === 'vision')
+        ? {
+            ...model,
+            options: lemonadeChatOptions(
+              argv,
+              model.files.some((file) => file.path === argv[1])
+            )
+          }
+        : model
+    )
+    return [...chat, ...videos]
   },
   () => path.join(dataDir(), 'engine')
 )

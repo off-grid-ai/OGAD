@@ -16,6 +16,8 @@ export interface HostModel {
   files: { name: string; path: string }[]
   /** The files under Lemonade's own names, when the app already knows which is which (video packs). */
   checkpoints?: Record<string, string>
+  /** The app's own launch settings for this model, under Lemonade's names. */
+  options?: Record<string, string | number>
 }
 
 /** The engine folder: lemond with its resources, our three engines, and the chip they were built for. */
@@ -60,7 +62,7 @@ export function lemonadeModels(models: readonly HostModel[]): Record<string, unk
   const add = (id: string, recipe: string, labels: string[], files: object): void => {
     out[id] = { ...files, labels: ['custom', ...labels], recipe, source: 'local_path' }
   }
-  for (const { id, kind, files, checkpoints: named } of models) {
+  for (const { id, kind, files, checkpoints: named, options } of models) {
     if (kind === 'video' && named) {
       add(id, 'sd-cpp', ['video'], { checkpoints: named })
       continue
@@ -71,10 +73,11 @@ export function lemonadeModels(models: readonly HostModel[]): Record<string, unk
     const main = weights.length === 1 ? weights[0]! : undefined
     if (!main) continue
     if ((kind === 'text' || kind === 'vision') && main.name.endsWith('.gguf')) {
+      const own = options ? { recipe_options: options } : {}
       if (projector) {
         const checkpoints = { main: main.path, mmproj: projector.path }
-        add(id, 'llamacpp', ['vision'], { checkpoints })
-      } else add(id, 'llamacpp', [], { checkpoint: main.path })
+        add(id, 'llamacpp', ['vision'], { checkpoints, ...own })
+      } else add(id, 'llamacpp', [], { checkpoint: main.path, ...own })
     } else if (kind === 'embedding' && main.name.endsWith('.gguf')) {
       add(id, 'llamacpp', ['embeddings'], { checkpoint: main.path })
     } else if (kind === 'voice' && main.name.endsWith('.gguf') && projector) {
@@ -87,6 +90,33 @@ export function lemonadeModels(models: readonly HostModel[]): Record<string, unk
     }
   }
   return out
+}
+
+/** Launch flags Lemonade sets itself. */
+const LEMONADE_SETS = new Set(['-m', '--mmproj', '--port', '--host', '-lv', '--metrics'])
+/** Flags chosen for the app's selected chat model; they do not fit another one. */
+const ONE_MODEL_ONLY = /^(--spec-|--image-min-tokens$|-ub$)/
+
+/** The app's llama-server flags (see buildLaunchArgs) as Lemonade's options for one chat model. */
+export function lemonadeChatOptions(
+  argv: readonly string[],
+  selected: boolean
+): Record<string, string | number> {
+  const options: Record<string, string | number> = {}
+  const rest: string[] = []
+  for (let at = 0; at < argv.length; at++) {
+    const flag = argv[at]!
+    const next = argv[at + 1]
+    const value = next !== undefined && !/^-{1,2}[a-z]/i.test(next) ? next : undefined
+    if (value !== undefined) at++
+    if (LEMONADE_SETS.has(flag) || (!selected && ONE_MODEL_ONLY.test(flag))) continue
+    if (flag === '-c') options.ctx_size = Number(value)
+    else if (flag === '-np' || flag === '--parallel') {
+      if (Number(value) > 1) options.parallel_requests = Number(value)
+    } else if (/kv-?u/.test(flag)) continue
+    else rest.push(flag, ...(value === undefined ? [] : [/\s/.test(value) ? `"${value}"` : value]))
+  }
+  return { ...options, llamacpp_args: rest.join(' ') }
 }
 
 function lemonadeConfig({ dir, backend }: EngineFolder, port: number): Record<string, unknown> {
