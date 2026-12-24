@@ -94,9 +94,10 @@ function apply(engine, next, from, to) {
 }
 
 async function updateLlama() {
-  const release = await latestRelease(pins.llama.repo, /^b\d+$/, { prerelease: true })
+  // Upstream tags bNNNNN; our fork (off-grid-ai/llama.cpp, carrying open upstream PRs) tags bNNNNN-ogaiN.
+  const release = await latestRelease(pins.llama.repo, /^b\d+(?:-ogai\d+)?$/, { prerelease: true })
   const ref = release.tag_name
-  const ahead = Number(ref.slice(1)) - Number(pins.llama.ref.slice(1))
+  const ahead = parseInt(ref.slice(1), 10) - parseInt(pins.llama.ref.slice(1), 10)
   if (ahead > 0 && ahead < llamaMinBuilds) {
     skipped.push({
       engine: 'llama',
