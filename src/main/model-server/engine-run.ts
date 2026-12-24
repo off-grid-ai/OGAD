@@ -29,7 +29,13 @@ import {
   type DesktopEngineType as DesktopType
 } from '@offgrid/models'
 
-import { lemonadeInfo, ranHeaders, runOnLemonade, type LemonadeHost } from './lemonade-host'
+import {
+  lemonadeInfo,
+  ranHeaders,
+  runOnLemonade,
+  sendLemonadeVideo,
+  type LemonadeHost
+} from './lemonade-host'
 import type { EnginesReport } from '../../shared/engines-report'
 
 /** The model in every format this machine's engines read for the type: search is ONNX here, GGUF on Lemonade. */
@@ -476,4 +482,14 @@ export async function handleRun(
   await deps.captureRanOn(records, () =>
     preference ? deps.withPreference(modality, preference, run) : run()
   )
+}
+
+/** GET /v1/run/videos/{id}/content: a clip a locked Lemonade made for /v1/run. */
+export async function handleRunVideo(
+  id: string,
+  res: http.ServerResponse,
+  deps: Pick<EngineRunDeps, 'lemonade'>
+): Promise<void> {
+  if (!deps.lemonade) return error(res, 404, `No finished video ${id}.`)
+  await sendLemonadeVideo(deps.lemonade, id, res)
 }

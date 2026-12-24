@@ -3,7 +3,13 @@ import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { BackendFacts, BackendModality, BackendPreference } from '@offgrid/models'
 import { recordAIRequest, withRanOnCapture } from '../../ai-request-log'
-import { enginesReport, handleEngines, handleRun, type EngineRunDeps } from '../engine-run'
+import {
+  enginesReport,
+  handleEngines,
+  handleRun,
+  handleRunVideo,
+  type EngineRunDeps
+} from '../engine-run'
 
 /** This Linux box: llama.cpp on CUDA, Vulkan and CPU; ONNX on CPU (the CUDA pack is not installed). */
 const linuxBox: BackendFacts = {
@@ -267,7 +273,10 @@ describe('Settings > Engines report', () => {
 })
 
 /** A Lemonade with Vulkan engines, speaking its real routes: requests are kept so a test can read them. */
-async function lemonade(): Promise<{
+/** Our Lemonade is locked: every call needs its key. */
+const LOCK = 'lemonade-key'
+
+async function lemonade(ranOn?: { device: string }): Promise<{
   url: string
   seen: { url: string; type: string; body: string }[]
   firstWordRead: () => unknown
@@ -280,6 +289,10 @@ async function lemonade(): Promise<{
   const host = http.createServer(async (req, res) => {
     const chunks: Buffer[] = []
     for await (const chunk of req) chunks.push(chunk as Buffer)
+    if (req.headers.authorization !== `Bearer ${LOCK}`) {
+      res.writeHead(401).end()
+      return
+    }
     const url = req.url ?? ''
     if (req.method === 'POST')
       seen.push({
@@ -290,8 +303,14 @@ async function lemonade(): Promise<{
     const loaded = ['llamacpp', 'sd-cpp', 'whispercpp'].map((recipe) => ({
       model_name: recipe,
       recipe,
-      recipe_options: { [`${recipe}_backend`]: 'vulkan' }
+      recipe_options: { [`${recipe}_backend`]: 'vulkan' },
+      ...(ranOn ? { ran_on: ranOn } : {})
     }))
+    if (url === '/api/v1/videos/job-1/content') {
+      res.writeHead(200, { 'content-type': 'video/webm' })
+      res.end('CLIP')
+      return
+    }
     if (url === '/api/v1/audio/speech') {
       res.writeHead(200, { 'content-type': 'audio/wav' })
       res.end('RIFF')
@@ -331,18 +350,19 @@ describe('POST /v1/run on Lemonade', () => {
   const pro: EngineRunDeps['gatewayJson'] = async () => ({ status: 200, body: {} })
   const run = async (
     body: Record<string, unknown>,
-    gatewayJson: EngineRunDeps['gatewayJson'] = pro
+    gatewayJson: EngineRunDeps['gatewayJson'] = pro,
+    ranOn?: { device: string }
   ): Promise<{
     status: number
     json: Record<string, unknown>
     seen: { url: string; type: string; body: string }[]
   }> => {
-    const host = await lemonade()
+    const host = await lemonade(ranOn)
     try {
       const reply = await call(
         '/v1/run',
         { engine: 'lemonade', ...body },
-        deps({ gatewayJson, lemonade: { url: host.url } })
+        deps({ gatewayJson, lemonade: { url: host.url, key: LOCK } })
       )
       return { ...reply, seen: host.seen }
     } finally {
@@ -352,7 +372,7 @@ describe('POST /v1/run on Lemonade', () => {
 
   it('streams chat word by word, and says on the headers which chip runs it', async () => {
     const host = await lemonade()
-    const d = deps({ gatewayJson: pro, lemonade: { url: host.url } })
+    const d = deps({ gatewayJson: pro, lemonade: { url: host.url, key: LOCK } })
     server = http.createServer((req, res) => void handleRun(req, res, 'test', d))
     await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve))
     const { port } = server.address() as AddressInfo
@@ -390,6 +410,20 @@ describe('POST /v1/run on Lemonade', () => {
     expect(json.ran_on).toMatchObject({ runtime: 'lemonade', device: 'vulkan', fallback_from: [] })
   })
 
+  it('believes what the engine counted over the backend Lemonade was set to', async () => {
+    const body = { type: 'embed', model: 'llamacpp', input: { input: ['hi'] } }
+    const moved = await run(body, pro, { device: 'CPU' })
+    // engine: 'lemonade' pins the request, so work that moved to the processor is refused, not passed off.
+    expect(moved.status).toBe(409)
+    expect(moved.json.ran_on).toMatchObject({
+      device: 'cpu',
+      backend_reported: 'CPU',
+      fallback_from: [{ device: 'vulkan' }]
+    })
+    const same = await run(body, pro, { device: 'Vulkan0' })
+    expect(same.json.ran_on).toMatchObject({ device: 'vulkan', fallback_from: [] })
+  })
+
   it('sends speech as the audio form Lemonade reads', async () => {
     const { json, seen } = await run({
       type: 'stt',
@@ -423,7 +457,24 @@ describe('POST /v1/run on Lemonade', () => {
     })
     expect(status).toBe(200)
     expect(json).toMatchObject({ status: 'completed', ran_on: { device: 'vulkan' } })
-    expect(json.url).toMatch(/\/api\/v1\/videos\/job-1\/content$/)
+    // Lemonade is locked, so the link goes through the app, which holds the key.
+    expect(json.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/v1\/run\/videos\/job-1\/content$/)
+  })
+
+  it('hands over a clip from a locked Lemonade, and says so when there is none', async () => {
+    const host = await lemonade()
+    const key = { lemonade: { url: host.url, key: LOCK } }
+    server = http.createServer((req, res) => void handleRunVideo(req.url!.slice(1), res, key))
+    await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve))
+    const { port } = server.address() as AddressInfo
+    try {
+      const clip = await fetch(`http://127.0.0.1:${port}/job-1`)
+      expect(clip.headers.get('content-type')).toBe('video/webm')
+      expect(await clip.text()).toBe('CLIP')
+      expect((await fetch(`http://127.0.0.1:${port}/job-2`)).status).toBe(404)
+    } finally {
+      host.close()
+    }
   })
 
   it('keeps the Pro and safety gates on video', async () => {

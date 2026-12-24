@@ -60,7 +60,12 @@ import { docsText, docsHtml, openApiSpec } from './api-docs'
 import { handleMcpRequest } from './mcp-server'
 import { logActionTokenForDev } from './mcp-auth'
 import { llm, type LlmSettings } from './llm'
-import { handleEngines, handleRun, type EngineRunDeps } from './model-server/engine-run'
+import {
+  handleEngines,
+  handleRun,
+  handleRunVideo,
+  type EngineRunDeps
+} from './model-server/engine-run'
 import { backendFacts } from './backend-facts'
 import { getBackendPreference, withRequestBackendPreference } from './backend-preferences'
 import { GATEWAY_HOST, GATEWAY_BIND_HOST, GATEWAY_PORT } from '../shared/ports'
@@ -1424,7 +1429,12 @@ function engineRunDeps(): EngineRunDeps {
     withPreference: withRequestBackendPreference,
     // Lemonade beside the app (OGAI-E second host): opt-in by its address.
     ...(process.env.OFFGRID_LEMONADE_URL
-      ? { lemonade: { url: process.env.OFFGRID_LEMONADE_URL } }
+      ? {
+          lemonade: {
+            url: process.env.OFFGRID_LEMONADE_URL,
+            key: process.env.OFFGRID_LEMONADE_KEY
+          }
+        }
       : {})
   }
 }
@@ -3106,6 +3116,8 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
         // OGAI-E: one request shape for every type, routed by the shared engine router.
         if (url === '/v1/run' && method === 'POST')
           return void handleRun(req, res, rid, engineRunDeps())
+        const clip = /^\/v1\/run\/videos\/([\w-]+)\/content$/.exec(url)
+        if (clip && method === 'GET') return void handleRunVideo(clip[1]!, res, engineRunDeps())
         if (url === '/v1/engines' && method === 'GET')
           return void handleEngines(res, engineRunDeps())
         if (url === '/v1/embeddings' && method === 'POST')

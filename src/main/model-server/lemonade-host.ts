@@ -13,6 +13,30 @@ import {
 /** Lemonade (a second desktop host, run offline on our own engine builds): where to reach it. */
 export interface LemonadeHost {
   url: string
+  /** Its LEMONADE_API_KEY, when it is locked. */
+  key?: string
+}
+
+function ask(host: LemonadeHost, path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers)
+  if (host.key) headers.set('authorization', `Bearer ${host.key}`)
+  return fetch(`${host.url}${path}`, { ...init, headers })
+}
+
+/** A finished clip's bytes. A client never holds a locked Lemonade's key, so the app fetches it. */
+export async function sendLemonadeVideo(
+  host: LemonadeHost,
+  id: string,
+  res: http.ServerResponse
+): Promise<void> {
+  const clip = await ask(host, `${LEMONADE_ROUTES.video}/${id}/content`).catch(() => undefined)
+  if (!clip?.ok || !clip.body) {
+    const message = clip ? `No finished video ${id}.` : 'Lemonade did not answer.'
+    send(res, clip ? 404 : 502, { error: { message, type: 'invalid_request_error' } })
+    return
+  }
+  res.writeHead(200, { 'Content-Type': clip.headers.get('content-type') ?? 'video/webm' })
+  await pipeline(Readable.fromWeb(clip.body as WebStream), res).catch(() => undefined)
 }
 
 /** Lemonade's OpenAI-style route for each type it serves through /v1/run. */
@@ -34,12 +58,17 @@ export interface LemonadeBody {
 }
 
 /** Lemonade answers a video with a job; wait for it, then return the finished job with a link to the clip. */
-async function finishedVideo(host: LemonadeHost, submitted: Response): Promise<Response> {
+async function finishedVideo(
+  host: LemonadeHost,
+  submitted: Response,
+  appHost: string | undefined
+): Promise<Response> {
   if (!submitted.ok) return submitted
   const { id } = (await submitted.json()) as { id: string }
-  const url = `${host.url}${LEMONADE_ROUTES.video}/${id}`
+  const path = `${LEMONADE_ROUTES.video}/${id}`
+  const url = host.key ? `http://${appHost}/v1/run/videos/${id}` : `${host.url}${path}`
   for (;;) {
-    const res = await fetch(url)
+    const res = await ask(host, path)
     if (!res.ok) return res
     const job = (await res.json()) as { status?: string }
     if (job.status !== 'queued' && job.status !== 'running') {
@@ -56,11 +85,11 @@ async function finishedVideo(host: LemonadeHost, submitted: Response): Promise<R
 /** Lemonade's own probe of what it can run here; undefined when it is not running. */
 export async function lemonadeInfo(host: LemonadeHost): Promise<LemonadeSystemInfo | undefined> {
   try {
-    const res = await fetch(`${host.url}/api/v1/system-info`)
+    const res = await ask(host, '/api/v1/system-info')
     if (!res.ok) return undefined
     const info = (await res.json()) as LemonadeSystemInfo
     // Its config decides which backend a recipe really runs on; without it every installed one looks usable.
-    const config = await fetch(`${host.url}/internal/config`).then(
+    const config = await ask(host, '/internal/config').then(
       (r) => (r.ok ? (r.json() as Promise<Record<string, unknown>>) : undefined),
       () => undefined
     )
@@ -74,14 +103,20 @@ interface LoadedModel {
   model_name?: string
   recipe?: string
   recipe_options?: Record<string, unknown>
+  /** Counted by the engine from the work it did (our build of Lemonade), e.g. device "Vulkan0". */
+  ran_on?: { device?: string }
 }
 
-/** The backend Lemonade loaded `model` on, from its health report (e.g. llamacpp_backend: "cuda"). */
+/**
+ * The backend `model` ran on: the engine's own count when it keeps one, else the backend Lemonade was
+ * told to load it on (e.g. llamacpp_backend: "cuda"), which is all that Lemonade's own builds report.
+ */
 async function loadedBackend(host: LemonadeHost, model: string): Promise<string | undefined> {
   try {
-    const res = await fetch(`${host.url}/api/v1/health`)
+    const res = await ask(host, '/api/v1/health')
     const health = (await res.json()) as { all_models_loaded?: LoadedModel[] }
     const loaded = health.all_models_loaded?.find((entry) => entry.model_name === model)
+    if (loaded?.ran_on?.device) return loaded.ran_on.device
     const backend = loaded?.recipe && loaded.recipe_options?.[`${loaded.recipe}_backend`]
     return typeof backend === 'string' ? backend : undefined
   } catch {
@@ -133,13 +168,13 @@ export async function runOnLemonade(
   res.once('close', () => left.abort())
   let upstream: Response
   try {
-    upstream = await fetch(`${host.url}${route}`, {
+    upstream = await ask(host, route, {
       method: 'POST',
       signal: left.signal,
       headers: { 'content-type': request.contentType },
       body: request.body
     })
-    if (type === 'video') upstream = await finishedVideo(host, upstream)
+    if (type === 'video') upstream = await finishedVideo(host, upstream, res.req.headers.host)
   } catch (error) {
     send(res, 502, {
       error: {
