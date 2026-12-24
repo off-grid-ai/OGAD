@@ -209,6 +209,42 @@ describe('engine updates', () => {
     expect(requested).not.toContain(`/files/${sha(RUNTIME)}`)
   })
 
+  it('downloads a file once when several engines in a release carry it', async () => {
+    const body = engineScript('b13705')
+    const core = Buffer.from('the core every engine is built on')
+    const release: EngineRelease = {
+      id: 'ogai-vulkan',
+      version: 'b13705-ogai2',
+      smokeTest: 'engine/bin/llama/llama-server',
+      files: [
+        {
+          path: 'engine/bin/llama/llama-server',
+          sha256: sha(body),
+          size: body.length,
+          mode: 0o755
+        },
+        { path: 'engine/bin/llama/libggml.so', sha256: sha(core), size: core.length },
+        { path: 'engine/bin/sd/libggml.so', sha256: sha(core), size: core.length }
+      ]
+    }
+    const index = Buffer.from(
+      JSON.stringify({ schemaVersion: 1, platform: 'linux', engines: [release] })
+    )
+    routes.set('/index.json', index)
+    routes.set(
+      '/index.json.sig',
+      Buffer.from(sign(null, index, keys.privateKey).toString('base64'))
+    )
+    routes.set(`/files/${sha(core)}`, core)
+    routes.set(`/files/${sha(body)}`, body)
+
+    expect((await updater().check()).phase).toBe('up-to-date')
+    const bin = path.join(dataDir, 'engines', 'linux-ogai-vulkan-b13705-ogai2', 'engine', 'bin')
+    for (const engine of ['llama', 'sd'])
+      expect(fs.readFileSync(path.join(bin, engine, 'libggml.so'))).toEqual(core)
+    expect(requested.filter((url) => url === `/files/${sha(core)}`)).toHaveLength(1)
+  })
+
   it('refuses an index signed by another key and installs nothing', async () => {
     publish(
       [{ version: 'b11551', server: engineScript('b11551') }],

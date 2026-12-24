@@ -290,7 +290,10 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
       const cached = await ensureFile(file, release)
       const destination = path.join(staging, ...file.path.split('/'))
       await fs.promises.mkdir(path.dirname(destination), { recursive: true })
-      await fs.promises.copyFile(cached, destination)
+      // The same file under both names, so an install needs room for one copy; some drives have no links.
+      await fs.promises
+        .link(cached, destination)
+        .catch(() => fs.promises.copyFile(cached, destination))
       if (platform !== 'win32') await fs.promises.chmod(destination, file.mode ?? 0o644)
     }
     phase = 'installing'
