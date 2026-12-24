@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { beginOAuthAuthorization, cancelOAuthAuthorization } from '../mcp-oauth-cancellation'
+import {
+  beginOAuthAuthorization,
+  cancelOAuthAuthorization,
+  watchOAuthCancellation
+} from '../mcp-oauth-cancellation'
 
 describe('connector OAuth cancellation registry', () => {
   it('cancels only the named connector and clears the registration', () => {
@@ -43,5 +47,14 @@ describe('connector OAuth cancellation registry', () => {
     expect(newer).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'Authorization cancelled' })
     )
+  })
+
+  it('stops an attempt cancelled before its browser page opened, and lets the next one through', () => {
+    const throwIfCancelled = watchOAuthCancellation(505)
+    expect(throwIfCancelled).not.toThrow()
+
+    cancelOAuthAuthorization(505)
+    expect(throwIfCancelled).toThrow('Authorization cancelled')
+    expect(watchOAuthCancellation(505)).not.toThrow()
   })
 })

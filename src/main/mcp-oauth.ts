@@ -13,7 +13,7 @@ import type { OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.
 import { getSecret, setSecret, deleteSecret } from './secrets'
 import { OAuthLoopbackServer } from './mcp-oauth-loopback'
 import { MCP_OAUTH_REDIRECT_PORT } from '../shared/mcp-oauth-callback'
-import { beginOAuthAuthorization } from './mcp-oauth-cancellation'
+import { beginOAuthAuthorization, watchOAuthCancellation } from './mcp-oauth-cancellation'
 import { OAuthPkceVerifier, type OAuthCredentialScope } from './mcp-oauth-pkce'
 
 // The Off Grid AI brand mark, served by the loopback at /oglogo.png so the consent
@@ -66,6 +66,7 @@ export function makeOAuthProvider(
   // the caller can await the code routed back to us by `state`.
   let pendingCode: Promise<string> | null = null
   const pkce = new OAuthPkceVerifier()
+  const throwIfCancelled = watchOAuthCancellation(connectorId)
 
   const clearLegacyVerifier = (): void => deleteSecret(skey('verifier'))
 
@@ -142,6 +143,8 @@ export function makeOAuthProvider(
       const state = url.searchParams.get('state')
       if (!state) throw new Error('OAuth authorization URL is missing state')
       await oauthLoopback.start()
+      // Cancelled while the service was being contacted: no browser page to open or wait for.
+      throwIfCancelled()
       pendingCode = oauthLoopback.awaitCode(state)
       const finishAuthorization = beginOAuthAuthorization(connectorId, (error) =>
         oauthLoopback.cancel(state, error)
