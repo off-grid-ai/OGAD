@@ -41,6 +41,12 @@ describe('isImageModelFile', () => {
     expect(isImageModelFile('qwen-image-2.1-turbo-Q4_K_M.gguf')).toBe(true)
   })
 
+  it('excludes the files that only help a video model', () => {
+    expect(isImageModelFile('ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors')).toBe(false)
+    expect(isImageModelFile('ltx-2.3-22b-dev_embeddings_connectors.safetensors')).toBe(false)
+    expect(isImageModelFile('taew2_1.safetensors')).toBe(false)
+  })
+
   it('excludes non-diffusion companions (whisper .bin, TTS .onnx, mmproj)', () => {
     expect(isImageModelFile('ggml-base.bin')).toBe(false)
     expect(isImageModelFile('kokoro.onnx')).toBe(false)

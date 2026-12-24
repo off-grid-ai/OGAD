@@ -571,7 +571,7 @@ Models swap in/out (Apple Silicon unified memory): image generation pauses the L
       '/v1/videos': {
         post: {
           tags: ['Videos'],
-          summary: 'Generate a silent video (OpenAI video API)',
+          summary: 'Generate a video (OpenAI video API)',
           description:
             "OpenAI's POST /v1/videos: answers with a Video object at once; poll GET /v1/videos/{id}. Off Grid fields are optional extras. seconds becomes the nearest valid frame count at the model's own frame rate, up to its longest clip; frames wins over seconds. Reuse client_job_id with the same body to recover a lost response without generating another clip.",
           requestBody: {
