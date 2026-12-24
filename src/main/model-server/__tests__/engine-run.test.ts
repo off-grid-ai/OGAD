@@ -461,6 +461,16 @@ describe('POST /v1/run on Lemonade', () => {
     expect(json.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/v1\/run\/videos\/job-1\/content$/)
   })
 
+  it('sends a known video model its own settings and prompt form', async () => {
+    const model = 'LingBot-Video-Dense-1.3B-Q4_K_S.gguf'
+    const { seen } = await run({ type: 'video', model, input: { prompt: 'a boat', steps: 12 } })
+    const sent = JSON.parse(seen[0]!.body) as Record<string, unknown>
+    expect(sent).toMatchObject({ model, steps: 12, flow_shift: 3, sampling_method: 'euler' })
+    expect(JSON.parse(String(sent.prompt))).toEqual({
+      caption: { comprehensive_description: 'a boat' }
+    })
+  })
+
   it('hands over a clip from a locked Lemonade, and says so when there is none', async () => {
     const host = await lemonade()
     const key = { lemonade: { url: host.url, key: LOCK } }

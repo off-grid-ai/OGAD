@@ -18,6 +18,10 @@ import {
   backendPreferenceFor as preferenceFor,
   desktopEngines,
   lemonadeEngines,
+  lemonadeVideoRequest,
+  resolveVideoRequest,
+  videoArchitecture,
+  type VideoGenerationRequestContract,
   mergeHosts,
   ownEnginesFirst,
   type HostEngines,
@@ -83,6 +87,8 @@ export interface EngineRunDeps {
   withPreference: <T>(modality: BackendModality, preference: BackendPreference, fn: () => T) => T
   /** Lemonade, when it runs beside the app: a second host the router can plan onto. */
   lemonade?: LemonadeHost
+  /** A video model's own settings on this computer. */
+  videoDefaults?: (weight: string) => Partial<VideoGenerationRequestContract>
 }
 
 /** Every engine this machine offers: the desktop scan, plus Lemonade's own probe when it runs. */
@@ -417,6 +423,17 @@ export async function handleRun(
         consent: body.consent === true
       })
       if (!verdict.ok) return error(res, 422, verdict.reason, { type: 'safety_refused' })
+      if (videoArchitecture(model)) {
+        // Our own video API's defaults and prompt form, so a clip looks the same on either engine.
+        const asked = { ...payload, model } as unknown as VideoGenerationRequestContract
+        try {
+          const clip = resolveVideoRequest(asked, deps.videoDefaults?.(model))
+          const settings = lemonadeVideoRequest(model, clip)
+          Object.assign(payload, { ...settings, ...payload, prompt: settings.prompt })
+        } catch (cause) {
+          return error(res, 400, (cause as Error).message)
+        }
+      }
     }
     const form = type === 'stt' ? multipartBody(payload) : undefined
     if (typeof form === 'string') return error(res, 400, form)

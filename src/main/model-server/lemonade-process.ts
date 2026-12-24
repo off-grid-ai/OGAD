@@ -14,6 +14,8 @@ export interface HostModel {
   id: string
   kind: string
   files: { name: string; path: string }[]
+  /** The files under Lemonade's own names, when the app already knows which is which (video packs). */
+  checkpoints?: Record<string, string>
 }
 
 /** The engine folder: lemond with its resources, our three engines, and the chip they were built for. */
@@ -58,7 +60,11 @@ export function lemonadeModels(models: readonly HostModel[]): Record<string, unk
   const add = (id: string, recipe: string, labels: string[], files: object): void => {
     out[id] = { ...files, labels: ['custom', ...labels], recipe, source: 'local_path' }
   }
-  for (const { id, kind, files } of models) {
+  for (const { id, kind, files, checkpoints: named } of models) {
+    if (kind === 'video' && named) {
+      add(id, 'sd-cpp', ['video'], { checkpoints: named })
+      continue
+    }
     const projector = files.find((file) => isProjector(file.name))
     const weights = files.filter((file) => file !== projector)
     // Several weight files (a picture model in parts, a split GGUF) need roles this list does not carry.

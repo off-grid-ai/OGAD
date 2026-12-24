@@ -1,4 +1,8 @@
-import { videoGenerationStatus } from './generated-videos/status'
+import {
+  installedVideoPacks,
+  videoDefaultsHere,
+  videoGenerationStatus
+} from './generated-videos/status'
 import { dispatchGatewayRoute, proGatewayFeature } from './gateway-routes'
 // Off Grid AI local inference gateway — ONE OpenAI-compatible endpoint for every
 // modality, on :7878. Any local tool (IDE, app, script) points here and gets the
@@ -156,7 +160,7 @@ import {
   teamMode,
   teamRuntimeStatus
 } from './model-server/team-runtimes'
-import type { GatewayRuntime } from '@offgrid/models'
+import { lemonadeVideoFiles, type GatewayRuntime } from '@offgrid/models'
 import { pipeline, Readable, type Duplex } from 'stream'
 import { routerModelName } from '../shared/keep-loaded-plan'
 import { remoteTextVision } from '../shared/model-settings-rules'
@@ -1418,7 +1422,13 @@ const lemonade = new LemonadeProcess(
   async () => {
     const { getTransferableModel, listInstalled } = await import('./models-manager')
     const models = await Promise.all((await listInstalled()).map((id) => getTransferableModel(id)))
-    return models.filter((model) => model !== null)
+    const videos = installedVideoPacks().flatMap(({ name, pack }) => {
+      const checkpoints = lemonadeVideoFiles(pack)
+      return checkpoints ? [{ id: name, kind: 'video', files: [], checkpoints }] : []
+    })
+    // A video pack is listed once, with its parts named.
+    const others = models.filter((model) => model !== null).filter(({ kind }) => kind !== 'video')
+    return [...others, ...videos]
   },
   () => path.join(dataDir(), 'engine')
 )
@@ -1460,7 +1470,8 @@ async function engineRunDeps(): Promise<EngineRunDeps> {
     captureRanOn: withRanOnCapture,
     userPreference: getBackendPreference,
     withPreference: withRequestBackendPreference,
-    lemonade: await lemonadeHost()
+    lemonade: await lemonadeHost(),
+    videoDefaults: videoDefaultsHere
   }
 }
 

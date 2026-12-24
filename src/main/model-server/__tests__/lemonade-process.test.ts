@@ -14,6 +14,12 @@ describe('the installed models Lemonade is told about', () => {
       { id: 'whisper-base', kind: 'transcription', files: [file('ggml-base.bin')] },
       { id: 'dream', kind: 'image', files: [file('dream.safetensors')] },
       { id: 'search', kind: 'embedding', files: [file('search.gguf')] },
+      {
+        id: 'clip.gguf',
+        kind: 'video',
+        files: [],
+        checkpoints: { main: '/m/clip.gguf', vae: '/m/v' }
+      },
       { id: 'kokoro', kind: 'voice', files: [file('kokoro.gguf'), file('mmproj-kokoro.gguf')] }
     ])
     expect(out).toMatchObject({
@@ -25,6 +31,7 @@ describe('the installed models Lemonade is told about', () => {
       },
       'whisper-base': { recipe: 'whispercpp', checkpoint: '/m/ggml-base.bin' },
       dream: { recipe: 'sd-cpp', checkpoint: '/m/dream.safetensors' },
+      'clip.gguf': { recipe: 'sd-cpp', labels: ['custom', 'video'], checkpoints: { vae: '/m/v' } },
       search: { recipe: 'llamacpp', labels: ['custom', 'embeddings'] },
       kokoro: { recipe: 'llamacpp', labels: ['custom', 'tts'] }
     })
