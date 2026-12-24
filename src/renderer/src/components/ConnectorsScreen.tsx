@@ -33,6 +33,10 @@ import {
   type CatalogEntry
 } from './connectorCatalog'
 import slackLogo from '@/assets/logos/slack.svg'
+import chimeLogo from '@/assets/logos/chime-scheduler.svg'
+import rightSuiteLogo from '@/assets/logos/right-suite.svg'
+import alfredLogo from '@/assets/logos/alfred.png'
+import { ConnectorAbout, ConnectorAboutPanel } from './ConnectorAbout'
 import { getSlot, SLOTS } from '@/bootstrap/slotRegistry'
 import { QuickConnections } from './QuickConnections'
 import { QUICK_CONNECTION_IDS } from './quickConnectionCatalog'
@@ -54,8 +58,13 @@ import {
   TagsInputList
 } from '@offgrid/operator-ui/operator/dice/tags-input'
 
-// Brands Simple Icons dropped (trademark) → bundled local logos, keyed by catalog id.
-const LOGO_OVERRIDE: Record<string, string> = { slack: slackLogo }
+// Brands Simple Icons dropped (trademark) or never carried → bundled local logos, keyed by catalog id.
+const LOGO_OVERRIDE: Record<string, string> = {
+  slack: slackLogo,
+  'chime-scheduler': chimeLogo,
+  'right-suite': rightSuiteLogo,
+  alfred: alfredLogo
+}
 
 // BYO-OAuth setup form (e.g. Google client_id/secret) injected by pro. In the
 // free build the slot is empty and this renders nothing. Reports whether the
@@ -280,9 +289,7 @@ function ConnectorConnectControls({
           </button>
         )}
       </div>
-      {error && (
-        <p className="max-w-56 text-right text-xs leading-relaxed text-red-400/80">{error}</p>
-      )}
+      {error && <p className="text-right text-xs leading-relaxed text-red-400/80">{error}</p>}
     </div>
   )
 }
@@ -389,6 +396,7 @@ export function ConnectorsScreen(): ReactElement {
   const cancelledConnections = useRef(new Set<string>())
   const [errorFor, setErrorFor] = useState<Record<string, string>>({})
   const [tokenFor, setTokenFor] = useState<CatalogEntry | null>(null)
+  const [aboutFor, setAboutFor] = useState<CatalogEntry | null>(null)
   // Whether a BYO-OAuth connector has its client configured yet (reported by the
   // setup slot). Connect stays gated until it's true — no OAuth without a client.
   const [byoReady, setByoReady] = useState<Record<string, boolean>>({})
@@ -558,6 +566,17 @@ export function ConnectorsScreen(): ReactElement {
       void doConnect(entry, {})
     }
   }
+
+  const connectControls = (entry: CatalogEntry): ReactElement => (
+    <ConnectorConnectControls
+      entry={entry}
+      byoReady={Boolean(byoReady[entry.id])}
+      connecting={connecting === entry.id}
+      error={errorFor[entry.id] ?? ''}
+      onConnect={() => onConnect(entry)}
+      onCancel={() => void cancelConnect(entry.id)}
+    />
+  )
 
   const addCustom = async (): Promise<void> => {
     if (!name.trim() || savingCustom) return
@@ -958,6 +977,9 @@ export function ConnectorsScreen(): ReactElement {
                     </div>
                   </div>
                 )}
+                {dcat?.about && !editing && (
+                  <ConnectorAbout about={dcat.about} docsUrl={dcat.docsUrl} />
+                )}
                 {editing && (
                   <form
                     aria-label={`Edit ${detail.name}`}
@@ -1257,12 +1279,13 @@ export function ConnectorsScreen(): ReactElement {
                         {cat}
                       </h2>
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-                        {entries.map((e) => (
-                          <div
-                            key={e.id}
-                            className={`flex flex-col gap-2 rounded-md border border-neutral-800 bg-neutral-900/40 p-3 ${!e.ready ? 'opacity-55' : ''}`}
-                          >
-                            <div className="flex items-center gap-3">
+                        {entries.map((e) => {
+                          const canConnect = e.ready && tokenFor?.id !== e.id
+                          // The sign-in wait and an error need the card's width; beside the name
+                          // they ran over it.
+                          const controlsBelow = connecting === e.id || Boolean(errorFor[e.id])
+                          const summary = (
+                            <>
                               <Badge id={e.id} color={e.color} letter={e.letter} />
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-1">
@@ -1275,68 +1298,82 @@ export function ConnectorsScreen(): ReactElement {
                                 </div>
                                 <p className="truncate text-xs text-neutral-500">{e.blurb}</p>
                               </div>
-                              {/* Connect sits on the row, as it does for the tools above; only a
+                            </>
+                          )
+                          return (
+                            <div
+                              key={e.id}
+                              className={`flex flex-col gap-2 rounded-md border border-neutral-800 bg-neutral-900/40 p-3 ${!e.ready ? 'opacity-55' : ''}`}
+                            >
+                              <div className="flex items-center gap-3">
+                                {e.about ? (
+                                  <button
+                                    type="button"
+                                    aria-label={`About ${e.name}`}
+                                    title={`What ${e.name} does`}
+                                    onClick={() => setAboutFor(e)}
+                                    className="-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-md p-1 text-left transition-colors hover:bg-neutral-800/60"
+                                  >
+                                    {summary}
+                                  </button>
+                                ) : (
+                                  summary
+                                )}
+                                {/* Connect sits on the row, as it does for the tools above; only a
                                   token form opens below it. */}
-                              {e.ready && tokenFor?.id !== e.id ? (
-                                <ConnectorConnectControls
+                                {canConnect && !controlsBelow ? connectControls(e) : null}
+                              </div>
+                              {canConnect && controlsBelow ? connectControls(e) : null}
+                              {e.ready && (
+                                <ConnectorSetup
                                   entry={e}
-                                  byoReady={Boolean(byoReady[e.id])}
-                                  connecting={connecting === e.id}
-                                  error={errorFor[e.id] ?? ''}
-                                  onConnect={() => onConnect(e)}
-                                  onCancel={() => void cancelConnect(e.id)}
+                                  onReadyChange={(r) =>
+                                    setByoReady((p) => (p[e.id] === r ? p : { ...p, [e.id]: r }))
+                                  }
                                 />
+                              )}
+                              {/* The "disabled" badge beside the name is the one indicator here. */}
+                              {e.ready && tokenFor?.id === e.id ? (
+                                <div className="space-y-2">
+                                  {e.ownAppSteps ? (
+                                    <ConnectorOwnAppSteps
+                                      service={e.name}
+                                      steps={e.ownAppSteps}
+                                      docsUrl={e.docsUrl}
+                                    />
+                                  ) : (
+                                    (setupHintFor(e.id) || e.docsUrl) && (
+                                      <p className="text-xs leading-relaxed text-neutral-500">
+                                        {setupHintFor(e.id)}{' '}
+                                        {e.docsUrl && (
+                                          <a
+                                            href={e.docsUrl}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="text-green-500 hover:underline"
+                                          >
+                                            How to get this →
+                                          </a>
+                                        )}
+                                      </p>
+                                    )
+                                  )}
+                                  {errorFor[e.id] && (
+                                    <p className="text-xs leading-relaxed text-red-400/80">
+                                      {errorFor[e.id]}
+                                    </p>
+                                  )}
+                                  <ConnectorSecretsForm
+                                    secrets={e.secrets ?? []}
+                                    onConnect={(secrets) => void doConnect(e, secrets)}
+                                    onCancel={() => setTokenFor(null)}
+                                    connecting={connecting === e.id}
+                                  />
+                                </div>
                               ) : null}
                             </div>
-                            {e.ready && (
-                              <ConnectorSetup
-                                entry={e}
-                                onReadyChange={(r) =>
-                                  setByoReady((p) => (p[e.id] === r ? p : { ...p, [e.id]: r }))
-                                }
-                              />
-                            )}
-                            {/* The "disabled" badge beside the name is the one indicator here. */}
-                            {e.ready && tokenFor?.id === e.id ? (
-                              <div className="space-y-2">
-                                {e.ownAppSteps ? (
-                                  <ConnectorOwnAppSteps
-                                    service={e.name}
-                                    steps={e.ownAppSteps}
-                                    docsUrl={e.docsUrl}
-                                  />
-                                ) : (
-                                  (setupHintFor(e.id) || e.docsUrl) && (
-                                    <p className="text-xs leading-relaxed text-neutral-500">
-                                      {setupHintFor(e.id)}{' '}
-                                      {e.docsUrl && (
-                                        <a
-                                          href={e.docsUrl}
-                                          target="_blank"
-                                          rel="noreferrer"
-                                          className="text-green-500 hover:underline"
-                                        >
-                                          How to get this →
-                                        </a>
-                                      )}
-                                    </p>
-                                  )
-                                )}
-                                {errorFor[e.id] && (
-                                  <p className="text-xs leading-relaxed text-red-400/80">
-                                    {errorFor[e.id]}
-                                  </p>
-                                )}
-                                <ConnectorSecretsForm
-                                  secrets={e.secrets ?? []}
-                                  onConnect={(secrets) => void doConnect(e, secrets)}
-                                  onCancel={() => setTokenFor(null)}
-                                  connecting={connecting === e.id}
-                                />
-                              </div>
-                            ) : null}
-                          </div>
-                        ))}
+                          )
+                        })}
                       </div>
                     </section>
                   )
@@ -1503,6 +1540,26 @@ export function ConnectorsScreen(): ReactElement {
           )
         })()}
       </div>
+      <AnimatePresence>
+        {aboutFor?.about && (
+          <ConnectorAboutPanel
+            key={aboutFor.id}
+            entry={aboutFor}
+            about={aboutFor.about}
+            icon={<Badge id={aboutFor.id} color={aboutFor.color} letter={aboutFor.letter} />}
+            onClose={() => setAboutFor(null)}
+          >
+            {connecting !== aboutFor.id &&
+            items.some((c) => c.name.toLowerCase() === aboutFor.name.toLowerCase()) ? (
+              <span className="flex h-7 items-center gap-1 text-xs text-green-500">
+                <IconCircleCheck className="h-3.5 w-3.5" /> Connected
+              </span>
+            ) : (
+              connectControls(aboutFor)
+            )}
+          </ConnectorAboutPanel>
+        )}
+      </AnimatePresence>
     </PageShell>
   )
 }

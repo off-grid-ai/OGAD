@@ -29,6 +29,20 @@ export type CatalogCategory =
   | 'Files & Storage'
   | 'Automation'
 
+/** What a connector does, in plain words, for its details panel. */
+export interface ConnectorAboutInfo {
+  what: string
+  /** Things you can get done with it. */
+  can: string[]
+  /** Messages to try in chat. */
+  ask: string[]
+  signIn: string
+  cost: string
+  /** What leaves this device when the connector is used. */
+  sent: string
+  privacyUrl: string
+}
+
 export interface CatalogEntry {
   id: string
   name: string
@@ -53,6 +67,8 @@ export interface CatalogEntry {
    * address with a copy button.
    */
   ownAppSteps?: string[]
+  /** Set when the name alone does not say what it does: the card opens a details panel. */
+  about?: ConnectorAboutInfo
 }
 
 /** Where a connector's own app sends you back after sign-in on this computer. */
@@ -220,7 +236,21 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
     url: 'https://schedule.getchime.co/mcp',
     auth: 'oauth',
     docsUrl: 'https://schedule.getchime.co/help',
-    ready: true
+    ready: true,
+    about: {
+      what: 'Write a social post in chat, say when, and Chime publishes it to the accounts you connect: LinkedIn, X, Instagram, Threads, Bluesky and more.',
+      can: [
+        'Schedule a post for a day and time, or post it now',
+        'Add images or video',
+        'Change, reschedule or cancel a post',
+        'See what is scheduled and what needs attention'
+      ],
+      ask: ['Schedule this for Tuesday at 9am.', 'Post this now.', 'What do I have scheduled?'],
+      signIn: 'Your email and a 6-digit code. Then each social network once, on its own page.',
+      cost: 'Free on every network except X, which charges per post.',
+      sent: 'The post, its time, and any images or video you add.',
+      privacyUrl: 'https://schedule.getchime.co/privacy'
+    }
   },
 
   // ---------- Docs & Knowledge ----------
@@ -533,6 +563,38 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
 
   // ---------- Product & Analytics ----------
   {
+    id: 'alfred',
+    name: 'Alfred',
+    blurb: 'Playbooks to build and grow a product',
+    category: 'Product & Analytics',
+    color: '#BCA2F2',
+    letter: 'A',
+    transport: 'http',
+    url: 'https://www.wednesday.is/api/mcp',
+    auth: 'oauth',
+    docsUrl: 'https://www.wednesday.is/alfred/',
+    ready: true,
+    about: {
+      what: 'Step-by-step playbooks for building and growing a product. Tell your AI the goal, Alfred gives it the plan, and it works through the steps with you.',
+      can: [
+        'Plan a product before any code is written',
+        'Find a bug that keeps coming back',
+        'Find where buyers drop off',
+        'Set a price that keeps your margin',
+        'Get listed on deal sites'
+      ],
+      ask: [
+        'Use Alfred to find where my buyers drop off.',
+        'Use Alfred to set my price so I earn more.',
+        'Use Alfred to plan my product before I build it.'
+      ],
+      signIn: 'A Wednesday account, in your browser.',
+      cost: 'Free to start. Alfred Pro is one payment and opens every playbook.',
+      sent: 'Your goal and the details your AI includes when it asks for a playbook.',
+      privacyUrl: 'https://www.wednesday.is/privacy-policy/'
+    }
+  },
+  {
     id: 'posthog',
     name: 'PostHog',
     blurb: 'Product analytics, flags',
@@ -640,7 +702,26 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
     url: 'https://www.rightsuite.co/api/mcp',
     auth: 'oauth',
     docsUrl: 'https://www.rightsuite.co/mcp',
-    ready: true
+    ready: true,
+    about: {
+      what: 'Try a price, page, ad or cold email on simulated buyers modelled on your audience before you spend money on it. You get a report on what they would do and why.',
+      can: [
+        'Test a price',
+        'Find where a landing page loses people',
+        'Compare your positioning with competitors',
+        'Rank which customers would buy first',
+        'Test an ad or a cold email'
+      ],
+      ask: [
+        'Would they pay $49 a month for this?',
+        'Where does my landing page lose people?',
+        'Why would anyone pick us over Mixpanel?'
+      ],
+      signIn: 'A Right Suite account, in your browser.',
+      cost: 'A new account gets one free test. After that a test uses 1 to 3 credits, bought on its site. A test takes about 10 to 20 minutes.',
+      sent: 'The price, page, ad or email you ask it to test, and who it is for.',
+      privacyUrl: 'https://www.rightsuite.co/privacy'
+    }
   },
 
   // ---------- Files & Storage ----------
