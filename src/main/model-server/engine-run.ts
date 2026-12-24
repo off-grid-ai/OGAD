@@ -417,7 +417,10 @@ export async function handleRun(
     const upstream = form
       ? { body: new Uint8Array(form.body), contentType: form.contentType }
       : {
-          body: JSON.stringify(type === 'chat' ? { ...payload, stream: false } : payload),
+          body: JSON.stringify({
+            ...payload,
+            ...(type === 'chat' && typeof body.stream === 'boolean' ? { stream: body.stream } : {})
+          }),
           contentType: 'application/json'
         }
     return runOnLemonade(deps.lemonade, step, type, model, upstream, pinned, res)

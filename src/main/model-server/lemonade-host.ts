@@ -1,4 +1,7 @@
 import type http from 'node:http'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import type { ReadableStream as WebStream } from 'node:stream/web'
 import {
   engineRanOn,
   type EngineRanOn,
@@ -125,10 +128,14 @@ export async function runOnLemonade(
     })
     return
   }
+  // A client that leaves stops the work on Lemonade too.
+  const left = new AbortController()
+  res.once('close', () => left.abort())
   let upstream: Response
   try {
     upstream = await fetch(`${host.url}${route}`, {
       method: 'POST',
+      signal: left.signal,
       headers: { 'content-type': request.contentType },
       body: request.body
     })
@@ -142,10 +149,14 @@ export async function runOnLemonade(
     })
     return
   }
-  const reply = Buffer.from(await upstream.arrayBuffer())
+  const contentType = upstream.headers.get('content-type') ?? ''
+  const live = upstream.ok && upstream.body && contentType.startsWith('text/event-stream')
+  // A live reply is passed on as it comes; the model is loaded by its first byte, so its device is known.
+  const reply = live ? undefined : Buffer.from(await upstream.arrayBuffer())
   const backend = await loadedBackend(host, model)
   const ranOn: EngineRanOn = engineRanOn(step, backend, undefined, 'lemonade')
   if (pinned && upstream.ok && ranOn.fallback_from.length) {
+    left.abort()
     send(res, 409, {
       error: {
         message: `Pinned to Lemonade on ${step.device}, but Lemonade ran it on ${ranOn.device}.`,
@@ -155,7 +166,16 @@ export async function runOnLemonade(
     })
     return
   }
-  const contentType = upstream.headers.get('content-type') ?? ''
+  if (!reply) {
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Cache-Control': 'no-cache',
+      ...ranHeaders(ranOn)
+    })
+    // Either side can hang up mid-reply; the other is closed with it.
+    await pipeline(Readable.fromWeb(upstream.body as WebStream), res).catch(() => undefined)
+    return
+  }
   if (upstream.ok && contentType.startsWith('audio/')) {
     // Audio has no JSON body to carry the record: the same headers our own voice replies use.
     res.writeHead(200, { 'Content-Type': contentType, ...ranHeaders(ranOn) })

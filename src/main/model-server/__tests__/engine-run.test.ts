@@ -270,10 +270,12 @@ describe('Settings > Engines report', () => {
 async function lemonade(): Promise<{
   url: string
   seen: { url: string; type: string; body: string }[]
+  firstWordRead: () => unknown
   close: () => void
 }> {
   const seen: { url: string; type: string; body: string }[] = []
   let polls = 0
+  let firstWordRead = (): unknown => undefined
   const installed = { backends: { vulkan: { state: 'installed' } } }
   const host = http.createServer(async (req, res) => {
     const chunks: Buffer[] = []
@@ -295,6 +297,13 @@ async function lemonade(): Promise<{
       res.end('RIFF')
       return
     }
+    if (url === '/api/v1/chat/completions') {
+      // Live: the second word is sent only after the client has read the first.
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      res.write('data: one\n\n')
+      firstWordRead = () => res.end('data: two\n\n')
+      return
+    }
     const replies: Record<string, unknown> = {
       '/api/v1/system-info': {
         recipes: { llamacpp: installed, 'sd-cpp': installed, whispercpp: installed }
@@ -313,6 +322,7 @@ async function lemonade(): Promise<{
   return {
     url: `http://127.0.0.1:${(host.address() as AddressInfo).port}`,
     seen,
+    firstWordRead: () => firstWordRead(),
     close: () => host.close()
   }
 }
@@ -339,6 +349,35 @@ describe('POST /v1/run on Lemonade', () => {
       host.close()
     }
   }
+
+  it('streams chat word by word, and says on the headers which chip runs it', async () => {
+    const host = await lemonade()
+    const d = deps({ gatewayJson: pro, lemonade: { url: host.url } })
+    server = http.createServer((req, res) => void handleRun(req, res, 'test', d))
+    await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve))
+    const { port } = server.address() as AddressInfo
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/v1/run`, {
+        method: 'POST',
+        body: JSON.stringify({
+          engine: 'lemonade',
+          type: 'chat',
+          model: 'llamacpp',
+          stream: true,
+          input: { messages: [] }
+        })
+      })
+      expect(res.headers.get('content-type')).toBe('text/event-stream')
+      expect(res.headers.get('x-ogai-ran-device')).toBe('vulkan')
+      const words = res.body!.pipeThrough(new TextDecoderStream()).getReader()
+      expect((await words.read()).value).toBe('data: one\n\n')
+      host.firstWordRead()
+      expect((await words.read()).value).toBe('data: two\n\n')
+      expect(JSON.parse(host.seen[0]!.body)).toMatchObject({ stream: true })
+    } finally {
+      host.close()
+    }
+  })
 
   it('runs search and says which chip ran it', async () => {
     const { status, json } = await run({
