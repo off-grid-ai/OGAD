@@ -13,7 +13,7 @@ import {
   hasOAuthTokens,
   type StaticOAuthClient
 } from './mcp-oauth'
-import { cancelOAuthAuthorization } from './mcp-oauth-cancellation'
+import { cancelOAuthAuthorization, watchOAuthCancellation } from './mcp-oauth-cancellation'
 import { callHook, HOOKS } from './bootstrap/hookRegistry'
 import { notifyConnectorsChanged } from './connector-events'
 import { imapConnectorToolSource } from './mail/imap-mailbox'
@@ -323,7 +323,8 @@ const API_KEY_REFUSED = '401: the server refused the API key.'
 // fails fast if authorization is missing.
 async function connect(
   c: Connector,
-  interactive: boolean
+  interactive: boolean,
+  throwIfCancelled?: () => void
 ): Promise<{ client: Client; close: () => Promise<void> }> {
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
   let client = new Client({ name: 'Off Grid AI Desktop', version: '1.0.0' }, { capabilities: {} })
@@ -362,7 +363,7 @@ async function connect(
   const apiKey = connectorApiKey(c.id)
   const fixedClient: StaticOAuthClient | undefined =
     googleConfigForUrl(c.url) ?? ownOAuthClient(c.id)
-  const authProvider = makeOAuthProvider(c.id, fixedClient, interactive)
+  const authProvider = makeOAuthProvider(c.id, fixedClient, interactive, throwIfCancelled)
   const url = new URL(c.url)
   // Endpoints ending in /sse use the (legacy) SSE transport; everything else uses
   // the current Streamable HTTP transport. Both support OAuth + finishAuth.
@@ -486,6 +487,8 @@ export async function testConnector(
   ensure()
   const c = getConnector(id)
   if (!c) return { ok: false, tools: [], error: 'not found' }
+  // From the moment the connector is read: a cancel while it is being set up still stops it.
+  const throwIfCancelled = watchOAuthCancellation(id)
   try {
     const source = connectorToolSource(c)
     let tools: ConnectorToolDefinition[]
@@ -495,7 +498,7 @@ export async function testConnector(
       if (!hasOAuthTokens(c.id)) {
         if (source.authorize) await source.authorize()
         else {
-          const session = await connect(c, true)
+          const session = await connect(c, true, throwIfCancelled)
           await session.close()
         }
       }
@@ -504,7 +507,7 @@ export async function testConnector(
       // not the ones it was created with before they chose.
       tools = (connectorToolSource(c) ?? source).tools
     } else {
-      const { client, close } = await connect(c, true) // user-initiated → allow browser OAuth
+      const { client, close } = await connect(c, true, throwIfCancelled) // user-initiated → allow browser OAuth
       try {
         const res = await client.listTools()
         await callHook(

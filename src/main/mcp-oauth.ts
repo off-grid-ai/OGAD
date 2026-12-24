@@ -55,7 +55,8 @@ export interface OffGridOAuthClientProvider extends OAuthClientProvider {
 export function makeOAuthProvider(
   connectorId: number,
   fixedClient?: StaticOAuthClient,
-  interactive = true
+  interactive = true,
+  throwIfCancelled = watchOAuthCancellation(connectorId)
 ): OffGridOAuthClientProvider {
   const skey = (k: string): string => `connector:${connectorId}:oauth:${k}`
   const loadJson = <T>(k: string): T | undefined => {
@@ -66,7 +67,6 @@ export function makeOAuthProvider(
   // the caller can await the code routed back to us by `state`.
   let pendingCode: Promise<string> | null = null
   const pkce = new OAuthPkceVerifier()
-  const throwIfCancelled = watchOAuthCancellation(connectorId)
 
   const clearLegacyVerifier = (): void => deleteSecret(skey('verifier'))
 
@@ -110,7 +110,9 @@ export function makeOAuthProvider(
     },
     saveTokens(t: unknown): void {
       if (!setSecret(skey('tokens'), JSON.stringify(t))) {
-        throw new Error('Signed in, but this computer could not store the sign-in securely. Try again.')
+        throw new Error(
+          'Signed in, but this computer could not store the sign-in securely. Try again.'
+        )
       }
       pendingCode = null
       pkce.complete()
