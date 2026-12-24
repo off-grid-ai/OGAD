@@ -167,11 +167,20 @@ function lemonadeConfig({ dir, backend }: EngineFolder, port: number): Record<st
   }
 }
 
+/** The API of a build that has one, while it is not running: what it would have done, and why it did not. */
+export interface EngineApiDown {
+  device: string
+  models: readonly string[]
+  reason: string
+}
+
 /** Lemonade as the app's own child: started on first use, locked with a key only the app holds. */
 export class LemonadeProcess {
   private child: ChildProcess | null = null
   private host: LemonadeHost | null = null
   private models = ''
+  /** The models it was last to be started with, whether or not it started. */
+  private wanted: readonly string[] = []
   private modelsReadAt = 0
   /** Why the last start failed, and when it may be tried again: until then nothing waits for it. */
   private failure: { reason: string; retryAt: number } | null = null
@@ -194,6 +203,13 @@ export class LemonadeProcess {
     return this.failure?.reason ?? 'The engine API is still starting.'
   }
 
+  /** What a reply needs to say that the API was skipped; undefined while it runs or when there is none. */
+  get down(): EngineApiDown | undefined {
+    const folder = this.running ? null : this.folder()
+    if (!folder) return undefined
+    return { device: folder.backend, models: this.wanted, reason: this.notRunningBecause }
+  }
+
   /** The running host; undefined when this build has no engine folder or Lemonade will not start. */
   ensure(): Promise<LemonadeHost | undefined> {
     return this.starting.runExclusive(async () => {
@@ -208,6 +224,7 @@ export class LemonadeProcess {
         null,
         2
       )
+      this.wanted = Object.keys(JSON.parse(models) as object)
       if (this.host && this.child?.exitCode === null) {
         // Lemonade reads its model list at start. A job in progress is never cut for a new model.
         if (models === this.models || (await this.busy())) return this.host
@@ -276,8 +293,9 @@ export class LemonadeProcess {
       }
       await new Promise((resolve) => setTimeout(resolve, READY_WAIT_MS))
     }
-    const reason = `The engine API did not start; see ${path.join(work, 'lemonade.log')}`
-    console.error(`[lemonade] ${reason}`)
+    // The reason goes into replies, which other devices read: where the log is stays here.
+    const reason = 'The engine API did not start.'
+    console.error(`[lemonade] ${reason} See ${path.join(work, 'lemonade.log')}`)
     if (spawned.failed) this.child = null
     await this.stop()
     this.failure = { reason, retryAt: Date.now() + RETRY_MS }

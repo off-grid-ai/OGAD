@@ -26,6 +26,7 @@ import {
   resolveVideoRequest,
   videoArchitecture,
   type VideoGenerationRequestContract,
+  apiFirst,
   mergeHosts,
   ownEnginesFirst,
   type HostEngines,
@@ -46,6 +47,7 @@ import {
   type LemonadeHost,
   type NotDone
 } from './lemonade-host'
+import type { EngineApiDown } from './lemonade-process'
 import type { EnginesReport } from '../../shared/engines-report'
 
 /** The model in every format this machine's engines read for the type: search is ONNX here, GGUF on Lemonade. */
@@ -95,6 +97,8 @@ export interface EngineRunDeps {
   withPreference: <T>(modality: BackendModality, preference: BackendPreference, fn: () => T) => T
   /** Lemonade, when it runs beside the app: a second host the router can plan onto. */
   lemonade?: LemonadeHost
+  /** The app's own API while it is not running. */
+  lemonadeDown?: EngineApiDown
   /** The chat model's richer version of a picture prompt, when the person has that on. */
   enhanceImagePrompt?: (prompt: string, start?: Buffer) => Promise<string>
   /** The same steps the app's own chat takes first: web pictures, message order, the thinking switch. */
@@ -407,6 +411,18 @@ function engineRequest(
   return request
 }
 
+type Moved = EngineRanOn['fallback_from'][number]
+
+/** The move to name in a reply when the API would have led this request but is not running. */
+function movedOffApi(down: EngineApiDown | undefined, request: EngineRequest): Moved | undefined {
+  if (!down || request.engine || request.provider?.order) return undefined
+  const device = down.device as EngineDevice
+  const wanted = request.device ?? request.provider?.prefer_devices?.[0]
+  if (wanted && wanted !== device) return undefined
+  if (!apiFirst(request.type, device) || !down.models.includes(request.model)) return undefined
+  return { runtime: 'lemonade', device, reason: down.reason }
+}
+
 const LOG_MODALITY: Record<DesktopType, AIModality> = {
   chat: 'text',
   embed: 'embedding',
@@ -555,7 +571,11 @@ export async function handleRun(
   const pinned = !plan.allowFallbacks
   const { modality } = DESKTOP_TYPES[type]
   let next: RouteStep | undefined
-  let moved: EngineRanOn['fallback_from'][number] | undefined
+  let moved: Moved | undefined =
+    pinned || deps.lemonade ? undefined : movedOffApi(deps.lemonadeDown, asked)
+  const planned = moved
+    ? { runtime: moved.runtime, device: moved.device }
+    : { runtime: step.runtime, device: step.device }
   if (step.runtime === 'lemonade' && deps.lemonade) {
     next = pinned ? undefined : plan.steps.find(({ runtime }) => runtime !== 'lemonade')
     const host = deps.lemonade
@@ -598,7 +618,6 @@ export async function handleRun(
   const out = reportingResponse(res, plan, step, () => {
     const ran = ranOnFor(runs, records)
     if (!moved) return ran
-    const planned = { runtime: step.runtime, device: step.device }
     return { ...ran, planned, fallback_from: [moved, ...ran.fallback_from] }
   })
   const preference = preferenceFor(runs.device)

@@ -85,6 +85,8 @@ describe('starting Lemonade', () => {
       () => path.join(dir, 'w')
     )
     expect(await running.ensure()).toBeUndefined()
+    expect(running.down).toMatchObject({ device: 'vulkan', models: [] })
+    expect(running.down?.reason).toContain('did not start')
   })
 })
 

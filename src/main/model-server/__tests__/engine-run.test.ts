@@ -444,6 +444,25 @@ describe('our own API leads where it is measured as good', () => {
     })
   })
 
+  describe('while it is not running', () => {
+    const lemonadeDown = { device: 'cuda', models: ['llamacpp'], reason: 'It did not start.' }
+    const down = async (body: object): Promise<unknown> =>
+      (await call('/v1/run', { ...embed, ...body }, deps({ lemonadeDown }))).json.ran_on
+
+    it("the app's engine answers and the reply says the API was skipped", async () => {
+      expect(await down({})).toMatchObject({
+        device: 'cpu',
+        planned: { runtime: 'lemonade', device: 'cuda' },
+        fallback_from: [{ runtime: 'lemonade', device: 'cuda', reason: 'It did not start.' }]
+      })
+    })
+
+    it('a request it would not have done anyway names no move', async () => {
+      expect(await down({ device: 'cpu' })).toMatchObject({ fallback_from: [] })
+      expect(await down({ model: 'another' })).toMatchObject({ fallback_from: [] })
+    })
+  })
+
   it('a pinned request that fails is refused, never handed over', async () => {
     const { status, json } = await ask({ ...embed, engine: 'lemonade' }, { broken: true })
     expect(status).toBe(500)

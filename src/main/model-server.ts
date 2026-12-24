@@ -1481,6 +1481,7 @@ async function engineRunDeps(): Promise<EngineRunDeps> {
     userPreference: getBackendPreference,
     withPreference: withRequestBackendPreference,
     lemonade: await lemonadeHost(),
+    lemonadeDown: engineApi.down,
     speechInput: tts.kokoroCoreInput,
     prepareChat: async (chat, model) => {
       await prepareChatBody(chat, () => modelThinkingDialect(model))
