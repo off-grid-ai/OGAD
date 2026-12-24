@@ -1,3 +1,4 @@
+import { whisperOnEngineApi } from './engine-api-whisper'
 import { nativeBinaryInstalled } from '../backend-facts'
 import { randomUUID } from 'crypto'
 import fs from 'fs'
@@ -66,15 +67,21 @@ export class WhisperServerTranscription implements TranscriptionService {
             const lang = opts.language && opts.language !== 'auto' ? opts.language : undefined
             return { text: '', language: lang }
           }
-          return await this.svc.transcribe(
-            { modelPath: model },
-            {
-              wavPath: wav,
-              language: opts.language,
-              prompt: opts.prompt,
-              signal: opts.signal
+          const { language, prompt, signal } = opts
+          const text = await whisperOnEngineApi({
+            modelPath: model,
+            wavPath: wav,
+            language,
+            prompt,
+            signal,
+            suppress: opts.suppressNonSpeech !== false,
+            onBackend: (backend) => log.update({ backend, metrics: { engine: 'lemonade' } }),
+            own: async () => {
+              const work = { wavPath: wav, language, prompt, signal }
+              return (await this.svc.transcribe({ modelPath: model }, work)).text
             }
-          )
+          })
+          return { text, language: language && language !== 'auto' ? language : undefined }
         } finally {
           if (tmp) fs.promises.unlink(tmp).catch(() => {})
         }

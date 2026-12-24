@@ -17,8 +17,9 @@ export interface LemonadeHost {
   url: string
   /** Its LEMONADE_API_KEY, when it is locked. */
   key?: string
-  /** Started by the app from its own engine folder: it may lead, with the app's engines as its fallback. */
-  ours?: boolean
+  /** Started by the app from its own engine folder: the models it serves, each with its main file. Only
+   *  then may it lead, with the app's engines as its fallback. */
+  ours?: Readonly<Record<string, string>>
 }
 
 /** Why the API did not do the work; nothing has been answered yet, so the next engine can. */
@@ -153,6 +154,38 @@ function send(res: http.ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body))
 }
 
+/** What the API answered, and the backend its engine says did the work. */
+export interface EngineReply {
+  body: Buffer
+  backend: string
+}
+
+/** One finished answer for the app's own screens; throws with the API's own reason when there is none. */
+export async function askEngine(
+  host: LemonadeHost,
+  type: EngineType,
+  model: string,
+  request: LemonadeBody,
+  signal?: AbortSignal
+): Promise<EngineReply> {
+  const reply = await ask(host, LEMONADE_ROUTES[type]!, {
+    method: 'POST',
+    headers: { 'content-type': request.contentType },
+    body: request.body,
+    signal
+  })
+  if (!reply.ok) throw new Error(await refusal(reply))
+  const body = Buffer.from(await reply.arrayBuffer())
+  return { body, backend: (await loadedBackend(host, model)) ?? 'Unknown' }
+}
+
+/** Why Lemonade refused, in its own words. */
+async function refusal(reply: Response): Promise<string> {
+  const said = (await reply.json().catch(() => undefined)) as
+    { error?: { message?: string } } | undefined
+  return said?.error?.message ?? `Lemonade answered ${reply.status}.`
+}
+
 /** A reply as the request log keeps it: pictures as pictures, not as one long word. */
 function loggedReply(body: Record<string, unknown>): Record<string, unknown> {
   if (!Array.isArray(body.data)) return body
@@ -217,9 +250,7 @@ export async function runOnLemonade(
     return undefined
   }
   if (canMove && !upstream.ok) {
-    const said = (await upstream.json().catch(() => undefined)) as
-      { error?: { message?: string } } | undefined
-    const message = said?.error?.message ?? `Lemonade answered ${upstream.status}.`
+    const message = await refusal(upstream)
     log?.finish(undefined, new Error(message))
     return { status: upstream.status, message, type: 'refused' }
   }

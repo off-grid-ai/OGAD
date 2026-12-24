@@ -1,8 +1,4 @@
-import {
-  installedVideoPacks,
-  videoDefaultsHere,
-  videoGenerationStatus
-} from './generated-videos/status'
+import { videoDefaultsHere, videoGenerationStatus } from './generated-videos/status'
 import { dispatchGatewayRoute, proGatewayFeature } from './gateway-routes'
 // Off Grid AI local inference gateway — ONE OpenAI-compatible endpoint for every
 // modality, on :7878. Any local tool (IDE, app, script) points here and gets the
@@ -73,12 +69,12 @@ import {
   type EngineRunDeps
 } from './model-server/engine-run'
 import type { LemonadeHost } from './model-server/lemonade-host'
-import { engineFolder, LemonadeProcess, lemonadeChatOptions } from './model-server/lemonade-process'
+import { engineApi, onAppEngines, startEngineApi } from './model-server/engine-api'
 import { backendFacts } from './backend-facts'
 import { getBackendPreference, withRequestBackendPreference } from './backend-preferences'
 import { GATEWAY_HOST, GATEWAY_BIND_HOST, GATEWAY_PORT } from '../shared/ports'
 import { isPortFreeOnAll, onIsolatedProfile, pickFreePort, preferredPort } from './free-port'
-import { dataDir, isPackagedHost, resourceFile } from './runtime-env'
+import { isPackagedHost } from './runtime-env'
 import { retryWithDeadline } from './lib/retry'
 import { resolveDims } from './model-server/dimensions'
 import { guardProxyStreams } from './stream-guards'
@@ -164,7 +160,7 @@ import {
   teamMode,
   teamRuntimeStatus
 } from './model-server/team-runtimes'
-import { lemonadeVideoFiles, type GatewayRuntime } from '@offgrid/models'
+import type { GatewayRuntime } from '@offgrid/models'
 import { pipeline, Readable, type Duplex } from 'stream'
 import { routerModelName } from '../shared/keep-loaded-plan'
 import { remoteTextVision } from '../shared/model-settings-rules'
@@ -1446,38 +1442,10 @@ async function gatewayJson(
   return answered ? reply : null
 }
 
-const lemonade = new LemonadeProcess(
-  () => engineFolder(process.env.OFFGRID_ENGINE_FOLDER ?? resourceFile('engine')),
-  async () => {
-    const { getTransferableModel, listInstalled } = await import('./models-manager')
-    const models = await Promise.all((await listInstalled()).map((id) => getTransferableModel(id)))
-    const videos = installedVideoPacks().flatMap(({ name, pack }) => {
-      const checkpoints = lemonadeVideoFiles(pack)
-      return checkpoints ? [{ id: name, kind: 'video', files: [], checkpoints }] : []
-    })
-    // A video pack is listed once, with its parts named.
-    const others = models.filter((model) => model !== null).filter(({ kind }) => kind !== 'video')
-    const argv = llm.hasTextModel() ? llm.launchArgs() : []
-    const chat = others.map((model) =>
-      argv.length && (model.kind === 'text' || model.kind === 'vision')
-        ? {
-            ...model,
-            options: lemonadeChatOptions(
-              argv,
-              model.files.some((file) => file.path === argv[1])
-            )
-          }
-        : model
-    )
-    return [...chat, ...videos]
-  },
-  () => path.join(dataDir(), 'engine')
-)
-
 /** Lemonade: one already running at an address given by hand, else the app's own. */
 async function lemonadeHost(): Promise<LemonadeHost | undefined> {
   const url = process.env.OFFGRID_LEMONADE_URL
-  return url ? { url, key: process.env.OFFGRID_LEMONADE_KEY } : lemonade.ensure()
+  return url ? { url, key: process.env.OFFGRID_LEMONADE_KEY } : engineApi.ensure()
 }
 
 /** Run a /v1/run route once the engines are known; a failure to find them is answered, not left hanging. */
@@ -1508,7 +1476,8 @@ async function engineRunDeps(): Promise<EngineRunDeps> {
     gatewayJson,
     chatBackend: () => (llm.isReady() ? (llm.gpuBackend() ?? 'cpu') : undefined),
     readJson,
-    captureRanOn: withRanOnCapture,
+    // The app's own handlers here are the engines /v1/run chose instead of the API.
+    captureRanOn: (sink, fn) => withRanOnCapture(sink, () => onAppEngines(fn)),
     userPreference: getBackendPreference,
     withPreference: withRequestBackendPreference,
     lemonade: await lemonadeHost(),
@@ -2876,6 +2845,7 @@ export async function startModelServer(
   )
 ): Promise<void> {
   await startGateway(port, false)
+  startEngineApi()
 }
 
 /** Start the gateway on `port`, or on the next free port above it unless `exactPort` holds it to
@@ -3496,7 +3466,7 @@ export async function rebindModelServer(): Promise<void> {
 export function stopModelServer(): void {
   rebindPort = null
   shutdownKeepLoaded()
-  void lemonade.stop()
+  void engineApi.stop()
   server?.close()
   server = null
   keepAwake?.release()

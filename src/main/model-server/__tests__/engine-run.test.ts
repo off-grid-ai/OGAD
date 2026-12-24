@@ -379,7 +379,13 @@ describe('our own API leads where it is measured as good', () => {
       const reply = await call(
         '/v1/run',
         body,
-        deps({ lemonade: { url: host.url, key: LOCK, ours } })
+        deps({
+          lemonade: {
+            url: host.url,
+            key: LOCK,
+            ...(ours ? { ours: { llamacpp: '', 'sd-cpp': '' } } : {})
+          }
+        })
       )
       return { ...reply, asked: host.seen.length }
     } finally {

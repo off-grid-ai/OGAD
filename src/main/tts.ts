@@ -1,3 +1,4 @@
+import { mayUseEngineApi, onEngineApi } from './model-server/engine-api'
 import { withStorageDownload } from './model-storage-guard'
 import { beginRuntimeBackend } from './runtime-backends'
 // Local text-to-speech through the pinned React Native ExecuTorch Kokoro runtime.
@@ -64,6 +65,12 @@ function espeakVoiceFor(voice: string): string | undefined {
   const language = speechCapabilities.voices.find(({ id }) => id === voice)?.language
   return language ? kokoroEspeakVoice(language) : undefined
 }
+/** Kokoro's id in the engine folder. */
+const KOKORO_ON_CORE = 'kokoro-82m'
+
+const isKokoroVoice = (voice: string): boolean =>
+  speechCapabilities.voices.some(({ id, language }) => id === voice && onnxSpeaksLanguage(language))
+
 /** Text as Kokoro on our own core reads it: English as written, another language as phonemes. */
 export async function kokoroCoreInput(
   text: string,
@@ -353,13 +360,18 @@ export async function synthesize(
   options: SynthesizeOptions = {}
 ): Promise<{ dataUrl: string }> {
   const requestedAt = Date.now()
+  const allowed = mayUseEngineApi()
   // Team mode: the gateway's speech limiter already bounds how many run at once.
   if (options.parallel)
-    return withStorageDownload(() => synthesizeInner(text, voice, onProgress, options, requestedAt))
+    return withStorageDownload(() =>
+      synthesizeInner(text, voice, onProgress, options, requestedAt, allowed)
+    )
   // First synthesis can download assets even without an explicit Prepare request. A queue job, so
   // no background model pass starts while the listener waits for this voice.
   return modalityQueue.run(SPEECH_JOB, () =>
-    withStorageDownload(() => synthesizeInner(text, voice, onProgress, options, requestedAt))
+    withStorageDownload(() =>
+      synthesizeInner(text, voice, onProgress, options, requestedAt, allowed)
+    )
   )
 }
 
@@ -380,26 +392,54 @@ async function synthesizeOnnxPasses(input: {
   readonly onPass?: (pass: SpeechPass) => void
   readonly engine?: OnnxSpeechRuntime
   readonly signal?: AbortSignal
-}): Promise<{ device: string; passes: number; firstPassAt: number }> {
+  /** Whether the engine API may speak it (mayUseEngineApi where the request began). */
+  readonly allowed: boolean
+}): Promise<{ device: string; engine: string; passes: number; firstPassAt: number }> {
   const passes = speechChunks(input.text)
   if (passes.length === 0) throw new Error('Nothing to speak.')
   const wavs: Uint8Array[] = []
   let device = 'cpu'
+  let spokenBy = 'onnxruntime'
   let firstPassAt = 0
+  const onnxPass = async (text: string, passPath: string): Promise<Uint8Array> => {
+    const engine = input.engine ?? onnxSpeech
+    teamWorkerUsedAt.set(engine, Date.now())
+    spokenBy = 'onnxruntime'
+    device = await engine.synthesize({
+      text,
+      voice: input.voice,
+      espeakVoice: espeakVoiceFor(input.voice),
+      outputPath: passPath,
+      onProgress: input.onProgress
+    })
+    return fs.promises.readFile(passPath)
+  }
   try {
     for (const [index, text] of passes.entries()) {
       input.signal?.throwIfAborted()
       const passPath = `${input.outputPath}.${index}.wav`
-      const engine = input.engine ?? onnxSpeech
-      teamWorkerUsedAt.set(engine, Date.now())
-      device = await engine.synthesize({
-        text,
-        voice: input.voice,
-        espeakVoice: espeakVoiceFor(input.voice),
-        outputPath: passPath,
-        onProgress: input.onProgress
+      const wav = await onEngineApi<Uint8Array>({
+        type: 'tts',
+        allowed: input.allowed && isKokoroVoice(input.voice),
+        model: { id: KOKORO_ON_CORE },
+        body: async (model) => ({
+          contentType: 'application/json',
+          body: JSON.stringify({
+            model,
+            voice: input.voice,
+            response_format: 'wav',
+            ...(await kokoroCoreInput(text, input.voice))
+          })
+        }),
+        read: ({ body, backend }) => {
+          if (!body.subarray(44).some(Boolean)) throw new Error('The voice came back silent.')
+          device = backend
+          spokenBy = 'lemonade'
+          return body
+        },
+        own: () => onnxPass(text, passPath),
+        signal: input.signal
       })
-      const wav = await fs.promises.readFile(passPath)
       wavs.push(wav)
       if (index === 0) firstPassAt = Date.now()
       if (passes.length > 1)
@@ -415,7 +455,7 @@ async function synthesizeOnnxPasses(input: {
   const joined = wavs.length === 1 ? wavs[0] : joinPcmWavs(wavs)
   if (!joined) throw new Error('Speech passes could not be joined into one clip.')
   await fs.promises.writeFile(input.outputPath, joined)
-  return { device, passes: passes.length, firstPassAt }
+  return { device, engine: spokenBy, passes: passes.length, firstPassAt }
 }
 
 async function synthesizeInner(
@@ -423,7 +463,8 @@ async function synthesizeInner(
   voice: string | undefined,
   onProgress: ((progress: DownloadProgress) => void) | undefined,
   options: SynthesizeOptions,
-  requestedAt: number
+  requestedAt: number,
+  allowed: boolean
 ): Promise<{ dataUrl: string }> {
   return recordAIRequest(
     { modality: 'tts', source: 'Speech synthesis', request: { text, voice } },
@@ -490,16 +531,17 @@ async function synthesizeInner(
                   onProgress,
                   onPass: options.onPass,
                   signal: options.signal,
+                  allowed,
                   ...(parallel ? { engine: onnxWorker(parallel.workers) } : {})
                 })
-                attempt.update({ backend: done.device })
+                attempt.update({ backend: done.device, metrics: { engine: done.engine } })
                 return done
               }
             )
             device = result.device
             passes = result.passes
             firstPassAt = result.firstPassAt
-            engine = 'onnxruntime'
+            engine = result.engine
           } catch (error) {
             // A request whose client left is over: it does not fall back to another engine.
             options.signal?.throwIfAborted()

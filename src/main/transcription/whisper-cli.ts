@@ -1,3 +1,4 @@
+import { whisperOnEngineApi } from './engine-api-whisper'
 import { nativeBinaryInstalled } from '../backend-facts'
 // WhisperCliTranscription — the only TranscriptionService implementation today.
 // Wraps the bundled whisper-cli + ffmpeg. The binary/model resolvers live here
@@ -268,45 +269,58 @@ class WhisperCliTranscription implements TranscriptionService {
             modelFiles: whisperModelFiles(),
             modelDir: modelsDir(),
             run: async (modelPath) => {
-              const runArgs = [...args]
-              runArgs[1] = modelPath
-              let lastError: unknown
-              for (const [index, step] of binaries.entries()) {
-                const binary = step.path
-                const attemptArgs =
-                  step.cpuOnly && step.backend !== 'cpu' ? [...runArgs, '-ng'] : runArgs
-                try {
-                  const result = await recordAIRequest(
-                    {
-                      modality: 'stt',
-                      source: 'Whisper attempt',
-                      model: modelPath,
-                      request: { args: attemptArgs, binary },
-                      signal: opts.signal
-                    },
-                    async () =>
-                      runNativeTranscriptionProcess(binary, attemptArgs, {
-                        runtimeModel: modelPath,
-                        maxBuffer: 64 * 1024 * 1024,
-                        timeout: 30 * 60_000,
-                        signal: opts.signal,
-                        env: {
-                          ...process.env,
-                          ...whisperRuntimeLibraryEnv(process.platform, binary, process.env)
-                        }
-                      })
-                  )
-                  return result.stdout
-                } catch (error) {
-                  lastError = error
-                  if (opts.signal?.aborted || index === binaries.length - 1) throw error
-                  console.warn(
-                    `[transcription] Whisper runtime failed; retrying ${binaries[index + 1]}`,
-                    error
-                  )
+              const own = async (): Promise<string> => {
+                const runArgs = [...args]
+                runArgs[1] = modelPath
+                let lastError: unknown
+                for (const [index, step] of binaries.entries()) {
+                  const binary = step.path
+                  const attemptArgs =
+                    step.cpuOnly && step.backend !== 'cpu' ? [...runArgs, '-ng'] : runArgs
+                  try {
+                    const result = await recordAIRequest(
+                      {
+                        modality: 'stt',
+                        source: 'Whisper attempt',
+                        model: modelPath,
+                        request: { args: attemptArgs, binary },
+                        signal: opts.signal
+                      },
+                      async () =>
+                        runNativeTranscriptionProcess(binary, attemptArgs, {
+                          runtimeModel: modelPath,
+                          maxBuffer: 64 * 1024 * 1024,
+                          timeout: 30 * 60_000,
+                          signal: opts.signal,
+                          env: {
+                            ...process.env,
+                            ...whisperRuntimeLibraryEnv(process.platform, binary, process.env)
+                          }
+                        })
+                    )
+                    return result.stdout
+                  } catch (error) {
+                    lastError = error
+                    if (opts.signal?.aborted || index === binaries.length - 1) throw error
+                    console.warn(
+                      `[transcription] Whisper runtime failed; retrying ${binaries[index + 1]}`,
+                      error
+                    )
+                  }
                 }
+                throw lastError
               }
-              throw lastError
+              if (opts.timestamps) return own()
+              return whisperOnEngineApi({
+                modelPath,
+                wavPath: wav,
+                language,
+                prompt,
+                signal: opts.signal,
+                suppress,
+                onBackend: (backend) => log.update({ backend, metrics: { engine: 'lemonade' } }),
+                own
+              })
             }
           })
           const lang = language === 'auto' ? undefined : language

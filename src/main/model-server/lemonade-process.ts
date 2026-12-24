@@ -31,6 +31,7 @@ export interface EngineFolder {
 const FIRST_PORT = 13_620
 const READY_TRIES = 100
 const READY_WAIT_MS = 200
+const RETRY_MS = 5 * 60_000
 
 /** `engine.json` names the chip ({"backend": "vulkan"}) and the models beside it; without it this build carries no engine folder. */
 export function engineFolder(dir: string | null | undefined): EngineFolder | null {
@@ -53,6 +54,10 @@ export function engineFolder(dir: string | null | undefined): EngineFolder | nul
     return null
   }
 }
+
+/** As the app's own Whisper runs: the best of five readings, no loops from earlier words, no invented
+ *  sounds; and any audio format. */
+const WHISPER_ARGS = '-bs 5 -bo 5 -mc 0 -sns --convert'
 
 const isProjector = (name: string): boolean => /mmproj/i.test(name)
 
@@ -84,12 +89,29 @@ export function lemonadeModels(models: readonly HostModel[]): Record<string, unk
       const checkpoints = { main: main.path, mmproj: projector.path }
       add(id, 'llamacpp', ['tts'], { checkpoints })
     } else if (kind === 'transcription' && /^ggml-.*\.bin$/.test(path.basename(main.name))) {
-      add(id, 'whispercpp', ['transcription'], { checkpoint: main.path })
+      add(id, 'whispercpp', ['transcription'], {
+        checkpoint: main.path,
+        recipe_options: { whispercpp_args: WHISPER_ARGS }
+      })
     } else if (kind === 'image' && /\.(gguf|safetensors)$/.test(main.name)) {
       add(id, 'sd-cpp', ['image'], { checkpoint: main.path })
     }
   }
   return out
+}
+
+/** Each model's main file, from the list Lemonade was started with. */
+function mainFiles(models: string): Record<string, string> {
+  const list = JSON.parse(models) as Record<
+    string,
+    { checkpoint?: string; checkpoints?: { main?: string } }
+  >
+  return Object.fromEntries(
+    Object.entries(list).map(([id, model]) => [
+      id,
+      model.checkpoint ?? model.checkpoints?.main ?? ''
+    ])
+  )
 }
 
 /** Launch flags Lemonade sets itself. */
@@ -146,8 +168,8 @@ export class LemonadeProcess {
   private child: ChildProcess | null = null
   private host: LemonadeHost | null = null
   private models = ''
-  /** It failed to start once: requests go on without it instead of each waiting for another try. */
-  private broken = false
+  /** Why the last start failed, and when it may be tried again: until then nothing waits for it. */
+  private failure: { reason: string; retryAt: number } | null = null
   private readonly starting = new Mutex()
 
   constructor(
@@ -157,11 +179,21 @@ export class LemonadeProcess {
     private readonly workDir: () => string
   ) {}
 
+  /** Whether it is up now, so asking it costs no wait for a start. */
+  get running(): boolean {
+    return this.host !== null && this.child?.exitCode === null
+  }
+
+  /** Why it is not running, in words for the log. */
+  get notRunningBecause(): string {
+    return this.failure?.reason ?? 'The engine API is still starting.'
+  }
+
   /** The running host; undefined when this build has no engine folder or Lemonade will not start. */
   ensure(): Promise<LemonadeHost | undefined> {
     return this.starting.runExclusive(async () => {
       const folder = this.folder()
-      if (!folder || this.broken) return undefined
+      if (!folder || Date.now() < (this.failure?.retryAt ?? 0)) return undefined
       const models = JSON.stringify(
         lemonadeModels([...folder.models, ...(await this.installed())]),
         null,
@@ -225,19 +257,21 @@ export class LemonadeProcess {
     const spawned = { failed: false }
     child.once('error', () => (spawned.failed = true))
     this.child = child
-    const host = { url: `http://127.0.0.1:${port}`, key, ours: true }
+    const host = { url: `http://127.0.0.1:${port}`, key, ours: mainFiles(models) }
     for (let i = 0; i < READY_TRIES && !spawned.failed && child.exitCode === null; i++) {
       if (await this.health(host)) {
         this.host = host
         this.models = models
+        this.failure = null
         return host
       }
       await new Promise((resolve) => setTimeout(resolve, READY_WAIT_MS))
     }
-    console.error(`[lemonade] did not start; see ${path.join(work, 'lemonade.log')}`)
+    const reason = `The engine API did not start; see ${path.join(work, 'lemonade.log')}`
+    console.error(`[lemonade] ${reason}`)
     if (spawned.failed) this.child = null
     await this.stop()
-    this.broken = true
+    this.failure = { reason, retryAt: Date.now() + RETRY_MS }
     return undefined
   }
 

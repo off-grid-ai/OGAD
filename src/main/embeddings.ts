@@ -11,6 +11,7 @@ import { recordAIRequest, type AIRequestHandle } from './ai-request-log'
 import type { EmbeddingRequest, EmbeddingResponse, EmbeddingWorkerInit } from './embeddings-worker'
 import { writeDiagnosticLog } from './diagnostics-log'
 import { onnxLadder } from './backend-facts'
+import { mayUseEngineApi, onEngineApi } from './model-server/engine-api'
 
 /**
  * The built worker, when there is one.
@@ -182,41 +183,65 @@ class EmbeddingService {
     const source =
       opts.source ??
       (texts.length > 1 ? 'Embedding batch' : texts[0] ? 'Embedding' : 'Embedding warm-up')
+    let ran: string | undefined
+    const allowed = mayUseEngineApi() && texts.every((text) => text.trim())
     // A cold worker may download its model while handling its first request.
     return withStorageDownload(() =>
       this.runModel(
         texts.length === 1
           ? { text: texts[0], pooling: 'mean', normalize: true }
           : { passages: texts.length, characters: texts.reduce((sum, t) => sum + t.length, 0) },
-        (entry, log) =>
-          // No built worker means we are running from source. Embed here rather than failing: a
-          // failed embedding silently demotes every search to keyword only, which is a far worse
-          // outcome than briefly holding this thread in a context that has no UI to block.
-          entry
-            ? this.post({ id: this.nextId++, texts, model }, entry, log).then(
-                (r) => r.vectors ?? []
-              )
-            : core().then(({ embedTexts }) =>
-                embedTexts(
-                  texts,
-                  model,
-                  modelsDir(),
-                  (device, reason) => {
-                    this.reportedDevice = device
-                    beginRuntimeBackend('embeddings', model).ready(
-                      providerLabel(device),
-                      undefined,
-                      reason
-                    )
-                  },
-                  onnxLadder('embeddings'),
-                  modelReadDirectories()
+        (entry, log) => {
+          const own = (): Promise<number[][]> =>
+            // No built worker means we are running from source. Embed here rather than failing: a
+            // failed embedding silently demotes every search to keyword only, which is a far worse
+            // outcome than briefly holding this thread in a context that has no UI to block.
+            entry
+              ? this.post({ id: this.nextId++, texts, model }, entry, log).then(
+                  (r) => r.vectors ?? []
                 )
-              ),
+              : core().then(({ embedTexts }) =>
+                  embedTexts(
+                    texts,
+                    model,
+                    modelsDir(),
+                    (device, reason) => {
+                      this.reportedDevice = device
+                      beginRuntimeBackend('embeddings', model).ready(
+                        providerLabel(device),
+                        undefined,
+                        reason
+                      )
+                    },
+                    onnxLadder('embeddings'),
+                    modelReadDirectories()
+                  )
+                )
+          return onEngineApi({
+            type: 'embed',
+            allowed,
+            model: { id: model },
+            body: (id) => ({
+              contentType: 'application/json',
+              body: JSON.stringify({ model: id, input: texts, truncate: true })
+            }),
+            read: ({ body, backend }) => {
+              const { data } = JSON.parse(body.toString('utf8')) as {
+                data: { index: number; embedding: number[] }[]
+              }
+              if (data.length !== texts.length)
+                throw new Error('Some texts came back without a vector.')
+              ran = backend
+              return data.sort((a, b) => a.index - b.index).map(({ embedding }) => embedding)
+            },
+            own
+          })
+        },
         opts.interactive === true,
         model,
         source,
-        (vectors) => ({ dimensions: vectors[0]?.length ?? 0 })
+        (vectors) => ({ dimensions: vectors[0]?.length ?? 0 }),
+        () => ran
       )
     )
   }
@@ -355,7 +380,8 @@ class EmbeddingService {
     return this.embed(texts, {
       ...opts,
       model: DOCUMENT_EMBEDDER,
-      source: opts.source ?? (texts.length === 1 ? 'Document question embedding' : 'Document indexing')
+      source:
+        opts.source ?? (texts.length === 1 ? 'Document question embedding' : 'Document indexing')
     })
   }
 
@@ -394,7 +420,9 @@ class EmbeddingService {
     interactive: boolean,
     model: string,
     source: string,
-    metrics?: (result: T) => Record<string, number>
+    metrics?: (result: T) => Record<string, number>,
+    /** The API's backend, when it did the work. */
+    ranOn?: () => string | undefined
   ): Promise<T> {
     if (this.shuttingDown) throw new Error('Embedding runtime is shutting down.')
     return recordAIRequest({ modality: 'embedding', source, model, request }, async (log) => {
@@ -407,7 +435,7 @@ class EmbeddingService {
         interactive
       )
       log.update({
-        backend: this.reportedDevice ?? 'Unknown',
+        backend: ranOn?.() ?? this.reportedDevice ?? 'Unknown',
         ...(metrics ? { metrics: metrics(result) } : {})
       })
       return result

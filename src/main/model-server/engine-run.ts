@@ -108,14 +108,21 @@ export interface EngineRunDeps {
 }
 
 /** Every engine this machine offers: the desktop scan, plus Lemonade's own probe when it runs. */
-async function machineEngines(
-  deps: Pick<EngineRunDeps, 'facts' | 'lemonade'>
-): Promise<{ all: HostEngines; own: HostEngines; api?: HostEngines }> {
+async function machineEngines(deps: Pick<EngineRunDeps, 'facts' | 'lemonade'>): Promise<{
+  all: HostEngines
+  own: HostEngines
+  api?: HostEngines
+  models?: LemonadeHost['ours']
+}> {
   const own = desktopEngines(await deps.facts())
   const info = deps.lemonade ? await lemonadeInfo(deps.lemonade) : undefined
   if (!info) return { all: own, own }
   const second = lemonadeEngines(info)
-  return { all: mergeHosts(own, second), own, ...(deps.lemonade?.ours ? { api: second } : {}) }
+  return {
+    all: mergeHosts(own, second),
+    own,
+    ...(deps.lemonade?.ours ? { api: second, models: deps.lemonade.ours } : {})
+  }
 }
 
 export type RanOn = EngineRanOn
@@ -520,12 +527,10 @@ export async function handleRun(
         : `Field "type" must be one of: ${Object.keys(DESKTOP_TYPES).join(', ')}.`
     )
   }
-  const { all: engines, own, api } = await machineEngines(deps)
-  const request = ownEnginesFirst(
-    engineRequest(type, body, deps.userPreference(DESKTOP_TYPES[type].modality)),
-    own,
-    api
-  )
+  const { all: engines, own, api, models } = await machineEngines(deps)
+  const asked = engineRequest(type, body, deps.userPreference(DESKTOP_TYPES[type].modality))
+  // A model the API does not carry goes straight to the app's engine, with no failed try first.
+  const request = ownEnginesFirst(asked, own, models && asked.model in models ? api : undefined)
   const model = request.model
   const plan = planRoute(request, { ...engines, model: desktopModel(type, model, engines) })
   const step = plan.steps[0]
