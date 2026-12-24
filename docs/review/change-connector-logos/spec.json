@@ -1,0 +1,33 @@
+{
+ "title": "Connectors and the phone's own voice",
+ "features": [],
+ "concepts": [
+  "connectors",
+  "tts",
+  "stt"
+ ],
+ "reviews": [
+  {
+   "dir": "desktop/docs/review/connector-logos",
+   "surface": "desktop",
+   "platform": "Linux"
+  },
+  {
+   "dir": "mobile/docs/review/connector-logos",
+   "surface": "mobile",
+   "platform": "iPhone"
+  }
+ ],
+ "require": {
+  "connectors": [
+   "Mac",
+   "Linux",
+   "iPhone",
+   "Android"
+  ]
+ },
+ "cleared": [
+  "connector-about"
+ ],
+ "calls": []
+}

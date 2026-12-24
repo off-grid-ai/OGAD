@@ -26,6 +26,12 @@
       "match": "pinnedTools",
       "why": "A chat with a shared folder always offers the file tools; Mac kept it.",
       "at": "2026-12-09"
+    },
+    {
+      "match": "connector-about",
+      "kind": "DRY",
+      "why": "Desktop's file only draws the details panel; the words live once in @offgrid/features.",
+      "at": "2026-12-24"
     }
   ],
   "standing": [

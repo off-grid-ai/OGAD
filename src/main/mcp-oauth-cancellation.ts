@@ -6,6 +6,20 @@ interface PendingAuthorization {
 }
 
 const pendingByConnector = new Map<number, PendingAuthorization>()
+const cancellationsByConnector = new Map<number, number>()
+
+/**
+ * Watch for a cancel that lands before the browser page is registered, while the service is still
+ * being contacted. The returned check throws once the connector was cancelled after this call.
+ */
+export function watchOAuthCancellation(connectorId: number): () => void {
+  const seen = cancellationsByConnector.get(connectorId) ?? 0
+  return () => {
+    if ((cancellationsByConnector.get(connectorId) ?? 0) !== seen) {
+      throw new Error('Authorization cancelled')
+    }
+  }
+}
 
 /**
  * Register one pending browser authorization for a connector. A new attempt replaces and cancels
@@ -31,6 +45,7 @@ export function beginOAuthAuthorization(
 
 /** Cancel the pending browser authorization for one connector, if it has one. */
 export function cancelOAuthAuthorization(connectorId: number): boolean {
+  cancellationsByConnector.set(connectorId, (cancellationsByConnector.get(connectorId) ?? 0) + 1)
   const pending = pendingByConnector.get(connectorId)
   if (!pending) return false
   pendingByConnector.delete(connectorId)

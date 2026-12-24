@@ -1,0 +1,118 @@
+[
+ {
+  "id": "list",
+  "name": "Connectors",
+  "group": "Connectors",
+  "step": "list",
+  "what": "Chime Scheduler and Right Suite carry their own logos, Alfred is new, and Vercel shows on dark.",
+  "file": "screens/list-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Before",
+    "at": "2026-12-20T07:00:00Z",
+    "file": "screens/list-1.jpg",
+    "what": "Letters instead of logos, no Alfred, and a black Vercel mark you could not see."
+   },
+   {
+    "v": 2,
+    "label": "Real logos, Alfred",
+    "at": "2026-12-24T07:45:00Z",
+    "file": "screens/list-2.jpg",
+    "what": "Click a name to read what it does before you connect it."
+   }
+  ]
+ },
+ {
+  "id": "waiting",
+  "name": "Waiting for sign-in",
+  "group": "Connectors",
+  "step": "waiting",
+  "what": "Authorize in browser sits under the name. Cancel works from the first moment.",
+  "file": "screens/waiting-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Before",
+    "at": "2026-12-20T07:00:00Z",
+    "file": "screens/waiting-1.jpg",
+    "what": "The button ran into the text. Cancelling in the first seconds did nothing and left the card stuck."
+   },
+   {
+    "v": 2,
+    "label": "Own line",
+    "at": "2026-12-24T07:45:00Z",
+    "file": "screens/waiting-2.jpg",
+    "what": "The button has its own line. Cancel clears at any moment and no browser page opens after it."
+   }
+  ]
+ },
+ {
+  "id": "about-chime",
+  "name": "Chime Scheduler details",
+  "group": "Details",
+  "step": "chime",
+  "what": "What it does, what to ask, sign-in, cost and what it receives, before you connect.",
+  "file": "screens/panel-chime.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T07:45:00Z",
+    "file": "screens/panel-chime.jpg",
+    "what": "New panel."
+   }
+  ]
+ },
+ {
+  "id": "about-rs",
+  "name": "Right Suite details",
+  "group": "Details",
+  "step": "rs",
+  "what": "Says one test is free and what a test costs after that.",
+  "file": "screens/panel-rightsuite.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T07:45:00Z",
+    "file": "screens/panel-rightsuite.jpg",
+    "what": "New panel."
+   }
+  ]
+ },
+ {
+  "id": "about-alfred",
+  "name": "Alfred details",
+  "group": "Details",
+  "step": "alfred",
+  "what": "Says it starts free and what Alfred Pro is.",
+  "file": "screens/panel-alfred.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T07:45:00Z",
+    "file": "screens/panel-alfred.jpg",
+    "what": "New panel."
+   }
+  ]
+ },
+ {
+  "id": "light",
+  "name": "Connectors, light theme",
+  "group": "Connectors",
+  "step": "light",
+  "what": "The same logos on the light theme.",
+  "file": "screens/light.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "New",
+    "at": "2026-12-24T07:45:00Z",
+    "file": "screens/light.jpg",
+    "what": "Light theme."
+   }
+  ]
+ }
+]

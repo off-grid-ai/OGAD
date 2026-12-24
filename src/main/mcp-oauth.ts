@@ -13,7 +13,7 @@ import type { OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.
 import { getSecret, setSecret, deleteSecret } from './secrets'
 import { OAuthLoopbackServer } from './mcp-oauth-loopback'
 import { MCP_OAUTH_REDIRECT_PORT } from '../shared/mcp-oauth-callback'
-import { beginOAuthAuthorization } from './mcp-oauth-cancellation'
+import { beginOAuthAuthorization, watchOAuthCancellation } from './mcp-oauth-cancellation'
 import { OAuthPkceVerifier, type OAuthCredentialScope } from './mcp-oauth-pkce'
 
 // The Off Grid AI brand mark, served by the loopback at /oglogo.png so the consent
@@ -55,7 +55,8 @@ export interface OffGridOAuthClientProvider extends OAuthClientProvider {
 export function makeOAuthProvider(
   connectorId: number,
   fixedClient?: StaticOAuthClient,
-  interactive = true
+  interactive = true,
+  throwIfCancelled = watchOAuthCancellation(connectorId)
 ): OffGridOAuthClientProvider {
   const skey = (k: string): string => `connector:${connectorId}:oauth:${k}`
   const loadJson = <T>(k: string): T | undefined => {
@@ -102,14 +103,19 @@ export function makeOAuthProvider(
     },
     saveClientInformation(info: unknown): void {
       if (fixedClient) return // fixed client — nothing to persist
+      throwIfCancelled()
       setSecret(skey('client'), JSON.stringify(info))
     },
     tokens() {
       return loadJson('tokens')
     },
     saveTokens(t: unknown): void {
+      // Cancelled, removed or pointed elsewhere while the code was exchanged: nothing is kept.
+      throwIfCancelled()
       if (!setSecret(skey('tokens'), JSON.stringify(t))) {
-        throw new Error('Signed in, but this computer could not store the sign-in securely. Try again.')
+        throw new Error(
+          'Signed in, but this computer could not store the sign-in securely. Try again.'
+        )
       }
       pendingCode = null
       pkce.complete()
@@ -142,6 +148,8 @@ export function makeOAuthProvider(
       const state = url.searchParams.get('state')
       if (!state) throw new Error('OAuth authorization URL is missing state')
       await oauthLoopback.start()
+      // Cancelled while the service was being contacted: no browser page to open or wait for.
+      throwIfCancelled()
       pendingCode = oauthLoopback.awaitCode(state)
       const finishAuthorization = beginOAuthAuthorization(connectorId, (error) =>
         oauthLoopback.cancel(state, error)
