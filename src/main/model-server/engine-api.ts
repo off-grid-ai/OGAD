@@ -11,13 +11,12 @@ import type { AIModality } from '../../shared/ai-request-log'
 import { getBackendPreference } from '../backend-preferences'
 import { writeDiagnosticLog } from '../diagnostics-log'
 import { llm } from '../llm'
-import { dataDir, resourceFile } from '../runtime-env'
+import { dataDir, engineFolderDir } from '../runtime-env'
 import { installedVideoPacks } from '../generated-videos/status'
 import { askEngine, type EngineReply, type LemonadeBody, type LemonadeHost } from './lemonade-host'
 import { engineFolder, LemonadeProcess, lemonadeChatOptions } from './lemonade-process'
 
-const folder = (): ReturnType<typeof engineFolder> =>
-  engineFolder(process.env.OFFGRID_ENGINE_FOLDER ?? resourceFile('engine'))
+const folder = (): ReturnType<typeof engineFolder> => engineFolder(engineFolderDir())
 
 /** The app's one engine API, for the gateway and for the app's own screens. */
 export const engineApi = new LemonadeProcess(

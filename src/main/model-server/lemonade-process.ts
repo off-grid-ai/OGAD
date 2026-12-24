@@ -32,6 +32,8 @@ const FIRST_PORT = 13_620
 const READY_TRIES = 100
 const READY_WAIT_MS = 200
 const RETRY_MS = 5 * 60_000
+/** Listing the installed models takes tens of milliseconds: a new one is noticed within this time. */
+const MODELS_FRESH_MS = 10_000
 
 /** `engine.json` names the chip ({"backend": "vulkan"}) and the models beside it; without it this build carries no engine folder. */
 export function engineFolder(dir: string | null | undefined): EngineFolder | null {
@@ -143,7 +145,9 @@ export function lemonadeChatOptions(
 
 function lemonadeConfig({ dir, backend }: EngineFolder, port: number): Record<string, unknown> {
   const engine = (name: string): Record<string, unknown> => {
-    const bin = path.join(dir, 'engines', exe(`${name}-server`))
+    // The same folder names as the app's other engines, so its own launchers find these too (binRoots).
+    const suffix = backend === 'cuda' || backend === 'cpu' ? `-${backend}` : ''
+    const bin = path.join(dir, 'bin', name + suffix, exe(`${name}-server`))
     return { backend, [`${backend}_bin`]: bin, cpu_bin: bin }
   }
   return {
@@ -168,6 +172,7 @@ export class LemonadeProcess {
   private child: ChildProcess | null = null
   private host: LemonadeHost | null = null
   private models = ''
+  private modelsReadAt = 0
   /** Why the last start failed, and when it may be tried again: until then nothing waits for it. */
   private failure: { reason: string; retryAt: number } | null = null
   private readonly starting = new Mutex()
@@ -194,6 +199,10 @@ export class LemonadeProcess {
     return this.starting.runExclusive(async () => {
       const folder = this.folder()
       if (!folder || Date.now() < (this.failure?.retryAt ?? 0)) return undefined
+      if (this.host && this.running && Date.now() - this.modelsReadAt < MODELS_FRESH_MS) {
+        return this.host
+      }
+      this.modelsReadAt = Date.now()
       const models = JSON.stringify(
         lemonadeModels([...folder.models, ...(await this.installed())]),
         null,
@@ -244,7 +253,7 @@ export class LemonadeProcess {
           ...process.env,
           ...engineSpawnEnv({
             platform: process.platform,
-            binDir: path.join(folder.dir, 'engines'),
+            binDir: path.join(folder.dir, 'bin'),
             currentEnv: process.env
           }),
           LEMONADE_API_KEY: key,

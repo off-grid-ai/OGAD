@@ -121,16 +121,30 @@ export function requireModelStorage(directory?: string): void {
   if (error) throw new Error(error)
 }
 
-/** Dirs to search for bundled binaries (binary lives under one of these). */
+/** Our one-core engines, when this build carries them (`engine.json` names their chip and models). */
+export function engineFolderDir(): string | null {
+  const dir = process.env.OFFGRID_ENGINE_FOLDER ?? resourceFile('engine')
+  return dir && fs.existsSync(path.join(dir, 'engine.json')) ? dir : null
+}
+
+/** Dirs to search for bundled binaries (binary lives under one of these). Our one-core engines lead; the
+ *  app's other engines stay behind them as the fallback. */
 export function binRoots(): string[] {
   if (cfg.binRoots?.length) return cfg.binRoots
+  const own = engineFolderDir()
+  return [...(own ? [path.join(own, 'bin')] : []), ...appBinRoots()]
+}
+
+function appBinRoots(): string[] {
   if (process.env.OFFGRID_BIN_DIR) return [process.env.OFFGRID_BIN_DIR]
   const e = electron()
   const bundledRoots = e?.binRoots ?? developmentBinRoots(process.cwd())
   const performancePack = process.env.OFFGRID_PERFORMANCE_PACK_BIN
   // Engines updated from the runtime store come first; the pack's own engines stay behind them
   // as the fallback (see engine-updates.ts).
-  const updatedEngines = (process.env.OFFGRID_ENGINE_ROOTS ?? '').split(path.delimiter).filter(Boolean)
+  const updatedEngines = (process.env.OFFGRID_ENGINE_ROOTS ?? '')
+    .split(path.delimiter)
+    .filter(Boolean)
   return [...updatedEngines, ...(performancePack ? [performancePack] : []), ...bundledRoots]
 }
 

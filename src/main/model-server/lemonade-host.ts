@@ -96,8 +96,19 @@ async function finishedVideo(
   }
 }
 
+/** What our own Lemonade runs is fixed from its start, so each start is asked once. */
+const ownInfo = new WeakMap<LemonadeHost, LemonadeSystemInfo>()
+
 /** Lemonade's own probe of what it can run here; undefined when it is not running. */
 export async function lemonadeInfo(host: LemonadeHost): Promise<LemonadeSystemInfo | undefined> {
+  const known = ownInfo.get(host)
+  if (known) return known
+  const info = await probeInfo(host)
+  if (info && host.ours) ownInfo.set(host, info)
+  return info
+}
+
+async function probeInfo(host: LemonadeHost): Promise<LemonadeSystemInfo | undefined> {
   try {
     const res = await ask(host, '/api/v1/system-info')
     if (!res.ok) return undefined
