@@ -405,7 +405,8 @@ export function ConnectorsScreen(): ReactElement {
   const [syncedItems, setSyncedItems] = useState<
     { id: number; summary: string; ts: string; url: string | null }[]
   >([])
-  const [connecting, setConnecting] = useState<string | null>(null)
+  // Every connector being connected now: several can wait for sign-in at once.
+  const [connecting, setConnecting] = useState<ReadonlySet<string>>(new Set())
   const pendingConnectorIds = useRef(new Map<string, number>())
   const connectsInFlight = useRef(new Set<string>())
   const cancelledConnections = useRef(new Set<string>())
@@ -484,7 +485,7 @@ export function ConnectorsScreen(): ReactElement {
   }, [detailId, editing, confirmRemove, changingToken, closeDetail])
 
   // The gallery is every ready catalog connector that is not installed and not offered as a
-  // direct account connection. It changes only when the installed list changes.
+  // direct account connection. One still waiting for sign-in keeps its card, with its Cancel.
   const gallery = useMemo(() => {
     const installed = new Set(items.map((i) => i.name.toLowerCase()))
     const direct = Boolean(getSlot(SLOTS.quickConnectionProviders))
@@ -493,9 +494,9 @@ export function ConnectorsScreen(): ReactElement {
         e.ready &&
         !QUICK_CONNECTION_IDS.includes(e.id) &&
         !(direct && ['gmail', 'google-calendar'].includes(e.id)) &&
-        !installed.has(e.name.toLowerCase())
+        (connecting.has(e.id) || !installed.has(e.name.toLowerCase()))
     )
-  }, [items])
+  }, [items, connecting])
 
   const doConnect = async (
     entry: CatalogEntry,
@@ -504,7 +505,7 @@ export function ConnectorsScreen(): ReactElement {
     // One attempt per connector: a second would overwrite the first's pending id and cleanup.
     if (connectsInFlight.current.has(entry.id)) return
     connectsInFlight.current.add(entry.id)
-    setConnecting(entry.id)
+    setConnecting((ids) => new Set(ids).add(entry.id))
     cancelledConnections.current.delete(entry.id)
     setErrorFor((p) => ({ ...p, [entry.id]: '' }))
     flow.step('connector_add', 'connector_picked', entry.id)
@@ -557,7 +558,7 @@ export function ConnectorsScreen(): ReactElement {
       connectsInFlight.current.delete(entry.id)
       pendingConnectorIds.current.delete(entry.id)
       cancelledConnections.current.delete(entry.id)
-      setConnecting(null)
+      setConnecting((ids) => new Set([...ids].filter((other) => other !== entry.id)))
       load()
     }
   }
@@ -586,7 +587,7 @@ export function ConnectorsScreen(): ReactElement {
     <ConnectorConnectControls
       entry={entry}
       byoReady={Boolean(byoReady[entry.id])}
-      connecting={connecting === entry.id}
+      connecting={connecting.has(entry.id)}
       error={errorFor[entry.id] ?? ''}
       onConnect={() => onConnect(entry)}
       onCancel={() => void cancelConnect(entry.id)}
@@ -993,7 +994,8 @@ export function ConnectorsScreen(): ReactElement {
                     </div>
                   </div>
                 )}
-                {dcat?.about && !editing && (
+                {/* Its name can stay while its address changes: these words are only about the real one. */}
+                {dcat?.about && detail.url === dcat.url && !editing && (
                   <ConnectorAbout about={dcat.about} docsUrl={dcat.docsUrl} />
                 )}
                 {editing && (
@@ -1299,7 +1301,7 @@ export function ConnectorsScreen(): ReactElement {
                           const canConnect = e.ready && tokenFor?.id !== e.id
                           // The sign-in wait and an error need the card's width; beside the name
                           // they ran over it.
-                          const controlsBelow = connecting === e.id || Boolean(errorFor[e.id])
+                          const controlsBelow = connecting.has(e.id) || Boolean(errorFor[e.id])
                           const summary = (
                             <>
                               <Badge id={e.id} color={e.color} letter={e.letter} />
@@ -1383,7 +1385,7 @@ export function ConnectorsScreen(): ReactElement {
                                     secrets={e.secrets ?? []}
                                     onConnect={(secrets) => void doConnect(e, secrets)}
                                     onCancel={() => setTokenFor(null)}
-                                    connecting={connecting === e.id}
+                                    connecting={connecting.has(e.id)}
                                   />
                                 </div>
                               ) : null}
@@ -1565,8 +1567,10 @@ export function ConnectorsScreen(): ReactElement {
             icon={<Badge id={aboutFor.id} color={aboutFor.color} letter={aboutFor.letter} />}
             onClose={() => setAboutFor(null)}
           >
-            {connecting !== aboutFor.id &&
-            items.some((c) => c.name.toLowerCase() === aboutFor.name.toLowerCase()) ? (
+            {!connecting.has(aboutFor.id) &&
+            items.some(
+              (c) => c.status === 'ok' && c.name.toLowerCase() === aboutFor.name.toLowerCase()
+            ) ? (
               <span className="flex h-7 items-center gap-1 text-xs text-green-500">
                 <IconCircleCheck className="h-3.5 w-3.5" /> Connected
               </span>
