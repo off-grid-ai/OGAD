@@ -197,14 +197,22 @@ describe('readGgufTemplateTraits (real temp file, real fs)', () => {
     const template =
       '{% if enable_thinking %}<think>{% endif %}{% for t in tools %}{{ t.name }}{% endfor %}'
     await withFile(buildGguf([kvString('tokenizer.chat_template', template)]), async (p) => {
-      expect(await readGgufTemplateTraits(p)).toEqual({ tools: true, reasoning: true })
+      expect(await readGgufTemplateTraits(p)).toEqual({
+        tools: true,
+        reasoning: true,
+        thinking: 'enable-thinking'
+      })
     })
   })
 
   it('reports neither trait for a plain chat template', async () => {
     const template = '{% for m in messages %}{{ m.role }}: {{ m.content }}{% endfor %}'
     await withFile(buildGguf([kvString('tokenizer.chat_template', template)]), async (p) => {
-      expect(await readGgufTemplateTraits(p)).toEqual({ tools: false, reasoning: false })
+      expect(await readGgufTemplateTraits(p)).toEqual({
+        tools: false,
+        reasoning: false,
+        thinking: 'none'
+      })
     })
   })
 
@@ -220,13 +228,21 @@ describe('readGgufTemplateTraits (real temp file, real fs)', () => {
     const p = path.join(dir, 'model.gguf')
     try {
       fs.writeFileSync(p, buildGguf([kvString('tokenizer.chat_template', '{{ m.content }}')]))
-      expect(await readGgufTemplateTraits(p)).toEqual({ tools: false, reasoning: false })
+      expect(await readGgufTemplateTraits(p)).toEqual({
+        tools: false,
+        reasoning: false,
+        thinking: 'none'
+      })
       fs.writeFileSync(
         p,
         buildGguf([kvString('tokenizer.chat_template', '{% for t in tools %}{% endfor %}x')])
       )
       fs.utimesSync(p, new Date(), new Date(Date.now() + 5_000))
-      expect(await readGgufTemplateTraits(p)).toEqual({ tools: true, reasoning: false })
+      expect(await readGgufTemplateTraits(p)).toEqual({
+        tools: true,
+        reasoning: false,
+        thinking: 'none'
+      })
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }

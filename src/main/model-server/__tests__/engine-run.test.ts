@@ -1,9 +1,12 @@
 import { kokoroCoreInput } from '../../tts'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { BackendFacts, BackendModality, BackendPreference } from '@offgrid/models'
-import { recordAIRequest, withRanOnCapture } from '../../ai-request-log'
+import { recordAIRequest, setAIRequestSink, withRanOnCapture } from '../../ai-request-log'
+import { applyThinkingPayload } from '../../llm/chat-payload'
+import type { AIRequestRecord } from '../../../shared/ai-request-log'
+import { sanitizeChatMessages } from '../chat-messages'
 import {
   enginesReport,
   handleEngines,
@@ -56,6 +59,10 @@ function deps(over: Partial<EngineRunDeps> = {}): EngineRunDeps {
     // No Pro in these tests: no gateway route answers, as in the free app.
     gatewayJson: async () => null,
     chatBackend: () => 'CUDA',
+    prepareChat: async (chat) => {
+      sanitizeChatMessages(chat)
+      applyThinkingPayload(chat, 'reasoning-strength')
+    },
     speechInput: kokoroCoreInput,
     fetchImage: async () => {
       throw new Error('no picture here')
@@ -409,6 +416,48 @@ describe('our own API leads where it is measured as good', () => {
     expect(json.ok).toBeUndefined()
   })
 
+  describe('the request log', () => {
+    const records = new Map<string, AIRequestRecord>()
+    beforeEach(() => {
+      records.clear()
+      setAIRequestSink((record) => records.set(record.id, record))
+    })
+    afterEach(() => setAIRequestSink(undefined))
+    const kept = (): AIRequestRecord[] => [...records.values()]
+
+    it('keeps a request, its reply and its chip', async () => {
+      await ask(embed)
+      expect(kept()).toHaveLength(1)
+      expect(kept()[0]).toMatchObject({
+        modality: 'embedding',
+        source: 'API',
+        status: 'completed',
+        backend: 'cuda',
+        request: { input: ['harbour'] },
+        response: { data: [{ embedding: [1, 0] }] }
+      })
+    })
+
+    it('keeps the voice clip, and the picture as a picture', async () => {
+      const voice = { input: 'hi', voice: 'af_heart' }
+      await ask({ type: 'tts', model: 'llamacpp', input: voice })
+      await ask({ type: 'image', model: 'sd-cpp', input: { prompt: 'a boat' } })
+      const [clip, picture] = kept()
+      expect(clip!.response).toEqual({ audio: `data:audio/wav;base64,${btoa('RIFF')}` })
+      expect(picture!.response).toMatchObject({
+        data: [{ b64_json: 'data:image/png;base64,AA==' }]
+      })
+    })
+
+    it('keeps both tries when the app takes over: one failed, one done', async () => {
+      await ask(embed, { broken: true })
+      expect(kept().map(({ status, error }) => [status, error])).toEqual([
+        ['failed', 'model failed to load'],
+        ['completed', undefined]
+      ])
+    })
+  })
+
   it("waits behind the app's engines on Vulkan, for video, and when it is not ours", async () => {
     const vulkan = await ask(embed, { chip: 'vulkan' })
     const video = await ask({ type: 'video', model: 'wan2.2-ti2v-5b', input: { prompt: 'a boat' } })
@@ -551,6 +600,27 @@ describe('POST /v1/run on Lemonade', () => {
     )
     expect(JSON.parse(seen[0]!.body)).toMatchObject({ prompt: 'a boat at dawn' })
     expect(json.revised_prompt).toBe('a boat at dawn')
+  })
+
+  it('prepares a chat as the app does: system message first, the thinking switch the model reads', async () => {
+    const said = [
+      { role: 'user', content: 'hi' },
+      { role: 'system', content: 'be brief' }
+    ]
+    const host = await lemonade()
+    const input = { messages: said, chat_template_kwargs: { enable_thinking: true } }
+    const key = { lemonade: { url: host.url, key: LOCK } }
+    const body = { type: 'chat', model: 'llamacpp', engine: 'lemonade', stream: true, input }
+    const reply = call('/v1/run', body, deps(key))
+    while (!host.firstWordRead()) await new Promise((resolve) => setImmediate(resolve))
+    await reply
+    host.close()
+    const sent = JSON.parse(host.seen[0]!.body) as Record<string, unknown>
+    expect((sent.messages as { role: string }[]).map(({ role }) => role)).toEqual([
+      'system',
+      'user'
+    ])
+    expect(sent.chat_template_kwargs).toEqual({ reasoning_strength: 'high' })
   })
 
   it('sends a Spanish voice the sounds, not the letters', async () => {

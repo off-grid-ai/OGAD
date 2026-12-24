@@ -147,8 +147,7 @@ export const BONSAI_2_5: ModelEntry = {
   name: 'Bonsai 2.5 27B',
   kind: 'vision',
   org: 'Prism ML',
-  description:
-    'Compact 27B agent model with tool calling and optional vision.',
+  description: 'Compact 27B agent model with tool calling and optional vision.',
   params: 27,
   quality: 25,
   minRamGb: 16,
@@ -861,7 +860,10 @@ export async function getCatalog(): Promise<{
     const name = primaryFileName(model)
     if (!name || fileSizeOf(dir, name) <= 0) continue
     const traits = await readGgufTemplateTraits(modelFilePath(dir, name))
-    if (traits) traitsById.set(model.id, traits)
+    if (traits) {
+      const { tools, reasoning } = traits
+      traitsById.set(model.id, { tools, reasoning })
+    }
   }
   return {
     kinds: [...MODEL_KINDS, 'embedding'],

@@ -12,7 +12,7 @@
 import { createHash } from 'node:crypto'
 import { promises as fsp } from 'node:fs'
 import type { GgufFs } from './gguf'
-import { detectThinkingDialect } from '../llm/thinking-dialect'
+import { detectThinkingDialect, type ThinkingDialect } from '../llm/thinking-dialect'
 
 export interface GgufMetadata {
   architecture?: string
@@ -459,6 +459,8 @@ export const GGUF_TEMPLATE_PREFIX_BYTES = GGUF_METADATA_PREFIX_BYTES * 4
 export interface ChatTemplateTraits {
   tools: boolean
   reasoning: boolean
+  /** Which thinking control the template reads. */
+  thinking: ThinkingDialect
 }
 
 const templateTraitsCache = new Map<string, ChatTemplateTraits | null>()
@@ -486,11 +488,9 @@ export async function readGgufTemplateTraits(
       await handle.close()
     }
     const template = parseGgufChatTemplate(buf)
+    const thinking = detectThinkingDialect(template ?? undefined)
     const traits = template
-      ? {
-          tools: chatTemplateDeclaresTools(template),
-          reasoning: detectThinkingDialect(template) !== 'none'
-        }
+      ? { tools: chatTemplateDeclaresTools(template), reasoning: thinking !== 'none', thinking }
       : null
     templateTraitsCache.set(key, traits)
     return traits

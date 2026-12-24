@@ -9,6 +9,8 @@ import {
   type LemonadeSystemInfo,
   type RouteStep
 } from '@offgrid/models'
+import type { AIRequestHandle } from '../ai-request-log'
+import { observeAIResponse } from '../ai-request-log-http'
 
 /** Lemonade (a second desktop host, run offline on our own engine builds): where to reach it. */
 export interface LemonadeHost {
@@ -151,6 +153,25 @@ function send(res: http.ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body))
 }
 
+/** A reply as the request log keeps it: pictures as pictures, not as one long word. */
+function loggedReply(body: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(body.data)) return body
+  const data = (body.data as { b64_json?: unknown }[]).map((item) =>
+    typeof item.b64_json === 'string'
+      ? { ...item, b64_json: `data:image/png;base64,${item.b64_json}` }
+      : item
+  )
+  return { ...body, data }
+}
+
+interface LemonadeRun {
+  pinned?: boolean
+  /** Another engine can take over: a failure is handed back, not answered. */
+  canMove?: boolean
+  /** The request's own record in the app's request log. */
+  log?: AIRequestHandle
+}
+
 /**
  * Run one planned step on Lemonade and say where it ran, from Lemonade's own health report. A pinned request
  * that Lemonade put on another device is refused, as on our own engines. With `canMove` a failure is handed
@@ -162,9 +183,8 @@ export async function runOnLemonade(
   type: EngineType,
   model: string,
   request: LemonadeBody,
-  pinned: boolean,
   res: http.ServerResponse,
-  canMove = false
+  { pinned = false, canMove = false, log }: LemonadeRun = {}
 ): Promise<NotDone | undefined> {
   const route = LEMONADE_ROUTES[type]
   if (!route) {
@@ -191,6 +211,7 @@ export async function runOnLemonade(
   } catch (error) {
     const type = 'engine_unavailable'
     const message = `Lemonade did not answer: ${(error as Error).message}`
+    log?.finish(undefined, error, left.signal.aborted)
     if (canMove && !left.signal.aborted) return { status: 502, message, type }
     send(res, 502, { error: { message, type } })
     return undefined
@@ -199,6 +220,7 @@ export async function runOnLemonade(
     const said = (await upstream.json().catch(() => undefined)) as
       { error?: { message?: string } } | undefined
     const message = said?.error?.message ?? `Lemonade answered ${upstream.status}.`
+    log?.finish(undefined, new Error(message))
     return { status: upstream.status, message, type: 'refused' }
   }
   const contentType = upstream.headers.get('content-type') ?? ''
@@ -207,15 +229,12 @@ export async function runOnLemonade(
   const reply = live ? undefined : Buffer.from(await upstream.arrayBuffer())
   const backend = await loadedBackend(host, model)
   const ranOn: EngineRanOn = engineRanOn(step, backend, undefined, 'lemonade')
+  if (backend) log?.update({ backend, metrics: { engine: 'lemonade' } })
   if (pinned && upstream.ok && ranOn.fallback_from.length) {
     left.abort()
-    send(res, 409, {
-      error: {
-        message: `Pinned to Lemonade on ${step.device}, but Lemonade ran it on ${ranOn.device}.`,
-        type: 'engine_pin_not_met'
-      },
-      ran_on: ranOn
-    })
+    const message = `Pinned to Lemonade on ${step.device}, but Lemonade ran it on ${ranOn.device}.`
+    log?.finish(undefined, new Error(message))
+    send(res, 409, { error: { message, type: 'engine_pin_not_met' }, ran_on: ranOn })
     return undefined
   }
   if (!reply) {
@@ -224,11 +243,18 @@ export async function runOnLemonade(
       'Cache-Control': 'no-cache',
       ...ranHeaders(ranOn)
     })
+    const words = Object.assign(Readable.fromWeb(upstream.body as WebStream), {
+      headers: { 'content-type': contentType },
+      statusCode: 200
+    })
+    observeAIResponse(words as unknown as http.IncomingMessage, res, log)
     // Either side can hang up mid-reply; the other is closed with it.
-    await pipeline(Readable.fromWeb(upstream.body as WebStream), res).catch(() => undefined)
+    await pipeline(words, res).catch(() => undefined)
     return undefined
   }
   if (upstream.ok && contentType.startsWith('audio/')) {
+    const type = contentType.split(';')[0]
+    log?.finish({ audio: `data:${type};base64,${reply.toString('base64')}` })
     // Audio has no JSON body to carry the record: the same headers our own voice replies use.
     res.writeHead(200, { 'Content-Type': contentType, ...ranHeaders(ranOn) })
     res.end(reply)
@@ -243,6 +269,7 @@ export async function runOnLemonade(
   // Whisper puts each segment on its own line; our own reply is one line.
   if (type === 'stt' && typeof body.text === 'string')
     body.text = body.text.replace(/\s+/g, ' ').trim()
+  log?.finish(loggedReply(body), upstream.ok ? undefined : new Error(`HTTP ${upstream.status}`))
   send(res, upstream.status, { ...body, ...(upstream.ok ? request.notes : {}), ran_on: ranOn })
   return undefined
 }

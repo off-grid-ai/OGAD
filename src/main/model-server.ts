@@ -114,6 +114,8 @@ import {
   parseDecisionChatMessages
 } from './model-server/chat-messages'
 import { applyThinkingPayload, requestedThinking } from './llm/chat-payload'
+import type { ThinkingDialect } from './llm/thinking-dialect'
+import { readGgufTemplateTraits } from './models/gguf-metadata'
 import { parseMultipart } from './model-server/multipart'
 import {
   tagLlmEntries,
@@ -1061,6 +1063,31 @@ async function inlineChatImages(body: unknown): Promise<boolean> {
   return changed
 }
 
+/** A client's chat as any local model takes it, on whichever engine runs it. Returns whether it changed. */
+async function prepareChatBody(
+  body: Record<string, unknown>,
+  dialect: () => ThinkingDialect | Promise<ThinkingDialect>
+): Promise<boolean> {
+  let changed = await inlineChatImages(body)
+  // Gemma 4 (and others) reject system messages that aren't at position 0.
+  // Consolidate them before forwarding so any client's ordering works.
+  if (sanitizeChatMessages(body)) changed = true
+  // A client says WHETHER it wants thinking; this server decides HOW, because the second half
+  // of the answer (reasoning_format) is a property of the model server running here, not of the
+  // request. Without this a phone could ask for thinking and get a reply with nothing in it.
+  if (requestedThinking(body) !== undefined && applyThinkingPayload(body, await dialect()))
+    changed = true
+  return changed
+}
+
+/** The thinking control an installed chat model's own template reads. */
+async function modelThinkingDialect(id: string): Promise<ThinkingDialect> {
+  const { getTransferableModel } = await import('./models-manager')
+  const files = (await getTransferableModel(id))?.files ?? []
+  const main = files.find(({ name }) => name.endsWith('.gguf') && !/mmproj/i.test(name))
+  return (main && (await readGgufTemplateTraits(main.path))?.thinking) ?? 'enable-thinking'
+}
+
 // Run a modality op either sync (await + media-specific responder) or async
 // (202 + background work, pollable). `run` returns the canonical JSON result
 // that's both stored for polling and (for JSON modalities) returned inline.
@@ -1486,6 +1513,9 @@ async function engineRunDeps(): Promise<EngineRunDeps> {
     withPreference: withRequestBackendPreference,
     lemonade: await lemonadeHost(),
     speechInput: tts.kokoroCoreInput,
+    prepareChat: async (chat, model) => {
+      await prepareChatBody(chat, () => modelThinkingDialect(model))
+    },
     fetchImage,
     // The chat model looks at the starting picture too, from a file, as in our own picture engine.
     enhanceImagePrompt: async (prompt, start) => {
@@ -1599,15 +1629,8 @@ async function handleChat(
         reportFallbackModel(res, early, requested)
       }
       try {
-        let changed = await inlineChatImages(body)
-        // Gemma 4 (and others) reject system messages that aren't at position 0.
-        // Consolidate them before forwarding so any client's ordering works.
-        if (sanitizeChatMessages(body)) changed = true
-        // A client says WHETHER it wants thinking; this server decides HOW, because the second half
-        // of the answer (reasoning_format) is a property of the model server running here, not of the
-        // request. Without this a phone could ask for thinking and get a reply with nothing in it.
-        if (applyThinkingPayload(body, llm.currentThinkingDialect)) changed = true
-        if (changed) forward = Buffer.from(JSON.stringify(body))
+        if (await prepareChatBody(body, () => llm.currentThinkingDialect))
+          forward = Buffer.from(JSON.stringify(body))
       } catch {
         // Image fetch failed — forward the original valid request unchanged so the
         // model process can return its own stable input error.
@@ -1969,10 +1992,8 @@ async function handleTeamChat(
 
   let forward: Buffer = buf
   try {
-    let changed = await inlineChatImages(body)
-    if (sanitizeChatMessages(body)) changed = true
-    if (applyThinkingPayload(body, llm.currentThinkingDialect)) changed = true
-    if (changed) forward = Buffer.from(JSON.stringify(body))
+    if (await prepareChatBody(body, () => llm.currentThinkingDialect))
+      forward = Buffer.from(JSON.stringify(body))
   } catch {
     // Image fetch failed — forward the original request so the model returns its own error.
   }

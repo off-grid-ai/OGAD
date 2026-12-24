@@ -1,4 +1,6 @@
 import type http from 'node:http'
+import { AIRequestHandle } from '../ai-request-log'
+import type { AIModality } from '../../shared/ai-request-log'
 import { Readable } from 'node:stream'
 import { randomUUID } from 'node:crypto'
 import {
@@ -93,6 +95,8 @@ export interface EngineRunDeps {
   lemonade?: LemonadeHost
   /** The chat model's richer version of a picture prompt, when the person has that on. */
   enhanceImagePrompt?: (prompt: string, start?: Buffer) => Promise<string>
+  /** The same steps the app's own chat takes first: web pictures, message order, the thinking switch. */
+  prepareChat: (chat: Record<string, unknown>, model: string) => Promise<void>
   /** The text as our core's voice reads it; throws for a voice it cannot speak. */
   speechInput: (text: string, voice: string) => Promise<Record<string, unknown>>
   /** A picture named by a data URL or an address. */
@@ -384,6 +388,23 @@ function engineRequest(
   return request
 }
 
+const LOG_MODALITY: Record<DesktopType, AIModality> = {
+  chat: 'text',
+  embed: 'embedding',
+  image: 'image',
+  stt: 'stt',
+  tts: 'tts',
+  video: 'video'
+}
+
+/** The input as the request log keeps it: a recording as audio, not as one long word. */
+function loggedInput(input: Record<string, unknown>): Record<string, unknown> {
+  const { audio } = input
+  return typeof audio === 'string' && !audio.startsWith('data:')
+    ? { ...input, audio: `data:audio/wav;base64,${audio}` }
+    : input
+}
+
 const refused = (status: number, message: string, type = 'invalid_request_error'): NotDone => ({
   status,
   message,
@@ -430,6 +451,10 @@ async function lemonadeBody(
     }
   }
   let revised: Record<string, unknown> | undefined
+  if (type === 'chat') {
+    // A picture that cannot be fetched stays as it was asked, so the model returns its own error.
+    await deps.prepareChat(payload, model).catch(() => undefined)
+  }
   // Text past the model's limit is cut, as our own search does, not refused.
   if (type === 'embed') payload.truncate ??= true
   // Our own picture engine's settings, so a picture looks the same on either engine.
@@ -516,12 +541,23 @@ export async function handleRun(
   let moved: EngineRanOn['fallback_from'][number] | undefined
   if (step.runtime === 'lemonade' && deps.lemonade) {
     next = pinned ? undefined : plan.steps.find(({ runtime }) => runtime !== 'lemonade')
-    const upstream = await lemonadeBody(type, body, request, deps)
-    const failed =
-      'message' in upstream
+    const host = deps.lemonade
+    const log = new AIRequestHandle({
+      modality: LOG_MODALITY[type],
+      source: 'API',
+      model,
+      request: loggedInput(request.input)
+    })
+    const canMove = Boolean(next)
+    // The prompt rewriter's own request belongs to the picture it is for.
+    const failed = await log.run(async () => {
+      const upstream = await lemonadeBody(type, body, request, deps)
+      return 'message' in upstream
         ? upstream
-        : await runOnLemonade(deps.lemonade, step, type, model, upstream, pinned, res, !!next)
+        : runOnLemonade(host, step, type, model, upstream, res, { pinned, canMove, log })
+    })
     if (!failed) return
+    log.finish(undefined, new Error(failed.message))
     if (!next || failed.type === 'safety_refused' || failed.type === 'pro_required') {
       return error(res, failed.status, failed.message, { type: failed.type })
     }
