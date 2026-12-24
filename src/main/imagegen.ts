@@ -54,6 +54,7 @@ import {
   findSdBinaries,
   findSdBinary,
   imageBackendForRuntime,
+  sdRanOnLabel,
   sdRuntimeLibraryEnv
 } from './imagegen/sd-runtime'
 import { standardModelDefaults, taesdFilename } from '../shared/image-defaults'
@@ -630,12 +631,8 @@ function imageMemoryGuard(model: string, coreml: boolean, totalGb: number): Memo
     zVaeGb: zImageStack ? safeSizeGb(findInModels(/^ae\.(safetensors|sft)$|^ae.*\.gguf$/i)) : 0,
     qwenImageStack,
     qwenEncoderGb: qwenImageStack ? safeSizeGb(findInModels(QWEN_IMAGE_21_COMPANIONS.llm)) : 0,
-    qwenVisionGb: qwenImageStack
-      ? safeSizeGb(findInModels(QWEN_IMAGE_21_COMPANIONS.llmVision))
-      : 0,
-    qwenVaeGb: qwenImageStack
-      ? safeSizeGb(findInModels(QWEN_IMAGE_21_COMPANIONS.vae))
-      : 0
+    qwenVisionGb: qwenImageStack ? safeSizeGb(findInModels(QWEN_IMAGE_21_COMPANIONS.llmVision)) : 0,
+    qwenVaeGb: qwenImageStack ? safeSizeGb(findInModels(QWEN_IMAGE_21_COMPANIONS.vae)) : 0
   })
 }
 
@@ -1052,7 +1049,7 @@ async function runImageGen(
           path: outPath,
           seed: usedSeed,
           model: base,
-          computeBackend: `SD runtime (${imageBackendForRuntime(process.platform, residentBinary)} build; device unknown)`
+          computeBackend: await sdRanOnLabel(residentBinary)
         }
       }
       console.warn(
@@ -1392,7 +1389,7 @@ async function runImageGen(
         ? 'Core ML runtime (device unknown)'
         : completedCpuOnly
           ? 'SD runtime (CPU only)'
-          : `SD runtime (${imageBackendForRuntime(process.platform, completedRuntime)} build; device unknown)`
+          : await sdRanOnLabel(completedRuntime)
     }
   } finally {
     generationLifecycle.finish()

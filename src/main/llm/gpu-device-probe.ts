@@ -15,10 +15,7 @@ export function hasGpuDevice(output: string, backend: 'CUDA' | 'Vulkan'): boolea
   const deviceLine = new RegExp(`^\\s*${backend}\\d+\\s*:`)
   return devices.split(/\r?\n/).some((line) => {
     if (!deviceLine.test(line)) return false
-    return (
-      backend === 'CUDA' ||
-      !SOFTWARE_RENDERER.test(line)
-    )
+    return backend === 'CUDA' || !SOFTWARE_RENDERER.test(line)
   })
 }
 
@@ -36,6 +33,17 @@ export function listedGpuMemoryMB(output: string, backend: 'CUDA' | 'Vulkan'): n
     .filter((size): size is string => size !== undefined)
     .map(Number)
   return sizes.length ? Math.max(...sizes) : null
+}
+
+/** The GPU stable-diffusion.cpp runs on, from its `--list-devices` (`CUDA0<TAB>NAME`): the first device of
+ *  its own backend, which takes the whole model. Null when it lists none, or only a software renderer. */
+export function listedSdGpu(output: string, backend: 'CUDA' | 'Vulkan' | 'Metal'): string | null {
+  // ggml names a Metal device MTL0.
+  const device = new RegExp(`^${backend === 'Metal' ? 'MTL' : backend}\\d+\\t`, 'i')
+  const line = output
+    .split(/\r?\n/)
+    .find((entry) => device.test(entry) && !SOFTWARE_RENDERER.test(entry))
+  return line ? line.split('\t')[1]?.trim() || backend : null
 }
 
 /** Each engine's last device listing, kept so a launch can read the GPU's memory without

@@ -3,26 +3,35 @@ import {
   hasGpuDevice,
   listedGpuMemoryMB,
   offloadedGpuLayers,
-  offloadedLayerShare
+  offloadedLayerShare,
+  listedSdGpu
 } from '../gpu-device-probe'
 
 describe('hasGpuDevice', () => {
   it('accepts an enumerated Vulkan GPU', () => {
-    expect(hasGpuDevice('Available devices:\n  Vulkan0: NVIDIA GeForce RTX 4060', 'Vulkan')).toBe(true)
+    expect(hasGpuDevice('Available devices:\n  Vulkan0: NVIDIA GeForce RTX 4060', 'Vulkan')).toBe(
+      true
+    )
     expect(hasGpuDevice('Available devices:\n  Vulkan1: AMD Radeon', 'Vulkan')).toBe(true)
   })
 
   it('accepts CUDA only when a CUDA device is listed', () => {
     expect(hasGpuDevice('Available devices:\n  CUDA0: NVIDIA GeForce RTX 4060', 'CUDA')).toBe(true)
-    expect(hasGpuDevice('Available devices:\n  Vulkan0: NVIDIA GeForce RTX 4060', 'CUDA')).toBe(false)
+    expect(hasGpuDevice('Available devices:\n  Vulkan0: NVIDIA GeForce RTX 4060', 'CUDA')).toBe(
+      false
+    )
   })
 
   it('rejects a binary that can only run on the CPU', () => {
     expect(hasGpuDevice('Available devices:\n  (none)', 'Vulkan')).toBe(false)
     expect(hasGpuDevice('Available devices:\n  CPU0: x86_64', 'CUDA')).toBe(false)
     expect(hasGpuDevice('failed to list devices', 'CUDA')).toBe(false)
-    expect(hasGpuDevice('Available devices:\n  Vulkan0: llvmpipe (LLVM 15.0.7)', 'Vulkan')).toBe(false)
-    expect(hasGpuDevice('Available devices:\n  Vulkan0: Microsoft Basic Render Driver', 'Vulkan')).toBe(false)
+    expect(hasGpuDevice('Available devices:\n  Vulkan0: llvmpipe (LLVM 15.0.7)', 'Vulkan')).toBe(
+      false
+    )
+    expect(
+      hasGpuDevice('Available devices:\n  Vulkan0: Microsoft Basic Render Driver', 'Vulkan')
+    ).toBe(false)
   })
 })
 
@@ -39,7 +48,7 @@ describe('offloadedGpuLayers', () => {
 })
 
 describe('listedGpuMemoryMB', () => {
-  it('reads the largest card of the backend from llama.cpp\'s device list', () => {
+  it("reads the largest card of the backend from llama.cpp's device list", () => {
     const listing =
       'Available devices:\n  Vulkan0: NVIDIA GeForce RTX 3060 (Rev 1) (12288 MiB, 11800 MiB free)\n  Vulkan1: Intel UHD (4096 MiB, 4000 MiB free)'
     expect(listedGpuMemoryMB(listing, 'Vulkan')).toBe(12288)
@@ -52,7 +61,10 @@ describe('listedGpuMemoryMB', () => {
       'Available devices:\n  Vulkan0: NVIDIA GeForce RTX 3060 (12288 MiB, 11800 MiB free)\n  Vulkan1: llvmpipe (LLVM 17.0.6, 256 bits) (64000 MiB, 64000 MiB free)'
     expect(listedGpuMemoryMB(listing, 'Vulkan')).toBe(12288)
     expect(
-      listedGpuMemoryMB('Available devices:\n  Vulkan0: llvmpipe (32000 MiB, 32000 MiB free)', 'Vulkan')
+      listedGpuMemoryMB(
+        'Available devices:\n  Vulkan0: llvmpipe (32000 MiB, 32000 MiB free)',
+        'Vulkan'
+      )
     ).toBeNull()
   })
 })
@@ -64,5 +76,25 @@ describe('offloadedLayerShare', () => {
       total: 49
     })
     expect(offloadedLayerShare('Available devices:')).toBeNull()
+  })
+})
+
+describe('listedSdGpu', () => {
+  // Real `sd-cli --list-devices` output from the RTX PRO 6000 workstation.
+  const cuda =
+    'ggml_cuda_init: found 1 CUDA devices (Total VRAM: 97246 MiB):\n  Device 0: NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition, compute capability 12.0\nCUDA0\tNVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition\nCPU\tAMD Ryzen 9 9950X 16-Core Processor'
+  const vulkan =
+    'load_backend: loaded Vulkan backend\nVulkan0\tNVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition\nVulkan1\tAMD Ryzen 9 9950X 16-Core Processor (RADV RAPHAEL_MENDOCINO)\nCPU\tAMD Ryzen 9 9950X 16-Core Processor'
+  it('names the first GPU of the build', () => {
+    expect(listedSdGpu(cuda, 'CUDA')).toBe(
+      'NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition'
+    )
+    expect(listedSdGpu(vulkan, 'Vulkan')).toBe(
+      'NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition'
+    )
+  })
+  it('names nothing for a build with no device of its own, or only a software renderer', () => {
+    expect(listedSdGpu('CPU\tAMD Ryzen 9', 'CUDA')).toBeNull()
+    expect(listedSdGpu('Vulkan0\tllvmpipe (LLVM 19.1.7, 256 bits)\nCPU\tx', 'Vulkan')).toBeNull()
   })
 })
