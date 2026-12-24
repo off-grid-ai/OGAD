@@ -18,7 +18,8 @@ const linuxBox: BackendFacts = {
       { id: 'llama', backend: 'cuda', usable: true },
       { id: 'llama', backend: 'vulkan', usable: true },
       { id: 'llama', backend: 'cpu', usable: true }
-    ]
+    ],
+    video: [{ id: 'sd', backend: 'vulkan', usable: true }]
   }
 }
 
@@ -45,6 +46,8 @@ function deps(over: Partial<EngineRunDeps> = {}): EngineRunDeps {
       stt: cuda,
       tts: engineHandler('CPU (ExecuTorch)', 'executorch')
     },
+    // No Pro in these tests: no gateway route answers, as in the free app.
+    gatewayJson: async () => null,
     chatBackend: () => 'CUDA',
     readJson: async (req) => {
       const chunks: Buffer[] = []
@@ -138,7 +141,7 @@ describe('POST /v1/run', () => {
   })
 
   it('says a known type has no desktop engine yet, and rejects an unknown one', async () => {
-    expect((await call('/v1/run', { type: 'video', input: {} }, deps())).status).toBe(501)
+    expect((await call('/v1/run', { type: 'rerank', input: {} }, deps())).status).toBe(501)
     expect((await call('/v1/run', { type: 'nonsense', input: {} }, deps())).status).toBe(400)
   })
 
@@ -157,6 +160,53 @@ describe('POST /v1/run', () => {
       planned: { device: 'vulkan' },
       fallback_from: []
     })
+  })
+})
+
+/**
+ * The Pro video API at the gateway-route boundary: POST answers with a queued job at once; the job then
+ * renders inside the real request log (reporting its backend) and GET reports it finished.
+ */
+function videoApi(backend: string): EngineRunDeps['gatewayJson'] {
+  const jobs = new Map<string, { status: string }>()
+  return async (method, url) => {
+    if (method === 'POST' && url === '/v1/videos') {
+      const job = { status: 'queued' }
+      const id = `video_${jobs.size + 1}`
+      jobs.set(id, job)
+      void recordAIRequest({ modality: 'video', source: 'engine-run test' }, async (log) => {
+        await new Promise((resolve) => setTimeout(resolve, 1_200))
+        log.update({ backend })
+        job.status = 'completed'
+        return { ok: true }
+      })
+      return { status: 200, body: { id, object: 'video', ...job } }
+    }
+    const job = jobs.get(url.split('/').pop() ?? '')
+    return job ? { status: 200, body: { id: url.split('/').pop(), object: 'video', ...job } } : null
+  }
+}
+
+describe('POST /v1/run, video jobs', () => {
+  it('waits for the job and reports where the finished job ran', async () => {
+    const { status, json } = await call(
+      '/v1/run',
+      { type: 'video', input: { prompt: 'a paper boat on a pond' } },
+      deps({ gatewayJson: videoApi('Vulkan') })
+    )
+    expect(status).toBe(200)
+    expect(json.status).toBe('completed')
+    expect(json.ran_on).toMatchObject({ runtime: 'sd.cpp', device: 'vulkan', fallback_from: [] })
+  })
+
+  it('says video needs Pro when no video route answers', async () => {
+    const { status, json } = await call(
+      '/v1/run',
+      { type: 'video', input: { prompt: 'x' } },
+      deps()
+    )
+    expect(status).toBe(402)
+    expect((json.error as { type: string }).type).toBe('pro_required')
   })
 })
 

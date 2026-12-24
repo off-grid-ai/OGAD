@@ -16,6 +16,7 @@ const JOBS: Record<string, string> = {
   chat: 'Chat',
   embed: 'Search index',
   image: 'Images',
+  video: 'Video',
   stt: 'Speech to text',
   tts: 'Voice'
 }

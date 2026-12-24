@@ -50,8 +50,14 @@ export interface RanOnRecord {
 
 export interface EngineRunDeps {
   facts: () => Promise<BackendFacts>
-  /** The existing gateway handler for each type; /v1/run only routes and reports. */
-  handlers: Record<DesktopType, Handler>
+  /** The existing gateway handler for each type; /v1/run only routes and reports. Video is a job (below). */
+  handlers: Record<Exclude<DesktopType, 'video'>, Handler>
+  /** A gateway route registered in process (Pro's /v1/videos): its JSON reply, or null when none answers. */
+  gatewayJson: (
+    method: 'GET' | 'POST',
+    url: string,
+    body?: Record<string, unknown>
+  ) => Promise<{ status: number; body: unknown } | null>
   /** The backend the loaded chat server runs on, when one is loaded. */
   chatBackend: () => string | undefined
   readJson: (req: http.IncomingMessage) => Promise<Record<string, unknown>>
@@ -88,6 +94,32 @@ function error(
   extra: Record<string, unknown> = {}
 ): void {
   send(res, status, { error: { message, type: 'invalid_request_error', ...extra } })
+}
+
+const VIDEO_POLL_MS = 1_000
+
+/**
+ * Video through /v1/run: submit to the Pro video API, wait for the job to finish, then answer with
+ * its Video object, so where it ran is what the finished job reported (never the plan alone).
+ */
+async function runVideoJob(
+  deps: Pick<EngineRunDeps, 'gatewayJson'>,
+  payload: Record<string, unknown>,
+  res: http.ServerResponse
+): Promise<void> {
+  const submitted = await deps.gatewayJson('POST', '/v1/videos', payload)
+  if (!submitted) return error(res, 402, 'Video needs Off Grid AI Pro.', { type: 'pro_required' })
+  const id = (submitted.body as { id?: unknown }).id
+  if (submitted.status >= 400 || typeof id !== 'string')
+    return send(res, submitted.status, submitted.body)
+  let current: { status: number; body: unknown } | null = submitted
+  const status = (): string => String((current?.body as { status?: unknown }).status)
+  while (status() !== 'completed' && status() !== 'failed') {
+    await new Promise((resolve) => setTimeout(resolve, VIDEO_POLL_MS))
+    current = await deps.gatewayJson('GET', `/v1/videos/${id}`)
+    if (!current) return error(res, 500, `Video job ${id} is no longer known.`)
+  }
+  send(res, status() === 'completed' ? 200 : 500, current.body)
 }
 
 /** The machine's engine report: every runtime and device, what is unusable and why, and each type's plan. */
@@ -161,7 +193,7 @@ function multipartBody(
 }
 
 /** The gateway route each type's handler serves; the chat path forwards its URL to llama-server as is. */
-const ROUTES: Record<DesktopType, string> = {
+const ROUTES: Record<Exclude<DesktopType, 'video'>, string> = {
   chat: '/v1/chat/completions',
   embed: '/v1/embeddings',
   image: '/v1/images',
@@ -381,6 +413,18 @@ export async function handleRun(
         { type: 'engine_pin_not_met' }
       )
     }
+  }
+
+  if (type === 'video') {
+    const records: RanOnRecord[] = []
+    const out = reportingResponse(res, plan, step, () => ranOnFor(step, records))
+    const payload = { ...request.input, ...(model ? { model } : {}) }
+    const preference = preferenceFor(step.device)
+    const job = (): Promise<void> => runVideoJob(deps, payload, out)
+    await deps.captureRanOn(records, () =>
+      preference ? deps.withPreference(modality, preference, job) : job()
+    )
+    return
   }
 
   let inner: http.IncomingMessage

@@ -1343,6 +1343,32 @@ export function engineReportDeps(): Pick<EngineRunDeps, 'facts' | 'lemonade'> {
   return { facts, ...(lemonade ? { lemonade } : {}) }
 }
 
+/** Call a registered gateway route in process and keep its JSON reply (/v1/run's video jobs). */
+async function gatewayJson(
+  method: 'GET' | 'POST',
+  url: string,
+  body?: Record<string, unknown>
+): Promise<{ status: number; body: unknown } | null> {
+  let reply: { status: number; body: unknown } | null = null
+  const req = Readable.from([]) as unknown as http.IncomingMessage
+  Object.assign(req, { method, url, headers: { 'content-type': 'application/json' } })
+  const res = { setHeader: () => res, headersSent: false } as unknown as http.ServerResponse
+  const answered = await dispatchGatewayRoute({
+    req,
+    res,
+    url,
+    method,
+    rid: randomUUID(),
+    query: new URLSearchParams(),
+    readJson: async () => body ?? {},
+    readForm: async () => ({ fields: {}, files: {} }),
+    json: (status, payload) => {
+      reply = { status, body: payload }
+    }
+  })
+  return answered ? reply : null
+}
+
 function engineRunDeps(): EngineRunDeps {
   return {
     facts: () => backendFacts(),
@@ -1353,6 +1379,7 @@ function engineRunDeps(): EngineRunDeps {
       stt: handleTranscription,
       tts: handleSpeech
     },
+    gatewayJson,
     chatBackend: () => (llm.isReady() ? (llm.gpuBackend() ?? 'cpu') : undefined),
     readJson,
     captureRanOn: withRanOnCapture,
