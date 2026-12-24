@@ -8,7 +8,7 @@ import { nativeBinaryInstalled } from '../backend-facts'
 
 import { randomUUID } from 'crypto'
 import fs from 'fs'
-import { recordAIRequest } from '../ai-request-log'
+import { errorText, recordAIRequest } from '../ai-request-log'
 import os from 'os'
 import path from 'path'
 import { getActiveModal } from '../active-models'
@@ -304,7 +304,7 @@ class WhisperCliTranscription implements TranscriptionService {
                     if (opts.signal?.aborted || index === binaries.length - 1) throw error
                     log.update({
                       metrics: {
-                        takeover: `An earlier engine failed: ${error instanceof Error ? error.message.slice(0, 300) : String(error)}`
+                        takeover: `An earlier engine failed: ${errorText(error)}`
                       }
                     })
                     console.warn(

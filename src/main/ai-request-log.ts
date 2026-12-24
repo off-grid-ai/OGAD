@@ -457,6 +457,11 @@ export class AIRequestHandle {
   }
 }
 
+/** An engine's failure in one short line, for the reply that names the takeover. */
+export function errorText(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).trim().slice(0, 300)
+}
+
 export async function recordAIRequest<T>(
   meta: Metadata,
   fn: (log: AIRequestHandle) => Promise<T>

@@ -10,7 +10,7 @@ import { beginRuntimeBackend } from './runtime-backends'
 import { spawn, type ChildProcess } from 'child_process'
 import path from 'path'
 import fs from 'fs'
-import { recordAIRequest } from './ai-request-log'
+import { currentAIRequest, errorText, recordAIRequest } from './ai-request-log'
 import os from 'os'
 import { usableCpuCount } from './cpu-cores'
 import { randomUUID } from 'node:crypto'
@@ -1372,6 +1372,9 @@ async function runImageGen(
         lastError = error
         const next = runtimes[index + 1]
         if (!next || generationLifecycle.isCancelled()) throw error
+        currentAIRequest()?.update({
+          metrics: { takeover: `An earlier engine failed: ${errorText(error)}` }
+        })
         console.warn(
           `[imagegen] ${imageBackendForRuntime(process.platform, runtime)} runtime failed; retrying with ${imageBackendForRuntime(process.platform, next.path)}`,
           error
