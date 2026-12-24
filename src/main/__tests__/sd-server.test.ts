@@ -29,6 +29,14 @@ describe('buildSdServerContextArgs', () => {
     expect(args).toEqual(['-m', '/m/x.gguf', '--listen-port', '8440', '--diffusion-fa', '-t', '8'])
   })
 
+  it('adds direct convolutions when asked, and restarts the server for them', () => {
+    const base = { modelPath: '/m/x.gguf', port: 8440, threads: 8 }
+    expect(buildSdServerContextArgs({ ...base, convDirect: true })).toEqual(
+      expect.arrayContaining(['--diffusion-conv-direct', '--vae-conv-direct'])
+    )
+    expect(contextKey({ ...base, convDirect: true })).not.toBe(contextKey(base))
+  })
+
   it('omits --diffusion-fa when not requested', () => {
     expect(buildSdServerContextArgs({ modelPath: '/m/x.gguf', port: 8440, threads: 4 })).toEqual([
       '-m',

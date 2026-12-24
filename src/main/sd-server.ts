@@ -50,6 +50,8 @@ export interface SdServerContext {
   threads?: number
   /** Flash attention in the diffusion model — faster, lower memory. */
   diffusionFa?: boolean
+  /** Direct convolutions. On a Mac a 1024x1024 picture takes 135 s instead of 245 s, same picture. */
+  convDirect?: boolean
   /** Optional TAESD decoder path — swaps the slow full VAE decode for the tiny
    *  autoencoder (sub-second decode). A launch-time arg, so toggling it restarts
    *  the resident server (it's part of the context key). */
@@ -90,6 +92,7 @@ export function buildSdServerContextArgs(ctx: SdServerContext): string[] {
   if (ctx.llmVisionPath) args.push('--llm_vision', ctx.llmVisionPath)
   if (ctx.vaePath) args.push('--vae', ctx.vaePath)
   if (ctx.diffusionFa) args.push('--diffusion-fa')
+  if (ctx.convDirect) args.push('--diffusion-conv-direct', '--vae-conv-direct')
   if (ctx.taesdPath) args.push('--taesd', ctx.taesdPath)
   args.push('-t', String(ctx.threads ?? Math.max(1, usableCpuCount() - 2)))
   return args
@@ -105,6 +108,7 @@ export function contextKey(ctx: SdServerContext): string {
     ctx.llmVisionPath ?? null,
     ctx.vaePath ?? null,
     ctx.diffusionFa ?? false,
+    ctx.convDirect ?? false,
     ctx.taesdPath ?? null,
     ctx.threads ?? null,
     ctx.port ?? SD_SERVER_PORT

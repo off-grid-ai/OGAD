@@ -1004,6 +1004,7 @@ async function runImageGen(
     const context: SdServerContext = {
       modelPath: model,
       diffusionFa: true,
+      convDirect: process.platform === 'darwin',
       taesdPath: !isQwenImage21 && params.fastVae ? (resolveTaesd(base) ?? undefined) : undefined
     }
     if (isQwenImage21) {
@@ -1223,6 +1224,8 @@ async function runImageGen(
       strength: params.strength
     })
   }
+
+  if (!coreml && process.platform === 'darwin') args.push('--diffusion-conv-direct', '--vae-conv-direct')
 
   // Point sd-cli at the LoRA folder so the <lora:NAME:weight> tags resolve.
   if (!coreml && loras.length) {
