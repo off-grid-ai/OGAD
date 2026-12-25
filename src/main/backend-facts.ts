@@ -131,30 +131,14 @@ async function probeCandidates(
   candidates: EngineCandidate[]
 ): Promise<EngineCandidate[]> {
   if (!['win32', 'linux'].includes(process.platform)) return candidates
-  if (modality === 'image' || modality === 'video') {
-    // The CUDA builds are already checked against the NVIDIA driver.
-    return Promise.all(
-      candidates.map(async (candidate) =>
-        !candidate.usable ||
-        candidate.backend !== 'vulkan' ||
-        (await cachedProbe(candidate.id, () =>
-          sdDeviceAvailable(candidate.id, 'Vulkan', process.platform)
-        ))
-          ? candidate
-          : { ...candidate, usable: false, reason: { code: 'no-device' as const } }
-      )
-    )
-  }
-  if (!['llm', 'grounding', 'decision'].includes(modality)) return candidates
+  const usesSd = modality === 'image' || modality === 'video'
+  if (!usesSd && !['llm', 'grounding', 'decision'].includes(modality)) return candidates
+  const probe = usesSd ? sdDeviceAvailable : gpuDeviceAvailable
   return Promise.all(
     candidates.map(async (candidate) => {
       if (!candidate.usable || candidate.backend === 'cpu') return candidate
       const available = await cachedProbe(candidate.id, () =>
-        gpuDeviceAvailable(
-          candidate.id,
-          candidate.backend === 'cuda' ? 'CUDA' : 'Vulkan',
-          process.platform
-        )
+        probe(candidate.id, candidate.backend === 'cuda' ? 'CUDA' : 'Vulkan', process.platform)
       )
       // With the NVIDIA driver present, a CUDA build that will not list a device failed itself: say so.
       const driverPresent = candidate.backend === 'cuda' && hasNvidiaDriver(process.platform)
