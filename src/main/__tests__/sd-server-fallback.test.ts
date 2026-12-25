@@ -16,7 +16,7 @@ const MODEL = path.join(ROOT, 'model.gguf')
 const previous = { data: process.env.OFFGRID_DATA_DIR, bin: process.env.OFFGRID_BIN_DIR }
 
 // An sd-server: `<folder>.fail` beside the engines makes that engine die at start with a load
-// error on stderr; `hold` keeps it loading. Each start is logged as `<folder> <pid> <port>`.
+// error on stderr; `hold` keeps it loading. It lists one graphics card. Each start is logged as `<folder> <pid> <port>`.
 const SCRIPT = `#!/usr/bin/env node
 const fs = require('node:fs')
 const http = require('node:http')
@@ -24,6 +24,10 @@ const path = require('node:path')
 const root = path.dirname(__dirname)
 const folder = path.basename(__dirname)
 const args = process.argv.slice(2)
+if (args[0] === '--list-devices') {
+  process.stdout.write('Vulkan0\\tTest Card\\n')
+  process.exit(0)
+}
 fs.appendFileSync(path.join(root, 'launches.log'), folder + ' ' + process.pid + ' ' + args[args.indexOf('--listen-port') + 1] + '\\n')
 if (fs.existsSync(path.join(root, folder + '.fail'))) {
   process.stderr.write(folder + ': ggml backend failed to initialize\\n')

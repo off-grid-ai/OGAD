@@ -110,7 +110,9 @@ export async function sdDeviceAvailable(
         ...engineSpawnEnv({ platform, binDir: path.dirname(binaryPath), currentEnv: inherited })
       }
     })
-    return listedSdGpu(`${stdout}\n${stderr}`, backend) !== null
+    const listing = `${stdout}\n${stderr}`
+    // It always lists the processor, so a listing without one is no answer.
+    return listedSdGpu(listing, backend) !== null || !/^CPU\t/im.test(listing)
   } catch (error) {
     console.warn(`[imagegen] ${backend} device probe failed for ${binaryPath}:`, error)
     return true

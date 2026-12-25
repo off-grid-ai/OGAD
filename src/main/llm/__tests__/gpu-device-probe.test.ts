@@ -110,7 +110,12 @@ describe.skipIf(process.platform === 'win32')('sdDeviceAvailable', () => {
   it.each([
     ['a graphics card', "printf 'Vulkan0\\tSome Card\\nCPU\\tSome Processor\\n'", true],
     ['only the processor', "printf 'CPU\\tSome Processor\\n'", false],
-    ['only a software renderer', "printf 'Vulkan0\\tllvmpipe (LLVM 20.1)\\n'", false],
+    [
+      'only a software renderer',
+      "printf 'Vulkan0\\tllvmpipe (LLVM 20.1)\\nCPU\\tSome Processor\\n'",
+      false
+    ],
+    ['nothing', 'exit 0', true],
     ['nothing, because the build cannot answer', 'exit 1', true]
   ])('a picture engine that lists %s', async (_what, script, expected) => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-probe-'))
