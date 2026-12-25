@@ -44,6 +44,9 @@ if (cuda) copy(values['cuda-runtime'], 'bin/cuda-runtime')
 for (const entry of fs.readdirSync(values.api)) copy(path.join(values.api, entry), entry)
 for (const file of new Set(config.models.flatMap((model) => model.files)))
   copy(path.join(values.models, file), `models/${file}`)
+const server = `engine/bin/llama${cuda ? '-cuda' : ''}/llama-server`
+// A Windows build carries .exe files; the app checks the program by its real name.
+const smokeTest = fs.existsSync(path.join(target, `${server}.exe`)) ? `${server}.exe` : server
 fs.writeFileSync(path.join(engine, 'engine.json'), `${JSON.stringify(config, null, 2)}\n`)
 fs.writeFileSync(
   path.join(target, 'engine.json'),
@@ -52,7 +55,7 @@ fs.writeFileSync(
       id,
       version: values.version,
       minApp: values['min-app'],
-      smokeTest: `engine/bin/llama${cuda ? '-cuda' : ''}/llama-server`,
+      smokeTest,
       // Each machine gets one of the two.
       ...(cuda ? { requires: 'nvidia' } : { skipOn: 'nvidia' })
     },
