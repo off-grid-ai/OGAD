@@ -14,7 +14,7 @@
       "win-vulkan": "e90e4b4b5761ed1117eeedd51e520e06fcbebedca350d0badf83c7fbdf39387a",
       "win-cpu": "3451dfad4bccb8f26c31ba87d62757ddcfb652acff29d3b9d365ee2a1a58581b"
     },
-    "minApp": "0.0.63"
+    "minApp": "0.0.66"
   },
   "sd": {
     "repo": "leejet/stable-diffusion.cpp",
