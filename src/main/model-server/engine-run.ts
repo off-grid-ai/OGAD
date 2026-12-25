@@ -1,6 +1,7 @@
 import type http from 'node:http'
 import { AIRequestHandle } from '../ai-request-log'
 import type { AIModality } from '../../shared/ai-request-log'
+import { FALLBACK_HEADER } from './early-stream'
 import { Readable } from 'node:stream'
 import { randomUUID } from 'node:crypto'
 import {
@@ -376,7 +377,12 @@ function reportingResponse(
       status = 409
       body = pinMoved(step, ran)
     }
-    const out = Buffer.from(JSON.stringify({ ...(body as Record<string, unknown>), ran_on: ran }))
+    // The chat route names the model that answered when it is not the one asked for.
+    const other = res.getHeader(FALLBACK_HEADER)
+    const reported = other ? { ...ran, model: decodeURI(String(other)) } : ran
+    const out = Buffer.from(
+      JSON.stringify({ ...(body as Record<string, unknown>), ran_on: reported })
+    )
     const headers = Object.fromEntries(
       Object.entries(held.headers).filter(([key]) => key.toLowerCase() !== 'content-length')
     )

@@ -13,6 +13,7 @@ import { recordAIRequest, setAIRequestSink, withRanOnCapture } from '../../ai-re
 import { applyThinkingPayload } from '../../llm/chat-payload'
 import type { AIRequestRecord } from '../../../shared/ai-request-log'
 import { sanitizeChatMessages } from '../chat-messages'
+import { FALLBACK_HEADER } from '../early-stream'
 import {
   enginesReport,
   handleEngines,
@@ -136,6 +137,26 @@ describe('POST /v1/run', () => {
     )
     expect(status).toBe(200)
     expect(json.ran_on).toMatchObject({ runtime: 'llama.cpp', device: 'cuda', fallback_from: [] })
+  })
+
+  it('names the model that answered when it is not the one asked for', async () => {
+    const answered = deps()
+    const chat = answered.handlers.chat
+    const other = deps({
+      handlers: {
+        ...answered.handlers,
+        chat: (req, res, rid) => {
+          res.setHeader(FALLBACK_HEADER, encodeURI('unsloth/Qwen3.5-0.8B-GGUF'))
+          return chat(req, res, rid)
+        }
+      }
+    })
+    const body = { type: 'chat', model: 'a-model-nobody-has', input: { messages: [] } }
+    expect((await call('/v1/run', body, other)).json.ran_on).toMatchObject({
+      model: 'unsloth/Qwen3.5-0.8B-GGUF'
+    })
+    server?.close()
+    expect((await call('/v1/run', body, answered)).json.ran_on).not.toHaveProperty('model')
   })
 
   it('names the move when another engine took the work', async () => {
