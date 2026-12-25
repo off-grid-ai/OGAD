@@ -182,7 +182,8 @@ export function queueEmbeddingDownload(
                 totalBytes: p.totalBytes,
                 downloadedMB: mb(p.downloadedBytes),
                 totalMB: mb(p.totalBytes),
-                percent: p.totalBytes > 0 ? Math.round((p.downloadedBytes / p.totalBytes) * 100) : 0,
+                percent:
+                  p.totalBytes > 0 ? Math.round((p.downloadedBytes / p.totalBytes) * 100) : 0,
                 ...(seconds > 0 ? { bytesPerSecond: p.downloadedBytes / seconds } : {})
               })
             },
@@ -205,7 +206,8 @@ export function queueEmbeddingDownload(
       },
       (state) => {
         if (state === 'queued') send({ status: 'queued', error: undefined })
-        else if (state === 'downloading') send({ status: 'downloading', percent: 0, error: undefined })
+        else if (state === 'downloading')
+          send({ status: 'downloading', percent: 0, error: undefined })
         else if (state === 'cancelled') send({ status: 'cancelled' })
         else send({ status: 'failed', error: 'interrupted - retry to resume' })
       }
@@ -296,6 +298,17 @@ export function installedEmbeddingModels(): InstalledEmbeddingModel[] {
       })
   }
   return installed
+}
+
+/** The installed search models with a complete set of files on disk, each with its model file. */
+export function installedEmbeddingFiles(): { id: string; file: string }[] {
+  return installedEmbeddingModels()
+    .map(({ id }) => ({ id, file: cachedPath(id, path.join('onnx', 'model.onnx')) }))
+    .filter(({ id, file }) =>
+      [file, cachedPath(id, 'config.json'), cachedPath(id, 'tokenizer.json')].every((one) =>
+        fs.existsSync(one)
+      )
+    )
 }
 
 /** True when `id` is an embedding model on disk, so model deletion routes here. */

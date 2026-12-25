@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import path from 'node:path'
 import {
   apiFirst,
+  lemonadeRecipeLeads,
   lemonadeVideoFiles,
   type BackendModality,
   type EngineDevice
@@ -15,6 +16,9 @@ import { dataDir, engineFolderDir } from '../runtime-env'
 import { installedVideoPacks } from '../generated-videos/status'
 import { askEngine, type EngineReply, type LemonadeBody, type LemonadeHost } from './lemonade-host'
 import { engineFolder, LemonadeProcess, lemonadeChatOptions } from './lemonade-process'
+
+/** The voices that only ExecuTorch speaks, as one model of the API. */
+export const KOKORO_ON_EXECUTORCH = 'kokoro-executorch'
 
 const folder = (): ReturnType<typeof engineFolder> => engineFolder(engineFolderDir())
 
@@ -42,7 +46,19 @@ export const engineApi = new LemonadeProcess(
           }
         : model
     )
-    return [...chat, ...videos]
+    // Search models from Hugging Face, and the voices our core has no form of: other engines run these.
+    const { installedEmbeddingFiles } = await import('../embedding-setup-download')
+    const search = installedEmbeddingFiles().map(({ id, file }) => ({
+      id,
+      kind: 'embedding',
+      files: [{ name: path.basename(file), path: file }]
+    }))
+    const { executorchVoiceFolders } = await import('../tts')
+    const checkpoints = executorchVoiceFolders()
+    const voices = checkpoints
+      ? [{ id: KOKORO_ON_EXECUTORCH, kind: 'voice', files: [], checkpoints }]
+      : []
+    return [...chat, ...videos, ...search, ...voices]
   },
   () => path.join(dataDir(), 'engine')
 )
@@ -96,6 +112,9 @@ interface EngineWork<T> {
   allowed: boolean
   /** The model by its id, or by the file the app would load. */
   model: { id: string } | { file: string }
+  /** The app's own engine is the same program on the same chip, started anew each time: the API's
+   *  running copy leads wherever the model is, measured device or not. */
+  sameEngine?: boolean
   body: (model: string) => Promise<LemonadeBody> | LemonadeBody
   read: (reply: EngineReply) => Promise<T> | T
   /** The app's own engine: used when the API does not lead, and when it fails. */
@@ -107,7 +126,7 @@ interface EngineWork<T> {
  *  kept in the request log with its reason, never silent. */
 export async function onEngineApi<T>(work: EngineWork<T>): Promise<T> {
   const { type, signal } = work
-  if (!work.allowed || !leads(type)) return work.own()
+  if (!work.allowed || !(work.sameEngine || leads(type))) return work.own()
   let model: string | undefined
   let host: LemonadeHost | undefined
   if (!engineApi.running) {
@@ -123,7 +142,7 @@ export async function onEngineApi<T>(work: EngineWork<T>): Promise<T> {
     model = Object.keys(files).find((id) =>
       'id' in wanted ? id === wanted.id : files[id] === wanted.file
     )
-    if (host && model) {
+    if (host && model && (work.sameEngine || lemonadeRecipeLeads(host.recipes?.[model]))) {
       return await work.read(await askEngine(host, type, model, await work.body(model), signal))
     }
   } catch (error) {

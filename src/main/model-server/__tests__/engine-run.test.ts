@@ -2,7 +2,13 @@ import { kokoroCoreInput } from '../../tts'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { BackendFacts, BackendModality, BackendPreference } from '@offgrid/models'
+import {
+  ENGINE_TYPES,
+  isDesktopEngineType,
+  type BackendFacts,
+  type BackendModality,
+  type BackendPreference
+} from '@offgrid/models'
 import { recordAIRequest, setAIRequestSink, withRanOnCapture } from '../../ai-request-log'
 import { applyThinkingPayload } from '../../llm/chat-payload'
 import type { AIRequestRecord } from '../../../shared/ai-request-log'
@@ -52,6 +58,7 @@ function deps(over: Partial<EngineRunDeps> = {}): EngineRunDeps {
     handlers: {
       chat: cuda,
       embed: engineHandler('CPU'),
+      rerank: engineHandler('CPU'),
       image: cuda,
       stt: cuda,
       tts: engineHandler('CPU (ExecuTorch)', 'executorch')
@@ -186,8 +193,8 @@ describe('POST /v1/run', () => {
     expect(pinned.status).toBe(200)
   })
 
-  it('says a known type has no desktop engine yet, and rejects an unknown one', async () => {
-    expect((await call('/v1/run', { type: 'rerank', input: {} }, deps())).status).toBe(501)
+  it('has an engine for every type, and rejects an unknown one', async () => {
+    expect(ENGINE_TYPES.filter((type) => !isDesktopEngineType(type))).toEqual([])
     expect((await call('/v1/run', { type: 'nonsense', input: {} }, deps())).status).toBe(400)
   })
 
@@ -379,6 +386,12 @@ async function lemonade(
       '/internal/config': {},
       '/api/v1/health': { all_models_loaded: loaded },
       '/api/v1/embeddings': { data: [{ embedding: [1, 0] }] },
+      '/api/v1/rerank': {
+        results: [
+          { index: 1, relevance_score: 4 },
+          { index: 0, relevance_score: -3 }
+        ]
+      },
       '/api/v1/images/generations': { data: [{ b64_json: 'AA==' }] },
       '/api/v1/audio/transcriptions': { text: 'hello' },
       '/api/v1/videos': { id: 'job-1', status: 'queued' },
@@ -411,7 +424,12 @@ describe('our own API leads where it is measured as good', () => {
           lemonade: {
             url: host.url,
             key: LOCK,
-            ...(ours ? { ours: { llamacpp: '', 'sd-cpp': '' } } : {})
+            ...(ours
+              ? {
+                  ours: { llamacpp: '', 'sd-cpp': '', onnx: '' },
+                  recipes: { llamacpp: 'llamacpp', 'sd-cpp': 'sd-cpp', onnx: 'onnxruntime' }
+                }
+              : {})
           }
         })
       )
@@ -424,6 +442,20 @@ describe('our own API leads where it is measured as good', () => {
   it('does an unpinned request on NVIDIA', async () => {
     const { json } = await ask(embed)
     expect(json.ran_on).toMatchObject({ runtime: 'lemonade', device: 'cuda', fallback_from: [] })
+  })
+
+  it('re-ranks through the API, and says which chip did it', async () => {
+    const input = { query: 'q', documents: ['a', 'b'] }
+    const { json, asked } = await ask({ type: 'rerank', model: 'llamacpp', input })
+    expect(asked).toBe(1)
+    expect(json.results).toHaveLength(2)
+    expect(json.ran_on).toMatchObject({ runtime: 'lemonade', device: 'cuda', fallback_from: [] })
+  })
+
+  it("leaves a model that only ONNX runs with the app's own engine", async () => {
+    const { json, asked } = await ask({ ...embed, model: 'onnx' })
+    expect(asked).toBe(0)
+    expect(json.ran_on).toMatchObject({ runtime: 'onnxruntime', fallback_from: [] })
   })
 
   it("hands over to the app's engine when it fails, and the reply says so", async () => {

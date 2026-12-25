@@ -21,6 +21,8 @@ export interface LemonadeHost {
   /** Started by the app from its own engine folder: the models it serves, each with its main file. Only
    *  then may it lead, with the app's engines as its fallback. */
   ours?: Readonly<Record<string, string>>
+  /** Which of its engines each of those models belongs to. */
+  recipes?: Readonly<Record<string, string>>
 }
 
 /** Why the API did not do the work; nothing has been answered yet, so the next engine can. */
@@ -56,6 +58,7 @@ export async function sendLemonadeVideo(
 const LEMONADE_ROUTES: Partial<Record<EngineType, string>> = {
   chat: '/api/v1/chat/completions',
   embed: '/api/v1/embeddings',
+  rerank: '/api/v1/rerank',
   image: '/api/v1/images/generations',
   stt: '/api/v1/audio/transcriptions',
   tts: '/api/v1/audio/speech',

@@ -27,6 +27,7 @@ import {
   videoArchitecture,
   type VideoGenerationRequestContract,
   apiFirst,
+  lemonadeRecipeLeads,
   mergeHosts,
   ownEnginesFirst,
   type HostEngines,
@@ -116,20 +117,22 @@ export interface EngineRunDeps {
 }
 
 /** Every engine this machine offers: the desktop scan, plus Lemonade's own probe when it runs. */
-async function machineEngines(deps: Pick<EngineRunDeps, 'facts' | 'lemonade'>): Promise<{
+async function machineEngines(
+  deps: Pick<EngineRunDeps, 'facts' | 'lemonade'>,
+  recipe?: string
+): Promise<{
   all: HostEngines
   own: HostEngines
   api?: HostEngines
-  models?: LemonadeHost['ours']
 }> {
   const own = desktopEngines(await deps.facts())
   const info = deps.lemonade ? await lemonadeInfo(deps.lemonade) : undefined
   if (!info) return { all: own, own }
-  const second = lemonadeEngines(info)
+  const second = lemonadeEngines(info, recipe)
   return {
     all: mergeHosts(own, second),
     own,
-    ...(deps.lemonade?.ours ? { api: second, models: deps.lemonade.ours } : {})
+    ...(deps.lemonade?.ours ? { api: second } : {})
   }
 }
 
@@ -255,6 +258,7 @@ function multipartBody(
 const ROUTES: Record<Exclude<DesktopType, 'video'>, string> = {
   chat: '/v1/chat/completions',
   embed: '/v1/embeddings',
+  rerank: '/v1/rerank',
   image: '/v1/images',
   stt: '/v1/audio/transcriptions',
   tts: '/v1/audio/speech'
@@ -428,6 +432,7 @@ function movedOffApi(down: EngineApiDown | undefined, request: EngineRequest): M
 const LOG_MODALITY: Record<DesktopType, AIModality> = {
   chat: 'text',
   embed: 'embedding',
+  rerank: 'embedding',
   image: 'image',
   stt: 'stt',
   tts: 'tts',
@@ -479,7 +484,9 @@ async function lemonadeBody(
       }
     }
   }
-  if (type === 'tts' && !payload.raw_prompt && typeof payload.input === 'string') {
+  // ExecuTorch reads plain text itself; our core takes the app's own reading of it.
+  const readsText = deps.lemonade?.recipes?.[model] === 'executorch'
+  if (type === 'tts' && !readsText && !payload.raw_prompt && typeof payload.input === 'string') {
     const voice = typeof payload.voice === 'string' ? payload.voice : ''
     try {
       if (voice) Object.assign(payload, await deps.speechInput(payload.input, voice))
@@ -493,7 +500,7 @@ async function lemonadeBody(
     await deps.prepareChat(payload, model).catch(() => undefined)
   }
   // Text past the model's limit is cut, as our own search does, not refused.
-  if (type === 'embed') payload.truncate ??= true
+  if (type === 'embed' || type === 'rerank') payload.truncate ??= true
   // Our own picture engine's settings, so a picture looks the same on either engine.
   if (type === 'image' && model) {
     const [first] = Array.isArray(payload.input_references) ? payload.input_references : []
@@ -548,19 +555,13 @@ export async function handleRun(
   }
   const type = body.type
   if (!isDesktopType(type)) {
-    const known = (ENGINE_TYPES as readonly string[]).includes(String(type))
-    return error(
-      res,
-      known ? 501 : 400,
-      known
-        ? `Type "${String(type)}" has no desktop engine yet.`
-        : `Field "type" must be one of: ${Object.keys(DESKTOP_TYPES).join(', ')}.`
-    )
+    return error(res, 400, `Field "type" must be one of: ${ENGINE_TYPES.join(', ')}.`)
   }
-  const { all: engines, own, api, models } = await machineEngines(deps)
   const asked = engineRequest(type, body, deps.userPreference(DESKTOP_TYPES[type].modality))
+  const recipe = deps.lemonade?.recipes?.[asked.model]
+  const { all: engines, own, api } = await machineEngines(deps, recipe)
   // A model the API does not carry goes straight to the app's engine, with no failed try first.
-  const request = ownEnginesFirst(asked, own, models && asked.model in models ? api : undefined)
+  const request = ownEnginesFirst(asked, own, lemonadeRecipeLeads(recipe) ? api : undefined)
   const model = request.model
   const plan = planRoute(request, { ...engines, model: desktopModel(type, model, engines) })
   const step = plan.steps[0]

@@ -9,6 +9,7 @@ import { gpuDeviceAvailable } from '../llm/gpu-device-probe'
 import { engineSpawnEnv } from '../llm/spawn-env'
 import { exe } from '../runtime-env'
 import { ffmpegBin } from '../transcription/bin-resolution'
+import { lemonadeRecipeLeads } from '@offgrid/models'
 import type { LemonadeHost } from './lemonade-host'
 
 /** An installed model as the models manager describes it. */
@@ -71,8 +72,25 @@ function pathWithFfmpeg(current = ''): string {
 
 const isProjector = (name: string): boolean => /mmproj/i.test(name)
 
-/** Lemonade's own model list, for the installed models whose files say all it needs to run them. */
-export function lemonadeModels(models: readonly HostModel[]): Record<string, unknown> {
+/** Engines an engine folder may carry beside the core ones: they run models the core has no form of. */
+const EXTRA_ENGINES = { onnxruntime: 'ort-server', executorch: 'executorch-speech' } as const
+type ExtraEngine = keyof typeof EXTRA_ENGINES
+
+/** The extra engines this folder has, each with its program. */
+export function extraEngines(folder: EngineFolder): Partial<Record<ExtraEngine, string>> {
+  return Object.fromEntries(
+    Object.entries(EXTRA_ENGINES)
+      .map(([recipe, name]) => [recipe, path.join(folder.dir, 'bin', name, exe(name))] as const)
+      .filter(([, program]) => fs.existsSync(program))
+  )
+}
+
+/** Lemonade's own model list, for the installed models whose files say all it needs to run them.
+ *  `extra` names the engines beside the core ones that this computer's engine folder has. */
+export function lemonadeModels(
+  models: readonly HostModel[],
+  extra: readonly string[] = []
+): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   const add = (id: string, recipe: string, labels: string[], files: object): void => {
     out[id] = { ...files, labels: ['custom', ...labels], recipe, source: 'local_path' }
@@ -80,6 +98,10 @@ export function lemonadeModels(models: readonly HostModel[]): Record<string, unk
   for (const { id, kind, files, checkpoints: named, options } of models) {
     if (kind === 'video' && named) {
       add(id, 'sd-cpp', ['video'], { checkpoints: named })
+      continue
+    }
+    if (kind === 'voice' && named) {
+      if (extra.includes('executorch')) add(id, 'executorch', ['tts'], { checkpoints: named })
       continue
     }
     const projector = files.find((file) => isProjector(file.name))
@@ -95,6 +117,10 @@ export function lemonadeModels(models: readonly HostModel[]): Record<string, unk
       } else add(id, 'llamacpp', [], { checkpoint: main.path, ...own })
     } else if (kind === 'embedding' && main.name.endsWith('.gguf')) {
       add(id, 'llamacpp', ['embeddings'], { checkpoint: main.path })
+    } else if (kind === 'embedding' && main.name.endsWith('.onnx')) {
+      // The same model in our core's own form came first and stays.
+      if (extra.includes('onnxruntime') && !(id in out))
+        add(id, 'onnxruntime', ['embeddings'], { checkpoint: main.path })
     } else if (kind === 'reranking' && main.name.endsWith('.gguf')) {
       add(id, 'llamacpp', ['reranking'], { checkpoint: main.path })
     } else if (kind === 'voice' && main.name.endsWith('.gguf') && projector) {
@@ -124,6 +150,12 @@ function mainFiles(models: string): Record<string, string> {
       model.checkpoint ?? model.checkpoints?.main ?? ''
     ])
   )
+}
+
+/** Each model's engine, from the same list. */
+function modelRecipes(models: string): Record<string, string> {
+  const list = JSON.parse(models) as Record<string, { recipe: string }>
+  return Object.fromEntries(Object.entries(list).map(([id, { recipe }]) => [id, recipe]))
 }
 
 /** Launch flags Lemonade sets itself. */
@@ -190,7 +222,10 @@ function lemonadeConfig(folder: EngineFolder, chip: string, port: number): Recor
     max_loaded_models: 2,
     llamacpp: { ...engine('llama'), prefer_system: false },
     sdcpp: engine('sd'),
-    whispercpp: engine('whisper')
+    whispercpp: engine('whisper'),
+    ...Object.fromEntries(
+      Object.entries(extraEngines(folder)).map(([recipe, cpu_bin]) => [recipe, { cpu_bin }])
+    )
   }
 }
 
@@ -206,7 +241,7 @@ export class LemonadeProcess {
   private child: ChildProcess | null = null
   private host: LemonadeHost | null = null
   private models = ''
-  /** The models it was last to be started with, whether or not it started. */
+  /** The models it was last to lead with, whether or not it started. */
   private wanted: readonly string[] = []
   private modelsReadAt = 0
   /** Why the last start failed, and when it may be tried again: until then nothing waits for it. */
@@ -258,11 +293,16 @@ export class LemonadeProcess {
       }
       this.modelsReadAt = Date.now()
       const models = JSON.stringify(
-        lemonadeModels([...folder.models, ...(await this.installed())]),
+        lemonadeModels(
+          [...folder.models, ...(await this.installed())],
+          Object.keys(extraEngines(folder))
+        ),
         null,
         2
       )
-      this.wanted = Object.keys(JSON.parse(models) as object)
+      this.wanted = Object.entries(modelRecipes(models))
+        .filter(([, recipe]) => lemonadeRecipeLeads(recipe))
+        .map(([id]) => id)
       if (this.host && this.child?.exitCode === null) {
         // Lemonade reads its model list at start. A job in progress is never cut for a new model.
         if (models === this.models || (await this.busy())) return this.host
@@ -325,7 +365,12 @@ export class LemonadeProcess {
     const spawned = { failed: false }
     child.once('error', () => (spawned.failed = true))
     this.child = child
-    const host = { url: `http://127.0.0.1:${port}`, key, ours: mainFiles(models) }
+    const host = {
+      url: `http://127.0.0.1:${port}`,
+      key,
+      ours: mainFiles(models),
+      recipes: modelRecipes(models)
+    }
     for (let i = 0; i < READY_TRIES && !spawned.failed && child.exitCode === null; i++) {
       if (await this.health(host)) {
         this.host = host

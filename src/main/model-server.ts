@@ -57,7 +57,7 @@ import { whisperModel } from './media-text'
 import { getActiveModal } from './active-models'
 import { modalityForKind } from './active-models-logic'
 import { embeddings } from './embeddings'
-import { DEFAULT_EMBEDDER } from './embedding-models'
+import { DEFAULT_EMBEDDER, DOCUMENT_RERANKER } from './embedding-models'
 import { docsText, docsHtml, openApiSpec } from './api-docs'
 import { handleMcpRequest } from './mcp-server'
 import { logActionTokenForDev } from './mcp-auth'
@@ -1469,6 +1469,7 @@ async function engineRunDeps(): Promise<EngineRunDeps> {
     handlers: {
       chat: handleChat,
       embed: (req, res, rid) => handleEmbeddings(req, res, rid, true),
+      rerank: handleRerank,
       image: handleImagesUnified,
       stt: handleTranscription,
       tts: handleSpeech
@@ -2117,6 +2118,37 @@ async function handleEmbeddings(
   await serve(res, rid, 'embedding', '/v1/embeddings', isAsync(req, payload), run, (result) =>
     jsonWithId(res, rid, result)
   )
+}
+
+/** Re-ranking for /v1/run: how well each document answers the query, best first, scored as the API scores. */
+async function handleRerank(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  rid: string
+): Promise<void> {
+  const { query, documents, model } = await readJson(req)
+  if (typeof query !== 'string' || !Array.isArray(documents) || !documents.length) {
+    json(
+      res,
+      400,
+      errBody('Re-ranking needs input.query (text) and input.documents (a list of texts).')
+    )
+    return
+  }
+  if (model && model !== DOCUMENT_RERANKER) {
+    json(res, 404, errBody(`The re-ranking model ${String(model)} is not on this computer.`))
+    return
+  }
+  try {
+    const scores = await embeddings.rerank(query, documents.map(String))
+    // The app's scores run from 0 to 1; the API gives the model's own.
+    const results = scores
+      .map((score, index) => ({ index, relevance_score: Math.log(score / (1 - score)) }))
+      .sort((a, b) => b.relevance_score - a.relevance_score)
+    jsonWithId(res, rid, { object: 'list', model: DOCUMENT_RERANKER, results })
+  } catch (error) {
+    json(res, 500, errBody((error as Error).message))
+  }
 }
 
 // ─── Models list (all modalities) ────────────────────────────────────────────

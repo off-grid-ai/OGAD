@@ -56,6 +56,27 @@ describe('the installed models Lemonade is told about', () => {
   })
 })
 
+describe('models our core has no form of', () => {
+  const models: HostModel[] = [
+    { id: 'both', kind: 'embedding', files: [file('both.gguf')] },
+    { id: 'both', kind: 'embedding', files: [file('model.onnx')] },
+    { id: 'hub', kind: 'embedding', files: [file('model.onnx')] },
+    { id: 'voices', kind: 'voice', files: [], checkpoints: { main: '/v', bundled: '/app/v' } }
+  ]
+
+  it('go to the extra engines the engine folder has, and never replace our own form', () => {
+    expect(lemonadeModels(models, ['onnxruntime', 'executorch'])).toMatchObject({
+      both: { recipe: 'llamacpp' },
+      hub: { recipe: 'onnxruntime', labels: ['custom', 'embeddings'], checkpoint: '/m/model.onnx' },
+      voices: { recipe: 'executorch', checkpoints: { main: '/v', bundled: '/app/v' } }
+    })
+  })
+
+  it('are not offered by a folder without those engines', () => {
+    expect(Object.keys(lemonadeModels(models))).toEqual(['both'])
+  })
+})
+
 describe('starting Lemonade', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lemonade-'))
   let running: LemonadeProcess | undefined
