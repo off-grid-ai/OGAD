@@ -8,6 +8,12 @@ import fs from 'node:fs'
 import http from 'node:http'
 import zlib from 'node:zlib'
 
+// Like the real engine: list the devices and exit, without starting a server.
+if (process.argv.includes('--list-devices')) {
+  process.stdout.write('Vulkan0\tTest GPU\nCPU\tTest processor\n')
+  process.exit(0)
+}
+
 const portFlag = process.argv.indexOf('--listen-port')
 const port = portFlag >= 0 ? Number(process.argv[portFlag + 1]) : 7860
 const logPath = process.env.OFFGRID_FAKE_SD_SERVER_LOG
