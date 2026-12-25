@@ -3,7 +3,7 @@
 // updatable engine, ready for scripts/publish-engine.mjs.
 //
 //   node scripts/stage-one-core.mjs --chip cuda|vulkan --bin <engines> --api <lemond folder> --models <folder> \
-//     --config <engine.json> [--cuda-runtime <folder>] --version b13705-ogai2 --min-app 0.0.70 --out <dir>
+//     --config <engine.json> [--cuda-runtime <folder> --cpu <engines>] --version b13705-ogai2 --min-app 0.0.70 --out <dir>
 //
 // Becomes `<out>/ogai-<chip>/engine/...`, the folder engineFolderDir() finds (src/main/runtime-env.ts).
 // `--min-app` is required: an older app would download it and never use it.
@@ -13,10 +13,12 @@ import { parseArgs } from 'node:util'
 
 const names = ['chip', 'bin', 'api', 'models', 'config', 'version', 'min-app', 'out']
 const { values } = parseArgs({
-  options: Object.fromEntries([...names, 'cuda-runtime'].map((name) => [name, { type: 'string' }]))
+  options: Object.fromEntries(
+    [...names, 'cuda-runtime', 'cpu'].map((name) => [name, { type: 'string' }])
+  )
 })
 const cuda = values.chip === 'cuda'
-const missing = [...names, ...(cuda ? ['cuda-runtime'] : [])].filter((name) => !values[name])
+const missing = [...names, ...(cuda ? ['cuda-runtime', 'cpu'] : [])].filter((name) => !values[name])
 if (missing.length) {
   console.error(`stage-one-core.mjs needs --${missing.join(', --')}`)
   process.exit(1)
@@ -42,15 +44,15 @@ const folders = cuda
   : ['llama', 'sd', 'whisper']
 for (const folder of folders) copy(path.join(values.bin, folder), `bin/${folder}`)
 if (cuda) copy(values['cuda-runtime'], 'bin/cuda-runtime')
-// The same engines without their graphics library, where the app looks when a computer has no card.
-// The store keeps one copy of a file however many folders use it, so these add nothing to a download.
-else
-  for (const folder of folders)
-    copy(
-      path.join(values.bin, folder),
-      `bin/${folder}-cpu`,
-      (file) => !/vulkan/i.test(path.basename(file))
-    )
+// The same engines without a graphics library, where the app looks when a computer has no card or its card
+// fails. A CUDA build takes them from the Vulkan one (`--cpu`), which carries a build for every processor.
+// The store keeps one copy of a file however many folders use it, so on Vulkan these add nothing to a download.
+for (const folder of ['llama', 'sd', 'whisper'])
+  copy(
+    path.join(cuda ? values.cpu : values.bin, folder),
+    `bin/${folder}-cpu`,
+    (file) => !/vulkan/i.test(path.basename(file))
+  )
 for (const entry of fs.readdirSync(values.api)) copy(path.join(values.api, entry), entry)
 for (const file of new Set(config.models.flatMap((model) => model.files)))
   copy(path.join(values.models, file), `models/${file}`)
