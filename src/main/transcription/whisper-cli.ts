@@ -12,10 +12,10 @@ import { errorText, recordAIRequest } from '../ai-request-log'
 import os from 'os'
 import path from 'path'
 import { getActiveModal } from '../active-models'
-import { binRoots, modelsDir, exe } from '../runtime-env'
+import { modelsDir } from '../runtime-env'
 import { modelEntryNames, resolveModelAsset } from '../model-paths'
 import { catalogModelsByKind } from '../models/remote-catalog'
-import { existing } from './bin-resolution'
+import { ffmpegBin } from './bin-resolution'
 import { catalogEngine } from './classify'
 import { decodeToWavArgs, DECODE_TIMEOUT_MS } from './ffmpeg-decode'
 import { wavHasSpeech } from './silence-gate'
@@ -24,6 +24,8 @@ import { runNativeTranscriptionProcess } from './native-process'
 import { HINDI_SCRIPT_RECOVERY_MESSAGE } from '../../shared/transcription-recovery'
 import { findWhisperBinary, findWhisperBinaries, whisperRuntimeLibraryEnv } from './whisper-runtime'
 
+export { ffmpegBin }
+
 const HINDI_DEVANAGARI_PROMPT = 'यह ऑडियो हिंदी में है। हिंदी को केवल देवनागरी लिपि में लिखें।'
 
 /** Resolve the bundled whisper-cli across dev / packaged layouts. System Health
@@ -31,16 +33,6 @@ const HINDI_DEVANAGARI_PROMPT = 'यह ऑडियो हिंदी मे�
  * the executable the transcription service will actually launch. */
 export function whisperBin(): Promise<string | null> {
   return findWhisperBinary('whisper-cli')
-}
-
-/** Resolve ffmpeg: bundled first, then common system locations. */
-export function ffmpegBin(): string | null {
-  return existing([
-    ...binRoots().map((r) => path.join(r, exe('ffmpeg'))),
-    '/opt/homebrew/bin/ffmpeg',
-    '/usr/local/bin/ffmpeg',
-    '/usr/bin/ffmpeg'
-  ])
 }
 
 /** List downloaded whisper ggml models (filenames) in the user's models dir. */

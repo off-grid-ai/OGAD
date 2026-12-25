@@ -105,6 +105,35 @@ describe('starting Lemonade', () => {
     })
   })
 
+  it.skipIf(process.platform === 'win32')(
+    "gives the engines the app's own ffmpeg, which Whisper needs to start",
+    async () => {
+      const build = path.join(dir, 'ffmpeg-build')
+      const appBin = path.join(dir, 'app-bin')
+      fs.mkdirSync(build, { recursive: true })
+      fs.mkdirSync(appBin, { recursive: true })
+      fs.writeFileSync(path.join(appBin, 'ffmpeg'), '#!/bin/sh\n', { mode: 0o755 })
+      const seen = path.join(build, 'seen')
+      const lemond = `#!/bin/sh\ncommand -v ffmpeg > '${seen}'\nexit 1\n`
+      fs.writeFileSync(path.join(build, 'lemond'), lemond, { mode: 0o755 })
+      fs.writeFileSync(path.join(build, 'engine.json'), JSON.stringify({ backend: 'cpu' }))
+      const before = process.env.OFFGRID_BIN_DIR
+      process.env.OFFGRID_BIN_DIR = appBin
+      try {
+        running = new LemonadeProcess(
+          () => engineFolder(build),
+          async () => [],
+          () => path.join(build, 'work')
+        )
+        await running.ensure()
+      } finally {
+        if (before === undefined) delete process.env.OFFGRID_BIN_DIR
+        else process.env.OFFGRID_BIN_DIR = before
+      }
+      expect(fs.readFileSync(seen, 'utf8').trim()).toBe(path.join(appBin, 'ffmpeg'))
+    }
+  )
+
   it('says so and carries on when lemond cannot start', async () => {
     fs.writeFileSync(path.join(dir, 'engine.json'), '{"backend":"vulkan"}')
     running = new LemonadeProcess(

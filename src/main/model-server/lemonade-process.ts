@@ -8,6 +8,7 @@ import { reapOrphanEngines } from '../kill-orphan-port'
 import { gpuDeviceAvailable } from '../llm/gpu-device-probe'
 import { engineSpawnEnv } from '../llm/spawn-env'
 import { exe } from '../runtime-env'
+import { ffmpegBin } from '../transcription/bin-resolution'
 import type { LemonadeHost } from './lemonade-host'
 
 /** An installed model as the models manager describes it. */
@@ -59,8 +60,14 @@ export function engineFolder(dir: string | null | undefined): EngineFolder | nul
 }
 
 /** As the app's own Whisper runs: the best of five readings, no loops from earlier words, no invented
- *  sounds; and any audio format. */
-const WHISPER_ARGS = '-bs 5 -bo 5 -mc 0 -sns --convert'
+ *  sounds; and any audio format when ffmpeg is there (with --convert and no ffmpeg it quits at start). */
+const whisperArgs = (): string => `-bs 5 -bo 5 -mc 0 -sns${ffmpegBin() ? ' --convert' : ''}`
+
+/** PATH with the app's own ffmpeg first: Whisper runs it by name. */
+function pathWithFfmpeg(current = ''): string {
+  const ffmpeg = ffmpegBin()
+  return [...(ffmpeg ? [path.dirname(ffmpeg)] : []), current].join(path.delimiter)
+}
 
 const isProjector = (name: string): boolean => /mmproj/i.test(name)
 
@@ -94,7 +101,7 @@ export function lemonadeModels(models: readonly HostModel[]): Record<string, unk
     } else if (kind === 'transcription' && /^ggml-.*\.bin$/.test(path.basename(main.name))) {
       add(id, 'whispercpp', ['transcription'], {
         checkpoint: main.path,
-        recipe_options: { whispercpp_args: WHISPER_ARGS }
+        recipe_options: { whispercpp_args: whisperArgs() }
       })
     } else if (kind === 'image' && /\.(gguf|safetensors)$/.test(main.name)) {
       add(id, 'sd-cpp', ['image'], { checkpoint: main.path })
@@ -288,6 +295,11 @@ export class LemonadeProcess {
     fs.writeFileSync(path.join(config, 'config.json'), settings)
     fs.writeFileSync(path.join(config, 'user_models.json'), models)
     const log = fs.openSync(path.join(work, 'lemonade.log'), 'w')
+    const env = engineSpawnEnv({
+      platform: process.platform,
+      binDir: path.join(folder.dir, 'bin'),
+      currentEnv: process.env
+    })
     const child = spawn(
       path.join(folder.dir, exe('lemond')),
       ['--port', String(port), '--host', '127.0.0.1', '--no-broadcast', cache, config],
@@ -295,15 +307,13 @@ export class LemonadeProcess {
         cwd: folder.dir,
         env: {
           ...process.env,
-          ...engineSpawnEnv({
-            platform: process.platform,
-            binDir: path.join(folder.dir, 'bin'),
-            currentEnv: process.env
-          }),
+          ...env,
+          PATH: pathWithFfmpeg(env.PATH ?? process.env.PATH),
           LEMONADE_API_KEY: key,
           LLAMA_API_KEY: key
         },
-        stdio: ['ignore', log, log]
+        stdio: ['ignore', log, log],
+        windowsHide: true
       }
     )
     fs.closeSync(log)
