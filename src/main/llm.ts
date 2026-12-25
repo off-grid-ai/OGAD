@@ -3051,6 +3051,11 @@ export class LLMService {
     return this.engineTakeover
   }
 
+  /** Which installed engine the loaded server came from. */
+  build(): string | undefined {
+    return this.engineBuild
+  }
+
   gpuBackend(): NativeBackend | undefined {
     return this.currentBackend === 'cpu' ? undefined : this.currentBackend
   }

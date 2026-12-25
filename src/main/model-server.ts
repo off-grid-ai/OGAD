@@ -1618,7 +1618,10 @@ async function handleChat(
       activity.update({ effectiveRequest: body, backend: llm.activeAccelerator() ?? 'Unknown' })
       if (proxyToSelectedRemote(res, body, activity)) return
       const takeover = llm.takeover()
-      if (takeover) activity.update({ metrics: { takeover } })
+      const build = llm.build()
+      activity.update({
+        metrics: { ...(takeover ? { takeover } : {}), ...(build ? { build } : {}) }
+      })
 
       // Async chat: run a non-streaming completion in the background and poll for it.
       if (isAsync(req, body)) {
