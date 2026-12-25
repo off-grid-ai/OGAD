@@ -1468,7 +1468,7 @@ async function engineRunDeps(): Promise<EngineRunDeps> {
     facts: () => backendFacts(),
     handlers: {
       chat: handleChat,
-      embed: handleEmbeddings,
+      embed: (req, res, rid) => handleEmbeddings(req, res, rid, true),
       image: handleImagesUnified,
       stt: handleTranscription,
       tts: handleSpeech
@@ -2060,21 +2060,22 @@ async function handleTeamCompletion(
 // ─── Embeddings ──────────────────────────────────────────────────────────────
 // Served by the in-app embedder rather than proxied to llama-server, which isn't
 // started with --embeddings. Same path every in-app embedding takes (embeddings.embed).
-// A search model on this computer answers when it is named; any other name gets the
-// default (DEFAULT_EMBEDDER, all-MiniLM-L6-v2), and the reply's `model` says which.
-async function embedderFor(named: unknown): Promise<string> {
+// A search model on this computer answers when it is named. For any other name /v1/embeddings
+// keeps answering with the default (DEFAULT_EMBEDDER, all-MiniLM-L6-v2) and says so in the reply's
+// `model`, for apps written for a cloud model's name; /v1/run refuses, as it never swaps unasked.
+async function embedderFor(named: unknown): Promise<string | undefined> {
   if (typeof named !== 'string' || !named) return DEFAULT_EMBEDDER.model
   const { installedEmbeddingModels } = await import('./embedding-setup-download')
-  const match = installedEmbeddingModels().find(
-    ({ id }) => id === named || id.replace(/^Xenova\//, '') === named
+  return [DEFAULT_EMBEDDER.model, ...installedEmbeddingModels().map(({ id }) => id)].find(
+    (id) => id === named || id.replace(/^Xenova\//, '') === named
   )
-  return match?.id ?? DEFAULT_EMBEDDER.model
 }
 
 async function handleEmbeddings(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  rid: string
+  rid: string,
+  onlyNamed = false
 ): Promise<void> {
   let payload: Record<string, unknown>
   try {
@@ -2089,9 +2090,14 @@ async function handleEmbeddings(
     json(res, 400, errBody('Field "input" (string or array of strings) is required.'))
     return
   }
+  const named = await embedderFor(payload.model)
+  if (!named && onlyNamed) {
+    json(res, 404, errBody(`The search model ${String(payload.model)} is not on this computer.`))
+    return
+  }
+  const model = named ?? DEFAULT_EMBEDDER.model
   const run = async (): Promise<unknown> => {
     const vectors: number[][] = []
-    const model = await embedderFor(payload.model)
     if (teamMode() && model === DEFAULT_EMBEDDER.model) {
       // Team mode: the whole input in one forward pass, ahead of background indexing.
       vectors.push(...(await embedCoalesced(inputs)))
