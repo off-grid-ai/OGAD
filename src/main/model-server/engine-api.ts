@@ -64,9 +64,9 @@ const USED_BY: Record<AppType, { setting: BackendModality; log: AIModality }> = 
   tts: { setting: 'tts', log: 'tts' }
 }
 
-/** Whether the API leads for this type on the chip its engines were built for, as the person's setting allows. */
+/** Whether the API leads for this type on the chip it runs on here, as the person's setting allows. */
 function leads(type: AppType): boolean {
-  const device = folder()?.backend as EngineDevice | undefined
+  const device = engineApi.chip as EngineDevice | undefined
   if (!device || !apiFirst(type, device)) return false
   const setting = getBackendPreference(USED_BY[type].setting)
   return setting === 'auto' || setting === device

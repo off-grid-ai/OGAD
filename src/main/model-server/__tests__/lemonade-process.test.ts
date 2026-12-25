@@ -77,6 +77,34 @@ describe('starting Lemonade', () => {
     )
   })
 
+  it.each([
+    { listing: 'Vulkan0: Some Card (8188 MiB, 7800 MiB free)', chip: 'vulkan' },
+    { listing: 'Vulkan0: llvmpipe (LLVM 20.1) (64000 MiB, 64000 MiB free)', chip: 'cpu' },
+    { listing: '(none)', chip: 'cpu' }
+  ])('runs on $chip when the engine lists "$listing"', async ({ listing, chip }) => {
+    const build = path.join(dir, chip + listing.length)
+    const program = (name: string, script: string): void => {
+      fs.mkdirSync(path.dirname(path.join(build, name)), { recursive: true })
+      fs.writeFileSync(path.join(build, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 })
+    }
+    program('bin/llama/llama-server', `printf 'Available devices:\\n  ${listing}\\n'`)
+    program('lemond', 'exit 1')
+    fs.writeFileSync(path.join(build, 'engine.json'), JSON.stringify({ backend: 'vulkan' }))
+    running = new LemonadeProcess(
+      () => engineFolder(build),
+      async () => [],
+      () => path.join(build, 'work')
+    )
+    await running.ensure()
+    const config = JSON.parse(
+      fs.readFileSync(path.join(build, 'work', 'config', 'config.json'), 'utf8')
+    ) as Record<string, Record<string, string>>
+    expect(config.whispercpp).toMatchObject({
+      backend: chip,
+      [`${chip}_bin`]: path.join(build, 'bin', 'whisper', 'whisper-server')
+    })
+  })
+
   it('says so and carries on when lemond cannot start', async () => {
     fs.writeFileSync(path.join(dir, 'engine.json'), '{"backend":"vulkan"}')
     running = new LemonadeProcess(

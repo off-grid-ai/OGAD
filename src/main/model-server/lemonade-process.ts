@@ -5,6 +5,7 @@ import path from 'node:path'
 import { Mutex } from 'async-mutex'
 import { engineCanListen, pickFreePort } from '../free-port'
 import { reapOrphanEngines } from '../kill-orphan-port'
+import { gpuDeviceAvailable } from '../llm/gpu-device-probe'
 import { engineSpawnEnv } from '../llm/spawn-env'
 import { exe } from '../runtime-env'
 import type { LemonadeHost } from './lemonade-host'
@@ -143,12 +144,26 @@ export function lemonadeChatOptions(
   return { ...options, llamacpp_args: rest.join(' ') }
 }
 
-function lemonadeConfig({ dir, backend }: EngineFolder, port: number): Record<string, unknown> {
+/** One of the folder's three engines. The same folder names as the app's other engines, so its own launchers find these too (binRoots). */
+function engineBin({ dir, backend }: EngineFolder, name: string): string {
+  const suffix = backend === 'cuda' || backend === 'cpu' ? `-${backend}` : ''
+  return path.join(dir, 'bin', name + suffix, exe(`${name}-server`))
+}
+
+/** The chip this computer can run the folder's engines on: the one they were built for, or the processor
+ *  when the engine itself finds no such graphics card. The same engines run on both. */
+async function usableChip(folder: EngineFolder): Promise<string> {
+  const card = ({ cuda: 'CUDA', vulkan: 'Vulkan' } as const)[folder.backend]
+  if (!card || (await gpuDeviceAvailable(engineBin(folder, 'llama'), card, process.platform))) {
+    return folder.backend
+  }
+  return 'cpu'
+}
+
+function lemonadeConfig(folder: EngineFolder, chip: string, port: number): Record<string, unknown> {
   const engine = (name: string): Record<string, unknown> => {
-    // The same folder names as the app's other engines, so its own launchers find these too (binRoots).
-    const suffix = backend === 'cuda' || backend === 'cpu' ? `-${backend}` : ''
-    const bin = path.join(dir, 'bin', name + suffix, exe(`${name}-server`))
-    return { backend, [`${backend}_bin`]: bin, cpu_bin: bin }
+    const bin = engineBin(folder, name)
+    return { backend: chip, [`${chip}_bin`]: bin, cpu_bin: bin }
   }
   return {
     config_version: 2,
@@ -184,6 +199,8 @@ export class LemonadeProcess {
   private modelsReadAt = 0
   /** Why the last start failed, and when it may be tried again: until then nothing waits for it. */
   private failure: { reason: string; retryAt: number } | null = null
+  /** The chip it last started on. A failed start leaves it alone, so the reason still reaches the reply. */
+  private found: string | null = null
   private readonly starting = new Mutex()
 
   constructor(
@@ -198,6 +215,11 @@ export class LemonadeProcess {
     return this.host !== null && this.child?.exitCode === null
   }
 
+  /** The chip its engines run on here: what they were built for until it has started. */
+  get chip(): string | undefined {
+    return this.found ?? this.folder()?.backend
+  }
+
   /** Why it is not running, in words for the log. */
   get notRunningBecause(): string {
     return this.failure?.reason ?? 'The engine API is still starting.'
@@ -207,7 +229,11 @@ export class LemonadeProcess {
   get down(): EngineApiDown | undefined {
     const folder = this.running ? null : this.folder()
     if (!folder) return undefined
-    return { device: folder.backend, models: this.wanted, reason: this.notRunningBecause }
+    return {
+      device: this.found ?? folder.backend,
+      models: this.wanted,
+      reason: this.notRunningBecause
+    }
   }
 
   /** The running host; undefined when this build has no engine folder or Lemonade will not start. */
@@ -251,13 +277,14 @@ export class LemonadeProcess {
     if (reapOrphanEngines(ours) > 0) reapOrphanEngines(ours)
     const port = await pickFreePort(FIRST_PORT, engineCanListen)
     if (port === null) return undefined
+    const chip = await usableChip(folder)
     const key = randomBytes(24).toString('hex')
     const work = this.workDir()
     const config = path.join(work, 'config')
     const cache = path.join(work, 'cache')
     fs.mkdirSync(config, { recursive: true })
     fs.mkdirSync(cache, { recursive: true })
-    const settings = JSON.stringify(lemonadeConfig(folder, port), null, 2)
+    const settings = JSON.stringify(lemonadeConfig(folder, chip, port), null, 2)
     fs.writeFileSync(path.join(config, 'config.json'), settings)
     fs.writeFileSync(path.join(config, 'user_models.json'), models)
     const log = fs.openSync(path.join(work, 'lemonade.log'), 'w')
@@ -287,6 +314,7 @@ export class LemonadeProcess {
     for (let i = 0; i < READY_TRIES && !spawned.failed && child.exitCode === null; i++) {
       if (await this.health(host)) {
         this.host = host
+        this.found = chip
         this.models = models
         this.failure = null
         return host
