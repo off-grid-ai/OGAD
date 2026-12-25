@@ -409,6 +409,46 @@ async function lemonade(
   }
 }
 
+describe('an engine that runs on more than one chip', () => {
+  it('is put on the chip the request asked for, and says so', async () => {
+    let chip = 'gpu'
+    const host = http.createServer(async (req, res) => {
+      const chunks: Buffer[] = []
+      for await (const chunk of req) chunks.push(chunk as Buffer)
+      if (req.url === '/api/v1/load')
+        chip = JSON.parse(Buffer.concat(chunks).toString()).litert_backend
+      const installed = { state: 'installed' }
+      const replies: Record<string, unknown> = {
+        '/api/v1/system-info': {
+          recipes: { litert: { backends: { gpu: installed, cpu: installed } } }
+        },
+        '/api/v1/health': {
+          all_models_loaded: [
+            { model_name: 'm.litertlm', recipe: 'litert', ran_on: { device: `LiteRT-${chip}` } }
+          ]
+        },
+        '/api/v1/chat/completions': { choices: [{ message: { content: 'Paris' } }] }
+      }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(replies[req.url ?? ''] ?? {}))
+    })
+    await new Promise<void>((resolve) => host.listen(0, '127.0.0.1', resolve))
+    const url = `http://127.0.0.1:${(host.address() as AddressInfo).port}`
+    const lemonade = { url, ours: { 'm.litertlm': '' }, recipes: { 'm.litertlm': 'litert' } }
+    const on = async (device: string): Promise<unknown> => {
+      const input = { messages: [{ role: 'user', content: 'Capital of France?' }] }
+      const body = { type: 'chat', model: 'm.litertlm', engine: 'lemonade', device, input }
+      return (await call('/v1/run', body, deps({ lemonade }))).json.ran_on
+    }
+    try {
+      expect(await on('cpu')).toMatchObject({ device: 'cpu', fallback_from: [] })
+      expect(await on('webgpu')).toMatchObject({ device: 'webgpu', fallback_from: [] })
+    } finally {
+      host.close()
+    }
+  })
+})
+
 describe('our own API leads where it is measured as good', () => {
   const embed = { type: 'embed', model: 'llamacpp', input: { input: ['harbour'] } }
   const ask = async (
@@ -543,8 +583,14 @@ describe('our own API leads where it is measured as good', () => {
     })
   })
 
-  it("waits behind the app's engines on Vulkan, for video, and when it is not ours", async () => {
-    const vulkan = await ask(embed, { chip: 'vulkan' })
+  it('does search on Vulkan too', async () => {
+    const { json } = await ask(embed, { chip: 'vulkan' })
+    expect(json.ran_on).toMatchObject({ runtime: 'lemonade', device: 'vulkan', fallback_from: [] })
+  })
+
+  it("waits behind the app's engines for voice on Vulkan, for video, and when it is not ours", async () => {
+    const speech = { type: 'tts', model: 'llamacpp', input: { input: 'hi', voice: 'af_heart' } }
+    const vulkan = await ask(speech, { chip: 'vulkan' })
     const video = await ask({ type: 'video', model: 'wan2.2-ti2v-5b', input: { prompt: 'a boat' } })
     const someone = await ask(embed, { ours: false })
     expect([vulkan.asked, video.asked, someone.asked]).toEqual([0, 0, 0])

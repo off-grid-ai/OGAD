@@ -21,6 +21,8 @@ export interface HostModel {
   checkpoints?: Record<string, string>
   /** The app's own launch settings for this model, under Lemonade's names. */
   options?: Record<string, string | number>
+  /** The one engine that runs this kind of file, for a model our core has no form of. */
+  recipe?: ExtraEngine
 }
 
 /** The engine folder: lemond with its resources, our three engines, and the chip they were built for. */
@@ -73,7 +75,17 @@ function pathWithFfmpeg(current = ''): string {
 const isProjector = (name: string): boolean => /mmproj/i.test(name)
 
 /** Engines an engine folder may carry beside the core ones: they run models the core has no form of. */
-const EXTRA_ENGINES = { onnxruntime: 'ort-server', executorch: 'executorch-speech' } as const
+const EXTRA_ENGINES = {
+  onnxruntime: 'ort-server',
+  executorch: 'executorch-speech',
+  anemll: 'anemll-server',
+  litert: 'litert-server'
+} as const
+/** The chips each of them can be started on; the others run on the CPU alone. */
+const EXTRA_BACKENDS: Partial<Record<string, readonly string[]>> = {
+  anemll: ['ane'],
+  litert: ['gpu', 'cpu']
+}
 type ExtraEngine = keyof typeof EXTRA_ENGINES
 
 /** The extra engines this folder has, each with its program. */
@@ -83,6 +95,23 @@ export function extraEngines(folder: EngineFolder): Partial<Record<ExtraEngine, 
       .map(([recipe, name]) => [recipe, path.join(folder.dir, 'bin', name, exe(name))] as const)
       .filter(([, program]) => fs.existsSync(program))
   )
+}
+
+/** Chat models that only an extra engine runs, by what is in the models folder: a LiteRT file, or a
+ *  folder of Core ML parts with ANEMLL's meta.yaml at its top. The models manager knows single files. */
+export function extraEngineModels(modelsDir: string): HostModel[] {
+  let entries: fs.Dirent[]
+  try {
+    entries = fs.readdirSync(modelsDir, { withFileTypes: true })
+  } catch {
+    return []
+  }
+  return entries.flatMap(({ name }) => {
+    const whole = path.join(modelsDir, name)
+    const anemll = fs.existsSync(path.join(whole, 'meta.yaml')) ? 'anemll' : undefined
+    const recipe = name.endsWith('.litertlm') ? 'litert' : anemll
+    return recipe ? [{ id: name, kind: 'text', files: [{ name, path: whole }], recipe }] : []
+  })
 }
 
 /** Lemonade's own model list, for the installed models whose files say all it needs to run them.
@@ -95,7 +124,11 @@ export function lemonadeModels(
   const add = (id: string, recipe: string, labels: string[], files: object): void => {
     out[id] = { ...files, labels: ['custom', ...labels], recipe, source: 'local_path' }
   }
-  for (const { id, kind, files, checkpoints: named, options } of models) {
+  for (const { id, kind, files, checkpoints: named, options, recipe } of models) {
+    if (recipe) {
+      if (extra.includes(recipe)) add(id, recipe, [], { checkpoint: files[0]!.path })
+      continue
+    }
     if (kind === 'video' && named) {
       add(id, 'sd-cpp', ['video'], { checkpoints: named })
       continue
@@ -224,7 +257,12 @@ function lemonadeConfig(folder: EngineFolder, chip: string, port: number): Recor
     sdcpp: engine('sd'),
     whispercpp: engine('whisper'),
     ...Object.fromEntries(
-      Object.entries(extraEngines(folder)).map(([recipe, cpu_bin]) => [recipe, { cpu_bin }])
+      Object.entries(extraEngines(folder)).map(([recipe, program]) => [
+        recipe,
+        Object.fromEntries(
+          (EXTRA_BACKENDS[recipe] ?? ['cpu']).map((backend) => [`${backend}_bin`, program])
+        )
+      ])
     )
   }
 }

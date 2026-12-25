@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   engineFolder,
+  extraEngineModels,
   lemonadeModels,
   LemonadeProcess,
   type HostModel,
@@ -70,6 +71,32 @@ describe('models our core has no form of', () => {
       hub: { recipe: 'onnxruntime', labels: ['custom', 'embeddings'], checkpoint: '/m/model.onnx' },
       voices: { recipe: 'executorch', checkpoints: { main: '/v', bundled: '/app/v' } }
     })
+  })
+
+  it('are found in the models folder by what is in it, and go to the engine that runs them', () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'models-'))
+    fs.writeFileSync(path.join(folder, 'small.litertlm'), '')
+    fs.writeFileSync(path.join(folder, 'chat.gguf'), '')
+    fs.mkdirSync(path.join(folder, 'on-the-neural-engine'))
+    fs.writeFileSync(path.join(folder, 'on-the-neural-engine', 'meta.yaml'), '')
+    fs.mkdirSync(path.join(folder, 'pictures'))
+    const found = extraEngineModels(folder)
+    expect(lemonadeModels(found, ['anemll', 'litert'])).toEqual({
+      'small.litertlm': {
+        recipe: 'litert',
+        checkpoint: path.join(folder, 'small.litertlm'),
+        labels: ['custom'],
+        source: 'local_path'
+      },
+      'on-the-neural-engine': {
+        recipe: 'anemll',
+        checkpoint: path.join(folder, 'on-the-neural-engine'),
+        labels: ['custom'],
+        source: 'local_path'
+      }
+    })
+    expect(lemonadeModels(found)).toEqual({})
+    expect(extraEngineModels(path.join(folder, 'missing'))).toEqual([])
   })
 
   it('are not offered by a folder without those engines', () => {

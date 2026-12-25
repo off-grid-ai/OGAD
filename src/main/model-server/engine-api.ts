@@ -15,7 +15,12 @@ import { llm } from '../llm'
 import { dataDir, engineFolderDir } from '../runtime-env'
 import { installedVideoPacks } from '../generated-videos/status'
 import { askEngine, type EngineReply, type LemonadeBody, type LemonadeHost } from './lemonade-host'
-import { engineFolder, LemonadeProcess, lemonadeChatOptions } from './lemonade-process'
+import {
+  engineFolder,
+  extraEngineModels,
+  LemonadeProcess,
+  lemonadeChatOptions
+} from './lemonade-process'
 
 /** The voices that only ExecuTorch speaks, as one model of the API. */
 export const KOKORO_ON_EXECUTORCH = 'kokoro-executorch'
@@ -58,7 +63,7 @@ export const engineApi = new LemonadeProcess(
     const voices = checkpoints
       ? [{ id: KOKORO_ON_EXECUTORCH, kind: 'voice', files: [], checkpoints }]
       : []
-    return [...chat, ...videos, ...search, ...voices]
+    return [...chat, ...videos, ...search, ...voices, ...extraEngineModels(llm.getModelsDir())]
   },
   () => path.join(dataDir(), 'engine')
 )

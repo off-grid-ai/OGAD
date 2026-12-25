@@ -4,6 +4,7 @@ import { pipeline } from 'node:stream/promises'
 import type { ReadableStream as WebStream } from 'node:stream/web'
 import {
   engineRanOn,
+  lemonadeDevice,
   reportedDevice,
   type EngineRanOn,
   type EngineType,
@@ -155,7 +156,11 @@ async function loadedBackend(host: LemonadeHost, model: string): Promise<string 
       (chip) => reportedDevice(chip) === 'ane'
     )
     if (backend === 'ane' && neural) return neural
-    if (loaded?.ran_on?.device) return loaded.ran_on.device
+    const chip = loaded?.ran_on?.device
+    // LiteRT names its chip only "LiteRT-gpu" or "LiteRT-cpu".
+    if (chip?.startsWith('LiteRT-'))
+      return lemonadeDevice(chip.slice('LiteRT-'.length), process.platform === 'darwin')
+    if (chip) return chip
     return typeof backend === 'string' ? backend : undefined
   } catch {
     return undefined
@@ -222,6 +227,23 @@ function loggedReply(body: Record<string, unknown>): Record<string, unknown> {
   return { ...body, data }
 }
 
+/** Put a LiteRT model on the chip this request was planned for: its engine runs on either, one at a time.
+ *  Nothing is reloaded when it is there already. Every other engine here has one chip, set at start. */
+async function placeModel(
+  host: LemonadeHost,
+  model: string,
+  { device }: RouteStep,
+  signal: AbortSignal
+): Promise<Response | undefined> {
+  if (host.recipes?.[model] !== 'litert') return undefined
+  return ask(host, '/api/v1/load', {
+    method: 'POST',
+    signal,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model_name: model, litert_backend: device === 'cpu' ? 'cpu' : 'gpu' })
+  })
+}
+
 interface LemonadeRun {
   pinned?: boolean
   /** Another engine can take over: a failure is handed back, not answered. */
@@ -259,12 +281,16 @@ export async function runOnLemonade(
   res.once('close', () => left.abort())
   let upstream: Response
   try {
-    upstream = await ask(host, route, {
-      method: 'POST',
-      signal: left.signal,
-      headers: { 'content-type': request.contentType },
-      body: request.body
-    })
+    const placed = await placeModel(host, model, step, left.signal)
+    upstream =
+      placed && !placed.ok
+        ? placed
+        : await ask(host, route, {
+            method: 'POST',
+            signal: left.signal,
+            headers: { 'content-type': request.contentType },
+            body: request.body
+          })
     if (type === 'video') upstream = await finishedVideo(host, upstream, res.req.headers.host)
   } catch (error) {
     const type = 'engine_unavailable'
