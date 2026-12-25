@@ -186,6 +186,44 @@ describe('POST /v1/run', () => {
     expect((await call('/v1/run', chat, silent)).json.ran_on).not.toHaveProperty('ops')
   })
 
+  it('ends a streamed chat with what ran, just before the closing line', async () => {
+    const word = 'data: {"choices":[{"delta":{"content":"It ends with data: [DONE]"}}]}\n\n'
+    const list: ChatSteps[] = [
+      { engine: 1, steps: { CUDA0: 100 } },
+      { engine: 1, steps: { CUDA0: 400, CPU: 80 } }
+    ]
+    // The engine's last word and the closing line can come together or apart.
+    for (const parts of [[word, 'data: [DONE]\n\n'], [`${word}data: [DONE]\n\n`]]) {
+      const counts = [...list]
+      const d = deps({ chatSteps: async () => counts.shift() })
+      d.handlers.chat = async (_req, res) => {
+        await recordAIRequest({ modality: 'text', source: 'engine-run test' }, async (log) => {
+          log.update({ backend: 'CUDA' })
+          return { ok: true }
+        })
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+        for (const part of parts) res.write(part)
+        res.end()
+      }
+      server = http.createServer((req, res) => void handleRun(req, res, 'test', d))
+      await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve))
+      const { port } = server.address() as AddressInfo
+      const res = await fetch(`http://127.0.0.1:${port}/v1/run`, {
+        method: 'POST',
+        body: JSON.stringify({ type: 'chat', stream: true, input: { messages: [], stream: true } })
+      })
+      const frames = (await res.text()).trim().split('\n\n')
+      expect(frames).toHaveLength(3)
+      expect(`${frames[0]}\n\n`).toBe(word)
+      expect(JSON.parse(frames[1]!.slice('data: '.length))).toMatchObject({
+        choices: [],
+        ran_on: { device: 'cuda', ops: { CUDA0: 300, CPU: 80 } }
+      })
+      expect(frames[2]).toBe('data: [DONE]')
+      server.close()
+    }
+  })
+
   it('names the move when another engine took the work', async () => {
     const { json } = await call('/v1/run', { type: 'tts', input: { input: 'hi' } }, deps())
     const ranOn = json.ran_on as { runtime: string; fallback_from: { runtime: string }[] }

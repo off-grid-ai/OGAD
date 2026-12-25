@@ -319,8 +319,8 @@ function pinMissed(plan: RoutePlan, ran: RanOn): boolean {
 }
 
 /**
- * JSON replies get a `ran_on` field; streams and binary replies get the plan in headers (what ran is
- * then in the request log). A pinned request that ran somewhere else becomes a 409, never a quiet answer.
+ * JSON replies get a `ran_on` field, and a streamed chat gets it in a last frame before [DONE]; binary
+ * replies get the plan in headers (what ran is then in the request log). A pinned request that ran somewhere else becomes a 409, never a quiet answer.
  */
 function pinMoved(step: RouteStep, ran: RanOn): Record<string, unknown> {
   return {
@@ -329,6 +329,14 @@ function pinMoved(step: RouteStep, ran: RanOn): Record<string, unknown> {
       type: 'engine_pin_not_met'
     }
   }
+}
+
+/** Where a stream's closing line starts in `bytes`, or -1. A reply that quotes it has it mid-line. */
+function closingLineAt(bytes: Buffer): number {
+  const line = 'data: [DONE]'
+  if (bytes.indexOf(line) === 0) return 0
+  const after = bytes.indexOf(`\n${line}`)
+  return after < 0 ? -1 : after + 1
 }
 
 function reportingResponse(
@@ -347,7 +355,19 @@ function reportingResponse(
   const end = res.end.bind(res) as (chunk?: unknown, ...rest: unknown[]) => http.ServerResponse
   let held: { status: number; headers: http.OutgoingHttpHeaders } | undefined
   let refused = false
+  // A streamed chat's closing line waits here, so the frame that says what ran comes before it.
+  let streaming = false
+  let closing: Buffer | undefined
   const chunks: Buffer[] = []
+  // The chat route names the model that answered when it is not the one asked for.
+  const named = (ran: RanOn, ops?: Record<string, number>): Record<string, unknown> => {
+    const other = res.getHeader(FALLBACK_HEADER)
+    return {
+      ...ran,
+      ...(other ? { model: decodeURI(String(other)) } : {}),
+      ...(ops ? { ops } : {})
+    }
+  }
   const planned = { 'x-ogai-planned-runtime': step.runtime, 'x-ogai-planned-device': step.device }
   const isJson = (headers: http.OutgoingHttpHeaders = {}): boolean =>
     Object.entries(headers).some(
@@ -371,16 +391,37 @@ function reportingResponse(
       chunks.push(Buffer.from(JSON.stringify(pinMoved(step, ran))))
       return res
     }
+    streaming =
+      Boolean(steps) &&
+      String(headers['Content-Type'] ?? headers['content-type']).includes('text/event-stream')
     writeHead(status, { ...headers, ...planned, ...ranHeaders(ran) })
     return res
   }) as typeof res.writeHead
   res.write = ((chunk: unknown, ...rest: unknown[]) => {
+    if (streaming) {
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk))
+      const done = closing ? 0 : closingLineAt(bytes)
+      if (done < 0) return write(chunk, ...rest)
+      closing = Buffer.concat([closing ?? Buffer.alloc(0), bytes.subarray(done)])
+      return done === 0 || write(bytes.subarray(0, done))
+    }
     if (!held) return write(chunk, ...rest)
     if (refused) return true
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
     return true
   }) as typeof res.write
   res.end = ((chunk?: unknown, ...rest: unknown[]) => {
+    if (streaming && steps) {
+      if (chunk !== undefined && typeof chunk !== 'function') res.write(chunk as Buffer)
+      if (!closing) return end()
+      const last = closing
+      const finish = (ops?: Record<string, number>): http.ServerResponse => {
+        const frame = { object: 'chat.completion.chunk', choices: [], ran_on: named(ranOn(), ops) }
+        return end(Buffer.concat([Buffer.from(`data: ${JSON.stringify(frame)}\n\n`), last]))
+      }
+      void steps().then(finish, () => finish())
+      return res
+    }
     if (!held) return end(chunk, ...rest)
     if (!refused && chunk !== undefined && typeof chunk !== 'function')
       chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
@@ -396,15 +437,13 @@ function reportingResponse(
       status = 409
       body = pinMoved(step, ran)
     }
-    // The chat route names the model that answered when it is not the one asked for.
-    const other = res.getHeader(FALLBACK_HEADER)
-    const named = other ? { ...ran, model: decodeURI(String(other)) } : ran
     const headers = Object.fromEntries(
       Object.entries(held.headers).filter(([key]) => key.toLowerCase() !== 'content-length')
     )
     const reply = (ops?: Record<string, number>): http.ServerResponse => {
-      const ran_on = ops ? { ...named, ops } : named
-      const out = Buffer.from(JSON.stringify({ ...(body as Record<string, unknown>), ran_on }))
+      const out = Buffer.from(
+        JSON.stringify({ ...(body as Record<string, unknown>), ran_on: named(ran, ops) })
+      )
       writeHead(status, { ...headers, ...planned, 'content-length': String(out.length) })
       return end(out)
     }
