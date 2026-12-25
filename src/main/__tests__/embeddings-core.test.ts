@@ -6,10 +6,28 @@ import { addModelScanFolder } from '../model-storage-choice'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 // The ONNX library is the boundary: our settings, residency, env and device ladder run for real.
-const host = vi.hoisted(() => ({ pipeline: vi.fn(), env: {} as Record<string, unknown> }))
-vi.mock('@huggingface/transformers', () => ({ pipeline: host.pipeline, env: host.env }))
+const host = vi.hoisted(() => ({
+  pipeline: vi.fn(),
+  env: {} as Record<string, unknown>,
+  reranker: vi.fn()
+}))
+vi.mock('@huggingface/transformers', () => ({
+  pipeline: host.pipeline,
+  env: host.env,
+  AutoTokenizer: {
+    from_pretrained: async (source: string) => (host.reranker(source), () => ({}))
+  },
+  AutoModelForSequenceClassification: {
+    from_pretrained: async (source: string) => (
+      host.reranker(source),
+      Object.assign(async () => ({ logits: { sigmoid: () => ({ tolist: () => [[0.9]] }) } }), {
+        dispose: async () => {}
+      })
+    )
+  }
+}))
 
-import { disposeEmbeddingModel } from '../embeddings-core'
+import { disposeEmbeddingModel, rerankPassages } from '../embeddings-core'
 
 let profile: string
 let selected: string
@@ -59,4 +77,24 @@ it('loads embeddings from a scan folder while the chosen folder is offline', asy
   // A local package is read-only: nothing may be fetched or cached beside it.
   expect(host.env).toMatchObject({ allowRemoteModels: false, useFSCache: false })
   expect(fs.existsSync(selected)).toBe(false)
+})
+
+it('opens a downloaded re-ranker by its folder', async () => {
+  const packageRoot = path.join(selected, '.cache/Xenova/ms-marco-MiniLM-L-6-v2')
+  for (const name of [
+    'config.json',
+    'tokenizer.json',
+    'tokenizer_config.json',
+    'onnx/model_quantized.onnx'
+  ]) {
+    const file = path.join(packageRoot, name)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, 'synthetic model data')
+  }
+  await expect(rerankPassages('question', ['passage'], selected)).resolves.toEqual([0.9])
+  // Local-only reads look for a model name beside the download cache, never in it.
+  expect(host.reranker.mock.calls).toEqual([
+    [fs.realpathSync(packageRoot)],
+    [fs.realpathSync(packageRoot)]
+  ])
 })

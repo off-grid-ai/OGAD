@@ -52,11 +52,11 @@ export async function disposeEmbeddingModel(): Promise<void> {
 let rerankerLoading: Promise<{ tokenizer: PreTrainedTokenizer; model: PreTrainedModel }> | null =
   null
 
-/** Quantized weights when present (smaller download); the model downloads on first use. */
-function prepareModel(id: string, modelsDir: string, readDirectories: string[]): boolean {
-  const cached = !!resolveTransformersPackage(id, 'model_quantized.onnx', readDirectories)
+/** The folder that holds the quantized weights, or null when the model still has to download. */
+function prepareModel(id: string, modelsDir: string, readDirectories: string[]): string | null {
+  const cached = resolveTransformersPackage(id, 'model_quantized.onnx', readDirectories)
   if (!cached && process.env.OFFGRID_EMBEDDINGS_OFFLINE !== '1') requireModelStorage()
-  configureTransformersEnv(modelsDir, cached)
+  configureTransformersEnv(modelsDir, !!cached)
   return cached
 }
 
@@ -126,12 +126,14 @@ export async function rerankPassages(
   if (!passages.length) return []
   if (!rerankerLoading) {
     const cached = prepareModel(DOCUMENT_RERANKER, modelsDir, readDirectories)
+    // By folder once it is on disk: local-only reads do not look in the download cache by model name.
+    const source = cached ?? DOCUMENT_RERANKER
     const options = cached ? { local_files_only: true } : {}
     rerankerLoading = Promise.all([
-      AutoTokenizer.from_pretrained(DOCUMENT_RERANKER, options),
+      AutoTokenizer.from_pretrained(source, options),
       loadWithOnnxFallback(
         (device) =>
-          AutoModelForSequenceClassification.from_pretrained(DOCUMENT_RERANKER, {
+          AutoModelForSequenceClassification.from_pretrained(source, {
             device,
             dtype: 'q8',
             ...options
