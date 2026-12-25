@@ -99,6 +99,33 @@ describe('models our core has no form of', () => {
     expect(extraEngineModels(path.join(folder, 'missing'))).toEqual([])
   })
 
+  it('are MLX models only when MLX saved them', () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'models-'))
+    const save = (name: string, header: string, config = true): void => {
+      fs.mkdirSync(path.join(folder, name))
+      const length = Buffer.alloc(8)
+      length.writeBigUInt64LE(BigInt(header.length))
+      const file = path.join(folder, name, 'model.safetensors')
+      fs.writeFileSync(file, Buffer.concat([length, Buffer.from(header)]))
+      if (config) fs.writeFileSync(path.join(folder, name, 'config.json'), '{}')
+    }
+    save('qwen-4bit', '{"__metadata__":{"format":"mlx"}}')
+    save('from-pytorch', '{"__metadata__":{"format":"pt"}}')
+    save('unmarked', '{}')
+    save('damaged', '{"__meta')
+    save('no-config', '{"__metadata__":{"format":"mlx"}}', false)
+    const found = extraEngineModels(folder)
+    expect(lemonadeModels(found, ['mlx'])).toEqual({
+      'qwen-4bit': {
+        recipe: 'mlx',
+        checkpoint: path.join(folder, 'qwen-4bit'),
+        labels: ['custom'],
+        source: 'local_path'
+      }
+    })
+    expect(lemonadeModels(found, ['litert'])).toEqual({})
+  })
+
   it('are not offered by a folder without those engines', () => {
     expect(Object.keys(lemonadeModels(models))).toEqual(['both'])
   })

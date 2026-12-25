@@ -86,7 +86,35 @@ const EXTRA_BACKENDS: Partial<Record<string, readonly string[]>> = {
   anemll: ['ane'],
   litert: ['gpu', 'cpu']
 }
-type ExtraEngine = keyof typeof EXTRA_ENGINES
+/** MLX is no program in the folder: the API installs it as its own Python environment, on Apple chips only. */
+type ExtraEngine = keyof typeof EXTRA_ENGINES | 'mlx'
+const mlxRunsHere = (): boolean => process.platform === 'darwin' && process.arch === 'arm64'
+
+/** Whether this folder is a model saved by MLX. Other software's SafeTensors look alike by name, so its own
+ *  mark inside the first weights file decides. */
+function isMlxModel(dir: string): boolean {
+  let file: number | undefined
+  try {
+    const weights = fs.readdirSync(dir).filter((name) => name.endsWith('.safetensors'))
+    if (!weights.length || !fs.existsSync(path.join(dir, 'config.json'))) return false
+    file = fs.openSync(path.join(dir, weights.sort()[0]!), 'r')
+    // SafeTensors: eight bytes of length, then that much JSON.
+    const length = Buffer.alloc(8)
+    fs.readSync(file, length, 0, 8, 0)
+    const size = Number(length.readBigUInt64LE())
+    if (size > 100_000_000) return false
+    const header = Buffer.alloc(size)
+    fs.readSync(file, header, 0, size, 8)
+    const { __metadata__: about } = JSON.parse(header.toString('utf8')) as {
+      __metadata__?: { format?: string }
+    }
+    return about?.format === 'mlx'
+  } catch {
+    return false
+  } finally {
+    if (file !== undefined) fs.closeSync(file)
+  }
+}
 
 /** The extra engines this folder has, each with its program. */
 export function extraEngines(folder: EngineFolder): Partial<Record<ExtraEngine, string>> {
@@ -97,8 +125,15 @@ export function extraEngines(folder: EngineFolder): Partial<Record<ExtraEngine, 
   )
 }
 
+function folderEngine(name: string, whole: string): ExtraEngine | undefined {
+  if (name.endsWith('.litertlm')) return 'litert'
+  if (fs.existsSync(path.join(whole, 'meta.yaml'))) return 'anemll'
+  return isMlxModel(whole) ? 'mlx' : undefined
+}
+
 /** Chat models that only an extra engine runs, by what is in the models folder: a LiteRT file, or a
- *  folder of Core ML parts with ANEMLL's meta.yaml at its top. The models manager knows single files. */
+ *  folder of Core ML parts with ANEMLL's meta.yaml at its top, or a folder saved by MLX. The models
+ *  manager knows single files. */
 export function extraEngineModels(modelsDir: string): HostModel[] {
   let entries: fs.Dirent[]
   try {
@@ -108,8 +143,7 @@ export function extraEngineModels(modelsDir: string): HostModel[] {
   }
   return entries.flatMap(({ name }) => {
     const whole = path.join(modelsDir, name)
-    const anemll = fs.existsSync(path.join(whole, 'meta.yaml')) ? 'anemll' : undefined
-    const recipe = name.endsWith('.litertlm') ? 'litert' : anemll
+    const recipe = folderEngine(name, whole)
     return recipe ? [{ id: name, kind: 'text', files: [{ name, path: whole }], recipe }] : []
   })
 }
@@ -333,7 +367,7 @@ export class LemonadeProcess {
       const models = JSON.stringify(
         lemonadeModels(
           [...folder.models, ...(await this.installed())],
-          Object.keys(extraEngines(folder))
+          [...Object.keys(extraEngines(folder)), ...(mlxRunsHere() ? ['mlx'] : [])]
         ),
         null,
         2
