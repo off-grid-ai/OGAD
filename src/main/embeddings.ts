@@ -388,28 +388,55 @@ class EmbeddingService {
   /** Cross-encoder relevance of each passage to the query, same order. Someone is waiting on it. */
   async rerank(query: string, passages: string[]): Promise<number[]> {
     if (!passages.length) return []
+    let ran: string | undefined
+    const allowed = mayUseEngineApi()
     return withStorageDownload(() =>
       this.runModel(
         { query, passages: passages.length },
         (entry, log) =>
-          entry
-            ? this.post(
-                { id: this.nextId++, texts: passages, rerankQuery: query },
-                entry,
-                log
-              ).then((r) => r.scores ?? [])
-            : core().then(({ rerankPassages }) =>
-                rerankPassages(
-                  query,
-                  passages,
-                  modelsDir(),
-                  onnxLadder('embeddings'),
-                  modelReadDirectories()
-                )
-              ),
+          onEngineApi({
+            type: 'embed',
+            allowed,
+            model: { id: DOCUMENT_RERANKER },
+            body: (model) => ({
+              contentType: 'application/json',
+              route: '/api/v1/rerank',
+              body: JSON.stringify({ model, query, documents: passages, truncate: true })
+            }),
+            read: ({ body, backend }) => {
+              const { results } = JSON.parse(body.toString('utf8')) as {
+                results: { index: number; relevance_score: number }[]
+              }
+              if (results.length !== passages.length)
+                throw new Error('Some passages came back without a score.')
+              ran = backend
+              // The engine gives the model's raw score; the app's scores run from 0 to 1.
+              return results
+                .sort((a, b) => a.index - b.index)
+                .map((result) => 1 / (1 + Math.exp(-result.relevance_score)))
+            },
+            own: () =>
+              entry
+                ? this.post(
+                    { id: this.nextId++, texts: passages, rerankQuery: query },
+                    entry,
+                    log
+                  ).then((r) => r.scores ?? [])
+                : core().then(({ rerankPassages }) =>
+                    rerankPassages(
+                      query,
+                      passages,
+                      modelsDir(),
+                      onnxLadder('embeddings'),
+                      modelReadDirectories()
+                    )
+                  )
+          }),
         true,
         DOCUMENT_RERANKER,
-        'Document reranking'
+        'Document reranking',
+        undefined,
+        () => ran
       )
     )
   }

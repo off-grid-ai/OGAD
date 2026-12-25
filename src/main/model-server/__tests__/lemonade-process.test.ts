@@ -21,6 +21,7 @@ describe('the installed models Lemonade is told about', () => {
       { id: 'whisper-base', kind: 'transcription', files: [file('ggml-base.bin')] },
       { id: 'dream', kind: 'image', files: [file('dream.safetensors')] },
       { id: 'search', kind: 'embedding', files: [file('search.gguf')] },
+      { id: 'order', kind: 'reranking', files: [file('order.gguf')] },
       {
         id: 'clip.gguf',
         kind: 'video',
@@ -40,6 +41,7 @@ describe('the installed models Lemonade is told about', () => {
       dream: { recipe: 'sd-cpp', checkpoint: '/m/dream.safetensors' },
       'clip.gguf': { recipe: 'sd-cpp', labels: ['custom', 'video'], checkpoints: { vae: '/m/v' } },
       search: { recipe: 'llamacpp', labels: ['custom', 'embeddings'] },
+      order: { recipe: 'llamacpp', labels: ['custom', 'reranking'], checkpoint: '/m/order.gguf' },
       kokoro: { recipe: 'llamacpp', labels: ['custom', 'tts'] }
     })
   })

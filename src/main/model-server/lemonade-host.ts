@@ -68,6 +68,8 @@ const VIDEO_POLL_MS = 1_000
 export interface LemonadeBody {
   body: string | Uint8Array<ArrayBuffer>
   contentType: string
+  /** Lemonade's route, when it is not the type's own. */
+  route?: string
   /** What the app itself changed, added to a successful JSON reply. */
   notes?: Record<string, unknown>
 }
@@ -181,7 +183,7 @@ export async function askEngine(
   request: LemonadeBody,
   signal?: AbortSignal
 ): Promise<EngineReply> {
-  const reply = await ask(host, LEMONADE_ROUTES[type]!, {
+  const reply = await ask(host, request.route ?? LEMONADE_ROUTES[type]!, {
     method: 'POST',
     headers: { 'content-type': request.contentType },
     body: request.body,

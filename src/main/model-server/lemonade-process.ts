@@ -95,6 +95,8 @@ export function lemonadeModels(models: readonly HostModel[]): Record<string, unk
       } else add(id, 'llamacpp', [], { checkpoint: main.path, ...own })
     } else if (kind === 'embedding' && main.name.endsWith('.gguf')) {
       add(id, 'llamacpp', ['embeddings'], { checkpoint: main.path })
+    } else if (kind === 'reranking' && main.name.endsWith('.gguf')) {
+      add(id, 'llamacpp', ['reranking'], { checkpoint: main.path })
     } else if (kind === 'voice' && main.name.endsWith('.gguf') && projector) {
       const checkpoints = { main: main.path, mmproj: projector.path }
       add(id, 'llamacpp', ['tts'], { checkpoints })
@@ -183,6 +185,9 @@ function lemonadeConfig(folder: EngineFolder, chip: string, port: number): Recor
     no_fetch_executables: true,
     auto_check_model_updates: false,
     auto_update_models: false,
+    // Search uses two models at once: with one slot a kind, each question reloaded one (2.8 s). When a
+    // model does not fit beside the others, Lemonade drops them all and tries again.
+    max_loaded_models: 2,
     llamacpp: { ...engine('llama'), prefer_system: false },
     sdcpp: engine('sd'),
     whispercpp: engine('whisper')
