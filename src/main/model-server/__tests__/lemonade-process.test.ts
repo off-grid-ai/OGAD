@@ -9,7 +9,8 @@ import {
   lemonadeModels,
   LemonadeProcess,
   type HostModel,
-  lemonadeChatOptions
+  lemonadeChatOptions,
+  startsOnThisSystem
 } from '../lemonade-process'
 
 const file = (name: string): { name: string; path: string } => ({ name, path: `/m/${name}` })
@@ -124,6 +125,19 @@ describe('models our core has no form of', () => {
       }
     })
     expect(lemonadeModels(found, ['litert'])).toEqual({})
+  })
+
+  it('are offered only on a macOS their engine can start on', () => {
+    const on = (release: string): string[] =>
+      ['llamacpp', 'litert', 'onnxruntime', 'mlx', 'executorch', 'anemll'].filter((recipe) =>
+        startsOnThisSystem(recipe, 'darwin', release)
+      )
+    expect(on('22.6.0')).toEqual(['llamacpp', 'litert'])
+    expect(on('23.0.0')).toEqual(['llamacpp', 'litert', 'onnxruntime', 'mlx'])
+    expect(on('25.5.0')).toHaveLength(6)
+    // Linux and Windows count their versions differently
+    expect(startsOnThisSystem('executorch', 'linux', '6.8.0')).toBe(true)
+    expect(startsOnThisSystem('onnxruntime', 'win32', '10.0.26100')).toBe(true)
   })
 
   it('are not offered by a folder without those engines', () => {

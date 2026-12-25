@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { Mutex } from 'async-mutex'
 import { engineCanListen, pickFreePort } from '../free-port'
@@ -90,7 +91,23 @@ const EXTRA_BACKENDS: Partial<Record<string, readonly string[]>> = {
 }
 /** MLX is no program in the folder: the API installs it as its own Python environment, on Apple chips only. */
 type ExtraEngine = keyof typeof EXTRA_ENGINES | 'mlx'
-const mlxRunsHere = (): boolean => process.platform === 'darwin' && process.arch === 'arm64'
+/** The first macOS each of these starts on, as its Darwin number (macOS 14 is 23, 15 is 24). macOS refuses
+ *  to start a program built for a newer one, so on an older Mac the engine is not offered. */
+const FIRST_DARWIN: Partial<Record<ExtraEngine, number>> = {
+  onnxruntime: 23,
+  mlx: 23,
+  executorch: 24,
+  anemll: 24
+}
+export const startsOnThisSystem = (
+  recipe: string,
+  platform: string = process.platform,
+  release: string = os.release()
+): boolean =>
+  platform !== 'darwin' ||
+  Number.parseInt(release, 10) >= (FIRST_DARWIN[recipe as ExtraEngine] ?? 0)
+const mlxRunsHere = (): boolean =>
+  process.platform === 'darwin' && process.arch === 'arm64' && startsOnThisSystem('mlx')
 
 /** Whether this folder is a model saved by MLX. Other software's SafeTensors look alike by name, so its own
  *  mark inside the first weights file decides. */
@@ -123,7 +140,7 @@ export function extraEngines(folder: EngineFolder): Partial<Record<ExtraEngine, 
   return Object.fromEntries(
     Object.entries(EXTRA_ENGINES)
       .map(([recipe, name]) => [recipe, path.join(folder.dir, 'bin', name, exe(name))] as const)
-      .filter(([, program]) => fs.existsSync(program))
+      .filter(([recipe, program]) => startsOnThisSystem(recipe) && fs.existsSync(program))
   )
 }
 
