@@ -227,20 +227,32 @@ function loggedReply(body: Record<string, unknown>): Record<string, unknown> {
   return { ...body, data }
 }
 
-/** Put a LiteRT model on the chip this request was planned for: its engine runs on either, one at a time.
- *  Nothing is reloaded when it is there already. Every other engine here has one chip, set at start. */
+/** How to load a model on the chip a request was planned for, for the engines that run on more than one:
+ *  LiteRT, and speech on a Mac. Every other engine here has one chip, set at start. */
+function chipOption(
+  recipe: string | undefined,
+  device: string
+): Record<string, string> | undefined {
+  if (recipe === 'litert') return { litert_backend: device === 'cpu' ? 'cpu' : 'gpu' }
+  if (recipe === 'whispercpp' && (device === 'ane' || device === 'metal'))
+    return { whispercpp_backend: device }
+  return undefined
+}
+
+/** Put a model on the chip this request was planned for. Nothing is reloaded when it is there already. */
 async function placeModel(
   host: LemonadeHost,
   model: string,
   { device }: RouteStep,
   signal: AbortSignal
 ): Promise<Response | undefined> {
-  if (host.recipes?.[model] !== 'litert') return undefined
+  const chip = chipOption(host.recipes?.[model], device)
+  if (!chip) return undefined
   return ask(host, '/api/v1/load', {
     method: 'POST',
     signal,
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ model_name: model, litert_backend: device === 'cpu' ? 'cpu' : 'gpu' })
+    body: JSON.stringify({ model_name: model, ...chip })
   })
 }
 

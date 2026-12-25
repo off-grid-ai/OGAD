@@ -291,7 +291,11 @@ function lemonadeConfig(folder: EngineFolder, chip: string, port: number): Recor
     max_loaded_models: 2,
     llamacpp: { ...engine('llama'), prefer_system: false },
     sdcpp: engine('sd'),
-    whispercpp: engine('whisper'),
+    // The Mac speech program is one build for the graphics chip and the Neural Engine: a request says which.
+    whispercpp: {
+      ...engine('whisper'),
+      ...(chip === 'metal' ? { ane_bin: engineBin(folder, 'whisper') } : {})
+    },
     ...Object.fromEntries(
       Object.entries(extraEngines(folder)).map(([recipe, program]) => [
         recipe,
