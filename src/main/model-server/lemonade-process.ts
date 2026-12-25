@@ -10,7 +10,9 @@ import { engineSpawnEnv } from '../llm/spawn-env'
 import { exe } from '../runtime-env'
 import { ffmpegBin } from '../transcription/bin-resolution'
 import { lemonadeRecipeLeads } from '@offgrid/models'
+import type { MlxEngineStatus } from '../../shared/engine-updates'
 import type { LemonadeHost } from './lemonade-host'
+import { installMlx } from './mlx-install'
 
 /** An installed model as the models manager describes it. */
 export interface HostModel {
@@ -321,6 +323,7 @@ export class LemonadeProcess {
   /** The chip it last started on. A failed start leaves it alone, so the reason still reaches the reply. */
   private found: string | null = null
   private readonly starting = new Mutex()
+  private addingMlx: Promise<MlxEngineStatus> | null = null
 
   constructor(
     private readonly folder: () => EngineFolder | null,
@@ -353,6 +356,35 @@ export class LemonadeProcess {
       models: this.wanted,
       reason: this.notRunningBecause
     }
+  }
+
+  /** Whether MLX is here, on its way, or still to add; undefined where it cannot run. */
+  get mlx(): MlxEngineStatus | undefined {
+    if (!mlxRunsHere() || !this.folder()) return undefined
+    if (this.addingMlx) return { state: 'installing' }
+    return { state: this.hasMlx() ? 'installed' : 'missing' }
+  }
+
+  private hasMlx(): boolean {
+    const mark = path.join(this.workDir(), 'cache', 'bin', 'mlx', 'metal', 'active.json')
+    return fs.existsSync(mark)
+  }
+
+  /** Installs MLX because a person asked. Asking again while it runs waits for the same install. */
+  addMlx(): Promise<MlxEngineStatus | undefined> {
+    if (this.mlx?.state === 'missing') {
+      this.addingMlx = this.ensure()
+        .then((host) => {
+          if (!host) throw new Error(this.notRunningBecause)
+          return installMlx(host, () => this.hasMlx())
+        })
+        .then<MlxEngineStatus, MlxEngineStatus>(
+          () => ({ state: 'installed' }),
+          (error: Error) => ({ state: 'missing', error: error.message })
+        )
+        .finally(() => (this.addingMlx = null))
+    }
+    return this.addingMlx ?? Promise.resolve(this.mlx)
   }
 
   /** The running host; undefined when this build has no engine folder or Lemonade will not start. */
@@ -478,6 +510,7 @@ export class LemonadeProcess {
   }
 
   private async busy(): Promise<boolean> {
+    if (this.addingMlx) return true
     const health = this.host ? await this.health(this.host) : undefined
     return Boolean(health?.all_models_loaded?.some((model) => model.is_busy))
   }

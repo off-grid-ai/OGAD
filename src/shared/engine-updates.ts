@@ -91,6 +91,13 @@ export interface EngineUpdateStatus {
   error?: string
 }
 
+/** MLX, which runs models saved in Apple's MLX format and is added on request. */
+export interface MlxEngineStatus {
+  state: 'missing' | 'installing' | 'installed'
+  /** Why the last install failed. */
+  error?: string
+}
+
 const SHA256 = /^[a-f0-9]{64}$/
 const SAFE_SEGMENT = /^[A-Za-z0-9._+-]+$/
 const SAFE_VERSION = /^[A-Za-z0-9._-]{1,64}$/

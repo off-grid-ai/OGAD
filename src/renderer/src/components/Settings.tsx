@@ -16,6 +16,7 @@ import { SetupPanel } from './setup/SetupPanel'
 import { FeaturesSettings } from './onboarding/FeaturesSettings'
 import { PerformancePackPanel } from './setup/PerformancePackPanel'
 import { EngineUpdatesSection } from './setup/EngineUpdatesSection'
+import { MlxEngineSection } from './setup/MlxEngineSection'
 import { StoragePanel } from './setup/StoragePanel'
 import { DataPrivacyPanel } from './setup/DataPrivacyPanel'
 import { AnalyticsPanel } from './analytics/AnalyticsPanel'
@@ -247,6 +248,7 @@ export function Settings({
               <EnginesSection />
               <PerformancePackPanel showUnavailable />
               <EngineUpdatesSection />
+              <MlxEngineSection />
             </SettingsCard>
 
             <SettingsCard

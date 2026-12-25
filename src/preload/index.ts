@@ -7,7 +7,7 @@ import {
   type ZoomStep
 } from '../shared/window-zoom'
 import type { PerformancePackStatus } from '../shared/performance-pack'
-import type { EngineUpdateStatus } from '../shared/engine-updates'
+import type { EngineUpdateStatus, MlxEngineStatus } from '../shared/engine-updates'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import {
   CACHE_CLEANUP_CHANNEL,
@@ -840,6 +840,10 @@ const offGridApi = {
       ipcRenderer.on('engine-updates:changed', subscription)
       return unsubscribe('engine-updates:changed', subscription)
     }
+  },
+  mlxEngine: {
+    status: (): Promise<MlxEngineStatus | undefined> => ipcRenderer.invoke('mlx-engine:status'),
+    install: (): Promise<MlxEngineStatus | undefined> => ipcRenderer.invoke('mlx-engine:install')
   },
   systemHealth: (): Promise<SystemHealthContract> => ipcRenderer.invoke('system:health'),
   setupRecommendation: (mode?: string) => ipcRenderer.invoke('setup:recommendation', mode),
