@@ -4,6 +4,7 @@ import { pipeline } from 'node:stream/promises'
 import type { ReadableStream as WebStream } from 'node:stream/web'
 import {
   engineRanOn,
+  reportedDevice,
   type EngineRanOn,
   type EngineType,
   type LemonadeSystemInfo,
@@ -135,7 +136,7 @@ interface LoadedModel {
   recipe?: string
   recipe_options?: Record<string, unknown>
   /** Counted by the engine from the work it did (our build of Lemonade), e.g. device "Vulkan0". */
-  ran_on?: { device?: string }
+  ran_on?: { device?: string; ops?: Record<string, number> }
 }
 
 /**
@@ -147,8 +148,14 @@ async function loadedBackend(host: LemonadeHost, model: string): Promise<string 
     const res = await ask(host, '/api/v1/health')
     const health = (await res.json()) as { all_models_loaded?: LoadedModel[] }
     const loaded = health.all_models_loaded?.find((entry) => entry.model_name === model)
-    if (loaded?.ran_on?.device) return loaded.ran_on.device
     const backend = loaded?.recipe && loaded.recipe_options?.[`${loaded.recipe}_backend`]
+    // Speech on the Neural Engine is shared by design: it listens there and writes on the GPU, which
+    // counts more steps. It ran there when the Neural Engine did its part.
+    const neural = Object.keys(loaded?.ran_on?.ops ?? {}).find(
+      (chip) => reportedDevice(chip) === 'ane'
+    )
+    if (backend === 'ane' && neural) return neural
+    if (loaded?.ran_on?.device) return loaded.ran_on.device
     return typeof backend === 'string' ? backend : undefined
   } catch {
     return undefined

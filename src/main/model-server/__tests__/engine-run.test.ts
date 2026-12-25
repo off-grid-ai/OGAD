@@ -324,7 +324,7 @@ describe('Settings > Engines report', () => {
 const LOCK = 'lemonade-key'
 
 async function lemonade(
-  ranOn?: { device: string },
+  ranOn?: { device: string; ops?: Record<string, number> },
   chip = 'vulkan',
   broken = false
 ): Promise<{
@@ -556,14 +556,15 @@ describe('POST /v1/run on Lemonade', () => {
   const run = async (
     body: Record<string, unknown>,
     gatewayJson: EngineRunDeps['gatewayJson'] = pro,
-    ranOn?: { device: string },
-    more: Partial<EngineRunDeps> = {}
+    ranOn?: { device: string; ops?: Record<string, number> },
+    more: Partial<EngineRunDeps> = {},
+    chip?: string
   ): Promise<{
     status: number
     json: Record<string, unknown>
     seen: { url: string; type: string; body: string }[]
   }> => {
-    const host = await lemonade(ranOn)
+    const host = await lemonade(ranOn, chip)
     try {
       const reply = await call(
         '/v1/run',
@@ -628,6 +629,22 @@ describe('POST /v1/run on Lemonade', () => {
     })
     const same = await run(body, pro, { device: 'Vulkan0' })
     expect(same.json.ran_on).toMatchObject({ device: 'vulkan', fallback_from: [] })
+  })
+
+  it('says Neural Engine only when it did its part of the speech', async () => {
+    const ask = (ops: Record<string, number>): ReturnType<typeof run> =>
+      run(
+        { type: 'stt', model: 'whispercpp', device: 'ane', input: { audio: 'UklGRg==' } },
+        pro,
+        { device: 'MTL0', ops },
+        {},
+        'ane'
+      )
+    expect((await ask({ ANE: 105, MTL0: 899 })).json.ran_on).toMatchObject({
+      device: 'ane',
+      fallback_from: []
+    })
+    expect((await ask({ 'Core ML GPU': 210, MTL0: 841 })).status).toBe(409)
   })
 
   it('sends speech as the audio form Lemonade reads', async () => {
