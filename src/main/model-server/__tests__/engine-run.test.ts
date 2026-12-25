@@ -19,6 +19,7 @@ import {
   handleEngines,
   handleRun,
   handleRunVideo,
+  type ChatSteps,
   type EngineRunDeps
 } from '../engine-run'
 
@@ -157,6 +158,32 @@ describe('POST /v1/run', () => {
     })
     server?.close()
     expect((await call('/v1/run', body, answered)).json.ran_on).not.toHaveProperty('model')
+  })
+
+  it('says how much of a chat each chip did, for this request only', async () => {
+    const chat = { type: 'chat', input: { messages: [] } }
+    const counts = (...list: (ChatSteps | undefined)[]): EngineRunDeps =>
+      deps({ chatSteps: async () => list.shift() })
+    const shared = counts(
+      { engine: 1, steps: { CUDA0: 100, CPU: 10 } },
+      { engine: 1, steps: { CUDA0: 400, CPU: 90 } }
+    )
+    expect((await call('/v1/run', chat, shared)).json.ran_on).toMatchObject({
+      device: 'cuda',
+      ops: { CUDA0: 300, CPU: 80 }
+    })
+    server?.close()
+    // Another model was loaded meanwhile: its engine's count is its own.
+    const reloaded = counts(
+      { engine: 1, steps: { CUDA0: 100 } },
+      { engine: 2, steps: { CUDA0: 140, CPU: 5 } }
+    )
+    expect((await call('/v1/run', chat, reloaded)).json.ran_on).toMatchObject({
+      ops: { CUDA0: 140, CPU: 5 }
+    })
+    server?.close()
+    const silent = counts(undefined, undefined)
+    expect((await call('/v1/run', chat, silent)).json.ran_on).not.toHaveProperty('ops')
   })
 
   it('names the move when another engine took the work', async () => {

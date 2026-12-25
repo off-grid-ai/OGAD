@@ -80,6 +80,12 @@ export interface RanOnRecord {
   build?: string
 }
 
+/** Steps each chip has done since this engine process started. */
+export interface ChatSteps {
+  engine?: number
+  steps: Record<string, number>
+}
+
 export interface EngineRunDeps {
   facts: () => Promise<BackendFacts>
   /** The existing gateway handler for each type; /v1/run only routes and reports. Video is a job (below). */
@@ -113,6 +119,8 @@ export interface EngineRunDeps {
   fetchImage: (reference: string) => Promise<{ data: Buffer }>
   /** The person's size, steps and guidance for a picture model. */
   imageDefaults?: (model: string) => Parameters<typeof lemonadeImageRequest>[2]
+  /** Steps each chip has done for the chat model since it started, as the engine counts them. */
+  chatSteps?: () => Promise<ChatSteps | undefined>
   /** A video model's own settings on this computer. */
   videoDefaults?: (weight: string) => Partial<VideoGenerationRequestContract>
 }
@@ -138,6 +146,15 @@ async function machineEngines(
 }
 
 export type RanOn = EngineRanOn
+
+/** What each chip did between two counts; an engine started in between has only its own to show. */
+function stepsBetween(before?: ChatSteps, after?: ChatSteps): Record<string, number> | undefined {
+  const earlier = before && before.engine === after?.engine ? before.steps : {}
+  const done = Object.entries(after?.steps ?? {})
+    .map(([chip, steps]) => [chip, steps - (earlier[chip] ?? 0)] as const)
+    .filter(([, steps]) => steps > 0)
+  return done.length > 0 ? Object.fromEntries(done) : undefined
+}
 
 function send(res: http.ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' })
@@ -318,7 +335,9 @@ function reportingResponse(
   res: http.ServerResponse,
   plan: RoutePlan,
   step: RouteStep,
-  ranOn: () => RanOn
+  ranOn: () => RanOn,
+  /** Asked once the work is done: how many steps each chip did, for a model shared between chips. */
+  steps?: () => Promise<Record<string, number> | undefined>
 ): http.ServerResponse {
   const writeHead = res.writeHead.bind(res) as (
     status: number,
@@ -379,15 +398,19 @@ function reportingResponse(
     }
     // The chat route names the model that answered when it is not the one asked for.
     const other = res.getHeader(FALLBACK_HEADER)
-    const reported = other ? { ...ran, model: decodeURI(String(other)) } : ran
-    const out = Buffer.from(
-      JSON.stringify({ ...(body as Record<string, unknown>), ran_on: reported })
-    )
+    const named = other ? { ...ran, model: decodeURI(String(other)) } : ran
     const headers = Object.fromEntries(
       Object.entries(held.headers).filter(([key]) => key.toLowerCase() !== 'content-length')
     )
-    writeHead(status, { ...headers, ...planned, 'content-length': String(out.length) })
-    return end(out)
+    const reply = (ops?: Record<string, number>): http.ServerResponse => {
+      const ran_on = ops ? { ...named, ops } : named
+      const out = Buffer.from(JSON.stringify({ ...(body as Record<string, unknown>), ran_on }))
+      writeHead(status, { ...headers, ...planned, 'content-length': String(out.length) })
+      return end(out)
+    }
+    if (!steps || status >= 400) return reply()
+    void steps().then(reply, () => reply())
+    return res
   }) as typeof res.end
   return res
 }
@@ -624,11 +647,19 @@ export async function handleRun(
   // The app's own engine does the work: planned, or taking over from the API.
   const runs = next && moved ? next : step
   const records: RanOnRecord[] = []
-  const out = reportingResponse(res, plan, step, () => {
-    const ran = ranOnFor(runs, records)
-    if (!moved) return ran
-    return { ...ran, planned, fallback_from: [moved, ...ran.fallback_from] }
-  })
+  const count = type === 'chat' ? deps.chatSteps : undefined
+  const before = await count?.()
+  const out = reportingResponse(
+    res,
+    plan,
+    step,
+    () => {
+      const ran = ranOnFor(runs, records)
+      if (!moved) return ran
+      return { ...ran, planned, fallback_from: [moved, ...ran.fallback_from] }
+    },
+    count && (async () => stepsBetween(before, await count()))
+  )
   const preference = preferenceFor(runs.device)
   if (type === 'video') {
     const payload = { ...request.input, ...(model ? { model } : {}) }

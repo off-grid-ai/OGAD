@@ -66,6 +66,7 @@ import {
   handleEngines,
   handleRun,
   handleRunVideo,
+  type ChatSteps,
   type EngineRunDeps
 } from './model-server/engine-run'
 import type { LemonadeHost } from './model-server/lemonade-host'
@@ -1463,6 +1464,20 @@ async function withEngines(
   await route(deps)
 }
 
+/** Our build of the chat engine counts the steps each chip does; an engine that keeps no count says nothing. */
+async function chatSteps(): Promise<ChatSteps | undefined> {
+  if (!llm.isReady()) return undefined
+  try {
+    const answer = await fetch(`http://${UPSTREAM_HOST}:${upstreamPort()}/ran_on`)
+    if (!answer.ok) return undefined
+    const chips = (await answer.json()) as Record<string, { ops?: number }>
+    const steps = Object.entries(chips).map(([chip, { ops }]) => [chip, ops ?? 0] as const)
+    return { engine: llm.enginePid(), steps: Object.fromEntries(steps) }
+  } catch {
+    return undefined
+  }
+}
+
 async function engineRunDeps(): Promise<EngineRunDeps> {
   return {
     facts: () => backendFacts(),
@@ -1475,6 +1490,7 @@ async function engineRunDeps(): Promise<EngineRunDeps> {
       tts: handleSpeech
     },
     gatewayJson,
+    chatSteps,
     chatBackend: () => (llm.isReady() ? (llm.gpuBackend() ?? 'cpu') : undefined),
     readJson,
     // The app's own handlers here are the engines /v1/run chose instead of the API.
