@@ -21,7 +21,8 @@ import {
   exe,
   isPackaged,
   isPackagedHost,
-  requireModelStorage
+  requireModelStorage,
+  engineBuild
 } from './runtime-env'
 import { reapOrphanProcessesOnPort, type PortReapResult } from './kill-orphan-port'
 import { loadAttempts, type KvCacheType, type PerformanceMode } from './model-sizing'
@@ -329,6 +330,7 @@ export class LLMService {
   private backendFallbackReason: string | undefined
   /** Why an earlier engine did not start, when the running one took over from it. */
   private engineTakeover: string | undefined
+  private engineBuild: string | undefined
   /** The backend the ladder put first for the loaded model (OGAI-E: the plan a reply is reported against). */
   private plannedBackend: string | undefined
   // A model selection is durable as soon as the manager writes active-model.json, but
@@ -749,6 +751,7 @@ export class LLMService {
       detail: this.lastError() ?? this.backendFallbackReason,
       fallbackReason: this.backendFallbackReason,
       ...(this.engineTakeover ? { takeover: this.engineTakeover } : {}),
+      ...(this.engineBuild ? { build: this.engineBuild } : {}),
       lastError: this.lastError() ?? undefined,
       ...(placement && this.offloadedLayers
         ? { gpuLayers: this.offloadedLayers.gpu, totalLayers: this.offloadedLayers.total }
@@ -2042,6 +2045,7 @@ export class LLMService {
       this.stderrTail = []
       console.log('[LLMService] Vision server ready!')
       const engineDir = path.basename(binDir)
+      this.engineBuild = engineBuild(serverPath)
       this.backendPlacement = parseNativeBackend(this.backendOutput)
       this.gpuOffload = offloadedLayerShare(this.backendOutput)
       const layers = [

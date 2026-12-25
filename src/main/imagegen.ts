@@ -45,7 +45,14 @@ import { getActiveModal } from './active-models'
 import { getActiveRemoteVisionServerForModality } from './vision/remote-vision-server'
 import { generateRemoteImage } from './remote-media-runtime'
 import { remoteVisionModelId } from '../shared/remote-vision-server'
-import { binRoots, dataDir, modelsDir, requireModelStorage, resourceDirs } from './runtime-env'
+import {
+  binRoots,
+  dataDir,
+  engineBuild,
+  modelsDir,
+  requireModelStorage,
+  resourceDirs
+} from './runtime-env'
 import { modelEntryNames, resolveModelAsset } from './model-paths'
 import { readDownloaded } from './downloaded-models'
 import { sdServer, type SdServerContext } from './sd-server'
@@ -1381,6 +1388,8 @@ async function runImageGen(
         )
       }
     }
+    if (completedRuntime)
+      currentAIRequest()?.update({ metrics: { build: engineBuild(completedRuntime) } })
     if (!completedRuntime)
       throw lastError ?? new Error('No image engine is installed for this choice.')
 

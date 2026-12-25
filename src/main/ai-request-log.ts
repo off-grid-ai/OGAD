@@ -22,7 +22,13 @@ type Update = Partial<
 > & { backend?: string | null }
 type Sink = (record: AIRequestRecord) => void
 /** Where one request ran: its backend, model and engine, and why an earlier engine did not take it. */
-type RanOn = { backend?: string; model?: string; engine?: string; takeover?: string }
+type RanOn = {
+  backend?: string
+  model?: string
+  engine?: string
+  takeover?: string
+  build?: string
+}
 let sink: Sink | undefined
 let epoch = 0
 const context = new AsyncLocalStorage<AIRequestHandle>()
@@ -278,6 +284,7 @@ export class AIRequestHandle {
     // Kept even when the engine does not name its chip, which is all the check below looks at.
     if (runtime.takeover && !this.done) this.keepTakeover(runtime.takeover)
     if (runtime.state === 'loaded' && runtime.backend) this.keepRanOn({ backend: runtime.backend })
+    if (runtime.state === 'loaded' && runtime.build) this.ranOn.build = runtime.build
     if (
       (!this.enabled && !this.observed) ||
       this.done ||
@@ -430,6 +437,8 @@ export class AIRequestHandle {
     if (typeof engine === 'string') this.ranOn.engine = engine
     const takeover = update.metrics?.takeover
     if (typeof takeover === 'string') this.ranOn.takeover = takeover
+    const build = update.metrics?.build
+    if (typeof build === 'string') this.ranOn.build = build
   }
   /** Tell a /v1/run caller where this request ran (withRanOnCapture). */
   private reportRanOn(result: unknown): void {
@@ -449,7 +458,8 @@ export class AIRequestHandle {
       ...(backend ? { backend } : {}),
       ...(model ? { model } : {}),
       ...(typeof engine === 'string' ? { engine } : {}),
-      ...(takeover ? { takeover } : {})
+      ...(takeover ? { takeover } : {}),
+      ...(this.ranOn.build ? { build: this.ranOn.build } : {})
     })
   }
   run<T>(fn: () => T): T {

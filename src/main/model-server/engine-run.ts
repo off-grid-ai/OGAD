@@ -74,6 +74,8 @@ export interface RanOnRecord {
   engine?: string
   /** Why an earlier engine did not do the work, when another one of the same kind took over. */
   takeover?: string
+  /** Which installed engine did the work. */
+  build?: string
 }
 
 export interface EngineRunDeps {
@@ -281,7 +283,7 @@ function innerRequest(
 
 function ranOnFor(step: RouteStep, records: RanOnRecord[]): RanOn {
   const last = records.at(-1)
-  return engineRanOn(step, last?.backend, undefined, last?.engine, last?.takeover)
+  return engineRanOn(step, last?.backend, undefined, last?.engine, last?.takeover, last?.build)
 }
 
 /** A pin names a runtime and a device: another build of that runtime on that device still meets it. */

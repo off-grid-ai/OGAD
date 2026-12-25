@@ -9,7 +9,7 @@ import path from 'node:path'
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createEngineUpdater, type EngineUpdater } from '../engine-updates'
-import { binRoots, engineFolderDir } from '../runtime-env'
+import { binRoots, engineBuild, engineFolderDir } from '../runtime-env'
 import type { EngineRelease } from '../../shared/engine-updates'
 
 const sha = (data: string | Buffer): string => createHash('sha256').update(data).digest('hex')
@@ -154,6 +154,10 @@ describe('engine updates', () => {
     const [folder] = engines.activeRoots()
     expect(folder).toBe(path.join(dataDir, 'engines', 'linux-llama-cuda-b11551'))
     expect(process.env.OFFGRID_ENGINE_ROOTS).toBe(folder)
+    expect(
+      engineBuild(path.join(dataDir, 'engines', 'linux-llama-cuda-b11551', 'llama-server'))
+    ).toBe('llama-cuda-b11551')
+    expect(engineBuild('/opt/app/resources/bin/llama/llama-server')).toBe('app')
     expect(fs.readFileSync(path.join(folder!, 'cuda-runtime', 'libcudart.so.12'))).toEqual(RUNTIME)
     expect(fs.readlinkSync(path.join(folder!, 'llama-cuda', 'libllama.so'))).toBe('llama-server')
     expect(fs.statSync(path.join(folder!, 'llama-cuda', 'llama-server')).mode & 0o111).not.toBe(0)

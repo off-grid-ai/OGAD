@@ -33,7 +33,13 @@ export function beginRuntimeBackend(
   model: string
 ): {
   recordRequest: (request?: ReturnType<typeof currentAIRequest>) => void
-  ready: (backend?: string, device?: string, detail?: string, takeover?: string) => void
+  ready: (
+    backend?: string,
+    device?: string,
+    detail?: string,
+    takeover?: string,
+    build?: string
+  ) => void
   observe: (chunk: string, loaded?: boolean) => void
   stop: () => void
   fail: (error: unknown) => void
@@ -100,12 +106,19 @@ export function beginRuntimeBackend(
     recordRequest: (request = currentAIRequest()): void => {
       request?.useRuntime(record)
     },
-    ready: (backend?: string, device?: string, detail?: string, takeover?: string): void => {
+    ready: (
+      backend?: string,
+      device?: string,
+      detail?: string,
+      takeover?: string,
+      build?: string
+    ): void => {
       update({
         state: 'loaded',
         loadingSince: undefined,
         lastError: undefined,
         takeover,
+        ...(build ? { build } : {}),
         ...(backend ? { backend } : {}),
         ...(device ? { device } : {}),
         ...(detail ? { detail, fallbackReason: detail } : { fallbackReason: undefined })

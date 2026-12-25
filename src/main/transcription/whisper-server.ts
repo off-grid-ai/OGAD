@@ -21,7 +21,7 @@ import { spawn, type ChildProcess, execSync } from 'child_process'
 import path from 'path'
 import fs from 'fs'
 import { usableCpuCount } from '../cpu-cores'
-import { isPackaged } from '../runtime-env'
+import { engineBuild, isPackaged } from '../runtime-env'
 import { findWhisperBinary, findWhisperBinaries, whisperRuntimeLibraryEnv } from './whisper-runtime'
 import type { Transcript } from './types'
 import { killOrphansOnPort as reapOrphansOnPort } from '../kill-orphan-port'
@@ -283,7 +283,8 @@ export class WhisperServerService {
         step.cpuOnly ? 'CPU' : undefined,
         undefined,
         fallbackReason,
-        fallbackReason
+        fallbackReason,
+        engineBuild(bin)
       )
     } catch (error) {
       backendState.fail(error)

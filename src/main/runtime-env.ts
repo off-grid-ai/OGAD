@@ -133,6 +133,21 @@ export function engineFolderDir(): string | null {
   return dir && fs.existsSync(path.join(dir, 'engine.json')) ? dir : null
 }
 
+/** Which engine a program belongs to: the updated engine's name and version, else 'app' for one the app shipped with. */
+export function engineBuild(program: string): string {
+  const root = (process.env.OFFGRID_ENGINE_ROOTS ?? '')
+    .split(path.delimiter)
+    .filter(Boolean)
+    .find((dir) => program.startsWith(dir + path.sep))
+  return root ? path.basename(root).replace(`${process.platform}-`, '') : 'app'
+}
+
+/** Which engine our API runs from. */
+export function apiBuild(): string | undefined {
+  const dir = engineFolderDir()
+  return dir ? engineBuild(dir) : undefined
+}
+
 /** Dirs to search for bundled binaries (binary lives under one of these). Our one-core engines lead; the
  *  app's other engines stay behind them as the fallback. */
 export function binRoots(): string[] {

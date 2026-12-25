@@ -11,6 +11,7 @@ import {
 } from '@offgrid/models'
 import type { AIRequestHandle } from '../ai-request-log'
 import { observeAIResponse } from '../ai-request-log-http'
+import { apiBuild } from '../runtime-env'
 
 /** Lemonade (a second desktop host, run offline on our own engine builds): where to reach it. */
 export interface LemonadeHost {
@@ -156,6 +157,7 @@ export function ranHeaders(ran: EngineRanOn): Record<string, string> {
   return {
     'x-ogai-ran-runtime': ran.runtime,
     'x-ogai-ran-device': ran.device,
+    ...(ran.build ? { 'x-ogai-ran-build': ran.build } : {}),
     ...(moved ? { 'x-ogai-fallback-from': `${moved.runtime}/${moved.device}` } : {})
   }
 }
@@ -270,7 +272,14 @@ export async function runOnLemonade(
   // A live reply is passed on as it comes; the model is loaded by its first byte, so its device is known.
   const reply = live ? undefined : Buffer.from(await upstream.arrayBuffer())
   const backend = await loadedBackend(host, model)
-  const ranOn: EngineRanOn = engineRanOn(step, backend, undefined, 'lemonade')
+  const ranOn: EngineRanOn = engineRanOn(
+    step,
+    backend,
+    undefined,
+    'lemonade',
+    undefined,
+    host.ours ? apiBuild() : undefined
+  )
   if (backend) log?.update({ backend, metrics: { engine: 'lemonade' } })
   if (pinned && upstream.ok && ranOn.fallback_from.length) {
     left.abort()

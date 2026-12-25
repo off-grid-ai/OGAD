@@ -11,6 +11,8 @@ export interface RuntimeBackend {
   fallbackReason?: string
   /** Why an earlier engine did not start, when this one took over from it. */
   takeover?: string
+  /** Which installed engine this is (runtime-env.ts engineBuild). */
+  build?: string
   lastError?: string
   /** Layers on the GPU and in the model, when the engine reports them. */
   gpuLayers?: number

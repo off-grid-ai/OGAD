@@ -22,7 +22,7 @@ import { spawn, type ChildProcess, execSync } from 'child_process'
 import path from 'path'
 import fs from 'fs'
 import { usableCpuCount } from './cpu-cores'
-import { isPackaged } from './runtime-env'
+import { engineBuild, isPackaged } from './runtime-env'
 import { killOrphansOnPort as reapOrphansOnPort } from './kill-orphan-port'
 import { engineCanListen, pickFreePort } from './free-port'
 import { findSdBinaries, sdRuntimeLibraryEnv } from './imagegen/sd-runtime'
@@ -432,7 +432,13 @@ class SdServerService {
 
     try {
       await this.waitForReady()
-      backendState.ready(cpuOnly ? 'CPU' : undefined, undefined, fallbackReason, fallbackReason)
+      backendState.ready(
+        cpuOnly ? 'CPU' : undefined,
+        undefined,
+        fallbackReason,
+        fallbackReason,
+        engineBuild(bin)
+      )
     } catch (error) {
       backendState.fail(error)
       throw error
