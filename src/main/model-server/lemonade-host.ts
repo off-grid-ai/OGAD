@@ -14,6 +14,7 @@ import {
 import type { AIRequestHandle } from '../ai-request-log'
 import { observeAIResponse } from '../ai-request-log-http'
 import { apiBuild } from '../runtime-env'
+import { pinMissed, type EnginePin } from './engine-pin'
 
 /** Lemonade (a second desktop host, run offline on our own engine builds): where to reach it. */
 export interface LemonadeHost {
@@ -257,7 +258,7 @@ async function placeModel(
 }
 
 interface LemonadeRun {
-  pinned?: boolean
+  pin?: EnginePin
   /** Another engine can take over: a failure is handed back, not answered. */
   canMove?: boolean
   /** The request's own record in the app's request log. */
@@ -276,7 +277,7 @@ export async function runOnLemonade(
   model: string,
   request: LemonadeBody,
   res: http.ServerResponse,
-  { pinned = false, canMove = false, log }: LemonadeRun = {}
+  { pin = 'none', canMove = false, log }: LemonadeRun = {}
 ): Promise<NotDone | undefined> {
   const route = LEMONADE_ROUTES[type]
   if (!route) {
@@ -331,7 +332,7 @@ export async function runOnLemonade(
     host.ours ? apiBuild() : undefined
   )
   if (backend) log?.update({ backend, metrics: { engine: 'lemonade' } })
-  if (pinned && upstream.ok && ranOn.fallback_from.length) {
+  if (upstream.ok && pinMissed(pin, ranOn)) {
     left.abort()
     const message = `Pinned to Lemonade on ${step.device}, but Lemonade ran it on ${ranOn.device}.`
     log?.finish(undefined, new Error(message))

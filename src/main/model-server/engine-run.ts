@@ -15,7 +15,6 @@ import {
   type EngineModel,
   type EngineRequest,
   type ProviderPrefs,
-  type RoutePlan,
   type RouteStep,
   DESKTOP_ENGINE_TYPES as DESKTOP_TYPES,
   backendPreferenceFor as preferenceFor,
@@ -49,6 +48,7 @@ import {
   type LemonadeHost,
   type NotDone
 } from './lemonade-host'
+import { pinAllows, pinMissed, pinOf, type EnginePin } from './engine-pin'
 import type { EngineApiDown } from './lemonade-process'
 import type { EnginesReport } from '../../shared/engines-report'
 
@@ -308,16 +308,6 @@ function ranOnFor(step: RouteStep, records: RanOnRecord[]): RanOn {
   return engineRanOn(step, last?.backend, undefined, last?.engine, last?.takeover, last?.build)
 }
 
-/** A pin names a runtime and a device: another build of that runtime on that device still meets it. */
-function pinMissed(plan: RoutePlan, ran: RanOn): boolean {
-  return (
-    !plan.allowFallbacks &&
-    ran.fallback_from.some(
-      ({ runtime, device }) => runtime !== ran.runtime || device !== ran.device
-    )
-  )
-}
-
 /**
  * JSON replies get a `ran_on` field, and a streamed chat gets it in a last frame before [DONE]; binary
  * replies get the plan in headers (what ran is then in the request log). A pinned request that ran somewhere else becomes a 409, never a quiet answer.
@@ -341,7 +331,7 @@ function closingLineAt(bytes: Buffer): number {
 
 function reportingResponse(
   res: http.ServerResponse,
-  plan: RoutePlan,
+  pin: EnginePin,
   step: RouteStep,
   ranOn: () => RanOn,
   /** Asked once the work is done: how many steps each chip did, for a model shared between chips. */
@@ -385,7 +375,7 @@ function reportingResponse(
     // Audio and streams: say where it ran when the engine has already reported it (a finished voice
     // clip has), and refuse a pin that moved, exactly as a JSON reply does.
     const ran = ranOn()
-    if (pinMissed(plan, ran) && status < 400) {
+    if (pinMissed(pin, ran) && status < 400) {
       held = { status: 409, headers: { 'content-type': 'application/json' } }
       refused = true
       chunks.push(Buffer.from(JSON.stringify(pinMoved(step, ran))))
@@ -433,7 +423,7 @@ function reportingResponse(
     } catch {
       body = { raw: Buffer.concat(chunks).toString('utf8') }
     }
-    if (pinMissed(plan, ran) && status < 400) {
+    if (pinMissed(pin, ran) && status < 400) {
       status = 409
       body = pinMoved(step, ran)
     }
@@ -639,7 +629,8 @@ export async function handleRun(
       unavailable: engines.unavailable
     })
   }
-  const pinned = !plan.allowFallbacks
+  const pin = pinOf(plan, request)
+  const pinned = pin !== 'none'
   const { modality } = DESKTOP_TYPES[type]
   let next: RouteStep | undefined
   let moved: Moved | undefined =
@@ -662,7 +653,7 @@ export async function handleRun(
       const upstream = await lemonadeBody(type, body, request, deps)
       return 'message' in upstream
         ? upstream
-        : runOnLemonade(host, step, type, model, upstream, res, { pinned, canMove, log })
+        : runOnLemonade(host, step, type, model, upstream, res, { pin, canMove, log })
     })
     if (!failed) return
     log.finish(undefined, new Error(failed.message))
@@ -673,7 +664,7 @@ export async function handleRun(
   }
   if (pinned && type === 'chat') {
     const loaded = reportedDevice(deps.chatBackend())
-    if (loaded && loaded !== step.device) {
+    if (loaded && !pinAllows(pin, step.device, loaded)) {
       return error(
         res,
         409,
@@ -690,7 +681,7 @@ export async function handleRun(
   const before = await count?.()
   const out = reportingResponse(
     res,
-    plan,
+    pin,
     step,
     () => {
       const ran = ranOnFor(runs, records)

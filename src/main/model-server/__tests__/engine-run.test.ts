@@ -251,6 +251,21 @@ describe('POST /v1/run', () => {
     expect((json.error as { type: string }).type).toBe('engine_pin_not_met')
   })
 
+  it.each([
+    ['answers', 'Vulkan', 200],
+    ['refuses', 'CPU', 409]
+  ])(
+    '%s a chat that names only the engine when the model is loaded on %s',
+    async (_what, loaded, want) => {
+      const { status } = await call(
+        '/v1/run',
+        { type: 'chat', engine: 'llama.cpp', input: {} },
+        deps({ chatBackend: () => loaded })
+      )
+      expect(status).toBe(want)
+    }
+  )
+
   it('names an earlier engine that did not start, even when the next one uses the same card', async () => {
     const chat = async (_req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
       await recordAIRequest({ modality: 'text', source: 'engine-run test' }, async (log) => {
@@ -364,6 +379,37 @@ describe('POST /v1/run, audio replies', () => {
       'x-ogai-ran-runtime': 'executorch',
       'x-ogai-fallback-from': 'onnxruntime/cpu'
     })
+  })
+
+  // DirectML does not start on a PC with no graphics card, so ONNX Runtime itself moves on to WebGPU.
+  const onWebGpu = (): EngineRunDeps =>
+    deps({ handlers: { ...deps().handlers, tts: audioHandler('webgpu', 'onnxruntime') } })
+
+  it('lets an engine named without a device use its next device, and says so', async () => {
+    const { status, json } = await call(
+      '/v1/run',
+      { type: 'tts', engine: 'onnxruntime', input: { input: 'hi' } },
+      onWebGpu()
+    )
+    expect(status).toBe(200)
+    expect(json.headers).toMatchObject({
+      'x-ogai-ran-runtime': 'onnxruntime',
+      'x-ogai-ran-device': 'webgpu',
+      'x-ogai-fallback-from': 'onnxruntime/cpu'
+    })
+  })
+
+  it.each([
+    ['the device is named too', { device: 'cpu' }],
+    ['fallbacks are switched off', { provider: { allow_fallbacks: false } }]
+  ])('refuses that move when %s', async (_when, asked) => {
+    const { status, json } = await call(
+      '/v1/run',
+      { type: 'tts', engine: 'onnxruntime', ...asked, input: { input: 'hi' } },
+      onWebGpu()
+    )
+    expect(status).toBe(409)
+    expect((json.error as { type: string }).type).toBe('engine_pin_not_met')
   })
 
   it('refuses audio from another engine when the request pinned ONNX', async () => {
