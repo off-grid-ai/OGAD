@@ -277,7 +277,11 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
       })
     }
     try {
-      await execFileAsync(executable, ['--version'], { env, timeout: SMOKE_TEST_TIMEOUT_MS })
+      await execFileAsync(executable, ['--version'], {
+        env,
+        timeout: SMOKE_TEST_TIMEOUT_MS,
+        windowsHide: true
+      })
     } catch (err) {
       const detail = err instanceof Error ? err.message.split('\n')[0] : String(err)
       throw new Error(`The new ${release.id} engine did not start: ${detail}`)
@@ -329,7 +333,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
     prune(record)
   }
 
-  /** Remove releases and cached files that neither the active nor the previous release uses. */
+  /** Remove releases, half-made installs and cached files that neither the active nor the previous release uses. */
   function prune(record: InstalledEngines): void {
     const keep = new Set(
       Object.values(record.engines).flatMap((engine) =>
@@ -338,7 +342,8 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
     )
     for (const entry of fs.readdirSync(root())) {
       if (entry === 'files' || entry === 'installed.json' || keep.has(entry)) continue
-      if (entry.startsWith(`${platform}-`))
+      // Installs run one at a time, so a staging folder still here is from an app closed mid-install.
+      if (entry.startsWith(`${platform}-`) || entry.startsWith('.staging-'))
         fs.rmSync(path.join(root(), entry), { recursive: true, force: true })
     }
   }

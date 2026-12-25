@@ -346,6 +346,15 @@ describe('engine updates', () => {
     expect(engines.status().installed).toEqual({ 'llama-cuda': 'b11700' })
   })
 
+  it('clears what an app closed mid-install left behind', async () => {
+    const left = path.join(dataDir, 'engines', '.staging-linux-llama-cuda-b11551')
+    fs.mkdirSync(left, { recursive: true })
+    fs.writeFileSync(path.join(left, 'half'), 'x')
+    publish([{ version: 'b11600', server: engineScript('b11600') }])
+    await updater().check()
+    expect(fs.existsSync(left)).toBe(false)
+  })
+
   it('downloads only what changed when a new release keeps most files', async () => {
     const engines = updater()
     publish([{ version: 'b11551', server: engineScript('b11551') }])
