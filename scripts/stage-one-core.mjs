@@ -31,16 +31,26 @@ const engine = path.join(target, 'engine')
 fs.rmSync(target, { recursive: true, force: true })
 fs.mkdirSync(path.join(engine, 'bin'), { recursive: true })
 /** Folders given as links are followed; the library links inside them stay links. */
-const copy = (from, to) =>
+const copy = (from, to, filter) =>
   fs.cpSync(fs.realpathSync(from), path.join(engine, to), {
     recursive: true,
-    verbatimSymlinks: true
+    verbatimSymlinks: true,
+    filter
   })
 const folders = cuda
   ? ['core-cuda', 'llama-cuda', 'sd-cuda', 'whisper-cuda']
   : ['llama', 'sd', 'whisper']
 for (const folder of folders) copy(path.join(values.bin, folder), `bin/${folder}`)
 if (cuda) copy(values['cuda-runtime'], 'bin/cuda-runtime')
+// The same engines without their graphics library, where the app looks when a computer has no card.
+// The store keeps one copy of a file however many folders use it, so these add nothing to a download.
+else
+  for (const folder of folders)
+    copy(
+      path.join(values.bin, folder),
+      `bin/${folder}-cpu`,
+      (file) => !/vulkan/i.test(path.basename(file))
+    )
 for (const entry of fs.readdirSync(values.api)) copy(path.join(values.api, entry), entry)
 for (const file of new Set(config.models.flatMap((model) => model.files)))
   copy(path.join(values.models, file), `models/${file}`)
