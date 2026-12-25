@@ -52,6 +52,13 @@ export async function disposeEmbeddingModel(): Promise<void> {
 let rerankerLoading: Promise<{ tokenizer: PreTrainedTokenizer; model: PreTrainedModel }> | null =
   null
 
+/**
+ * ONNX Runtime's CPU memory pool plans one block for a whole pass. On the second pass of a large batch
+ * that block is bigger than Electron allows in one allocation, and the helper stops (exit code 133).
+ * Without the pool: as fast, and half the memory (32 full-length passages, e5-small: 0.9 GB, not 1.8).
+ */
+const SESSION = { session_options: { enableCpuMemArena: false } }
+
 /** The folder that holds the quantized weights, or null when the model still has to download. */
 function prepareModel(id: string, modelsDir: string, readDirectories: string[]): string | null {
   const cached = resolveTransformersPackage(id, 'model_quantized.onnx', readDirectories)
@@ -100,6 +107,7 @@ function loadPipeline(
     (device) =>
       pipeline('feature-extraction', cached ?? model, {
         device,
+        ...SESSION,
         ...(cached ? { local_files_only: true, ...(fp32 ? {} : { dtype: 'q8' as const }) } : {})
       }),
     embeddingDevices(devices)
@@ -136,6 +144,7 @@ export async function rerankPassages(
           AutoModelForSequenceClassification.from_pretrained(source, {
             device,
             dtype: 'q8',
+            ...SESSION,
             ...options
           }),
         embeddingDevices(devices)
