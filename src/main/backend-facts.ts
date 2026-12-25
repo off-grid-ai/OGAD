@@ -15,7 +15,7 @@ import {
   type OnnxDevice
 } from '@offgrid/models'
 import { binRoots, exe } from './runtime-env'
-import { gpuDeviceAvailable } from './llm/gpu-device-probe'
+import { gpuDeviceAvailable, sdDeviceAvailable } from './llm/gpu-device-probe'
 import { performancePackStatus, installedPerformancePackBin } from './performance-pack'
 import { getBackendPreference } from './backend-preferences'
 import { cachedProbe, demoted } from './backend-facts-cache'
@@ -41,10 +41,7 @@ function hasLinuxGpuDevice(): boolean {
 }
 
 /** Scan paths here; ordering and fallback belong to the shared policy. */
-function scanEngineCandidates(
-  modality: BackendModality,
-  binaryName?: string
-): EngineCandidate[] {
+function scanEngineCandidates(modality: BackendModality, binaryName?: string): EngineCandidate[] {
   if (modality === 'tts' || modality === 'embeddings') return []
   const platform = process.platform
   const native = platform === 'darwin' ? 'metal' : 'vulkan'
@@ -133,11 +130,22 @@ async function probeCandidates(
   modality: BackendModality,
   candidates: EngineCandidate[]
 ): Promise<EngineCandidate[]> {
-  if (
-    !['llm', 'grounding', 'decision'].includes(modality) ||
-    !['win32', 'linux'].includes(process.platform)
-  )
-    return candidates
+  if (!['win32', 'linux'].includes(process.platform)) return candidates
+  if (modality === 'image' || modality === 'video') {
+    // The CUDA builds are already checked against the NVIDIA driver.
+    return Promise.all(
+      candidates.map(async (candidate) =>
+        !candidate.usable ||
+        candidate.backend !== 'vulkan' ||
+        (await cachedProbe(candidate.id, () =>
+          sdDeviceAvailable(candidate.id, 'Vulkan', process.platform)
+        ))
+          ? candidate
+          : { ...candidate, usable: false, reason: { code: 'no-device' as const } }
+      )
+    )
+  }
+  if (!['llm', 'grounding', 'decision'].includes(modality)) return candidates
   return Promise.all(
     candidates.map(async (candidate) => {
       if (!candidate.usable || candidate.backend === 'cpu') return candidate

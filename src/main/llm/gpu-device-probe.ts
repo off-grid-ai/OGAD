@@ -92,3 +92,27 @@ export async function gpuDeviceAvailable(
   }
   return false
 }
+
+/** Whether a stable-diffusion.cpp build finds a GPU here. A build that cannot answer keeps its place. */
+export async function sdDeviceAvailable(
+  binaryPath: string,
+  backend: 'CUDA' | 'Vulkan',
+  platform: NodeJS.Platform,
+  inherited: NodeJS.ProcessEnv = process.env
+): Promise<boolean> {
+  try {
+    const { stdout, stderr } = await execFileAsync(binaryPath, ['--list-devices'], {
+      timeout: 30_000,
+      maxBuffer: 512 * 1024,
+      windowsHide: true,
+      env: {
+        ...inherited,
+        ...engineSpawnEnv({ platform, binDir: path.dirname(binaryPath), currentEnv: inherited })
+      }
+    })
+    return listedSdGpu(`${stdout}\n${stderr}`, backend) !== null
+  } catch (error) {
+    console.warn(`[imagegen] ${backend} device probe failed for ${binaryPath}:`, error)
+    return true
+  }
+}

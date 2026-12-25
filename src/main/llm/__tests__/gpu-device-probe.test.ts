@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   hasGpuDevice,
   listedGpuMemoryMB,
   offloadedGpuLayers,
   offloadedLayerShare,
-  listedSdGpu
+  listedSdGpu,
+  sdDeviceAvailable
 } from '../gpu-device-probe'
 
 describe('hasGpuDevice', () => {
@@ -96,5 +100,22 @@ describe('listedSdGpu', () => {
   it('names nothing for a build with no device of its own, or only a software renderer', () => {
     expect(listedSdGpu('CPU\tAMD Ryzen 9', 'CUDA')).toBeNull()
     expect(listedSdGpu('Vulkan0\tllvmpipe (LLVM 19.1.7, 256 bits)\nCPU\tx', 'Vulkan')).toBeNull()
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('sdDeviceAvailable', () => {
+  let dir = ''
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }))
+
+  it.each([
+    ['a graphics card', "printf 'Vulkan0\\tSome Card\\nCPU\\tSome Processor\\n'", true],
+    ['only the processor', "printf 'CPU\\tSome Processor\\n'", false],
+    ['only a software renderer', "printf 'Vulkan0\\tllvmpipe (LLVM 20.1)\\n'", false],
+    ['nothing, because the build cannot answer', 'exit 1', true]
+  ])('a picture engine that lists %s', async (_what, script, expected) => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-probe-'))
+    const engine = path.join(dir, 'sd-cli')
+    fs.writeFileSync(engine, `#!/bin/sh\n${script}\n`, { mode: 0o755 })
+    expect(await sdDeviceAvailable(engine, 'Vulkan', process.platform)).toBe(expected)
   })
 })
