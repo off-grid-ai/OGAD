@@ -11,7 +11,13 @@
  * the queue, so back-pressure and cancellation stay a host concern and this file stays a pure
  * text-in / vector-out service.
  */
-import { DEFAULT_EMBEDDER, embedTexts, embeddingDevice, rerankPassages } from './embeddings-core'
+import {
+  DEFAULT_EMBEDDER,
+  embedTexts,
+  embeddingDevice,
+  rerankerDevice,
+  rerankPassages
+} from './embeddings-core'
 import { configureRuntime } from './runtime-env'
 import type { OnnxDevice } from '@offgrid/models'
 import { connectHelper, type HelperPort } from './onnx-host/helper-port'
@@ -60,7 +66,11 @@ function handle(request: EmbeddingRequest): void {
           devices,
           modelReadDirectories
         )
-        port.post({ id: request.id, scores } satisfies EmbeddingResponse)
+        port.post({
+          id: request.id,
+          scores,
+          device: rerankerDevice() ?? undefined
+        } satisfies EmbeddingResponse)
         return
       }
       const vectors = await embedTexts(

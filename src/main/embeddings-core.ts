@@ -33,9 +33,15 @@ export {
  */
 const pipes = new Map<string, Promise<FeatureExtractionPipeline>>()
 let activeDevice: DeviceType | null = null
+let activeRerankerDevice: DeviceType | null = null
 
 export function embeddingDevice(): DeviceType | null {
   return activeDevice
+}
+
+/** Where the re-ranker runs: its own load may have settled on another device than the search model's. */
+export function rerankerDevice(): DeviceType | null {
+  return activeRerankerDevice
 }
 
 /** Called after serialized inference when the model is configured on demand. */
@@ -46,6 +52,7 @@ export async function disposeEmbeddingModel(): Promise<void> {
   for (const pipe of loaded) await (await pipe.catch(() => null))?.dispose()
   const reranker = rerankerLoading
   rerankerLoading = null
+  activeRerankerDevice = null
   await (await reranker?.catch(() => null))?.model.dispose()
 }
 
@@ -148,7 +155,10 @@ export async function rerankPassages(
             ...options
           }),
         embeddingDevices(devices)
-      ).then(({ runtime }) => runtime)
+      ).then(({ runtime, device }) => {
+        activeRerankerDevice = device
+        return runtime
+      })
     ]).then(([tokenizer, model]) => ({ tokenizer, model }))
     rerankerLoading.catch(() => {
       rerankerLoading = null
