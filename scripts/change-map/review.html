@@ -505,6 +505,13 @@ function shownView(s) { return s && afterIdx(s) > 0 ? view : "after"; }
 // The shots on the stage: one, or Before and After side by side.
 function panes(s) { const v = shownView(s); return v === "both" ? ["before", "after"] : [v]; }
 function fileFor(s, v) { const sh = shotOf(s, v); return platform === "android" && sh?.android ? sh.android : sh?.file; }
+// The phone a pane's shot was taken on, and the one a note was pinned on. A note from before notes
+// kept their phone counts as iPhone, the shot the page opened on then.
+function shotPlatform(s, v) { return platform === "android" && shotOf(s, v)?.android ? "android" : "ios"; }
+function notePlatform(n) {
+  const sh = versions(screenOf(n.screen)).find((x) => x.n === noteVersion(n));
+  return n.platform === "android" && sh?.android ? "android" : "ios";
+}
 function hasAndroid(s) { return versions(s).some((x) => x.android); }
 // A screen can carry a short clip for anything that moves (a bar draining, a
 // number counting, a card arriving): it plays on a loop, and a note on it keeps
@@ -529,8 +536,8 @@ function paneOf(n) {
 const players = {};    // view -> its <video>, while a clip is on the stage
 function fmt(t) { return (Math.round(t * 10) / 10).toFixed(1) + "s"; }
 function inView(id, v) {
-  const n = shotOf(screenOf(id), v)?.n;
-  return notes.filter((x) => x.screen === id && noteVersion(x) === n).sort((a, b) => a.created - b.created);
+  const s = screenOf(id), n = shotOf(s, v)?.n, p = shotPlatform(s, v);
+  return notes.filter((x) => x.screen === id && noteVersion(x) === n && notePlatform(x) === p).sort((a, b) => a.created - b.created);
 }
 function onScreen(id) {
   const s = screenOf(id);
@@ -545,6 +552,15 @@ function label(n) {
   return panes(s).length > 1 ? (v === "before" ? "B" : "A") + i : String(i);
 }
 function allOnScreen(id) { return notes.filter((n) => n.screen === id); }
+// Where a screen's notes are when none are on the shots showing: each phone and version, with its count.
+function notesElsewhere(id) {
+  const s = screenOf(id), at = new Map();
+  for (const n of allOnScreen(id)) {
+    const where = [hasAndroid(s) && (notePlatform(n) === "android" ? "Android" : "iPhone"), versions(s).length > 1 && `v${noteVersion(n)}`].filter(Boolean).join(" ") || "this screen";
+    at.set(where, (at.get(where) || 0) + 1);
+  }
+  return [...at].map(([where, count]) => `${where} (${count})`).join(", ");
+}
 function openOn(id) { return allOnScreen(id).filter((n) => !n.done).length; }
 // What a screen still needs from the reviewer: its undecided calls and its open notes.
 function openCalls(s) { return (s?.calls || []).filter((c) => !decided[c.id]); }
@@ -1039,7 +1055,10 @@ async function renderThread() {
   foldAllLabel(list);
   if (!list.length) {
     const e = document.createElement("div"); e.className = "empty";
-    e.textContent = db ? "No notes here yet. Click the screen where something should change, then write what you want." : "Notes need you signed in to claude.ai.";
+    const elsewhere = notesElsewhere(screenId());
+    e.textContent = !db ? "Notes need you signed in to claude.ai."
+      : elsewhere ? `Notes on other shots: ${elsewhere}. Pick that shot above${shownView(screenOf(screenId())) === "before" ? " and switch to After" : ""} to see them.`
+      : "No notes here yet. Click the screen where something should change, then write what you want.";
     box.append(e);
     return;
   }

@@ -1,3 +1,4 @@
+import { CONNECTOR_ABOUT, type ConnectorAbout } from '@offgrid/features'
 import { MCP_OAUTH_REDIRECT_PORT } from '../../../shared/mcp-oauth-callback'
 
 // Curated connector catalog — the "just hit Connect" gallery, tuned for tech
@@ -53,6 +54,8 @@ export interface CatalogEntry {
    * address with a copy button.
    */
   ownAppSteps?: string[]
+  /** Set when the name alone does not say what it does: the card opens a details panel. */
+  about?: ConnectorAbout
 }
 
 /** Where a connector's own app sends you back after sign-in on this computer. */
@@ -220,7 +223,8 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
     url: 'https://schedule.getchime.co/mcp',
     auth: 'oauth',
     docsUrl: 'https://schedule.getchime.co/help',
-    ready: true
+    ready: true,
+    about: CONNECTOR_ABOUT['chime-scheduler']
   },
 
   // ---------- Docs & Knowledge ----------
@@ -533,6 +537,20 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
 
   // ---------- Product & Analytics ----------
   {
+    id: 'alfred',
+    name: 'Alfred',
+    blurb: 'Playbooks to build and grow a product',
+    category: 'Product & Analytics',
+    color: '#BCA2F2',
+    letter: 'A',
+    transport: 'http',
+    url: 'https://www.wednesday.is/api/mcp',
+    auth: 'oauth',
+    docsUrl: 'https://www.wednesday.is/alfred/',
+    ready: true,
+    about: CONNECTOR_ABOUT['alfred']
+  },
+  {
     id: 'posthog',
     name: 'PostHog',
     blurb: 'Product analytics, flags',
@@ -640,7 +658,8 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
     url: 'https://www.rightsuite.co/api/mcp',
     auth: 'oauth',
     docsUrl: 'https://www.rightsuite.co/mcp',
-    ready: true
+    ready: true,
+    about: CONNECTOR_ABOUT['right-suite']
   },
 
   // ---------- Files & Storage ----------
