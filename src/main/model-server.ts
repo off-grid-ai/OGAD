@@ -2057,10 +2057,20 @@ async function handleTeamCompletion(
   proxyToLlama(req, res, bytes, Date.now() + 45_000, activity, undefined, true, release)
 }
 
-// ─── Embeddings (local MiniLM) ───────────────────────────────────────────────
-// Served by the in-app embedder (DEFAULT_EMBEDDER, all-MiniLM-L6-v2) rather than
-// proxied to llama-server, which isn't started with --embeddings. Same path every
-// in-app embedding takes (embeddings.embed).
+// ─── Embeddings ──────────────────────────────────────────────────────────────
+// Served by the in-app embedder rather than proxied to llama-server, which isn't
+// started with --embeddings. Same path every in-app embedding takes (embeddings.embed).
+// A search model on this computer answers when it is named; any other name gets the
+// default (DEFAULT_EMBEDDER, all-MiniLM-L6-v2), and the reply's `model` says which.
+async function embedderFor(named: unknown): Promise<string> {
+  if (typeof named !== 'string' || !named) return DEFAULT_EMBEDDER.model
+  const { installedEmbeddingModels } = await import('./embedding-setup-download')
+  const match = installedEmbeddingModels().find(
+    ({ id }) => id === named || id.replace(/^Xenova\//, '') === named
+  )
+  return match?.id ?? DEFAULT_EMBEDDER.model
+}
+
 async function handleEmbeddings(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -2081,21 +2091,20 @@ async function handleEmbeddings(
   }
   const run = async (): Promise<unknown> => {
     const vectors: number[][] = []
-    if (teamMode()) {
+    const model = await embedderFor(payload.model)
+    if (teamMode() && model === DEFAULT_EMBEDDER.model) {
       // Team mode: the whole input in one forward pass, ahead of background indexing.
       vectors.push(...(await embedCoalesced(inputs)))
     } else {
       // One forward pass per batch: padding to the longest input stays bounded.
       for (let i = 0; i < inputs.length; i += 32) {
-        vectors.push(
-          ...(await embeddings.embed(inputs.slice(i, i + 32), { model: DEFAULT_EMBEDDER.model }))
-        )
+        vectors.push(...(await embeddings.embed(inputs.slice(i, i + 32), { model })))
       }
     }
     return {
       object: 'list',
       data: vectors.map((embedding, index) => ({ object: 'embedding', index, embedding })),
-      model: DEFAULT_EMBEDDER.model.replace(/^Xenova\//, ''),
+      model: model.replace(/^Xenova\//, ''),
       usage: { prompt_tokens: 0, total_tokens: 0 }
     }
   }
