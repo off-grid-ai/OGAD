@@ -23,9 +23,11 @@ const raw = { gzip: false, brotli: false }
 const CATALOG = 'out/renderer/assets/desktop-*.js'
 
 export default [
-  { name: 'main: entry', path: 'out/main/index.js', limit: '2770 kB', ...raw },
+  // 2770 → 2900 and 5300 → 5450 kB, 25 Dec 2026: one API for every engine (/v1/run: picking the engine and chip,
+  // starting the engine program, naming what ran). It adds about 90 kB; both limits were nearly used up.
+  { name: 'main: entry', path: 'out/main/index.js', limit: '2900 kB', ...raw },
   // 5150 → 5300 kB, 9 Dec 2026: files and terminal (sandbox, file operations, command runner) in main.
-  { name: 'main: everything', path: 'out/main/**/*.js', limit: '5300 kB', ...raw },
+  { name: 'main: everything', path: 'out/main/**/*.js', limit: '5450 kB', ...raw },
   // 63 kB: the voice offer bridge (59 kB) plus the files and terminal bridge (window.api.workspace, +4 kB).
   { name: 'preload', path: 'out/preload/*.js', limit: '63 kB', ...raw },
   { name: 'renderer: first load (entry JS)', path: rendererEntry, limit: '17460 kB', ...raw },
