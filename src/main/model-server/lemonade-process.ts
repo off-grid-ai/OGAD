@@ -95,7 +95,7 @@ type ExtraEngine = keyof typeof EXTRA_ENGINES | 'mlx'
  *  to start a program built for a newer one, so on an older Mac the engine is not offered. */
 const FIRST_DARWIN: Partial<Record<ExtraEngine, number>> = {
   onnxruntime: 23,
-  mlx: 23,
+  mlx: 24,
   executorch: 24,
   anemll: 24
 }

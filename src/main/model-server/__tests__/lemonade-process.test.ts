@@ -133,8 +133,8 @@ describe('models our core has no form of', () => {
         startsOnThisSystem(recipe, 'darwin', release)
       )
     expect(on('22.6.0')).toEqual(['llamacpp', 'litert'])
-    expect(on('23.0.0')).toEqual(['llamacpp', 'litert', 'onnxruntime', 'mlx'])
-    expect(on('25.5.0')).toHaveLength(6)
+    expect(on('23.0.0')).toEqual(['llamacpp', 'litert', 'onnxruntime'])
+    expect(on('24.0.0')).toHaveLength(6)
     // Linux and Windows count their versions differently
     expect(startsOnThisSystem('executorch', 'linux', '6.8.0')).toBe(true)
     expect(startsOnThisSystem('onnxruntime', 'win32', '10.0.26100')).toBe(true)
