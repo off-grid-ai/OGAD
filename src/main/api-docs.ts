@@ -23,11 +23,11 @@ TEXT -> SPEECH (TTS)  POST ${b}/v1/audio/speech        {input, voice?}  -> audio
   voices              GET  ${b}/v1/audio/voices
 TEXT -> VIDEO (Pro)   POST ${b}/v1/videos             OpenAI video API: {model?, prompt, seconds?, size?, input_reference?} (+ Off Grid: negative_prompt, steps, guidance, seed, fps, frames, consent, client_job_id) -> Video object
   models + limits     GET ${b}/v1/videos/models
-  status              GET ${b}/v1/videos/:id
+  status              GET ${b}/v1/videos/:id       (completed: ran_on = {runtime, device, fallback_from = [{runtime, device, reason}]} for each engine step that failed first)
   download            GET ${b}/v1/videos/:id/content -> video/mp4 (?variant=thumbnail -> image/png)
   stop                DELETE ${b}/v1/videos/:id
 STORY -> FILM (Pro)   POST ${b}/v1/stories            {story, characters?, photos?, init_images?, quality?, schedule?} -> 202 job
-  status              GET ${b}/v1/stories/:id      (done: content_url, model, fallback_from = [{model, reason}] when another model made it)
+  status              GET ${b}/v1/stories/:id      (done: content_url, model, fallback_from = [{model, reason}] when another model made it, ran_on as for videos)
   download            GET ${b}/v1/stories/:id/content -> video/mp4 (captions: /captions -> text/vtt)
   stop                POST ${b}/v1/stories/:id/cancel
   Without Pro both answer 402 pro_required; an unsafe request answers 422 safety_refused.
@@ -676,7 +676,7 @@ Models swap in/out (Apple Silicon unified memory): image generation pauses the L
           responses: {
             '200': {
               description:
-                'Story with status and progress; when done, the model that made the film and fallback_from ([{model, reason}]) if it was not the model in use'
+                'Story with status and progress; when done, the model that made the film and fallback_from ([{model, reason}]) if it was not the model in use, and ran_on: where the engine made the clips and each engine step that failed first'
             },
             default: errorResponse
           }
