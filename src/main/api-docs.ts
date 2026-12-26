@@ -27,7 +27,7 @@ TEXT -> VIDEO (Pro)   POST ${b}/v1/videos             OpenAI video API: {model?,
   download            GET ${b}/v1/videos/:id/content -> video/mp4 (?variant=thumbnail -> image/png)
   stop                DELETE ${b}/v1/videos/:id
 STORY -> FILM (Pro)   POST ${b}/v1/stories            {story, characters?, photos?, init_images?, quality?, schedule?} -> 202 job
-  status              GET ${b}/v1/stories/:id
+  status              GET ${b}/v1/stories/:id      (done: content_url, model, fallback_from = [{model, reason}] when another model made it)
   download            GET ${b}/v1/stories/:id/content -> video/mp4 (captions: /captions -> text/vtt)
   stop                POST ${b}/v1/stories/:id/cancel
   Without Pro both answer 402 pro_required; an unsafe request answers 422 safety_refused.
@@ -673,7 +673,13 @@ Models swap in/out (Apple Silicon unified memory): image generation pauses the L
           tags: ['Videos'],
           summary: 'Story status, per-shot progress and estimate',
           parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
-          responses: { '200': { description: 'Story with status and progress' }, default: errorResponse }
+          responses: {
+            '200': {
+              description:
+                'Story with status and progress; when done, the model that made the film and fallback_from ([{model, reason}]) if it was not the model in use'
+            },
+            default: errorResponse
+          }
         }
       },
       '/v1/stories/{id}/content': {
