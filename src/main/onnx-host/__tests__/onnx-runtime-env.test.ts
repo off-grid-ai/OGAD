@@ -8,7 +8,7 @@ import path from 'node:path'
 import { configureRuntime } from '../../runtime-env'
 import { installedOnnxCudaDir, onnxHelperEnv } from '../onnx-runtime-env'
 import { onnxCudaVerified } from '../onnx-cuda-verified'
-import { probeOnnxCuda } from '../onnx-cuda-probe'
+import { probeOnnxCuda, probeOwed } from '../onnx-cuda-probe'
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-onnx-env-'))
 const SHA = 'ab'.repeat(32)
@@ -140,6 +140,27 @@ describe('helper environment', () => {
       JSON.stringify({ packRoot: '/elsewhere', driver: null, at: new Date().toISOString() })
     )
     expect(onnxCudaVerified().usable).toBe(false)
+  })
+
+  it('owes the CUDA check until it ran for this pack, and names a failed check as failed', () => {
+    runOn('linux')
+    manifest('linux')
+    installPack('linux')
+    expect(probeOwed()).toBe(false)
+
+    runOn('win32')
+    manifest('win32')
+    const pack = installPack('win32')
+    expect(probeOwed()).toBe(true)
+
+    const record = JSON.stringify({ packRoot: pack, driver: null, at: new Date().toISOString() })
+    fs.writeFileSync(path.join(pack, 'onnx-cuda-failed.json'), record)
+    expect(probeOwed()).toBe(false)
+    expect(onnxCudaVerified()).toEqual({ usable: false, reason: { code: 'probe-failed' } })
+
+    fs.writeFileSync(path.join(pack, 'onnx-cuda-verified.json'), record)
+    expect(probeOwed()).toBe(false)
+    expect(onnxCudaVerified()).toEqual({ usable: true })
   })
 
   it('says why CUDA voice and search are unavailable', async () => {

@@ -37,5 +37,8 @@ export function onnxCudaVerified(): { usable: boolean; reason?: BackendReason } 
   const root = packRoot()
   if (!root) return { usable: false, reason: { code: 'needs-pack' } }
   if (matches(readRecord(path.join(root, 'onnx-cuda-verified.json')), root)) return { usable: true }
+  // A check that failed for this pack and driver is a failure, not a check still to come.
+  if (matches(readRecord(path.join(root, 'onnx-cuda-failed.json')), root))
+    return { usable: false, reason: { code: 'probe-failed' } }
   return { usable: false, reason: { code: 'not-verified' } }
 }
