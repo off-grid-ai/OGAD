@@ -29,6 +29,12 @@ export function withRequestBackendPreference<T>(
   return requestPreference.run({ modality, preference }, fn)
 }
 
+/** The backend this request asked for (a /v1/run plan or pin), or undefined outside one. */
+export function requestBackendPreference(modality: BackendModality): BackendPreference | undefined {
+  const scoped = requestPreference.getStore()
+  return scoped?.modality === modality ? scoped.preference : undefined
+}
+
 export function getBackendPreference(modality: BackendModality): BackendPreference {
   const scoped = requestPreference.getStore()
   if (scoped?.modality === modality) return scoped.preference

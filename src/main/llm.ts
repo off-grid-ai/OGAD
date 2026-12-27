@@ -104,11 +104,11 @@ import { modalityQueue } from './modality-queue/queue'
 import { engineSpawnEnv } from './llm/spawn-env'
 import { gpuDeviceAvailable, offloadedLayerShare, probedGpuMemoryMB } from './llm/gpu-device-probe'
 import { shouldAutoRecover } from './llm/crash-policy'
-import { engineCandidates, nativeLadder, type NativeStep } from './backend-facts'
+import { engineCandidates, nativeLadder, runsOffLadder, type NativeStep } from './backend-facts'
 import { ogaiEPackDir, ogaiEServerPath } from './ogai-e'
 import { modelStartupQuietLimit, startupStalled } from './llm/startup-timeout'
 import { waitForEngineResumeHealth } from './engine-resume-health'
-import { getBackendPreference } from './backend-preferences'
+import { getBackendPreference, requestBackendPreference } from './backend-preferences'
 import { streamCompletion, type StreamResult } from './llm/stream'
 import type { AssembledToolCall } from './llm/sse-stream'
 import {
@@ -3067,6 +3067,15 @@ export class LLMService {
   /** Which installed engine the loaded server came from. */
   build(): string | undefined {
     return this.engineBuild
+  }
+
+  /** A request that asked for a device (a /v1/run plan or pin) finds the server on another one its ladder
+   *  does not start with: an NPU request loaded it on the NPU, and the next request without a device belongs
+   *  on the GPU. Only a request's own preference moves the server, so the saved setting never restarts it. */
+  async offRequestedBackend(): Promise<boolean> {
+    const asked = requestBackendPreference('llm')
+    if (!asked || !this.isReady() || this.usesRemoteTextModel() || ogaiEPackDir(this.modelPath)) return false
+    return runsOffLadder(this.currentBackend, await nativeLadder('llm', undefined, asked))
   }
 
   gpuBackend(): NativeBackend | undefined {

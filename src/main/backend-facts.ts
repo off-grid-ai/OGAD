@@ -227,6 +227,13 @@ export interface NativeStep {
   reason?: BackendReason
 }
 
+/** The running backend is not the first step of the ladder a request planned. */
+export function runsOffLadder(running: NativeBackend | undefined, ladder: NativeStep[]): boolean {
+  const first = ladder[0]
+  if (!running || !first) return false
+  return (first.cpuOnly ? 'cpu' : first.backend) !== running
+}
+
 export async function nativeLadder(
   modality: BackendModality,
   binaryName?: string,
