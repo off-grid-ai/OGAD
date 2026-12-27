@@ -119,9 +119,11 @@ jobs:
       - name: Build (typecheck + bundle)
         run: npm run build
 
-      - name: Package the Windows arm64 web installer (unsigned)
+      # One offline installer: no CUDA payload here, and electron-builder's nsis-web template has no
+      # arm64-only branch (it falls through to the 32-bit package name and NSIS fails the build).
+      - name: Package the Windows arm64 installer (unsigned)
         shell: bash
-        run: npx electron-builder --win --arm64 --publish never '-c.nsisWeb.artifactName=${name}-${version}-arm64-setup.${ext}'
+        run: npx electron-builder --win nsis --arm64 --publish never '-c.nsis.artifactName=${name}-${version}-arm64-setup.${ext}'
 
       - name: Verify every Windows binary finds its DLLs on a clean install
         shell: bash
@@ -132,8 +134,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: off-grid-ai-windows-arm64
-          path: |
-            dist/nsis-web/*.exe
-            dist/nsis-web/*.7z
+          path: dist/*-arm64-setup.exe
           if-no-files-found: error
           compression-level: 0
