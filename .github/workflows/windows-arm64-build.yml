@@ -60,7 +60,7 @@ jobs:
       - name: Give npm a node-gyp that finds Visual Studio 2026
         shell: pwsh
         run: |
-          $npmGyp = Join-Path (npm root -g) 'npm\node_modules\node-gyp'
+          $npmGyp = Join-Path (Split-Path (Get-Command node).Source) 'node_modules\npm\node_modules\node-gyp'
           $tmp = Join-Path $env:RUNNER_TEMP 'node-gyp-12'
           npm install --prefix $tmp node-gyp@12.4.0 --no-audit --no-fund
           Remove-Item -Recurse -Force $npmGyp
