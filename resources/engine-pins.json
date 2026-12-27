@@ -16,6 +16,14 @@
     },
     "minApp": "0.0.66"
   },
+  "llamaOpenvino": {
+    "repo": "ggml-org/llama.cpp",
+    "ref": "b13718",
+    "openvino": "2026.5.1",
+    "sha256": {
+      "win-x64": "4fcf19022dad083e5238429b450640f686bd13a6651ab1f1c36067f3da4bc80a"
+    }
+  },
   "sd": {
     "repo": "leejet/stable-diffusion.cpp",
     "ref": "master-1127-79dc7ca",

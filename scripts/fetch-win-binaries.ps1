@@ -125,7 +125,7 @@ if ($LlamaRef -ne $DefaultLlamaRef) {
   }
   $LlamaHashes = $overrideHashes
 }
-Write-Host "== llama.cpp (pinned $LlamaRef): CUDA + Vulkan + CPU =="
+Write-Host "== llama.cpp (pinned $LlamaRef): CUDA + Vulkan + CPU, OpenVINO $($Pins.llamaOpenvino.ref) =="
 if ($IncludeCuda) {
   $x = Expand-Asset $Pins.llama.repo '^llama-.+-bin-win-cuda-12\.4-x64\.zip$' $LlamaRef $LlamaHashes.cuda
   Copy-Runtime $x 'llama-cuda' | Out-Null
@@ -136,6 +136,18 @@ $x = Expand-Asset $Pins.llama.repo 'bin-win-vulkan-x64\.zip$' $LlamaRef $LlamaHa
 Copy-Runtime $x 'llama' | Out-Null
 $x = Expand-Asset $Pins.llama.repo 'bin-win-cpu-x64\.zip$' $LlamaRef $LlamaHashes.cpu
 Copy-Runtime $x 'llama-cpu' | Out-Null
+
+# bin/llama-openvino <- upstream's OpenVINO build of llama.cpp, run on the Intel NPU (GGML_OPENVINO_DEVICE=NPU,
+# spawn-env.ts). It carries its own OpenVINO runtime, NPU/GPU/CPU plugins, cache.json and licences, so the folder is
+# kept whole rather than flattened. Pinned by tag and hash in engine-pins.json (llamaOpenvino).
+$Ov = $Pins.llamaOpenvino
+$x = Expand-Asset $Ov.repo "^llama-$($Ov.ref)-bin-win-openvino-.+-x64\.zip$" $Ov.ref $Ov.sha256.'win-x64'
+$ovDest = Join-Path $bin 'llama-openvino'
+New-Item -ItemType Directory -Force -Path $ovDest | Out-Null
+$ovRoot = Get-ChildItem -Path $x -Recurse -Filter 'llama-server.exe' | Select-Object -First 1 | ForEach-Object { $_.DirectoryName }
+if (-not $ovRoot) { throw "llama-server.exe missing from the OpenVINO build $($Ov.ref)" }
+Get-ChildItem -Path $ovRoot -Force | Where-Object { $_.Name -notlike '*_debug.dll' } |
+  Copy-Item -Destination $ovDest -Recurse -Force
 
 # --- whisper.cpp (whisper-cli.exe + DLLs): CUDA GPU + CPU fallback -----------
 # The newest semantic release can have no binary assets. Pin the current build
