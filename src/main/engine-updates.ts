@@ -374,7 +374,11 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
           .reduce((sum, file) => sum + file.size, 0)
         phase = 'downloading'
         publish()
-        for (const release of pending) await install(release)
+        for (const release of pending) {
+          await install(release)
+          // A smoke-tested engine serves the next request now, not after the rest of the batch.
+          process.env.OFFGRID_ENGINE_ROOTS = activeRoots().join(path.delimiter)
+        }
       }
       // Every file now lives in an installed engine folder, which the next update reuses, so the
       // download cache is only worth keeping while an install is unfinished.
