@@ -29,6 +29,7 @@ import {
 } from '../shared/engine-updates'
 import type { PerformancePackAsset } from '../shared/performance-pack'
 import { engineSpawnEnv } from './llm/spawn-env'
+import { WINDOWS_DLL_MISSING_REASON, windowsDllMissingExit } from './llama-error'
 
 const execFileAsync = promisify(execFile)
 const FIRST_CHECK_DELAY_MS = 60_000
@@ -56,6 +57,43 @@ export interface EngineUpdaterDeps {
   fileUrl?: (sha256: string) => string
   publicKey?: string
   fileIdleTimeoutMs?: number
+  /** Windows: a folder holding the Microsoft Visual C++ runtime DLLs this app ships beside its own
+   *  engines, for a downloaded engine that came without them. */
+  vcRuntimeDir?: () => string | null
+}
+
+/** The Microsoft Visual C++ runtime DLLs a Windows engine loads (the set the build copies). */
+const VC_RUNTIME_DLL = /^(msvcp140(_\w+)?|vcruntime140(_1)?|concrt140|vcomp140)\.dll$/i
+
+/**
+ * Windows: give each folder of a staged engine that holds a program, but not the Microsoft Visual
+ * C++ runtime, the runtime DLLs from `vcRuntimeDir`. Without them Windows stops the program at once
+ * (0xC0000135) unless the redistributable happens to be installed. Returns the folders supplied.
+ */
+export function supplyVcRuntime(
+  staging: string,
+  files: readonly { path: string }[],
+  vcRuntimeDir: string | null
+): string[] {
+  if (!vcRuntimeDir || !fs.existsSync(vcRuntimeDir)) return []
+  const runtime = fs.readdirSync(vcRuntimeDir).filter((name) => VC_RUNTIME_DLL.test(name))
+  if (!runtime.length) return []
+  const folders = new Set(
+    files
+      .filter((file) => /\.exe$/i.test(file.path))
+      .map((file) => path.posix.dirname(file.path))
+  )
+  const supplied: string[] = []
+  for (const folder of folders) {
+    const dir = path.join(staging, ...folder.split('/'))
+    const present = new Set(fs.readdirSync(dir).map((name) => name.toLowerCase()))
+    if (present.has('vcruntime140.dll')) continue
+    for (const name of runtime)
+      if (!present.has(name.toLowerCase()))
+        fs.copyFileSync(path.join(vcRuntimeDir, name), path.join(dir, name))
+    supplied.push(folder)
+  }
+  return supplied
 }
 
 interface InstalledEngines {
@@ -283,7 +321,12 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
         windowsHide: true
       })
     } catch (err) {
-      const detail = err instanceof Error ? err.message.split('\n')[0] : String(err)
+      const code = (err as { code?: unknown } | null)?.code
+      const detail = windowsDllMissingExit(typeof code === 'number' ? code : null)
+        ? WINDOWS_DLL_MISSING_REASON
+        : err instanceof Error
+          ? err.message.split('\n')[0]
+          : String(err)
       throw new Error(`The new ${release.id} engine did not start: ${detail}`)
     }
   }
@@ -312,6 +355,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
         await fs.promises.symlink(link.target, destination)
       }
     }
+    if (platform === 'win32') supplyVcRuntime(staging, release.files, deps.vcRuntimeDir?.() ?? null)
     try {
       await smokeTest(staging, release)
     } catch (err) {

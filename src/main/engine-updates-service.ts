@@ -1,9 +1,11 @@
 // The app's one engine updater, wired to the real settings, data folder and GPU check.
+import fs from 'node:fs'
+import path from 'node:path'
 import { app } from 'electron'
 import { createEngineUpdater } from './engine-updates'
 import { getSetting, saveSetting } from './database'
 import { offerPerformancePack } from './performance-pack'
-import { dataDir } from './runtime-env'
+import { binRoots, dataDir } from './runtime-env'
 import { storeAllowsDownloadedEngines, storeDistribution } from './store-distribution'
 import { hasLinuxNvidiaDriver, hasWindowsNvidiaDriver } from './transcription/whisper-runtime'
 
@@ -23,5 +25,10 @@ export const engineUpdater = createEngineUpdater({
       ? hasWindowsNvidiaDriver()
       : process.platform === 'linux' && hasLinuxNvidiaDriver(),
   packBin: () => process.env.OFFGRID_PERFORMANCE_PACK_BIN ?? null,
+  // The app's own llama folder carries the Visual C++ runtime (scripts/fetch-win-binaries.ps1).
+  vcRuntimeDir: () =>
+    binRoots()
+      .map((root) => path.join(root, 'llama'))
+      .find((dir) => fs.existsSync(path.join(dir, 'VCRUNTIME140.dll'))) ?? null,
   onPerformancePack: offerPerformancePack
 })
