@@ -54,6 +54,9 @@ export interface QueueRequest {
   preemptible?: boolean
   /** Told, while the job waits, how many jobs run or will run before it. */
   onWait?: (ahead: number) => void
+  /** True once nobody waits for this job's result (its client left). If it still holds its slot
+   *  `stallMs` after that while other jobs wait, the queue logs it and starts the next one. */
+  abandoned?: () => boolean
 }
 
 // The two standard heavy jobs, defined once instead of spelled out at every
@@ -111,6 +114,9 @@ export function backgroundJob(label: string): QueueRequest {
   return { tier: 3, label, uses: { id: 'llm' }, evicts: ['image'], preemptible: true }
 }
 
+/** How long a job whose caller left may keep its slot while others wait (see `abandoned`). */
+export const STALL_MS = 30_000
+
 /** Why a preempted job's model request was aborted. */
 class PreemptedError extends Error {
   constructor(readonly by: string) {
@@ -143,6 +149,10 @@ interface RunningEntry {
   /** Set when foreground work stopped this job: it runs again instead of failing. */
   preempted?: boolean
   startedAt: number
+  /** The request this job runs for (see `abandoned`). */
+  request: QueueRequest
+  /** When the stall check first saw this job abandoned. */
+  abandonedAt?: number
 }
 
 /** What a running job's async context carries: the signal that stops a preemptible one. */
@@ -172,10 +182,14 @@ export class ModalityQueue {
   private holdCounter = 0
   private graceTimer: ReturnType<typeof setTimeout> | null = null
   private readonly foregroundGraceMs: number
+  private readonly stallMs: number
+  private stallTimer: ReturnType<typeof setInterval> | null = null
 
-  /** `foregroundGraceMs`: how long tier 3 waits after a tier-1/2 job ends. 0 = no wait. */
-  constructor(options: { foregroundGraceMs?: number } = {}) {
+  /** `foregroundGraceMs`: how long tier 3 waits after a tier-1/2 job ends. 0 = no wait.
+   *  `stallMs`: how long an abandoned job may hold its slot while others wait. */
+  constructor(options: { foregroundGraceMs?: number; stallMs?: number } = {}) {
     this.foregroundGraceMs = options.foregroundGraceMs ?? 0
+    this.stallMs = options.stallMs ?? STALL_MS
   }
   // Tracks whether the current async context is already executing inside a running
   // job, so a nested run() (sub-work of that job) runs INLINE instead of deadlocking.
@@ -387,6 +401,7 @@ export class ModalityQueue {
       )
       return { done: false }
     } finally {
+      // The stall check may have freed this slot already (and emptied `entry.evicted`).
       this.running.delete(job.id)
       if (job.tier !== 3) this.holdBackground()
       // Let what this job evicted load again on its own next use. Nothing reloads here: a model
@@ -449,9 +464,52 @@ export class ModalityQueue {
     this.graceTimer.unref()
   }
 
+  /** While jobs wait behind an abandoned job, check it now and then; see `releaseStalled`. */
+  private watchStalls(): void {
+    const watch =
+      this.waiting.length > 0 && [...this.running.values()].some((e) => e.request.abandoned)
+    if (!watch) {
+      if (this.stallTimer) clearInterval(this.stallTimer)
+      this.stallTimer = null
+      return
+    }
+    if (this.stallTimer) return
+    this.stallTimer = setInterval(
+      () => this.releaseStalled(),
+      Math.max(10, Math.min(5000, this.stallMs / 4))
+    )
+    this.stallTimer.unref()
+  }
+
+  /** Safety net: a job whose caller left that still holds its slot `stallMs` later while others
+   *  wait has lost its way out (seen on 4.1.1: one left the queue wedged until a restart). Log it,
+   *  free its slot and what it evicted, and start the next job. Its own end later changes nothing. */
+  private releaseStalled(): void {
+    const now = Date.now()
+    for (const [id, entry] of this.running) {
+      if (!entry.request.abandoned?.()) continue
+      entry.abandonedAt ??= now
+      if (this.waiting.length === 0 || now - entry.abandonedAt < this.stallMs) continue
+      console.warn(
+        `[ModalityQueue] '${entry.job.label}' held its slot ${now - entry.abandonedAt} ms after its caller left, with ${this.waiting.length} waiting; starting the next job`
+      )
+      this.running.delete(id)
+      const evicted = entry.evicted
+      entry.evicted = []
+      for (const evictedId of evicted) {
+        void Promise.resolve()
+          .then(() => this.evictables.get(evictedId)?.recover?.())
+          .catch((err) => console.error(`[ModalityQueue] release '${evictedId}' failed:`, err))
+      }
+    }
+    this.emitChange()
+    this.pump()
+  }
+
   /** Move any admissible waiter into the running set (evicting first). Called
    *  whenever the running set changes. */
   private pump(): void {
+    this.watchStalls()
     this.preemptBackground()
     // Admit greedily: tier-1 can coexist with a running tier-2, so more than one
     // waiter may become admissible on a single change.
@@ -472,6 +530,7 @@ export class ModalityQueue {
         ...(waiter.request.uses ? { uses: waiter.request.uses.id } : {}),
         evicted: [],
         startedAt: Date.now(),
+        request: waiter.request,
         ...(waiter.request.preemptible ? { controller: new AbortController() } : {})
       }
       this.running.set(waiter.job.id, entry)

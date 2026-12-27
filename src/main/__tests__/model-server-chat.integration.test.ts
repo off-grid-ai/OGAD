@@ -508,6 +508,51 @@ describe('model gateway chat streaming', () => {
     expect(rest).toContain('data: [DONE]')
   })
 
+  it('lets the next request run when a waiting client disconnects (4.1.1 wedge)', async () => {
+    const chat = (content: string, stream: boolean, signal?: AbortSignal): Promise<Response> =>
+      fetch(`http://127.0.0.1:${gatewayPort}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'active', stream, messages: [{ role: 'user', content }] }),
+        signal
+      })
+    const askedFor = (content: string): boolean =>
+      JSON.stringify(upstreamRequest?.messages ?? '').includes(content)
+    const until = async (done: () => boolean): Promise<void> => {
+      const deadline = Date.now() + 5_000
+      while (!done()) {
+        if (Date.now() > deadline) throw new Error('timed out')
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      }
+    }
+    const drain = async (response: Response): Promise<string> => {
+      const reader = response.body!.getReader()
+      let text = ''
+      for (;;) {
+        const chunk = await reader.read()
+        if (chunk.done) return text
+        text += new TextDecoder().decode(chunk.value)
+      }
+    }
+
+    const running = await chat('running one', true)
+    await until(() => askedFor('running one'))
+    // The first waiter leaves before its turn: one non-streaming, as the field client sent.
+    const leaving = new AbortController()
+    const left = chat('waiting one that leaves', false, leaving.signal).catch(() => null)
+    const next = chat('waiting one that stays', true)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    leaving.abort()
+    await left
+
+    releaseUpstream?.()
+    expect(await drain(running)).toContain('data: [DONE]')
+    await until(() => askedFor('waiting one that stays'))
+    expect(askedFor('waiting one that leaves')).toBe(false)
+    releaseUpstream?.()
+    expect(await drain(await next)).toContain('"content":" second"')
+  })
+
   it('does not forward redirects or arbitrary headers from the model process', async () => {
     const response = await fetch(`http://127.0.0.1:${gatewayPort}/v1/chat/completions`, {
       method: 'POST',

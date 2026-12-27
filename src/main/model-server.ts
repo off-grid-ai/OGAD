@@ -1547,127 +1547,144 @@ async function handleChat(
     body.stream === true && !parseRemoteVisionModelId(requestedModel) && !isAsync(req, body)
       ? openEarlyStream(res, rid)
       : null
-  res.once('close', () => early?.stop())
-  const job = early
-    ? {
-        ...CHAT_JOB,
-        onWait: (ahead: number) => {
-          if (ahead > 0) early.status('queued', { ahead })
-        }
-      }
-    : CHAT_JOB
-  await modalityQueue
-    .run(job, async () => {
-      const requested = requestedModel
-      if (!parseRemoteVisionModelId(requested)) {
-        const { getCatalog, listInstalled, loadLocalChatModelForRequest, displayModelName } =
-          await import('./models-manager')
-        const installed = await listInstalled()
-        const catalog = (await getCatalog()).models as {
-          id: string
-          kind: string
-          remoteServerId?: string
-        }[]
-        const selected =
-          !!requested &&
-          catalog.some(
-            (model) =>
-              model.id === requested &&
-              !model.remoteServerId &&
-              (model.kind === 'text' || model.kind === 'vision') &&
-              installed.includes(model.id)
-          )
-        // A name the catalog does not know ("active", or whatever an OpenAI client sends) is answered by
-        // this Mac's chat model, as llama-server ignores it. It must load that model as an unnamed request
-        // does: after an image job evicted it, forwarding to the stopped server retried for 45s and failed.
-        const unknownName = !!requested && !catalog.some((model) => model.id === requested)
-        if (selected && llm.activeModelInfo()?.id !== requested) {
-          early?.status('loading', { model: displayModelName(requested) ?? requested })
-          const result = await loadLocalChatModelForRequest(requested)
-          if (!result.success) {
-            json(res, 400, errBody(result.error ?? 'Model could not be selected.'))
-            return
+  // A client that leaves gives up its place: while it waits it leaves the queue, and once its
+  // turn comes (or a model switch for it ends) the job returns at once and frees the slot. The
+  // proxy below waited for this response's 'close', which had already fired for a client gone
+  // before its turn, so the slot was never released and every later request waited (4.1.1).
+  const gone = new AbortController()
+  res.once('close', () => {
+    early?.stop()
+    if (!res.writableEnded) gone.abort(new Error('The client disconnected.'))
+  })
+  const job = {
+    ...CHAT_JOB,
+    ...(early
+      ? {
+          onWait: (ahead: number) => {
+            if (ahead > 0) early.status('queued', { ahead })
           }
         }
-        // A request that names no model takes this Mac's chat model, loaded if it is not yet.
-        if ((selected || !requested || unknownName) && llm.modelsExist()) {
-          const active = llm.activeModelInfo()?.id
-          if (!llm.isReady() && active)
-            early?.status('loading', { model: displayModelName(active) ?? active })
-          await llm.init()
+      : {}),
+    abandoned: () => gone.signal.aborted
+  }
+  await modalityQueue
+    .run(
+      job,
+      async () => {
+        const requested = requestedModel
+        if (!parseRemoteVisionModelId(requested)) {
+          const { getCatalog, listInstalled, loadLocalChatModelForRequest, displayModelName } =
+            await import('./models-manager')
+          const installed = await listInstalled()
+          const catalog = (await getCatalog()).models as {
+            id: string
+            kind: string
+            remoteServerId?: string
+          }[]
+          const selected =
+            !!requested &&
+            catalog.some(
+              (model) =>
+                model.id === requested &&
+                !model.remoteServerId &&
+                (model.kind === 'text' || model.kind === 'vision') &&
+                installed.includes(model.id)
+            )
+          // A name the catalog does not know ("active", or whatever an OpenAI client sends) is answered by
+          // this Mac's chat model, as llama-server ignores it. It must load that model as an unnamed request
+          // does: after an image job evicted it, forwarding to the stopped server retried for 45s and failed.
+          const unknownName = !!requested && !catalog.some((model) => model.id === requested)
+          if (selected && llm.activeModelInfo()?.id !== requested) {
+            early?.status('loading', { model: displayModelName(requested) ?? requested })
+            const result = await loadLocalChatModelForRequest(requested)
+            if (!result.success) {
+              json(res, 400, errBody(result.error ?? 'Model could not be selected.'))
+              return
+            }
+          }
+          // A request that names no model takes this Mac's chat model, loaded if it is not yet.
+          if ((selected || !requested || unknownName) && llm.modelsExist()) {
+            const active = llm.activeModelInfo()?.id
+            if (!llm.isReady() && active)
+              early?.status('loading', { model: displayModelName(active) ?? active })
+            await llm.init()
+          }
+          if (gone.signal.aborted) return
+          reportFallbackModel(res, early, requested)
         }
-        reportFallbackModel(res, early, requested)
-      }
-      try {
-        if (await prepareChatBody(body, () => llm.currentThinkingDialect))
-          forward = Buffer.from(JSON.stringify(body))
-      } catch {
-        // Image fetch failed — forward the original valid request unchanged so the
-        // model process can return its own stable input error.
-      }
+        try {
+          if (await prepareChatBody(body, () => llm.currentThinkingDialect))
+            forward = Buffer.from(JSON.stringify(body))
+        } catch {
+          // Image fetch failed — forward the original valid request unchanged so the
+          // model process can return its own stable input error.
+        }
 
-      // A paired Mobile sends the stable remote inventory id advertised by Desktop.
-      // Route that id through the configured remote server instead of llama-server.
-      if (!res.headersSent) res.setHeader('X-Request-Id', rid)
-      const activity = new AIRequestHandle({
-        modality: 'text',
-        source: 'API chat',
-        model: typeof body.model === 'string' ? body.model : undefined,
-        request: body
-      })
-      activity.update({ effectiveRequest: body, backend: llm.activeAccelerator() ?? 'Unknown' })
-      if (proxyToSelectedRemote(res, body, activity)) return
-      const takeover = llm.takeover()
-      const build = llm.build()
-      activity.update({
-        metrics: { ...(takeover ? { takeover } : {}), ...(build ? { build } : {}) }
-      })
+        // A paired Mobile sends the stable remote inventory id advertised by Desktop.
+        // Route that id through the configured remote server instead of llama-server.
+        if (!res.headersSent) res.setHeader('X-Request-Id', rid)
+        const activity = new AIRequestHandle({
+          modality: 'text',
+          source: 'API chat',
+          model: typeof body.model === 'string' ? body.model : undefined,
+          request: body
+        })
+        activity.update({ effectiveRequest: body, backend: llm.activeAccelerator() ?? 'Unknown' })
+        if (proxyToSelectedRemote(res, body, activity)) return
+        const takeover = llm.takeover()
+        const build = llm.build()
+        activity.update({
+          metrics: { ...(takeover ? { takeover } : {}), ...(build ? { build } : {}) }
+        })
 
-      // Async chat: run a non-streaming completion in the background and poll for it.
-      if (isAsync(req, body)) {
-        const inlined = body
-        let completion: Promise<unknown> | undefined
-        await serve(
-          res,
-          rid,
-          'chat',
-          '/v1/chat/completions',
-          true,
-          () =>
-            (completion = (async () => {
-              try {
-                const result = await callLlamaJson(inlined, Date.now() + 45_000)
-                activity.finish(result)
-                return result
-              } catch (error) {
-                activity.finish(undefined, error)
-                throw error
-              }
-            })()),
-          () => {}
-        )
-        await completion?.catch(() => {})
-        return
-      }
+        // Async chat: run a non-streaming completion in the background and poll for it.
+        if (isAsync(req, body)) {
+          const inlined = body
+          let completion: Promise<unknown> | undefined
+          await serve(
+            res,
+            rid,
+            'chat',
+            '/v1/chat/completions',
+            true,
+            () =>
+              (completion = (async () => {
+                try {
+                  const result = await callLlamaJson(inlined, Date.now() + 45_000)
+                  activity.finish(result)
+                  return result
+                } catch (error) {
+                  activity.finish(undefined, error)
+                  throw error
+                }
+              })()),
+            () => {}
+          )
+          await completion?.catch(() => {})
+          return
+        }
 
-      // Sync: stream straight through. Retry for up to 45s if llama-server is mid-reload
-      // (e.g. just after an image generation freed and is respawning it, ~16s).
-      await new Promise<void>((resolve) => {
-        res.once('close', resolve)
-        res.once('finish', resolve)
-        proxyToLlama(
-          req,
-          res,
-          forward,
-          Date.now() + 45_000,
-          activity,
-          undefined,
-          false,
-          undefined,
-          early
-        )
-      })
-    })
+        // Sync: stream straight through. Retry for up to 45s if llama-server is mid-reload
+        // (e.g. just after an image generation freed and is respawning it, ~16s).
+        if (gone.signal.aborted) return
+        await new Promise<void>((resolve) => {
+          gone.signal.addEventListener('abort', () => resolve(), { once: true })
+          res.once('finish', resolve)
+          proxyToLlama(
+            req,
+            res,
+            forward,
+            Date.now() + 45_000,
+            activity,
+            undefined,
+            false,
+            undefined,
+            early
+          )
+        })
+      },
+      gone.signal
+    )
     .catch((error) => {
       if (!res.writableEnded && !res.destroyed) {
         const failure = errMeta(error)
