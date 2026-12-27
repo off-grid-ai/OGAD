@@ -158,9 +158,12 @@ async function loadedBackend(host: LemonadeHost, model: string): Promise<string 
     )
     if (backend === 'ane' && neural) return neural
     const chip = loaded?.ran_on?.device
-    // LiteRT names its chip only "LiteRT-gpu" or "LiteRT-cpu".
-    if (chip?.startsWith('LiteRT-'))
-      return lemonadeDevice(chip.slice('LiteRT-'.length), process.platform === 'darwin')
+    // LiteRT names its chip only "LiteRT-gpu" or "LiteRT-cpu". Its GPU is named as the engine list names
+    // it, from the host's own OS: the host may be another machine than this one.
+    if (chip?.startsWith('LiteRT-')) {
+      const onMac = /mac/i.test((await lemonadeInfo(host))?.['OS Version'] ?? '')
+      return lemonadeDevice(chip.slice('LiteRT-'.length), onMac)
+    }
     if (chip) return chip
     return typeof backend === 'string' ? backend : undefined
   } catch {
