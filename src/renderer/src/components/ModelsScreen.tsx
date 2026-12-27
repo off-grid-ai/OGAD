@@ -1,4 +1,5 @@
 import { modelShowsOnTab } from '../../../shared/model-settings-rules'
+import { MODEL_UNSUPPORTED_REASON } from '../../../shared/model-support'
 import {
   useCallback,
   useContext,
@@ -484,6 +485,7 @@ export function ModelsScreen({
         supportsMtp?: boolean
         mtpInstalled?: boolean
         dflashInstalled?: boolean
+        unsupported?: boolean
       }
     >
   >({})
@@ -1349,6 +1351,9 @@ export function ModelsScreen({
     const newer = m.newer ?? m.supersededBy
     const otherUploads = m.variants?.length ?? 0
     const facts: Array<{ label: string; title: string; tone: 'good' | 'muted' | 'warn' }> = [
+      ...(isInstalled && vs?.unsupported
+        ? [{ label: "Can't run here", title: MODEL_UNSUPPORTED_REASON, tone: 'warn' as const }]
+        : []),
       ...(m.activeParams
         ? [
             {

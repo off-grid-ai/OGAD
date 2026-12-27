@@ -2283,9 +2283,12 @@ async function handleModelsList(
           })
         ]
       : []
-  const { desktopCatalog, listInstalled, getCatalog, getActiveModel } =
+  const { desktopCatalog, listInstalled, getCatalog, getActiveModel, runnableChatModelIds } =
     await import('./models-manager')
   const installed = await listInstalled()
+  // A model made for another engine is installed but can't run here: never offered as ready.
+  const runnable = new Set(await runnableChatModelIds(installed))
+  const cannotRun = new Set(installed.filter((id) => !runnable.has(id)))
   const catalog = (await getCatalog()).models as {
     id: string
     name: string
@@ -2317,6 +2320,7 @@ async function handleModelsList(
         : null
     )
   }
+  text = text.filter((entry) => typeof entry.id !== 'string' || !cannotRun.has(entry.id))
   // A kept model runs with the window its router plan gave it, not this Mac's engine setting.
   text = text.map((entry) => {
     const kept = typeof entry.id === 'string' ? keepLoadedContextLength(entry.id) : null

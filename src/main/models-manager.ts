@@ -11,6 +11,8 @@ import path from 'path'
 import { llm } from './llm'
 import { isValidGgufFile } from './models/gguf'
 import { readGgufMtpSupport, readGgufTemplateTraits } from './models/gguf-metadata'
+import { unsupportedGgufTensorType } from './models/gguf-tensor-types'
+import { MODEL_UNSUPPORTED_REASON } from '../shared/model-support'
 import { pumpToFile } from './models/download-pump'
 import { downloadIntegrityError, sha256IntegrityError } from './models/download-verify'
 import {
@@ -974,7 +976,8 @@ export async function getVisionStatuses(): Promise<Record<string, VisionStatus>>
       st.supportsMtp = true
       st.mtpInstalled = true
     }
-    if (st.supportsVision || st.supportsDflash || st.supportsMtp) {
+    if (weightsUnsupported(primary)) st.unsupported = true
+    if (st.supportsVision || st.supportsDflash || st.supportsMtp || st.unsupported) {
       out[m.id] = st
     }
   }
@@ -1937,6 +1940,34 @@ export function resolveChatModelFiles(
   return resolveLlamaModelFiles(modelId, isChatLoadable, 'the chat LLM')
 }
 
+/** Whether a GGUF on disk uses a tensor type the bundled engine cannot load (a model made for
+ *  another engine). Read from its header once and cached; a missing or truncated file is not. */
+function weightsUnsupported(file: string): boolean {
+  return (
+    /\.gguf$/i.test(file) && fs.existsSync(file) && unsupportedGgufTensorType(file, fs) !== null
+  )
+}
+
+/** The installed chat models this computer can run: models made for another engine are left out,
+ *  so the gateway never offers one as ready. */
+export async function runnableChatModelIds(ids: string[]): Promise<string[]> {
+  const dir = llm.getModelsDir()
+  const runnable: string[] = []
+  for (const id of ids) {
+    const resolved = await resolveLlamaModelFiles(id, isChatLoadable, 'the chat LLM').catch(
+      () => null
+    )
+    if (
+      resolved &&
+      'files' in resolved &&
+      weightsUnsupported(modelFilePath(dir, resolved.files.primary))
+    )
+      continue
+    runnable.push(id)
+  }
+  return runnable
+}
+
 async function setActiveLlamaModel(
   modelId: string,
   acceptsKind: LlamaModelKindGate,
@@ -1945,6 +1976,8 @@ async function setActiveLlamaModel(
 ): Promise<{ success: boolean; error?: string }> {
   const resolved = await resolveLlamaModelFiles(modelId, acceptsKind, expectedKind)
   if ('error' in resolved) return { success: false, error: resolved.error }
+  if (weightsUnsupported(modelFilePath(llm.getModelsDir(), resolved.files.primary)))
+    return { success: false, error: MODEL_UNSUPPORTED_REASON }
   if (runtimeOnly) {
     llm.useRuntimeModel(resolved.files)
   } else {

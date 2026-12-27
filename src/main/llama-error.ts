@@ -5,6 +5,7 @@
 // stderr the whole time — e.g. "unknown model architecture: 'gemma4'".
 
 import { deviceNoun, type DevicePlatform } from '../shared/device'
+import { MODEL_UNSUPPORTED_REASON } from '../shared/model-support'
 
 export interface LlamaFailure {
   /** Stable code for UI/branching. */
@@ -16,6 +17,7 @@ export interface LlamaFailure {
     | 'gpu_fault'
     | 'speculation_unsupported'
     | 'missing_library'
+    | 'model_unsupported'
     | 'model_corrupt'
     | 'port_in_use'
     | 'unknown'
@@ -143,6 +145,19 @@ export function classifyLlamaError(
 
   if (GPU_FAULT_PATTERN.test(stderr)) {
     return { code: 'gpu_fault', reason: 'The GPU stopped responding.' }
+  }
+
+  // A tensor type this engine does not know: the model was made for another engine (the OGAI-E
+  // fork's NVQ2, type 142). MUST stay above `model_corrupt`: the same stderr carries the generic
+  // "failed to load model" line. An unregistered type inside the type range has block size 0
+  // ("…of type 142 ((null)) has 4096 elements per row, not a multiple of block size (0)"); one past
+  // it is "invalid ggml type". A truncated file never prints either.
+  if (
+    /invalid ggml type|unknown ggml type|unsupported tensor type|not a multiple of block size \(0\)/.test(
+      s
+    )
+  ) {
+    return { code: 'model_unsupported', reason: MODEL_UNSUPPORTED_REASON }
   }
 
   // Corrupt / truncated weights.

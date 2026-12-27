@@ -278,6 +278,8 @@ export interface VisionStatus {
   /** Optional MTP companion readiness; native embedded MTP is checked by the engine owner. */
   supportsMtp?: boolean
   mtpInstalled?: boolean
+  /** The weights use a tensor type this computer's engine cannot load (made for another engine). */
+  unsupported?: boolean
 }
 
 /** Per-model vision capability + readiness, derived from files (does it ship a
