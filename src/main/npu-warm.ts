@@ -11,8 +11,9 @@ import { npuCompiler, npuWaitReason, type NpuCompilePriority } from './npu-compi
 const COMPILE_PORT = 39_871
 
 async function npuUsable(): Promise<boolean> {
+  // The OpenVINO build is the NPU's engine (backend-facts.ts names its folder).
   return (await engineCandidates('llm')).some(
-    (candidate) => candidate.backend === 'intel-npu' && candidate.usable
+    (candidate) => candidate.id === 'llama-openvino' && candidate.usable
   )
 }
 
