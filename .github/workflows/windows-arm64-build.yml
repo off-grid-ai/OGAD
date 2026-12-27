@@ -1,0 +1,122 @@
+name: Branch Build (Windows arm64)
+
+# A Windows arm64 (Snapdragon X) installer from any branch, as a CI artifact only: nothing is published,
+# and the x64 builds in windows-build.yml and release.yml are untouched. Native arm64 where an engine
+# publishes a win-arm64 build (llama.cpp, ONNX Runtime with Qualcomm's QNN plugin for the NPU); the
+# others stay x64 under Prism. scripts/fetch-win-arm64-engines.ps1 lists which and why.
+# The QNN plugin's QAIRT libraries come in at build time from Qualcomm's NuGet package (the qnn job)
+# and are never committed; the app runs without them and ships their licence beside them.
+on:
+  workflow_dispatch:
+    inputs:
+      build_ref:
+        description: 'OGAD branch, tag, or commit to build (empty = selected workflow ref)'
+        type: string
+        required: false
+        default: ''
+      pro_ref:
+        description: 'desktop-pro branch/tag/sha (empty = commit pinned by Core)'
+        type: string
+        required: false
+        default: ''
+      shared_ref:
+        description: 'off-grid-ai/shared ref for @offgrid/* (empty = match this branch name, else shared main)'
+        type: string
+        required: false
+        default: ''
+  push:
+    paths:
+      - .github/workflows/windows-arm64-build.yml
+      - scripts/fetch-win-arm64-engines.ps1
+
+permissions:
+  contents: read
+
+jobs:
+  qnn:
+    uses: ./.github/workflows/build-onnxruntime-qnn.yml
+
+  build-win-arm64:
+    needs: qnn
+    runs-on: windows-11-arm
+    timeout-minutes: 120
+    env:
+      HAS_PRO_TOKEN: ${{ secrets.PRO_REPO_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.build_ref || github.ref }}
+          persist-credentials: false
+          lfs: false
+      - name: Pull the Kev server launcher from LFS
+        shell: bash
+        run: git lfs pull --include="resources/bin/kev-local-server.py" --exclude=""
+      - name: Resolve pinned Pro source
+        if: env.HAS_PRO_TOKEN == 'true'
+        id: pro_source
+        shell: bash
+        env:
+          PRO_BUILD_REF: ${{ inputs.pro_ref }}
+        run: bash scripts/resolve-build-pro-ref.sh
+      - name: Set up the workspace
+        uses: ./.github/actions/setup-desktop
+        with:
+          cross-repo-token: ${{ secrets.CI_CROSS_REPO_TOKEN }}
+          ui-token: ${{ secrets.OPERATOR_UI_TOKEN }}
+          pro: ${{ env.HAS_PRO_TOKEN }}
+          pro-ref: ${{ steps.pro_source.outputs.ref }}
+          pro-token: ${{ secrets.PRO_REPO_TOKEN }}
+          branch: ${{ inputs.build_ref || github.ref_name }}
+          shared-ref: ${{ inputs.shared_ref }}
+          speech-ref: d005e3509e6f608bb4e70abbe9f089120a08e973
+          speech-binary: 'false'
+          python-version: '3.12'
+          save-caches: 'false'
+      - name: Drop nested .git from pro/
+        if: env.HAS_PRO_TOKEN == 'true'
+        shell: bash
+        run: rm -rf pro/.git
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: onnxruntime-node-win32-arm64-qnn
+          path: ${{ runner.temp }}/qnn-binding
+
+      - name: Fetch Windows engines (x64), without the CUDA builds
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OFFGRID_INCLUDE_CUDA: '0'
+        run: ./scripts/fetch-win-binaries.ps1
+
+      - name: Native arm64 engines and the QNN binding
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./scripts/fetch-win-arm64-engines.ps1 -QnnDir "${{ runner.temp }}/qnn-binding/napi-v6/win32/arm64"
+
+      - name: Stage the pinned sherpa-onnx (Parakeet)
+        shell: bash
+        run: node scripts/fetch-sherpa.mjs --check
+
+      - name: Build (typecheck + bundle)
+        run: npm run build
+
+      - name: Package the Windows arm64 web installer (unsigned)
+        shell: bash
+        run: npx electron-builder --win --arm64 --publish never '-c.nsisWeb.artifactName=${name}-${version}-arm64-setup.${ext}'
+
+      - name: Verify every Windows binary finds its DLLs on a clean install
+        shell: bash
+        run: |
+          node scripts/verify-windows-dll-imports.mjs dist/win-arm64-unpacked
+          node scripts/verify-main-startup-imports.mjs out/main
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: off-grid-ai-windows-arm64
+          path: |
+            dist/nsis-web/*.exe
+            dist/nsis-web/*.7z
+          if-no-files-found: error
+          compression-level: 0

@@ -13,6 +13,7 @@ name: Build ONNX Runtime QNN binding (Windows arm64)
 # The runner has no NPU, so the smoke test passes when the plugin registers and reports no NPU device.
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     paths:
       - .github/workflows/build-onnxruntime-qnn.yml
