@@ -1,0 +1,129 @@
+name: Build ONNX Runtime QNN binding (Windows arm64)
+
+# The Snapdragon X NPU for embeddings and reranking. onnxruntime-node 1.30.0 ships DirectML and WebGPU on
+# Windows arm64 but no QNN. Qualcomm ships the QNN EP as a plugin library (Qualcomm.ML.OnnxRuntime.QNN on
+# NuGet) that loads into any stock onnxruntime.dll, so nothing in ONNX Runtime is rebuilt: only the node
+# binding, from the onnxruntime v1.30.0 sources plus scripts/patches/onnxruntime-node-qnn-plugin.patch
+# (the 'qnn' provider with a pluginPath registers the plugin and appends its NPU device), linked against
+# the very onnxruntime.dll that onnxruntime-node 1.30.0 ships, so DirectML and WebGPU keep working.
+#
+# Output: the artifact onnxruntime-node-win32-arm64-qnn, laid out as onnxruntime-node's bin folder, with
+# the plugin and its QAIRT libraries under qnn/ and both licences beside them. QAIRT's licence allows
+# redistribution in object code inside our app only, never on its own: this artifact is a build input.
+# The runner has no NPU, so the smoke test passes when the plugin registers and reports no NPU device.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/build-onnxruntime-qnn.yml
+      - scripts/patches/onnxruntime-node-qnn-plugin.patch
+
+permissions:
+  contents: read
+
+env:
+  ORT_VERSION: 1.30.0
+  QNN_PLUGIN_VERSION: 2.9.0
+
+jobs:
+  binding:
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: desktop
+          sparse-checkout: scripts/patches
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: arm64
+
+      - name: ONNX Runtime sources and the shipped binary
+        run: |
+          git clone --depth 1 --branch "v${ORT_VERSION}" https://github.com/microsoft/onnxruntime.git ort
+          git -C ort apply "$GITHUB_WORKSPACE/desktop/scripts/patches/onnxruntime-node-qnn-plugin.patch"
+          mkdir shipped && cd shipped
+          npm pack "onnxruntime-node@${ORT_VERSION}" --silent
+          tar -xzf onnxruntime-node-*.tgz
+          ls package/bin/napi-v6/win32/arm64
+
+      - name: Import library for the shipped onnxruntime.dll
+        shell: pwsh
+        run: |
+          $dir = "shipped/package/bin/napi-v6/win32/arm64"
+          $exports = dumpbin /exports "$dir/onnxruntime.dll" | Select-String '^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\S+)' |
+            ForEach-Object { $_.Matches[0].Groups[1].Value }
+          if (-not ($exports -contains 'OrtGetApiBase')) { throw 'onnxruntime.dll does not export OrtGetApiBase' }
+          if (-not ($exports -contains 'OrtSessionOptionsAppendExecutionProvider_DML')) { throw 'shipped onnxruntime.dll has no DirectML' }
+          @('LIBRARY onnxruntime', 'EXPORTS') + $exports | Set-Content "$dir/onnxruntime.def"
+          lib /nologo /machine:arm64 "/def:$dir/onnxruntime.def" "/out:$dir/onnxruntime.lib"
+
+      - name: Build the binding
+        run: |
+          cd ort/js/common && npm ci --ignore-scripts && cd ../node
+          npm ci --ignore-scripts
+          npx -y tsx script/build.ts --arch=arm64 --config=Release --use_dml --use_webgpu --use_qnn \
+            --onnxruntime-build-dir="$GITHUB_WORKSPACE/shipped/package/bin/napi-v6/win32/arm64" \
+            --onnxruntime-generator=Ninja
+          ls -la bin/napi-v6/win32/arm64
+
+      - name: Qualcomm QNN plugin
+        run: |
+          curl -sSfL -o qnn.nupkg "https://api.nuget.org/v3-flatcontainer/qualcomm.ml.onnxruntime.qnn/${QNN_PLUGIN_VERSION}/qualcomm.ml.onnxruntime.qnn.${QNN_PLUGIN_VERSION}.nupkg"
+          mkdir qnn-pkg && cd qnn-pkg && unzip -q ../qnn.nupkg
+          test -f runtimes/win-arm64/native/onnxruntime_providers_qnn.dll
+
+      - name: Assemble
+        run: |
+          out=out/bin/napi-v6/win32/arm64
+          mkdir -p "$out/qnn"
+          cp shipped/package/bin/napi-v6/win32/arm64/*.dll "$out/"
+          cp ort/js/node/bin/napi-v6/win32/arm64/onnxruntime_binding.node "$out/"
+          cp qnn-pkg/runtimes/win-arm64/native/* "$out/qnn/"
+          rm -f "$out/qnn/Genie.dll" "$out/qnn/QnnGpu.dll" "$out/qnn/QnnHtpNetRunExtensions.dll"
+          cp qnn-pkg/LICENSE "$out/qnn/LICENSE.txt"
+          cp qnn-pkg/Qualcomm_LICENSE.pdf qnn-pkg/ThirdPartyNotices.txt "$out/qnn/"
+          printf 'onnxruntime-node %s (patched binding, scripts/patches/onnxruntime-node-qnn-plugin.patch)\nQualcomm.ML.OnnxRuntime.QNN %s\n' \
+            "$ORT_VERSION" "$QNN_PLUGIN_VERSION" > "$out/qnn/VERSIONS.txt"
+          ls -la "$out" "$out/qnn"
+
+      - name: Smoke test
+        run: |
+          mkdir smoke && cd smoke
+          npm init -y >/dev/null
+          npm install --ignore-scripts "onnxruntime-node@${ORT_VERSION}" >/dev/null
+          cp -r ../out/bin/napi-v6/win32/arm64/* node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/
+          cat > smoke.mjs <<'EOF'
+          import * as ort from 'onnxruntime-node'
+          import path from 'node:path'
+          // y = x + 1: a one-node model, built inline.
+          const model = Buffer.from('CAg6SAoQCgF4CgNvbmUSAXkiA0FkZBIBZyoPCAEQAUIDb25lSgQAAIA/Wg8KAXgSCgoICAESBAoCCAFiDwoBeRIKCggIARIECgIIAUIECgAQDQ==', 'base64')
+          const feeds = { x: new ort.Tensor('float32', Float32Array.from([1]), [1]) }
+          const cpu = await ort.InferenceSession.create(model, { executionProviders: ['cpu'] })
+          const out = await cpu.run(feeds)
+          console.log('cpu', out.y.data[0])
+          if (out.y.data[0] !== 2) process.exit(1)
+          const pluginPath = path.resolve('node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/qnn/onnxruntime_providers_qnn.dll')
+          try {
+            await ort.InferenceSession.create(model, { executionProviders: [{ name: 'qnn', pluginPath }] })
+            console.log('qnn session created (an NPU on the runner?)')
+          } catch (e) {
+            console.log('qnn:', e.message)
+            if (!/No Qualcomm NPU device/.test(e.message)) process.exit(1)
+          }
+          EOF
+          node smoke.mjs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: onnxruntime-node-win32-arm64-qnn
+          path: out/bin
+          if-no-files-found: error
