@@ -7,6 +7,7 @@ import {
   isDesktopEngineType,
   type BackendFacts,
   type BackendModality,
+  type EngineCandidate,
   type BackendPreference
 } from '@offgrid/models'
 import { recordAIRequest, setAIRequestSink, withRanOnCapture } from '../../ai-request-log'
@@ -314,6 +315,87 @@ describe('POST /v1/run', () => {
       planned: { device: 'vulkan' },
       fallback_from: []
     })
+  })
+})
+
+describe('POST /v1/run, device "npu" on an Intel laptop', () => {
+  /** A Lunar Lake laptop: the OpenVINO build on the NPU, the Vulkan build on the Arc GPU, and the CPU build. */
+  const lunarLake = (npu: Pick<EngineCandidate, 'usable' | 'reason'>): BackendFacts => ({
+    platform: 'win32',
+    arch: 'x64',
+    nvidiaDriver: null,
+    pack: { offered: false, installed: false },
+    onnxCuda: { usable: false, reason: { code: 'no-device' } },
+    demoted: {},
+    engines: {
+      llm: [
+        { id: 'llama-openvino', backend: 'intel-npu', ...npu },
+        { id: 'llama', backend: 'vulkan', usable: true },
+        { id: 'llama-cpu', backend: 'cpu', usable: true }
+      ]
+    }
+  })
+  const chat = { type: 'chat', device: 'npu', input: { messages: [] } }
+
+  it('runs on the NPU when it can', async () => {
+    const preferences: BackendPreference[] = []
+    const { status, json } = await call(
+      '/v1/run',
+      chat,
+      deps({
+        facts: async () => lunarLake({ usable: true }),
+        chatBackend: () => 'Intel NPU',
+        handlers: { ...deps().handlers, chat: engineHandler('Intel NPU') },
+        withPreference: (_modality, preference, fn) => {
+          preferences.push(preference)
+          return fn()
+        }
+      })
+    )
+    expect(status).toBe(200)
+    expect(preferences).toEqual(['intel-npu'])
+    expect(json.ran_on).toMatchObject({ runtime: 'llama.cpp', device: 'intel-npu', fallback_from: [] })
+  })
+
+  it('runs on the Arc GPU when the NPU driver is too old, and says so', async () => {
+    const { status, json } = await call(
+      '/v1/run',
+      chat,
+      deps({
+        facts: async () =>
+          lunarLake({
+            usable: false,
+            reason: { code: 'driver-too-old', have: '32.0.100.4023', need: '32.0.100.5540', driver: 'Intel NPU' }
+          }),
+        chatBackend: () => 'Vulkan',
+        handlers: { ...deps().handlers, chat: engineHandler('Vulkan') }
+      })
+    )
+    expect(status).toBe(200)
+    expect(json.ran_on).toMatchObject({
+      runtime: 'llama.cpp',
+      device: 'vulkan',
+      fallback_from: [
+        {
+          runtime: 'llama.cpp',
+          device: 'intel-npu',
+          reason: 'Needs Intel NPU driver 32.0.100.5540 or newer (you have 32.0.100.4023)'
+        }
+      ]
+    })
+  })
+
+  it('runs on the Arc GPU with no device named', async () => {
+    const { json } = await call(
+      '/v1/run',
+      { type: 'chat', input: { messages: [] } },
+      deps({
+        facts: async () => lunarLake({ usable: true }),
+        chatBackend: () => 'Vulkan',
+        handlers: { ...deps().handlers, chat: engineHandler('Vulkan') }
+      })
+    )
+    expect(json.ran_on).toMatchObject({ device: 'vulkan', planned: { device: 'vulkan' }, fallback_from: [] })
   })
 })
 

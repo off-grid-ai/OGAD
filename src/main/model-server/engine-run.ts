@@ -8,6 +8,8 @@ import {
   ENGINE_TYPES,
   checkVideoSafety,
   planRoute,
+  readChipFamily,
+  missedChip,
   type BackendFacts,
   type BackendModality,
   type BackendPreference,
@@ -615,9 +617,11 @@ export async function handleRun(
   if (!isDesktopType(type)) {
     return error(res, 400, `Field "type" must be one of: ${ENGINE_TYPES.join(', ')}.`)
   }
-  const asked = engineRequest(type, body, deps.userPreference(DESKTOP_TYPES[type].modality))
-  const recipe = deps.lemonade?.recipes?.[asked.model]
+  const parsed = engineRequest(type, body, deps.userPreference(DESKTOP_TYPES[type].modality))
+  const recipe = deps.lemonade?.recipes?.[parsed.model]
   const { all: engines, own, api } = await machineEngines(deps, recipe)
+  // "npu" or "gpu" asks for this machine's chip of that kind, and says why when the work runs elsewhere.
+  const { request: asked, family } = readChipFamily(parsed, engines)
   // A model the API does not carry goes straight to the app's engine, with no failed try first.
   const request = ownEnginesFirst(asked, own, lemonadeRecipeLeads(recipe) ? api : undefined)
   const model = request.model
@@ -638,6 +642,7 @@ export async function handleRun(
   const planned = moved
     ? { runtime: moved.runtime, device: moved.device }
     : { runtime: step.runtime, device: step.device }
+  const missed = family && missedChip(family, type, step, engines)
   if (step.runtime === 'lemonade' && deps.lemonade) {
     next = pinned ? undefined : plan.steps.find(({ runtime }) => runtime !== 'lemonade')
     const host = deps.lemonade
@@ -685,8 +690,9 @@ export async function handleRun(
     step,
     () => {
       const ran = ranOnFor(runs, records)
-      if (!moved) return ran
-      return { ...ran, planned, fallback_from: [moved, ...ran.fallback_from] }
+      const before = [...(missed ? [missed] : []), ...(moved ? [moved] : [])]
+      if (!before.length) return ran
+      return { ...ran, ...(moved ? { planned } : {}), fallback_from: [...before, ...ran.fallback_from] }
     },
     count && (async () => stepsBetween(before, await count()))
   )
