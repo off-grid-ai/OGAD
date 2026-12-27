@@ -2385,6 +2385,11 @@ async function handleModelsList(
         : null
     )
   }
+  // Chat models only another engine runs (an ANEMLL, MLX or LiteRT folder): listed so a request can name one.
+  const { extraEngineModels } = await import('./model-server/lemonade-process')
+  const listed = new Set(text.map((entry) => entry.id))
+  for (const { id, recipe } of extraEngineModels(llm.getModelsDir()))
+    if (!listed.has(id)) text.push(modelEntry(id, 'chat', now, { engine: recipe }))
   text = text.filter((entry) => typeof entry.id !== 'string' || !cannotRun.has(entry.id))
   // A kept model runs with the window its router plan gave it, not this Mac's engine setting.
   text = text.map((entry) => {
