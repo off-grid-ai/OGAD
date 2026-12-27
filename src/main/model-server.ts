@@ -2533,9 +2533,10 @@ async function handleSpeech(
     const { dataUrl } = teamMode()
       ? await tts.synthesize(input, voice, undefined, {
           parallel: { workers: teamConcurrency().speech },
-          signal
+          signal,
+          answerWhileDownloading: true
         })
-      : await tts.synthesize(input, voice)
+      : await tts.synthesize(input, voice, undefined, { answerWhileDownloading: true })
     return { audio: dataUrl, format: 'wav' }
   }
   // Team mode, `stream: true`: audio goes out sentence by sentence, so the first sound arrives

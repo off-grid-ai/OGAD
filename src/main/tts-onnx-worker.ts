@@ -3,7 +3,7 @@ import type { DeviceType, ProgressInfo } from '@huggingface/transformers'
 import { KokoroTTS } from 'kokoro-js'
 import { configureTransformersEnv } from './embeddings-env'
 import { requireModelStorage } from './runtime-env'
-import { resolveTransformersPackage } from './model-paths'
+import { KOKORO_ONNX_ID, kokoroDtype, kokoroPackage } from './tts-kokoro-package'
 import { loadWithOnnxFallback } from './onnx-device'
 import type { OnnxDevice } from '@offgrid/models'
 import { connectHelper, type HelperPort } from './onnx-host/helper-port'
@@ -11,7 +11,7 @@ import { espeakKokoroPhonemes } from './tts-espeak'
 import { isPiperVoice } from '@offgrid/speech'
 import { preparePiper, synthesizePiper, type PiperDirectories } from './tts-piper'
 
-const MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX'
+const MODEL_ID = KOKORO_ONNX_ID
 
 /** Sent by the host (tts-onnx.ts) as the helper's first message. */
 export interface TtsWorkerInit {
@@ -127,29 +127,9 @@ async function runtime(id: number): Promise<{ runtime: KokoroRuntime; device: De
       // kokoro-js predates the newer ONNX Runtime provider names in its declaration
       // file. Its runtime forwards this value to Transformers.js, which supports
       // Core ML, DirectML, CUDA, WebGPU, and CPU.
-      // Core ML runs the FP32 graph: its FP16 graph returned all-NaN audio for some sentences
-      // (10 of 10 runs of the same 317-character reply, 2026-10-15, Apple M5) at the same speed.
-      let dtype: 'q8' | 'fp32' | 'fp16' =
-        device === 'cpu'
-          ? 'q8'
-          : device === 'webgpu' || device === 'cuda' || device === 'coreml'
-            ? 'fp32'
-            : 'fp16'
-      let cached: string | null = null
-      // Reuse a complete FP32 package before downloading another precision.
-      for (const candidate of [...new Set([dtype, 'fp32'] as const)]) {
-        const weight =
-          candidate === 'fp32'
-            ? 'model.onnx'
-            : candidate === 'q8'
-              ? 'model_quantized.onnx'
-              : 'model_fp16.onnx'
-        cached = resolveTransformersPackage(MODEL_ID, weight, modelReadDirectories)
-        if (cached) {
-          dtype = candidate
-          break
-        }
-      }
+      const found = kokoroPackage(device, modelReadDirectories)
+      const dtype = found?.dtype ?? kokoroDtype(device)
+      const cached = found?.path ?? null
       if (!cached) requireModelStorage(modelsDir)
       configureTransformersEnv(modelsDir, !!cached)
       const runtime = await KokoroTTS.from_pretrained(cached ?? MODEL_ID, {

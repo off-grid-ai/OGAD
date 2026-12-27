@@ -8,6 +8,7 @@ import { modelsDir, requireModelStorage } from './runtime-env'
 import { modelReadDirectories } from './model-paths'
 import type { TtsWorkerInit, TtsWorkerResponse } from './tts-onnx-worker'
 import { onnxLadder } from './backend-facts'
+import { kokoroPackage } from './tts-kokoro-package'
 
 export interface OnnxSynthesisInput {
   text: string
@@ -180,6 +181,15 @@ export class OnnxSpeechRuntime {
   /** Whether the voice model is loaded (its worker holds it). */
   isLoaded(): boolean {
     return this.worker !== null
+  }
+
+  /** Whether the Kokoro voice is downloading, or would be downloaded first: the helper is not
+   *  running and the first chip it tries has no complete package on disk. */
+  needsDownload(): boolean {
+    if (this.downloading) return true
+    if (this.worker) return false
+    const first = onnxLadder('tts')[0]
+    return first !== undefined && !kokoroPackage(first, modelReadDirectories())
   }
 
   /** Whether a voice download is running in the helper. */

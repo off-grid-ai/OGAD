@@ -65,6 +65,9 @@ function espeakVoiceFor(voice: string): string | undefined {
   const language = speechCapabilities.voices.find(({ id }) => id === voice)?.language
   return language ? kokoroEspeakVoice(language) : undefined
 }
+/** Why the first request is spoken by the processor voice: a reported fallback, never a silent one. */
+const VOICE_DOWNLOADING =
+  'downloading: the voice for this chip is not on disk yet, so the processor voice spoke this request'
 /** Kokoro's id in the engine folder. */
 const KOKORO_ON_CORE = 'kokoro-82m'
 
@@ -407,6 +410,9 @@ interface SynthesizeOptions {
   readonly parallel?: { readonly workers: number }
   /** Stops before the next sentence (team mode: the client left). */
   readonly signal?: AbortSignal
+  /** API callers: while the faster voice is still to download, answer now with the voice this
+   *  build ships (a reported fallback) and download it behind the answer. */
+  readonly answerWhileDownloading?: boolean
 }
 
 /** Synthesize speech for `text`; returns a WAV data URL. */
@@ -571,7 +577,45 @@ async function synthesizeInner(
         let device = 'cpu'
         let passes = 1
         let firstPassAt = 0
-        if (ONNX_VOICES.has(chosenVoice)) {
+        // First run of an API request: the faster voice is still to download. The voice this
+        // build ships speaks now, the download runs behind it, and the next request uses the
+        // faster voice. If the shipped voice fails, the request waits for the download as before.
+        let answered = false
+        if (
+          options.answerWhileDownloading &&
+          isKokoroVoice(chosenVoice) &&
+          executorchSpeechInstalled() &&
+          onnxSpeech.needsDownload()
+        ) {
+          writeDiagnosticLog('tts', 'onnx.downloading', { requestId })
+          void prepareVoiceAssets(chosenVoice).catch((error) =>
+            writeDiagnosticLog('tts', 'onnx.prepare.failed', { error: messageOf(error) }, 'warn')
+          )
+          try {
+            await synthesizeExecutorch(
+              {
+                text: input.slice(0, 2000),
+                voiceId: chosenVoice,
+                outputPath,
+                onDownloadProgress: onProgress
+              },
+              { keepOnnx: true, allowed, signal: options.signal }
+            )
+            log.update({ metrics: { takeover: VOICE_DOWNLOADING } })
+            answered = true
+          } catch (error) {
+            options.signal?.throwIfAborted()
+            writeDiagnosticLog(
+              'tts',
+              'executorch.first-run.failed',
+              { requestId, error: messageOf(error) },
+              'warn'
+            )
+          }
+        }
+        if (answered) {
+          // Answered by the shipped voice while the faster one downloads.
+        } else if (ONNX_VOICES.has(chosenVoice)) {
           try {
             const result = await recordAIRequest(
               {
