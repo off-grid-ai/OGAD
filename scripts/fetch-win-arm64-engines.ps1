@@ -7,7 +7,7 @@
 #                 arm64 archives yet, so its additions (PTQ1_0 kernels, the MTP check) are absent here.
 #                 ONNX Runtime (search, voice) through onnxruntime-node's own win32/arm64 binding,
 #                 or the QNN build of it when -QnnDir is given (Snapdragon NPU for search).
-#   x64 (Prism)   whisper.cpp, stable-diffusion.cpp, sherpa-onnx (Parakeet), FFmpeg: no win-arm64 archive
+#   x64 (Prism)   whisper.cpp (CPU, and Vulkan from main's cache), stable-diffusion.cpp, sherpa-onnx (Parakeet), FFmpeg: no win-arm64 archive
 #                 at their pins (sherpa-onnx has one; switching it needs its own pin and hash).
 #   left out      llama.cpp's CUDA and OpenVINO builds (no NVIDIA GPU or Intel NPU on a Snapdragon).
 #
