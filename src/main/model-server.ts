@@ -1820,10 +1820,11 @@ async function prepareTeamChatModel(
   onLoading?: (model: string) => void
 ): Promise<string | null> {
   const active = llm.activeModelInfo()?.id
-  if (llm.isReady() && (!requested || requested === active)) return null
+  const move = await llm.offRequestedBackend()
+  if (llm.isReady() && !move && (!requested || requested === active)) return null
   const selected = !!requested && (await localChatModelIds()).has(requested)
   const swap = selected && requested !== active
-  if (!swap && (llm.isReady() || !(selected || llm.modelsExist()))) return null
+  if (!swap && !move && (llm.isReady() || !(selected || llm.modelsExist()))) return null
   let failure: string | null = null
   await modalityQueue.run(CHAT_JOB, () =>
     chatLimiter().exclusive(async () => {
@@ -1837,7 +1838,9 @@ async function prepareTeamChatModel(
           return
         }
       }
-      await llm.init()
+      // The request planned another device than the one the server runs on: start it there.
+      if (move && !swap && (await llm.offRequestedBackend())) await llm.restart()
+      else await llm.init()
     })
   )
   return failure
