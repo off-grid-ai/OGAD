@@ -1629,9 +1629,17 @@ async function handleChat(
           // A request that names no model takes this Mac's chat model, loaded if it is not yet.
           if ((selected || !requested || unknownName) && llm.modelsExist()) {
             const active = llm.activeModelInfo()?.id
-            if (!llm.isReady() && active)
-              early?.status('loading', { model: displayModelName(active) ?? active })
-            await llm.init()
+            // A /v1/run plan for another device than the one the server runs on starts it there.
+            const move = await llm.offRequestedBackend()
+            if ((!llm.isReady() || move) && active) {
+              const device = requestBackendPreference('llm')
+              early?.status('loading', {
+                model: displayModelName(active) ?? active,
+                ...(move && device ? { device } : {})
+              })
+            }
+            if (move) await llm.restart()
+            else await llm.init()
           }
           if (gone.signal.aborted) return
           reportFallbackModel(res, early, requested)
