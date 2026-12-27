@@ -10,6 +10,7 @@
 import path from 'path'
 import fs from 'fs'
 import { createRequire } from 'module'
+import enginePins from '../../resources/engine-pins.json'
 
 const loadOptionalModule = createRequire(import.meta.url)
 
@@ -133,14 +134,27 @@ export function engineFolderDir(): string | null {
   return dir && fs.existsSync(path.join(dir, 'engine.json')) ? dir : null
 }
 
-/** Which engine a program belongs to: the updated engine's name and version, else 'app' for one the app shipped with. */
+/** The pin each engine the app ships with was fetched or built at (resources/engine-pins.json), by its folder. */
+function shippedRef(folder: string): string | undefined {
+  if (folder === 'llama-openvino') return enginePins.llamaOpenvino.ref
+  if (folder.startsWith('llama')) return enginePins.llama.ref
+  if (folder.startsWith('sd')) return enginePins.sd.ref
+  if (folder.startsWith('whisper')) return enginePins.whisper.ref
+  return undefined
+}
+
+/** Which engine a program belongs to, as `<folder>-<version>`: an updated engine's from its store folder, one the
+ *  app shipped with from its pin; 'app' for a shipped program whose engine has no pin. */
 export function engineBuild(program: string): string {
   const root = (process.env.OFFGRID_ENGINE_ROOTS ?? '')
     .split(path.delimiter)
     .filter(Boolean)
     .find((dir) => program.startsWith(dir + path.sep))
   // The folder is named for the platform the engine was published for (engineFolderName).
-  return root ? path.basename(root).replace(/^(darwin|linux|win32)-/, '') : 'app'
+  if (root) return path.basename(root).replace(/^(darwin|linux|win32)-/, '')
+  const folder = path.basename(path.dirname(program))
+  const ref = shippedRef(folder)
+  return ref ? `${folder}-${ref}` : 'app'
 }
 
 /** Which engine our API runs from. */
