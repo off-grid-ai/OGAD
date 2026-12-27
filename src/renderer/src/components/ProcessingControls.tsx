@@ -229,6 +229,7 @@ const BACKEND_LABELS: Record<BackendPreference, string> = {
   cuda: 'CUDA',
   vulkan: 'Vulkan',
   metal: 'Metal',
+  'intel-npu': 'Intel NPU',
   webgpu: 'WebGPU',
   directml: 'DirectML',
   cpu: 'CPU'

@@ -91,5 +91,9 @@ export function engineSpawnEnv(i: EngineSpawnEnvInput): Record<string, string> {
   if (inherited[VULKAN_DISABLE_BFLOAT16] === undefined) {
     env[VULKAN_DISABLE_BFLOAT16] = '1'
   }
+  // The OpenVINO build lists the CPU, the GPU and the NPU; the app runs it for the NPU (the GPU has the Vulkan build).
+  if (folder === 'llama-openvino' && inherited.GGML_OPENVINO_DEVICE === undefined) {
+    env.GGML_OPENVINO_DEVICE = 'NPU'
+  }
   return env
 }

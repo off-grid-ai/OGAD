@@ -782,6 +782,7 @@ export class LLMService {
     if (backend.includes('CUDA')) return 'CUDA'
     if (backend.includes('Vulkan')) return 'Vulkan'
     if (backend.includes('Metal')) return 'Metal'
+    if (backend.includes('Intel NPU')) return 'Intel NPU'
     return backend === 'CPU' ? 'CPU' : null
   }
 

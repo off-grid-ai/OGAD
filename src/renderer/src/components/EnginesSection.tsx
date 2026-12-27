@@ -28,7 +28,8 @@ const DEVICES: Record<string, string> = {
   ane: 'Neural Engine',
   directml: 'DirectML',
   webgpu: 'WebGPU',
-  rocm: 'ROCm'
+  rocm: 'ROCm',
+  'intel-npu': 'Intel NPU'
 }
 const KNOWN_REASONS = new Set([
   'needs-pack',

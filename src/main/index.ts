@@ -444,13 +444,14 @@ app.whenReady().then(async () => {
   setGatewayPowerBlocker(powerSaveBlocker)
   // The gateway listens on the network or on this computer only, as the Gateway screen's switch says.
   ;(await import('./gateway-network')).connectGatewayNetworkSetting()
-  // The NVIDIA driver version decides which CUDA engines may run; read it off the startup path.
-  void import('./nvidia-driver')
-    .then(async ({ refreshNvidiaDriverVersion }) => {
-      await refreshNvidiaDriverVersion()
+  // The NVIDIA and Intel NPU driver versions decide which CUDA and NPU engines may run; read them off the
+  // startup path.
+  void Promise.all([import('./nvidia-driver'), import('./intel-npu-driver')])
+    .then(async ([{ refreshNvidiaDriverVersion }, { refreshIntelNpuDriverVersion }]) => {
+      await Promise.all([refreshNvidiaDriverVersion(), refreshIntelNpuDriverVersion()])
       ;(await import('./backend-facts')).invalidateBackendFacts()
     })
-    .catch((error: unknown) => console.warn('[nvidia-driver] read failed', error))
+    .catch((error: unknown) => console.warn('[gpu-drivers] read failed', error))
   const { cleanupMovedModelStorage } = await import('./model-storage-move')
   const { modelsDir } = await import('./runtime-env')
   restoreCanonicalProductName()
