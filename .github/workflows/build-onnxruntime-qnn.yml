@@ -78,7 +78,7 @@ jobs:
       - name: Qualcomm QNN plugin
         run: |
           curl -sSfL -o qnn.nupkg "https://api.nuget.org/v3-flatcontainer/qualcomm.ml.onnxruntime.qnn/${QNN_PLUGIN_VERSION}/qualcomm.ml.onnxruntime.qnn.${QNN_PLUGIN_VERSION}.nupkg"
-          mkdir qnn-pkg && cd qnn-pkg && unzip -q ../qnn.nupkg
+          7z x -bd -y -oqnn-pkg qnn.nupkg >/dev/null && cd qnn-pkg
           test -f runtimes/win-arm64/native/onnxruntime_providers_qnn.dll
 
       - name: Assemble
