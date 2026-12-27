@@ -23,6 +23,7 @@ describe('early stream for a waiting chat', () => {
       early.status('queued', { ahead: 2 })
       early.status('queued', { ahead: 2 })
       early.status('loading', { model: 'Flint' })
+      early.status('loading', { model: 'Flint', device: 'intel-npu' })
       early.fallback('gpt-6', 'flint-9b')
       finish = () => {
         early.stop()
@@ -45,6 +46,7 @@ describe('early stream for a waiting chat', () => {
     expect(frames.map((frame) => frame.offgrid_status)).toEqual([
       { phase: 'queued', ahead: 2 },
       { phase: 'loading', model: 'Flint' },
+      { phase: 'loading', model: 'Flint', device: 'intel-npu' },
       { phase: 'fallback', requested: 'gpt-6', model: 'flint-9b' }
     ])
     expect(frames.every((frame) => frame.choices.length === 0)).toBe(true)

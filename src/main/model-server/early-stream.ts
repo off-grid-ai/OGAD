@@ -14,8 +14,9 @@ export type WaitPhase = 'queued' | 'loading'
 export const FALLBACK_HEADER = 'X-Offgrid-Fallback-Model'
 
 export interface EarlyStream {
-  /** Say what the request is waiting for. */
-  status(phase: WaitPhase, detail?: { ahead?: number; model?: string }): void
+  /** Say what the request is waiting for. `device` names the chip a model is loading onto: on the Intel NPU
+   *  the first start of a model compiles it for minutes, so the client can say so instead of waiting silently. */
+  status(phase: WaitPhase, detail?: { ahead?: number; model?: string; device?: string }): void
   /** Say that another model answers than the one asked for. */
   fallback(requested: string, model: string): void
   /** Stop the keep-alive; the response itself continues (or ends) with the caller. */
