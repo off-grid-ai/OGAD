@@ -36,10 +36,23 @@ export interface NotDone {
   type: string
 }
 
-function ask(host: LemonadeHost, path: string, init: RequestInit = {}): Promise<Response> {
+/** A pooled connection Lemonade had already closed: the request never reached it, so sending it again is safe. */
+export function staleConnection(error: unknown): boolean {
+  const code = (error as { cause?: { code?: string } }).cause?.code
+  return code === 'ECONNRESET' || code === 'UND_ERR_SOCKET' || code === 'EPIPE'
+}
+
+/** Ask Lemonade. fetch keeps connections open between requests and never sends a POST again by itself, so a
+ *  connection Lemonade closed in the meantime is retried once on a new one, before any reply has come. */
+async function ask(host: LemonadeHost, path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers)
   if (host.key) headers.set('authorization', `Bearer ${host.key}`)
-  return fetch(`${host.url}${path}`, { ...init, headers })
+  try {
+    return await fetch(`${host.url}${path}`, { ...init, headers })
+  } catch (error) {
+    if (!staleConnection(error) || init.signal?.aborted) throw error
+    return fetch(`${host.url}${path}`, { ...init, headers })
+  }
 }
 
 /** A finished clip's bytes. A client never holds a locked Lemonade's key, so the app fetches it. */
@@ -321,7 +334,10 @@ export async function runOnLemonade(
     if (type === 'video') upstream = await finishedVideo(host, upstream, res.req.headers.host)
   } catch (error) {
     const type = 'engine_unavailable'
-    const message = `Lemonade did not answer: ${(error as Error).message}`
+    // fetch says only "fetch failed"; the socket's own error (reset, refused, closed) is in its cause.
+    const cause = (error as Error & { cause?: { code?: string; message?: string } }).cause
+    const why = cause?.code ?? cause?.message
+    const message = `Lemonade did not answer: ${(error as Error).message}${why ? ` (${why})` : ''}`
     log?.finish(undefined, error, left.signal.aborted)
     if (canMove && !left.signal.aborted) return { status: 502, message, type }
     send(res, 502, { error: { message, type } })
