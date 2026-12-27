@@ -421,6 +421,8 @@ describe('multimodal runtime reliability', () => {
       expect(args).toContainEqual(expect.stringContaining(projector))
       expect(args).toContainEqual(expect.stringContaining(vae))
       expect(args).toContain(source)
+      // The fixture engine is no NVIDIA CUDA rung, so the GPU cannot be shown to hold the weights: they offload.
+      expect(args).toContain('--offload-to-cpu')
     } finally {
       for (const companion of companions) fs.rmSync(companion, { force: true })
       fs.rmSync(source, { force: true })
