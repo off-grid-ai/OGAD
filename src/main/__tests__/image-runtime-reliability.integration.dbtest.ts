@@ -71,6 +71,11 @@ function installFakeLlamaBoundary(): void {
 const fs = require('node:fs')
 const http = require('node:http')
 const args = process.argv.slice(2)
+// The device probe (llm/gpu-device-probe.ts) asks what the build can run on; a CPU-only build lists none.
+if (args.includes('--list-devices')) {
+  console.log('Available devices:')
+  process.exit(0)
+}
 const port = Number(args[args.indexOf('--port') + 1])
 fs.appendFileSync(process.env.OFFGRID_TEST_LLAMA_LOG, 'start ' + process.pid + '\\n')
 const server = http.createServer((req, res) => {
