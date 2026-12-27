@@ -7,7 +7,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { cachedNvidiaDriverVersion } from '../nvidia-driver'
 import {
+  failedHere,
   matches,
+  PROBE_CHECK,
   onnxCudaVerified,
   packRoot,
   readRecord,
@@ -22,7 +24,7 @@ const PROBE_TIMEOUT_MS = 120_000
 function needsProbe(root: string): boolean {
   return (
     !matches(readRecord(path.join(root, 'onnx-cuda-verified.json')), root) &&
-    !matches(readRecord(path.join(root, 'onnx-cuda-failed.json')), root)
+    !failedHere(readRecord(path.join(root, 'onnx-cuda-failed.json')), root)
   )
 }
 
@@ -84,7 +86,8 @@ async function runProbe(root: string): Promise<boolean> {
   const record: ProbeRecord = {
     packRoot: root,
     driver: cachedNvidiaDriverVersion(),
-    at: new Date().toISOString()
+    at: new Date().toISOString(),
+    check: PROBE_CHECK
   }
   let helper: Awaited<ReturnType<typeof forkHelper>> | null = null
   try {

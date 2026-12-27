@@ -8,7 +8,7 @@ import path from 'node:path'
 import { configureRuntime, modelsDir } from '../../runtime-env'
 import { DEFAULT_EMBEDDER } from '../../embedding-models'
 import { installedOnnxCudaDir, onnxHelperEnv } from '../onnx-runtime-env'
-import { onnxCudaVerified } from '../onnx-cuda-verified'
+import { onnxCudaVerified, PROBE_CHECK } from '../onnx-cuda-verified'
 import { probeOnnxCuda, probeOwed } from '../onnx-cuda-probe'
 import { onnxBindingDir } from '../../onnx-qnn'
 
@@ -159,7 +159,13 @@ describe('helper environment', () => {
     const pack = installPack('win32')
     expect(probeOwed()).toBe(true)
 
-    const record = JSON.stringify({ packRoot: pack, driver: null, at: new Date().toISOString() })
+    // A failure written by an older, broken check is not believed: the check is owed again.
+    const old = JSON.stringify({ packRoot: pack, driver: null, at: new Date().toISOString() })
+    fs.writeFileSync(path.join(pack, 'onnx-cuda-failed.json'), old)
+    expect(probeOwed()).toBe(true)
+    expect(onnxCudaVerified()).toEqual({ usable: false, reason: { code: 'not-verified' } })
+
+    const record = JSON.stringify({ packRoot: pack, driver: null, at: new Date().toISOString(), check: PROBE_CHECK })
     fs.writeFileSync(path.join(pack, 'onnx-cuda-failed.json'), record)
     expect(probeOwed()).toBe(false)
     expect(onnxCudaVerified()).toEqual({ usable: false, reason: { code: 'probe-failed' } })
