@@ -17,6 +17,26 @@ describe('engineSpawnEnv', () => {
     ).toBeUndefined()
   })
 
+  it('keeps the NPU compiled model in the app folder, unless the environment already chose', () => {
+    const binDir = 'C:\\app\\resources\\bin\\llama-openvino'
+    const compiledCacheDir = 'C:\\Users\\me\\AppData\\Roaming\\Off Grid AI\\engine-cache\\openvino'
+    expect(
+      engineSpawnEnv({ platform: 'win32', binDir, compiledCacheDir }).GGML_OPENVINO_COMPILED_MODEL_CACHE_DIR
+    ).toBe(compiledCacheDir)
+    expect(
+      engineSpawnEnv({
+        platform: 'win32',
+        binDir,
+        compiledCacheDir,
+        currentEnv: { GGML_OPENVINO_COMPILED_MODEL_CACHE_DIR: 'D:\\cache' }
+      }).GGML_OPENVINO_COMPILED_MODEL_CACHE_DIR
+    ).toBeUndefined()
+    expect(
+      engineSpawnEnv({ platform: 'win32', binDir: 'C:\\app\\bin\\llama-vulkan', compiledCacheDir })
+        .GGML_OPENVINO_COMPILED_MODEL_CACHE_DIR
+    ).toBeUndefined()
+  })
+
   it('exports the exact variable name ggml-vulkan reads', () => {
     // Hardcoded ON PURPOSE. This is a contract with a THIRD-PARTY binary, not one of
     // our own values, so the test must fail if the constant is ever mistyped. Importing

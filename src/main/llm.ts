@@ -18,6 +18,7 @@ import { modelMetadataFile, resolveModelReference } from './model-paths'
 import {
   modelsDir as getModelsDir,
   binRoots,
+  dataDir,
   exe,
   isPackaged,
   isPackagedHost,
@@ -1941,7 +1942,8 @@ export class LLMService {
           ...engineSpawnEnv({
             platform: process.platform,
             binDir,
-            currentEnv: process.env
+            currentEnv: process.env,
+            compiledCacheDir: path.join(dataDir(), 'engine-cache', 'openvino')
           })
         }
       })
