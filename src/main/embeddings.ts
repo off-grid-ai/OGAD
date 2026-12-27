@@ -27,7 +27,7 @@ const SERVICE_NAME = 'offgrid-search'
 /** The in-process path loads transformers.js only when there is no helper to run it. */
 const core = (): Promise<typeof import('./embeddings-core')> => import('./embeddings-core')
 
-function builtWorkerEntry(): string | null {
+export function builtWorkerEntry(): string | null {
   const built = path.join(__dirname, 'embeddings-worker.js')
   return existsSync(built) ? built : null
 }

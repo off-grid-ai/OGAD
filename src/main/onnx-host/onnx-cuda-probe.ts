@@ -71,11 +71,16 @@ export function probeOnnxCuda(): Promise<boolean> {
 }
 
 async function runProbe(root: string): Promise<boolean> {
-  const [{ forkHelper }, { onnxHelperEnv }] = await Promise.all([
+  const [{ forkHelper }, { onnxHelperEnv }, { builtWorkerEntry }] = await Promise.all([
     import('./utility-host'),
-    import('./onnx-runtime-env')
+    import('./onnx-runtime-env'),
+    import('../embeddings')
   ])
-  const entry = path.join(__dirname, 'embeddings-worker.js')
+  // The search helper's own lookup: this module is built into a chunk folder, where __dirname is
+  // not the folder that holds embeddings-worker.js. Running from source there is no built helper,
+  // and that is not a CUDA failure, so nothing is recorded.
+  const entry = builtWorkerEntry()
+  if (!entry) return false
   const record: ProbeRecord = {
     packRoot: root,
     driver: cachedNvidiaDriverVersion(),

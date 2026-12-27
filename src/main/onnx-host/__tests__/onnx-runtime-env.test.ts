@@ -5,7 +5,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { configureRuntime } from '../../runtime-env'
+import { configureRuntime, modelsDir } from '../../runtime-env'
+import { DEFAULT_EMBEDDER } from '../../embedding-models'
 import { installedOnnxCudaDir, onnxHelperEnv } from '../onnx-runtime-env'
 import { onnxCudaVerified } from '../onnx-cuda-verified'
 import { probeOnnxCuda, probeOwed } from '../onnx-cuda-probe'
@@ -161,6 +162,25 @@ describe('helper environment', () => {
     fs.writeFileSync(path.join(pack, 'onnx-cuda-verified.json'), record)
     expect(probeOwed()).toBe(false)
     expect(onnxCudaVerified()).toEqual({ usable: true })
+  })
+
+  it('does not mark CUDA failed when there is no built search helper to run the check', async () => {
+    runOn('win32')
+    manifest('win32')
+    const pack = installPack('win32')
+    // The search model is on disk, so the check is due.
+    const model = path.join(modelsDir(), DEFAULT_EMBEDDER.model)
+    fs.mkdirSync(path.join(model, 'onnx'), { recursive: true })
+    for (const file of ['config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/model.onnx'])
+      fs.writeFileSync(path.join(model, file), '{}')
+    try {
+      // Running from source there is no built helper: the check cannot run, and that is not a CUDA failure.
+      expect(await probeOnnxCuda()).toBe(false)
+      expect(fs.existsSync(path.join(pack, 'onnx-cuda-failed.json'))).toBe(false)
+      expect(probeOwed()).toBe(true)
+    } finally {
+      fs.rmSync(model, { recursive: true, force: true })
+    }
   })
 
   it('says why CUDA voice and search are unavailable', async () => {
