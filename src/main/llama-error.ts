@@ -25,6 +25,15 @@ export interface LlamaFailure {
   reason: string
 }
 
+export const WINDOWS_DLL_MISSING_REASON =
+  'The model engine could not start: a Windows library it needs is missing (usually the Microsoft Visual C++ runtime). Reinstall Off Grid AI, or install the Microsoft Visual C++ Redistributable.'
+
+/** Windows' exit status for a program whose DLL is missing (STATUS_DLL_NOT_FOUND), as Node reports
+ *  it: unsigned on some versions, signed on others. */
+export function windowsDllMissingExit(code: number | null): boolean {
+  return code === 0xc0000135 || code === 0xc0000135 - 0x1_0000_0000
+}
+
 export const GPU_FAULT_PATTERN =
   /compute error|cuda error|ggml_cuda|device lost|ErrorDeviceLost|vk::DeviceLostError|failed to allocate|out of memory|cudaMalloc/i
 
@@ -129,6 +138,12 @@ export function classifyLlamaError(
       code: 'speculation_unsupported',
       reason: 'This model does not support the selected speculative decoding mode.'
     }
+  }
+
+  // Windows ends a program whose DLL is missing with 0xC0000135 and prints nothing; without the
+  // Microsoft Visual C++ runtime beside it (or installed), llama-server exits this way at once.
+  if (/0xc0000135|status_dll_not_found/.test(s)) {
+    return { code: 'missing_library', reason: WINDOWS_DLL_MISSING_REASON }
   }
 
   // A required dylib is missing or unloadable.

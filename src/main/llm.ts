@@ -27,7 +27,12 @@ import {
 import { reapOrphanProcessesOnPort, type PortReapResult } from './kill-orphan-port'
 import { loadAttempts, type KvCacheType, type PerformanceMode } from './model-sizing'
 import { resolveMaxTokens, maxTokensForWire, MAX_TOKENS_AUTO } from './llm/gen-params'
-import { classifyLlamaError, modelPortConflictReason, GPU_FAULT_PATTERN } from './llama-error'
+import {
+  classifyLlamaError,
+  modelPortConflictReason,
+  GPU_FAULT_PATTERN,
+  windowsDllMissingExit
+} from './llama-error'
 import type { ManagedRuntime } from './runtime-manager'
 import { LLAMA_SERVER_PORT } from '../shared/ports'
 import {
@@ -1995,6 +2000,8 @@ export class LLMService {
 
     proc.on('close', (code, signal) => {
       console.log(`[llama-server] exited with code ${code} signal ${signal}`)
+      // A missing DLL ends the process before it can print anything; name it for the classifier.
+      if (windowsDllMissingExit(code)) this.stderrTail.push('STATUS_DLL_NOT_FOUND (0xC0000135)')
       // Ignore the close of a PROCESS WE'VE ALREADY REPLACED (restart/reload) or
       // one we deliberately abandoned during engine fallback.
       if (this.server !== proc || abandoned) return

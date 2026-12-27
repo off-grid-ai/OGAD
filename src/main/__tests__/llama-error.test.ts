@@ -6,7 +6,7 @@
  * code-signing problem for days. This maps the real stderr to a clear reason.
  */
 import { describe, it, expect } from 'vitest'
-import { classifyLlamaError } from '../llama-error'
+import { classifyLlamaError, windowsDllMissingExit } from '../llama-error'
 
 describe('classifyLlamaError', () => {
   it('flags an engine too old for the model architecture (the reported bug)', () => {
@@ -46,6 +46,17 @@ main: exiting due to model loading error`
     expect(classifyLlamaError('dyld: Library not loaded: @rpath/libomp.dylib')?.code).toBe(
       'missing_library'
     )
+  })
+
+  it('names the Visual C++ runtime when Windows ends the engine for a missing DLL', () => {
+    // Windows prints nothing for 0xC0000135; llm.ts adds this line when the exit status says so.
+    const failure = classifyLlamaError('STATUS_DLL_NOT_FOUND (0xC0000135)', 'win32')
+    expect(failure?.code).toBe('missing_library')
+    expect(failure?.reason).toContain('Microsoft Visual C++')
+    expect(windowsDllMissingExit(3221225781)).toBe(true)
+    expect(windowsDllMissingExit(-1073741515)).toBe(true)
+    expect(windowsDllMissingExit(1)).toBe(false)
+    expect(windowsDllMissingExit(null)).toBe(false)
   })
 
   it('flags a corrupt model file', () => {
