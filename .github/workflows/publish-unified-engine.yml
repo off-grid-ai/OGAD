@@ -1,0 +1,93 @@
+name: Publish unified engine
+
+# Publishes the unified engine packages (one program with one API over every engine) named in
+# resources/unified-engine.json to the runtime store. Started by hand only, and a dry run unless
+# `publish` is ticked. Each package is a .tar.zst on a GitHub release holding engine.json and engine/:
+#   { "platform": "darwin|linux|win32", "id": "ogai-metal", "name": "<file>", "sha256": "<hash>" }
+# macOS packages are signed with the Developer ID first; an unsigned one is never published.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to every app at or above minApp. Unticked checks everything and uploads nothing.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# The same group as publish-engine.yml: both rewrite the store's indexes.
+concurrency:
+  group: publish-engine-index
+  cancel-in-progress: false
+
+env:
+  R2_ENDPOINT: https://0693da34a224264a4ec10f07fc8336ae.r2.cloudflarestorage.com
+  R2_BUCKET: offgrid-desktop-runtime-packs
+
+# bash with pipefail: a failure anywhere in a pipe stops the job
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          lfs: false
+          persist-credentials: false
+      - id: plan
+        run: node scripts/unified-engine-plan.mjs >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: plan
+    strategy:
+      # one at a time: each one rewrites its platform's index
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.id }} (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          lfs: false
+          persist-credentials: false
+      - name: Unpack the pinned package
+        env:
+          URL: ${{ matrix.url }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          curl -fL --retry 3 -o "$RUNNER_TEMP/package.tar.zst" "$URL"
+          echo "$SHA256  $RUNNER_TEMP/package.tar.zst" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/package"
+          zstd -dc "$RUNNER_TEMP/package.tar.zst" | tar -xf - -C "$RUNNER_TEMP/package" --no-same-owner
+          rm "$RUNNER_TEMP/package.tar.zst"
+          test "$(node -p "require('$RUNNER_TEMP/package/engine.json').id")" = '${{ matrix.id }}'
+          test -s "$RUNNER_TEMP/package/engine/licenses/llama.cpp.txt"
+      - name: Sign with the Developer ID
+        if: matrix.platform == 'darwin'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          scripts/sign-mac-engines.sh "$RUNNER_TEMP/package"
+          # the signed programs start, with their libraries, before anything is published
+          "$RUNNER_TEMP/package/engine/lemond" --version
+          for program in llama/llama-server sd/sd-cli whisper/whisper-cli; do
+            "$RUNNER_TEMP/package/engine/bin/$program" --version
+          done
+      - name: Publish
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          ENGINE_SIGNING_PRIVATE_KEY: ${{ secrets.ENGINE_SIGNING_PRIVATE_KEY }}
+          DRY_RUN: ${{ inputs.publish && '' || '--dry-run' }}
+        run: |
+          node scripts/publish-engine.mjs --platform '${{ matrix.platform }}' --dir "$RUNNER_TEMP/package" \
+            --min-app '${{ matrix.minApp }}' ${DRY_RUN:+"$DRY_RUN"}

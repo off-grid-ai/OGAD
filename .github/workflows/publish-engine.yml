@@ -87,22 +87,7 @@ jobs:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
         run: |
-          test -n "$CSC_LINK" || { echo 'Add the CSC_LINK secret; macOS engines are never published unsigned.' >&2; exit 1; }
-          keychain="$RUNNER_TEMP/engines.keychain-db"
-          security create-keychain -p ci "$keychain"
-          security set-keychain-settings -lut 21600 "$keychain"
-          security unlock-keychain -p ci "$keychain"
-          printf '%s' "$CSC_LINK" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$CSC_KEY_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k ci "$keychain" >/dev/null
-          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-          identity=$(security find-identity -v -p codesigning "$keychain" | awk -F'"' '/Developer ID Application/ {print $2; exit}')
-          test -n "$identity"
-          find "$RUNNER_TEMP/bin" -type f | while read -r file; do
-            if file "$file" | grep -q Mach-O; then
-              codesign --force --timestamp --options runtime --sign "$identity" --keychain "$keychain" "$file"
-            fi
-          done
+          scripts/sign-mac-engines.sh "$RUNNER_TEMP/bin"
           for engine in llama; do
             codesign --verify --strict "$RUNNER_TEMP/bin/$engine/llama-server"
             DYLD_LIBRARY_PATH="$RUNNER_TEMP/bin/$engine" "$RUNNER_TEMP/bin/$engine/llama-server" --version

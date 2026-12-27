@@ -5,10 +5,12 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   engineFolder,
+  extraEngineModels,
   lemonadeModels,
   LemonadeProcess,
   type HostModel,
-  lemonadeChatOptions
+  lemonadeChatOptions,
+  startsOnThisSystem
 } from '../lemonade-process'
 
 const file = (name: string): { name: string; path: string } => ({ name, path: `/m/${name}` })
@@ -53,6 +55,93 @@ describe('the installed models Lemonade is told about', () => {
       { id: 'other-stt', kind: 'transcription', files: [file('encoder.onnx')] }
     ]
     expect(lemonadeModels(models)).toEqual({})
+  })
+})
+
+describe('models our core has no form of', () => {
+  const models: HostModel[] = [
+    { id: 'both', kind: 'embedding', files: [file('both.gguf')] },
+    { id: 'both', kind: 'embedding', files: [file('model.onnx')] },
+    { id: 'hub', kind: 'embedding', files: [file('model.onnx')] },
+    { id: 'voices', kind: 'voice', files: [], checkpoints: { main: '/v', bundled: '/app/v' } }
+  ]
+
+  it('go to the extra engines the engine folder has, and never replace our own form', () => {
+    expect(lemonadeModels(models, ['onnxruntime', 'executorch'])).toMatchObject({
+      both: { recipe: 'llamacpp' },
+      hub: { recipe: 'onnxruntime', labels: ['custom', 'embeddings'], checkpoint: '/m/model.onnx' },
+      voices: { recipe: 'executorch', checkpoints: { main: '/v', bundled: '/app/v' } }
+    })
+  })
+
+  it('are found in the models folder by what is in it, and go to the engine that runs them', () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'models-'))
+    fs.writeFileSync(path.join(folder, 'small.litertlm'), '')
+    fs.writeFileSync(path.join(folder, 'chat.gguf'), '')
+    fs.mkdirSync(path.join(folder, 'on-the-neural-engine'))
+    fs.writeFileSync(path.join(folder, 'on-the-neural-engine', 'meta.yaml'), '')
+    fs.mkdirSync(path.join(folder, 'pictures'))
+    const found = extraEngineModels(folder)
+    expect(lemonadeModels(found, ['anemll', 'litert'])).toEqual({
+      'small.litertlm': {
+        recipe: 'litert',
+        checkpoint: path.join(folder, 'small.litertlm'),
+        labels: ['custom'],
+        source: 'local_path'
+      },
+      'on-the-neural-engine': {
+        recipe: 'anemll',
+        checkpoint: path.join(folder, 'on-the-neural-engine'),
+        labels: ['custom'],
+        source: 'local_path'
+      }
+    })
+    expect(lemonadeModels(found)).toEqual({})
+    expect(extraEngineModels(path.join(folder, 'missing'))).toEqual([])
+  })
+
+  it('are MLX models only when MLX saved them', () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'models-'))
+    const save = (name: string, header: string, config = true): void => {
+      fs.mkdirSync(path.join(folder, name))
+      const length = Buffer.alloc(8)
+      length.writeBigUInt64LE(BigInt(header.length))
+      const file = path.join(folder, name, 'model.safetensors')
+      fs.writeFileSync(file, Buffer.concat([length, Buffer.from(header)]))
+      if (config) fs.writeFileSync(path.join(folder, name, 'config.json'), '{}')
+    }
+    save('qwen-4bit', '{"__metadata__":{"format":"mlx"}}')
+    save('from-pytorch', '{"__metadata__":{"format":"pt"}}')
+    save('unmarked', '{}')
+    save('damaged', '{"__meta')
+    save('no-config', '{"__metadata__":{"format":"mlx"}}', false)
+    const found = extraEngineModels(folder)
+    expect(lemonadeModels(found, ['mlx'])).toEqual({
+      'qwen-4bit': {
+        recipe: 'mlx',
+        checkpoint: path.join(folder, 'qwen-4bit'),
+        labels: ['custom'],
+        source: 'local_path'
+      }
+    })
+    expect(lemonadeModels(found, ['litert'])).toEqual({})
+  })
+
+  it('are offered only on a macOS their engine can start on', () => {
+    const on = (release: string): string[] =>
+      ['llamacpp', 'litert', 'onnxruntime', 'mlx', 'executorch', 'anemll'].filter((recipe) =>
+        startsOnThisSystem(recipe, 'darwin', release)
+      )
+    expect(on('22.6.0')).toEqual(['llamacpp', 'litert'])
+    expect(on('23.0.0')).toEqual(['llamacpp', 'litert', 'onnxruntime'])
+    expect(on('24.0.0')).toHaveLength(6)
+    // Linux and Windows count their versions differently
+    expect(startsOnThisSystem('executorch', 'linux', '6.8.0')).toBe(true)
+    expect(startsOnThisSystem('onnxruntime', 'win32', '10.0.26100')).toBe(true)
+  })
+
+  it('are not offered by a folder without those engines', () => {
+    expect(Object.keys(lemonadeModels(models))).toEqual(['both'])
   })
 })
 

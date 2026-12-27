@@ -4,6 +4,8 @@ import { pipeline } from 'node:stream/promises'
 import type { ReadableStream as WebStream } from 'node:stream/web'
 import {
   engineRanOn,
+  lemonadeDevice,
+  reportedDevice,
   type EngineRanOn,
   type EngineType,
   type LemonadeSystemInfo,
@@ -12,6 +14,7 @@ import {
 import type { AIRequestHandle } from '../ai-request-log'
 import { observeAIResponse } from '../ai-request-log-http'
 import { apiBuild } from '../runtime-env'
+import { pinMissed, type EnginePin } from './engine-pin'
 
 /** Lemonade (a second desktop host, run offline on our own engine builds): where to reach it. */
 export interface LemonadeHost {
@@ -21,6 +24,8 @@ export interface LemonadeHost {
   /** Started by the app from its own engine folder: the models it serves, each with its main file. Only
    *  then may it lead, with the app's engines as its fallback. */
   ours?: Readonly<Record<string, string>>
+  /** Which of its engines each of those models belongs to. */
+  recipes?: Readonly<Record<string, string>>
 }
 
 /** Why the API did not do the work; nothing has been answered yet, so the next engine can. */
@@ -56,6 +61,7 @@ export async function sendLemonadeVideo(
 const LEMONADE_ROUTES: Partial<Record<EngineType, string>> = {
   chat: '/api/v1/chat/completions',
   embed: '/api/v1/embeddings',
+  rerank: '/api/v1/rerank',
   image: '/api/v1/images/generations',
   stt: '/api/v1/audio/transcriptions',
   tts: '/api/v1/audio/speech',
@@ -132,7 +138,7 @@ interface LoadedModel {
   recipe?: string
   recipe_options?: Record<string, unknown>
   /** Counted by the engine from the work it did (our build of Lemonade), e.g. device "Vulkan0". */
-  ran_on?: { device?: string }
+  ran_on?: { device?: string; ops?: Record<string, number> }
 }
 
 /**
@@ -144,8 +150,18 @@ async function loadedBackend(host: LemonadeHost, model: string): Promise<string 
     const res = await ask(host, '/api/v1/health')
     const health = (await res.json()) as { all_models_loaded?: LoadedModel[] }
     const loaded = health.all_models_loaded?.find((entry) => entry.model_name === model)
-    if (loaded?.ran_on?.device) return loaded.ran_on.device
     const backend = loaded?.recipe && loaded.recipe_options?.[`${loaded.recipe}_backend`]
+    // Speech on the Neural Engine is shared by design: it listens there and writes on the GPU, which
+    // counts more steps. It ran there when the Neural Engine did its part.
+    const neural = Object.keys(loaded?.ran_on?.ops ?? {}).find(
+      (chip) => reportedDevice(chip) === 'ane'
+    )
+    if (backend === 'ane' && neural) return neural
+    const chip = loaded?.ran_on?.device
+    // LiteRT names its chip only "LiteRT-gpu" or "LiteRT-cpu".
+    if (chip?.startsWith('LiteRT-'))
+      return lemonadeDevice(chip.slice('LiteRT-'.length), process.platform === 'darwin')
+    if (chip) return chip
     return typeof backend === 'string' ? backend : undefined
   } catch {
     return undefined
@@ -212,8 +228,37 @@ function loggedReply(body: Record<string, unknown>): Record<string, unknown> {
   return { ...body, data }
 }
 
+/** How to load a model on the chip a request was planned for, for the engines that run on more than one:
+ *  LiteRT, and speech on a Mac. Every other engine here has one chip, set at start. */
+function chipOption(
+  recipe: string | undefined,
+  device: string
+): Record<string, string> | undefined {
+  if (recipe === 'litert') return { litert_backend: device === 'cpu' ? 'cpu' : 'gpu' }
+  if (recipe === 'whispercpp' && (device === 'ane' || device === 'metal'))
+    return { whispercpp_backend: device }
+  return undefined
+}
+
+/** Put a model on the chip this request was planned for. Nothing is reloaded when it is there already. */
+async function placeModel(
+  host: LemonadeHost,
+  model: string,
+  { device }: RouteStep,
+  signal: AbortSignal
+): Promise<Response | undefined> {
+  const chip = chipOption(host.recipes?.[model], device)
+  if (!chip) return undefined
+  return ask(host, '/api/v1/load', {
+    method: 'POST',
+    signal,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model_name: model, ...chip })
+  })
+}
+
 interface LemonadeRun {
-  pinned?: boolean
+  pin?: EnginePin
   /** Another engine can take over: a failure is handed back, not answered. */
   canMove?: boolean
   /** The request's own record in the app's request log. */
@@ -232,7 +277,7 @@ export async function runOnLemonade(
   model: string,
   request: LemonadeBody,
   res: http.ServerResponse,
-  { pinned = false, canMove = false, log }: LemonadeRun = {}
+  { pin = 'none', canMove = false, log }: LemonadeRun = {}
 ): Promise<NotDone | undefined> {
   const route = LEMONADE_ROUTES[type]
   if (!route) {
@@ -249,12 +294,16 @@ export async function runOnLemonade(
   res.once('close', () => left.abort())
   let upstream: Response
   try {
-    upstream = await ask(host, route, {
-      method: 'POST',
-      signal: left.signal,
-      headers: { 'content-type': request.contentType },
-      body: request.body
-    })
+    const placed = await placeModel(host, model, step, left.signal)
+    upstream =
+      placed && !placed.ok
+        ? placed
+        : await ask(host, route, {
+            method: 'POST',
+            signal: left.signal,
+            headers: { 'content-type': request.contentType },
+            body: request.body
+          })
     if (type === 'video') upstream = await finishedVideo(host, upstream, res.req.headers.host)
   } catch (error) {
     const type = 'engine_unavailable'
@@ -283,7 +332,7 @@ export async function runOnLemonade(
     host.ours ? apiBuild() : undefined
   )
   if (backend) log?.update({ backend, metrics: { engine: 'lemonade' } })
-  if (pinned && upstream.ok && ranOn.fallback_from.length) {
+  if (upstream.ok && pinMissed(pin, ranOn)) {
     left.abort()
     const message = `Pinned to Lemonade on ${step.device}, but Lemonade ran it on ${ranOn.device}.`
     log?.finish(undefined, new Error(message))

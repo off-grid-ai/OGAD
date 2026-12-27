@@ -78,6 +78,8 @@ import {
   startPerformancePack
 } from './performance-pack'
 import { engineUpdater } from './engine-updates-service'
+import type { MlxEngineStatus } from '../shared/engine-updates'
+import { storeAllowsDownloadedEngines, storeDistribution } from './store-distribution'
 import { notifyRagConversationChanged } from './rag-conversation-events'
 import { keepTaskResultsLast } from './tasks/task-result-chat'
 // import { llm } from './llm'; // Moved to dynamic import to support ESM
@@ -290,6 +292,13 @@ export function setupIPC(): void {
   ipcMain.handle('engine-updates:set-enabled', (_event, enabled: unknown) =>
     engineUpdater.setEnabled(enabled !== false)
   )
+  const mlx = async (add: boolean): Promise<MlxEngineStatus | undefined> => {
+    if (!storeAllowsDownloadedEngines(storeDistribution())) return undefined
+    const { engineApi } = await import('./model-server/engine-api')
+    return add ? engineApi.addMlx() : engineApi.mlx
+  }
+  ipcMain.handle('mlx-engine:status', () => mlx(false))
+  ipcMain.handle('mlx-engine:install', () => mlx(true))
   engineUpdater.start()
   // Logged models are named with the desktop catalog and registries once models-manager is loaded.
   let nameModel: ((ref: string) => string | null) | null = null

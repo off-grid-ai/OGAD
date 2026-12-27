@@ -1,4 +1,4 @@
-import { mayUseEngineApi, onEngineApi } from './model-server/engine-api'
+import { KOKORO_ON_EXECUTORCH, mayUseEngineApi, onEngineApi } from './model-server/engine-api'
 import { withStorageDownload } from './model-storage-guard'
 import { beginRuntimeBackend } from './runtime-backends'
 // Local text-to-speech through the pinned React Native ExecuTorch Kokoro runtime.
@@ -145,15 +145,39 @@ function executablePath(): string {
   return executable
 }
 
-function cacheDirectory(voice: string): string {
-  const assets = Object.entries(
-    speechCapabilities.voices.find((entry) => entry.id === voice)?.assets ?? {}
-  )
+/** The files a voice needs, under the names the voice downloader gives them. */
+function voiceFiles(voice: string): { name: string; url: string }[] {
+  return Object.entries(speechCapabilities.voices.find((entry) => entry.id === voice)?.assets ?? {})
     .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
     .map(([asset, url]) => ({
       name: `${asset}-${createHash('sha256').update(url).digest('hex').slice(0, 12)}-${path.basename(new URL(url).pathname)}`,
       url
     }))
+}
+
+const downloadedVoices = (): string => path.join(modelsDir(), '.cache', 'executorch-speech')
+
+/** Where ExecuTorch's voices are: the folder they are downloaded to, then the one this build ships. */
+export function executorchVoiceFolders(): { main: string; bundled?: string } | undefined {
+  const [main, bundled] = [downloadedVoices(), bundledCacheDirectory()].filter(
+    (folder): folder is string =>
+      folder !== undefined && fs.existsSync(path.join(folder, 'index.json'))
+  )
+  return main ? { main, ...(bundled ? { bundled } : {}) } : undefined
+}
+
+/** Whether the API's engine finds this voice complete; the app's own engine downloads one that is not. */
+function voiceOnDisk(voice: string): boolean {
+  const folders = Object.values(executorchVoiceFolders() ?? {})
+  const files = voiceFiles(voice)
+  return (
+    files.length > 0 &&
+    files.every(({ name }) => folders.some((folder) => fs.existsSync(path.join(folder, name))))
+  )
+}
+
+function cacheDirectory(voice: string): string {
+  const assets = voiceFiles(voice)
   const bundled = bundledCacheDirectory()
   const cached =
     assets.length &&
@@ -163,7 +187,7 @@ function cacheDirectory(voice: string): string {
     ])
   if (cached) return cached
   requireModelStorage()
-  return path.join(modelsDir(), '.cache', 'executorch-speech')
+  return downloadedVoices()
 }
 
 function bundledCacheDirectory(): string | undefined {
@@ -184,9 +208,42 @@ function runtime(voice: string): ExecutorchSpeechRuntime {
   )
 }
 
+/** ExecuTorch through the API, which keeps the voice loaded; else the app's own copy of the program. */
 async function synthesizeExecutorch(
   input: Parameters<ExecutorchSpeechRuntime['synthesize']>[0],
-  keepOnnx = false
+  { keepOnnx = false, allowed = false, signal }: ExecutorchOptions = {}
+): Promise<void> {
+  await onEngineApi<void>({
+    type: 'tts',
+    allowed: allowed && voiceOnDisk(input.voiceId),
+    sameEngine: true,
+    model: { id: KOKORO_ON_EXECUTORCH },
+    body: (model) => ({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        model,
+        input: input.text,
+        voice: input.voiceId,
+        response_format: 'wav'
+      })
+    }),
+    read: ({ body }) => fs.promises.writeFile(input.outputPath, body),
+    own: () => synthesizeOwnExecutorch(input, keepOnnx),
+    signal
+  })
+}
+
+interface ExecutorchOptions {
+  /** Another request may be using the ONNX voice. */
+  keepOnnx?: boolean
+  /** Whether the engine API may speak it (mayUseEngineApi where the request began). */
+  allowed?: boolean
+  signal?: AbortSignal
+}
+
+async function synthesizeOwnExecutorch(
+  input: Parameters<ExecutorchSpeechRuntime['synthesize']>[0],
+  keepOnnx: boolean
 ): Promise<void> {
   // Team mode runs syntheses side by side: another request may be using the ONNX worker.
   if (!keepOnnx) await onnxSpeech.close()
@@ -558,7 +615,7 @@ async function synthesizeInner(
                 outputPath,
                 onDownloadProgress: onProgress
               },
-              !!parallel
+              { keepOnnx: !!parallel, allowed, signal: options.signal }
             )
           }
         } else {
@@ -569,7 +626,7 @@ async function synthesizeInner(
               outputPath,
               onDownloadProgress: onProgress
             },
-            !!parallel
+            { keepOnnx: !!parallel, allowed, signal: options.signal }
           )
         }
         const wav = await fs.promises.readFile(outputPath)

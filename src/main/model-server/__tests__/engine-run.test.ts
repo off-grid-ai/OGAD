@@ -2,16 +2,24 @@ import { kokoroCoreInput } from '../../tts'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { BackendFacts, BackendModality, BackendPreference } from '@offgrid/models'
+import {
+  ENGINE_TYPES,
+  isDesktopEngineType,
+  type BackendFacts,
+  type BackendModality,
+  type BackendPreference
+} from '@offgrid/models'
 import { recordAIRequest, setAIRequestSink, withRanOnCapture } from '../../ai-request-log'
 import { applyThinkingPayload } from '../../llm/chat-payload'
 import type { AIRequestRecord } from '../../../shared/ai-request-log'
 import { sanitizeChatMessages } from '../chat-messages'
+import { FALLBACK_HEADER } from '../early-stream'
 import {
   enginesReport,
   handleEngines,
   handleRun,
   handleRunVideo,
+  type ChatSteps,
   type EngineRunDeps
 } from '../engine-run'
 
@@ -52,6 +60,7 @@ function deps(over: Partial<EngineRunDeps> = {}): EngineRunDeps {
     handlers: {
       chat: cuda,
       embed: engineHandler('CPU'),
+      rerank: engineHandler('CPU'),
       image: cuda,
       stt: cuda,
       tts: engineHandler('CPU (ExecuTorch)', 'executorch')
@@ -131,6 +140,90 @@ describe('POST /v1/run', () => {
     expect(json.ran_on).toMatchObject({ runtime: 'llama.cpp', device: 'cuda', fallback_from: [] })
   })
 
+  it('names the model that answered when it is not the one asked for', async () => {
+    const answered = deps()
+    const chat = answered.handlers.chat
+    const other = deps({
+      handlers: {
+        ...answered.handlers,
+        chat: (req, res, rid) => {
+          res.setHeader(FALLBACK_HEADER, encodeURI('unsloth/Qwen3.5-0.8B-GGUF'))
+          return chat(req, res, rid)
+        }
+      }
+    })
+    const body = { type: 'chat', model: 'a-model-nobody-has', input: { messages: [] } }
+    expect((await call('/v1/run', body, other)).json.ran_on).toMatchObject({
+      model: 'unsloth/Qwen3.5-0.8B-GGUF'
+    })
+    server?.close()
+    expect((await call('/v1/run', body, answered)).json.ran_on).not.toHaveProperty('model')
+  })
+
+  it('says how much of a chat each chip did, for this request only', async () => {
+    const chat = { type: 'chat', input: { messages: [] } }
+    const counts = (...list: (ChatSteps | undefined)[]): EngineRunDeps =>
+      deps({ chatSteps: async () => list.shift() })
+    const shared = counts(
+      { engine: 1, steps: { CUDA0: 100, CPU: 10 } },
+      { engine: 1, steps: { CUDA0: 400, CPU: 90 } }
+    )
+    expect((await call('/v1/run', chat, shared)).json.ran_on).toMatchObject({
+      device: 'cuda',
+      ops: { CUDA0: 300, CPU: 80 }
+    })
+    server?.close()
+    // Another model was loaded meanwhile: its engine's count is its own.
+    const reloaded = counts(
+      { engine: 1, steps: { CUDA0: 100 } },
+      { engine: 2, steps: { CUDA0: 140, CPU: 5 } }
+    )
+    expect((await call('/v1/run', chat, reloaded)).json.ran_on).toMatchObject({
+      ops: { CUDA0: 140, CPU: 5 }
+    })
+    server?.close()
+    const silent = counts(undefined, undefined)
+    expect((await call('/v1/run', chat, silent)).json.ran_on).not.toHaveProperty('ops')
+  })
+
+  it('ends a streamed chat with what ran, just before the closing line', async () => {
+    const word = 'data: {"choices":[{"delta":{"content":"It ends with data: [DONE]"}}]}\n\n'
+    const list: ChatSteps[] = [
+      { engine: 1, steps: { CUDA0: 100 } },
+      { engine: 1, steps: { CUDA0: 400, CPU: 80 } }
+    ]
+    // The engine's last word and the closing line can come together or apart.
+    for (const parts of [[word, 'data: [DONE]\n\n'], [`${word}data: [DONE]\n\n`]]) {
+      const counts = [...list]
+      const d = deps({ chatSteps: async () => counts.shift() })
+      d.handlers.chat = async (_req, res) => {
+        await recordAIRequest({ modality: 'text', source: 'engine-run test' }, async (log) => {
+          log.update({ backend: 'CUDA' })
+          return { ok: true }
+        })
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+        for (const part of parts) res.write(part)
+        res.end()
+      }
+      server = http.createServer((req, res) => void handleRun(req, res, 'test', d))
+      await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve))
+      const { port } = server.address() as AddressInfo
+      const res = await fetch(`http://127.0.0.1:${port}/v1/run`, {
+        method: 'POST',
+        body: JSON.stringify({ type: 'chat', stream: true, input: { messages: [], stream: true } })
+      })
+      const frames = (await res.text()).trim().split('\n\n')
+      expect(frames).toHaveLength(3)
+      expect(`${frames[0]}\n\n`).toBe(word)
+      expect(JSON.parse(frames[1]!.slice('data: '.length))).toMatchObject({
+        choices: [],
+        ran_on: { device: 'cuda', ops: { CUDA0: 300, CPU: 80 } }
+      })
+      expect(frames[2]).toBe('data: [DONE]')
+      server.close()
+    }
+  })
+
   it('names the move when another engine took the work', async () => {
     const { json } = await call('/v1/run', { type: 'tts', input: { input: 'hi' } }, deps())
     const ranOn = json.ran_on as { runtime: string; fallback_from: { runtime: string }[] }
@@ -157,6 +250,21 @@ describe('POST /v1/run', () => {
     expect(status).toBe(409)
     expect((json.error as { type: string }).type).toBe('engine_pin_not_met')
   })
+
+  it.each([
+    ['answers', 'Vulkan', 200],
+    ['refuses', 'CPU', 409]
+  ])(
+    '%s a chat that names only the engine when the model is loaded on %s',
+    async (_what, loaded, want) => {
+      const { status } = await call(
+        '/v1/run',
+        { type: 'chat', engine: 'llama.cpp', input: {} },
+        deps({ chatBackend: () => loaded })
+      )
+      expect(status).toBe(want)
+    }
+  )
 
   it('names an earlier engine that did not start, even when the next one uses the same card', async () => {
     const chat = async (_req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
@@ -186,8 +294,8 @@ describe('POST /v1/run', () => {
     expect(pinned.status).toBe(200)
   })
 
-  it('says a known type has no desktop engine yet, and rejects an unknown one', async () => {
-    expect((await call('/v1/run', { type: 'rerank', input: {} }, deps())).status).toBe(501)
+  it('has an engine for every type, and rejects an unknown one', async () => {
+    expect(ENGINE_TYPES.filter((type) => !isDesktopEngineType(type))).toEqual([])
     expect((await call('/v1/run', { type: 'nonsense', input: {} }, deps())).status).toBe(400)
   })
 
@@ -273,6 +381,37 @@ describe('POST /v1/run, audio replies', () => {
     })
   })
 
+  // DirectML does not start on a PC with no graphics card, so ONNX Runtime itself moves on to WebGPU.
+  const onWebGpu = (): EngineRunDeps =>
+    deps({ handlers: { ...deps().handlers, tts: audioHandler('webgpu', 'onnxruntime') } })
+
+  it('lets an engine named without a device use its next device, and says so', async () => {
+    const { status, json } = await call(
+      '/v1/run',
+      { type: 'tts', engine: 'onnxruntime', input: { input: 'hi' } },
+      onWebGpu()
+    )
+    expect(status).toBe(200)
+    expect(json.headers).toMatchObject({
+      'x-ogai-ran-runtime': 'onnxruntime',
+      'x-ogai-ran-device': 'webgpu',
+      'x-ogai-fallback-from': 'onnxruntime/cpu'
+    })
+  })
+
+  it.each([
+    ['the device is named too', { device: 'cpu' }],
+    ['fallbacks are switched off', { provider: { allow_fallbacks: false } }]
+  ])('refuses that move when %s', async (_when, asked) => {
+    const { status, json } = await call(
+      '/v1/run',
+      { type: 'tts', engine: 'onnxruntime', ...asked, input: { input: 'hi' } },
+      onWebGpu()
+    )
+    expect(status).toBe(409)
+    expect((json.error as { type: string }).type).toBe('engine_pin_not_met')
+  })
+
   it('refuses audio from another engine when the request pinned ONNX', async () => {
     const { status, json } = await call(
       '/v1/run',
@@ -317,7 +456,7 @@ describe('Settings > Engines report', () => {
 const LOCK = 'lemonade-key'
 
 async function lemonade(
-  ranOn?: { device: string },
+  ranOn?: { device: string; ops?: Record<string, number> },
   chip = 'vulkan',
   broken = false
 ): Promise<{
@@ -379,6 +518,12 @@ async function lemonade(
       '/internal/config': {},
       '/api/v1/health': { all_models_loaded: loaded },
       '/api/v1/embeddings': { data: [{ embedding: [1, 0] }] },
+      '/api/v1/rerank': {
+        results: [
+          { index: 1, relevance_score: 4 },
+          { index: 0, relevance_score: -3 }
+        ]
+      },
       '/api/v1/images/generations': { data: [{ b64_json: 'AA==' }] },
       '/api/v1/audio/transcriptions': { text: 'hello' },
       '/api/v1/videos': { id: 'job-1', status: 'queued' },
@@ -396,6 +541,46 @@ async function lemonade(
   }
 }
 
+describe('an engine that runs on more than one chip', () => {
+  it('is put on the chip the request asked for, and says so', async () => {
+    let chip = 'gpu'
+    const host = http.createServer(async (req, res) => {
+      const chunks: Buffer[] = []
+      for await (const chunk of req) chunks.push(chunk as Buffer)
+      if (req.url === '/api/v1/load')
+        chip = JSON.parse(Buffer.concat(chunks).toString()).litert_backend
+      const installed = { state: 'installed' }
+      const replies: Record<string, unknown> = {
+        '/api/v1/system-info': {
+          recipes: { litert: { backends: { gpu: installed, cpu: installed } } }
+        },
+        '/api/v1/health': {
+          all_models_loaded: [
+            { model_name: 'm.litertlm', recipe: 'litert', ran_on: { device: `LiteRT-${chip}` } }
+          ]
+        },
+        '/api/v1/chat/completions': { choices: [{ message: { content: 'Paris' } }] }
+      }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(replies[req.url ?? ''] ?? {}))
+    })
+    await new Promise<void>((resolve) => host.listen(0, '127.0.0.1', resolve))
+    const url = `http://127.0.0.1:${(host.address() as AddressInfo).port}`
+    const lemonade = { url, ours: { 'm.litertlm': '' }, recipes: { 'm.litertlm': 'litert' } }
+    const on = async (device: string): Promise<unknown> => {
+      const input = { messages: [{ role: 'user', content: 'Capital of France?' }] }
+      const body = { type: 'chat', model: 'm.litertlm', engine: 'lemonade', device, input }
+      return (await call('/v1/run', body, deps({ lemonade }))).json.ran_on
+    }
+    try {
+      expect(await on('cpu')).toMatchObject({ device: 'cpu', fallback_from: [] })
+      expect(await on('webgpu')).toMatchObject({ device: 'webgpu', fallback_from: [] })
+    } finally {
+      host.close()
+    }
+  })
+})
+
 describe('our own API leads where it is measured as good', () => {
   const embed = { type: 'embed', model: 'llamacpp', input: { input: ['harbour'] } }
   const ask = async (
@@ -411,7 +596,12 @@ describe('our own API leads where it is measured as good', () => {
           lemonade: {
             url: host.url,
             key: LOCK,
-            ...(ours ? { ours: { llamacpp: '', 'sd-cpp': '' } } : {})
+            ...(ours
+              ? {
+                  ours: { llamacpp: '', 'sd-cpp': '', onnx: '' },
+                  recipes: { llamacpp: 'llamacpp', 'sd-cpp': 'sd-cpp', onnx: 'onnxruntime' }
+                }
+              : {})
           }
         })
       )
@@ -424,6 +614,20 @@ describe('our own API leads where it is measured as good', () => {
   it('does an unpinned request on NVIDIA', async () => {
     const { json } = await ask(embed)
     expect(json.ran_on).toMatchObject({ runtime: 'lemonade', device: 'cuda', fallback_from: [] })
+  })
+
+  it('re-ranks through the API, and says which chip did it', async () => {
+    const input = { query: 'q', documents: ['a', 'b'] }
+    const { json, asked } = await ask({ type: 'rerank', model: 'llamacpp', input })
+    expect(asked).toBe(1)
+    expect(json.results).toHaveLength(2)
+    expect(json.ran_on).toMatchObject({ runtime: 'lemonade', device: 'cuda', fallback_from: [] })
+  })
+
+  it("leaves a model that only ONNX runs with the app's own engine", async () => {
+    const { json, asked } = await ask({ ...embed, model: 'onnx' })
+    expect(asked).toBe(0)
+    expect(json.ran_on).toMatchObject({ runtime: 'onnxruntime', fallback_from: [] })
   })
 
   it("hands over to the app's engine when it fails, and the reply says so", async () => {
@@ -511,8 +715,14 @@ describe('our own API leads where it is measured as good', () => {
     })
   })
 
-  it("waits behind the app's engines on Vulkan, for video, and when it is not ours", async () => {
-    const vulkan = await ask(embed, { chip: 'vulkan' })
+  it('does search on Vulkan too', async () => {
+    const { json } = await ask(embed, { chip: 'vulkan' })
+    expect(json.ran_on).toMatchObject({ runtime: 'lemonade', device: 'vulkan', fallback_from: [] })
+  })
+
+  it("waits behind the app's engines for voice on Vulkan, for video, and when it is not ours", async () => {
+    const speech = { type: 'tts', model: 'llamacpp', input: { input: 'hi', voice: 'af_heart' } }
+    const vulkan = await ask(speech, { chip: 'vulkan' })
     const video = await ask({ type: 'video', model: 'wan2.2-ti2v-5b', input: { prompt: 'a boat' } })
     const someone = await ask(embed, { ours: false })
     expect([vulkan.asked, video.asked, someone.asked]).toEqual([0, 0, 0])
@@ -524,14 +734,15 @@ describe('POST /v1/run on Lemonade', () => {
   const run = async (
     body: Record<string, unknown>,
     gatewayJson: EngineRunDeps['gatewayJson'] = pro,
-    ranOn?: { device: string },
-    more: Partial<EngineRunDeps> = {}
+    ranOn?: { device: string; ops?: Record<string, number> },
+    more: Partial<EngineRunDeps> = {},
+    chip?: string
   ): Promise<{
     status: number
     json: Record<string, unknown>
     seen: { url: string; type: string; body: string }[]
   }> => {
-    const host = await lemonade(ranOn)
+    const host = await lemonade(ranOn, chip)
     try {
       const reply = await call(
         '/v1/run',
@@ -596,6 +807,22 @@ describe('POST /v1/run on Lemonade', () => {
     })
     const same = await run(body, pro, { device: 'Vulkan0' })
     expect(same.json.ran_on).toMatchObject({ device: 'vulkan', fallback_from: [] })
+  })
+
+  it('says Neural Engine only when it did its part of the speech', async () => {
+    const ask = (ops: Record<string, number>): ReturnType<typeof run> =>
+      run(
+        { type: 'stt', model: 'whispercpp', device: 'ane', input: { audio: 'UklGRg==' } },
+        pro,
+        { device: 'MTL0', ops },
+        {},
+        'ane'
+      )
+    expect((await ask({ ANE: 105, MTL0: 899 })).json.ran_on).toMatchObject({
+      device: 'ane',
+      fallback_from: []
+    })
+    expect((await ask({ 'Core ML GPU': 210, MTL0: 841 })).status).toBe(409)
   })
 
   it('sends speech as the audio form Lemonade reads', async () => {

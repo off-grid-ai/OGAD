@@ -728,6 +728,11 @@ export class LLMService {
     return this.port
   }
 
+  /** The running engine's process: a different one has started its counts again. */
+  enginePid(): number | undefined {
+    return this.server?.pid
+  }
+
   /** The accelerator the RUNNING engine offloads to, or null when none is up (or when the
    *  platform ships no engine of ours to name). The UI renders this instead of assuming
    *  Metal, which is what made a Windows box claim a Metal GPU. */

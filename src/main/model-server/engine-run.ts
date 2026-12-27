@@ -1,6 +1,7 @@
 import type http from 'node:http'
 import { AIRequestHandle } from '../ai-request-log'
 import type { AIModality } from '../../shared/ai-request-log'
+import { FALLBACK_HEADER } from './early-stream'
 import { Readable } from 'node:stream'
 import { randomUUID } from 'node:crypto'
 import {
@@ -14,7 +15,6 @@ import {
   type EngineModel,
   type EngineRequest,
   type ProviderPrefs,
-  type RoutePlan,
   type RouteStep,
   DESKTOP_ENGINE_TYPES as DESKTOP_TYPES,
   backendPreferenceFor as preferenceFor,
@@ -27,6 +27,7 @@ import {
   videoArchitecture,
   type VideoGenerationRequestContract,
   apiFirst,
+  lemonadeRecipeLeads,
   mergeHosts,
   ownEnginesFirst,
   type HostEngines,
@@ -47,6 +48,7 @@ import {
   type LemonadeHost,
   type NotDone
 } from './lemonade-host'
+import { pinAllows, pinMissed, pinOf, type EnginePin } from './engine-pin'
 import type { EngineApiDown } from './lemonade-process'
 import type { EnginesReport } from '../../shared/engines-report'
 
@@ -76,6 +78,12 @@ export interface RanOnRecord {
   takeover?: string
   /** Which installed engine did the work. */
   build?: string
+}
+
+/** Steps each chip has done since this engine process started. */
+export interface ChatSteps {
+  engine?: number
+  steps: Record<string, number>
 }
 
 export interface EngineRunDeps {
@@ -111,29 +119,42 @@ export interface EngineRunDeps {
   fetchImage: (reference: string) => Promise<{ data: Buffer }>
   /** The person's size, steps and guidance for a picture model. */
   imageDefaults?: (model: string) => Parameters<typeof lemonadeImageRequest>[2]
+  /** Steps each chip has done for the chat model since it started, as the engine counts them. */
+  chatSteps?: () => Promise<ChatSteps | undefined>
   /** A video model's own settings on this computer. */
   videoDefaults?: (weight: string) => Partial<VideoGenerationRequestContract>
 }
 
 /** Every engine this machine offers: the desktop scan, plus Lemonade's own probe when it runs. */
-async function machineEngines(deps: Pick<EngineRunDeps, 'facts' | 'lemonade'>): Promise<{
+async function machineEngines(
+  deps: Pick<EngineRunDeps, 'facts' | 'lemonade'>,
+  recipe?: string
+): Promise<{
   all: HostEngines
   own: HostEngines
   api?: HostEngines
-  models?: LemonadeHost['ours']
 }> {
   const own = desktopEngines(await deps.facts())
   const info = deps.lemonade ? await lemonadeInfo(deps.lemonade) : undefined
   if (!info) return { all: own, own }
-  const second = lemonadeEngines(info)
+  const second = lemonadeEngines(info, recipe)
   return {
     all: mergeHosts(own, second),
     own,
-    ...(deps.lemonade?.ours ? { api: second, models: deps.lemonade.ours } : {})
+    ...(deps.lemonade?.ours ? { api: second } : {})
   }
 }
 
 export type RanOn = EngineRanOn
+
+/** What each chip did between two counts; an engine started in between has only its own to show. */
+function stepsBetween(before?: ChatSteps, after?: ChatSteps): Record<string, number> | undefined {
+  const earlier = before && before.engine === after?.engine ? before.steps : {}
+  const done = Object.entries(after?.steps ?? {})
+    .map(([chip, steps]) => [chip, steps - (earlier[chip] ?? 0)] as const)
+    .filter(([, steps]) => steps > 0)
+  return done.length > 0 ? Object.fromEntries(done) : undefined
+}
 
 function send(res: http.ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' })
@@ -255,6 +276,7 @@ function multipartBody(
 const ROUTES: Record<Exclude<DesktopType, 'video'>, string> = {
   chat: '/v1/chat/completions',
   embed: '/v1/embeddings',
+  rerank: '/v1/rerank',
   image: '/v1/images',
   stt: '/v1/audio/transcriptions',
   tts: '/v1/audio/speech'
@@ -286,19 +308,9 @@ function ranOnFor(step: RouteStep, records: RanOnRecord[]): RanOn {
   return engineRanOn(step, last?.backend, undefined, last?.engine, last?.takeover, last?.build)
 }
 
-/** A pin names a runtime and a device: another build of that runtime on that device still meets it. */
-function pinMissed(plan: RoutePlan, ran: RanOn): boolean {
-  return (
-    !plan.allowFallbacks &&
-    ran.fallback_from.some(
-      ({ runtime, device }) => runtime !== ran.runtime || device !== ran.device
-    )
-  )
-}
-
 /**
- * JSON replies get a `ran_on` field; streams and binary replies get the plan in headers (what ran is
- * then in the request log). A pinned request that ran somewhere else becomes a 409, never a quiet answer.
+ * JSON replies get a `ran_on` field, and a streamed chat gets it in a last frame before [DONE]; binary
+ * replies get the plan in headers (what ran is then in the request log). A pinned request that ran somewhere else becomes a 409, never a quiet answer.
  */
 function pinMoved(step: RouteStep, ran: RanOn): Record<string, unknown> {
   return {
@@ -309,11 +321,21 @@ function pinMoved(step: RouteStep, ran: RanOn): Record<string, unknown> {
   }
 }
 
+/** Where a stream's closing line starts in `bytes`, or -1. A reply that quotes it has it mid-line. */
+function closingLineAt(bytes: Buffer): number {
+  const line = 'data: [DONE]'
+  if (bytes.indexOf(line) === 0) return 0
+  const after = bytes.indexOf(`\n${line}`)
+  return after < 0 ? -1 : after + 1
+}
+
 function reportingResponse(
   res: http.ServerResponse,
-  plan: RoutePlan,
+  pin: EnginePin,
   step: RouteStep,
-  ranOn: () => RanOn
+  ranOn: () => RanOn,
+  /** Asked once the work is done: how many steps each chip did, for a model shared between chips. */
+  steps?: () => Promise<Record<string, number> | undefined>
 ): http.ServerResponse {
   const writeHead = res.writeHead.bind(res) as (
     status: number,
@@ -323,7 +345,19 @@ function reportingResponse(
   const end = res.end.bind(res) as (chunk?: unknown, ...rest: unknown[]) => http.ServerResponse
   let held: { status: number; headers: http.OutgoingHttpHeaders } | undefined
   let refused = false
+  // A streamed chat's closing line waits here, so the frame that says what ran comes before it.
+  let streaming = false
+  let closing: Buffer | undefined
   const chunks: Buffer[] = []
+  // The chat route names the model that answered when it is not the one asked for.
+  const named = (ran: RanOn, ops?: Record<string, number>): Record<string, unknown> => {
+    const other = res.getHeader(FALLBACK_HEADER)
+    return {
+      ...ran,
+      ...(other ? { model: decodeURI(String(other)) } : {}),
+      ...(ops ? { ops } : {})
+    }
+  }
   const planned = { 'x-ogai-planned-runtime': step.runtime, 'x-ogai-planned-device': step.device }
   const isJson = (headers: http.OutgoingHttpHeaders = {}): boolean =>
     Object.entries(headers).some(
@@ -341,22 +375,43 @@ function reportingResponse(
     // Audio and streams: say where it ran when the engine has already reported it (a finished voice
     // clip has), and refuse a pin that moved, exactly as a JSON reply does.
     const ran = ranOn()
-    if (pinMissed(plan, ran) && status < 400) {
+    if (pinMissed(pin, ran) && status < 400) {
       held = { status: 409, headers: { 'content-type': 'application/json' } }
       refused = true
       chunks.push(Buffer.from(JSON.stringify(pinMoved(step, ran))))
       return res
     }
+    streaming =
+      Boolean(steps) &&
+      String(headers['Content-Type'] ?? headers['content-type']).includes('text/event-stream')
     writeHead(status, { ...headers, ...planned, ...ranHeaders(ran) })
     return res
   }) as typeof res.writeHead
   res.write = ((chunk: unknown, ...rest: unknown[]) => {
+    if (streaming) {
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk))
+      const done = closing ? 0 : closingLineAt(bytes)
+      if (done < 0) return write(chunk, ...rest)
+      closing = Buffer.concat([closing ?? Buffer.alloc(0), bytes.subarray(done)])
+      return done === 0 || write(bytes.subarray(0, done))
+    }
     if (!held) return write(chunk, ...rest)
     if (refused) return true
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
     return true
   }) as typeof res.write
   res.end = ((chunk?: unknown, ...rest: unknown[]) => {
+    if (streaming && steps) {
+      if (chunk !== undefined && typeof chunk !== 'function') res.write(chunk as Buffer)
+      if (!closing) return end()
+      const last = closing
+      const finish = (ops?: Record<string, number>): http.ServerResponse => {
+        const frame = { object: 'chat.completion.chunk', choices: [], ran_on: named(ranOn(), ops) }
+        return end(Buffer.concat([Buffer.from(`data: ${JSON.stringify(frame)}\n\n`), last]))
+      }
+      void steps().then(finish, () => finish())
+      return res
+    }
     if (!held) return end(chunk, ...rest)
     if (!refused && chunk !== undefined && typeof chunk !== 'function')
       chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
@@ -368,16 +423,23 @@ function reportingResponse(
     } catch {
       body = { raw: Buffer.concat(chunks).toString('utf8') }
     }
-    if (pinMissed(plan, ran) && status < 400) {
+    if (pinMissed(pin, ran) && status < 400) {
       status = 409
       body = pinMoved(step, ran)
     }
-    const out = Buffer.from(JSON.stringify({ ...(body as Record<string, unknown>), ran_on: ran }))
     const headers = Object.fromEntries(
       Object.entries(held.headers).filter(([key]) => key.toLowerCase() !== 'content-length')
     )
-    writeHead(status, { ...headers, ...planned, 'content-length': String(out.length) })
-    return end(out)
+    const reply = (ops?: Record<string, number>): http.ServerResponse => {
+      const out = Buffer.from(
+        JSON.stringify({ ...(body as Record<string, unknown>), ran_on: named(ran, ops) })
+      )
+      writeHead(status, { ...headers, ...planned, 'content-length': String(out.length) })
+      return end(out)
+    }
+    if (!steps || status >= 400) return reply()
+    void steps().then(reply, () => reply())
+    return res
   }) as typeof res.end
   return res
 }
@@ -428,6 +490,7 @@ function movedOffApi(down: EngineApiDown | undefined, request: EngineRequest): M
 const LOG_MODALITY: Record<DesktopType, AIModality> = {
   chat: 'text',
   embed: 'embedding',
+  rerank: 'embedding',
   image: 'image',
   stt: 'stt',
   tts: 'tts',
@@ -479,7 +542,9 @@ async function lemonadeBody(
       }
     }
   }
-  if (type === 'tts' && !payload.raw_prompt && typeof payload.input === 'string') {
+  // ExecuTorch reads plain text itself; our core takes the app's own reading of it.
+  const readsText = deps.lemonade?.recipes?.[model] === 'executorch'
+  if (type === 'tts' && !readsText && !payload.raw_prompt && typeof payload.input === 'string') {
     const voice = typeof payload.voice === 'string' ? payload.voice : ''
     try {
       if (voice) Object.assign(payload, await deps.speechInput(payload.input, voice))
@@ -493,7 +558,7 @@ async function lemonadeBody(
     await deps.prepareChat(payload, model).catch(() => undefined)
   }
   // Text past the model's limit is cut, as our own search does, not refused.
-  if (type === 'embed') payload.truncate ??= true
+  if (type === 'embed' || type === 'rerank') payload.truncate ??= true
   // Our own picture engine's settings, so a picture looks the same on either engine.
   if (type === 'image' && model) {
     const [first] = Array.isArray(payload.input_references) ? payload.input_references : []
@@ -548,19 +613,13 @@ export async function handleRun(
   }
   const type = body.type
   if (!isDesktopType(type)) {
-    const known = (ENGINE_TYPES as readonly string[]).includes(String(type))
-    return error(
-      res,
-      known ? 501 : 400,
-      known
-        ? `Type "${String(type)}" has no desktop engine yet.`
-        : `Field "type" must be one of: ${Object.keys(DESKTOP_TYPES).join(', ')}.`
-    )
+    return error(res, 400, `Field "type" must be one of: ${ENGINE_TYPES.join(', ')}.`)
   }
-  const { all: engines, own, api, models } = await machineEngines(deps)
   const asked = engineRequest(type, body, deps.userPreference(DESKTOP_TYPES[type].modality))
+  const recipe = deps.lemonade?.recipes?.[asked.model]
+  const { all: engines, own, api } = await machineEngines(deps, recipe)
   // A model the API does not carry goes straight to the app's engine, with no failed try first.
-  const request = ownEnginesFirst(asked, own, models && asked.model in models ? api : undefined)
+  const request = ownEnginesFirst(asked, own, lemonadeRecipeLeads(recipe) ? api : undefined)
   const model = request.model
   const plan = planRoute(request, { ...engines, model: desktopModel(type, model, engines) })
   const step = plan.steps[0]
@@ -570,7 +629,8 @@ export async function handleRun(
       unavailable: engines.unavailable
     })
   }
-  const pinned = !plan.allowFallbacks
+  const pin = pinOf(plan, request)
+  const pinned = pin !== 'none'
   const { modality } = DESKTOP_TYPES[type]
   let next: RouteStep | undefined
   let moved: Moved | undefined =
@@ -593,7 +653,7 @@ export async function handleRun(
       const upstream = await lemonadeBody(type, body, request, deps)
       return 'message' in upstream
         ? upstream
-        : runOnLemonade(host, step, type, model, upstream, res, { pinned, canMove, log })
+        : runOnLemonade(host, step, type, model, upstream, res, { pin, canMove, log })
     })
     if (!failed) return
     log.finish(undefined, new Error(failed.message))
@@ -604,7 +664,7 @@ export async function handleRun(
   }
   if (pinned && type === 'chat') {
     const loaded = reportedDevice(deps.chatBackend())
-    if (loaded && loaded !== step.device) {
+    if (loaded && !pinAllows(pin, step.device, loaded)) {
       return error(
         res,
         409,
@@ -617,11 +677,19 @@ export async function handleRun(
   // The app's own engine does the work: planned, or taking over from the API.
   const runs = next && moved ? next : step
   const records: RanOnRecord[] = []
-  const out = reportingResponse(res, plan, step, () => {
-    const ran = ranOnFor(runs, records)
-    if (!moved) return ran
-    return { ...ran, planned, fallback_from: [moved, ...ran.fallback_from] }
-  })
+  const count = type === 'chat' ? deps.chatSteps : undefined
+  const before = await count?.()
+  const out = reportingResponse(
+    res,
+    pin,
+    step,
+    () => {
+      const ran = ranOnFor(runs, records)
+      if (!moved) return ran
+      return { ...ran, planned, fallback_from: [moved, ...ran.fallback_from] }
+    },
+    count && (async () => stepsBetween(before, await count()))
+  )
   const preference = preferenceFor(runs.device)
   if (type === 'video') {
     const payload = { ...request.input, ...(model ? { model } : {}) }

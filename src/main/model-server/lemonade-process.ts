@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { Mutex } from 'async-mutex'
 import { engineCanListen, pickFreePort } from '../free-port'
@@ -9,7 +10,10 @@ import { gpuDeviceAvailable } from '../llm/gpu-device-probe'
 import { engineSpawnEnv } from '../llm/spawn-env'
 import { exe } from '../runtime-env'
 import { ffmpegBin } from '../transcription/bin-resolution'
+import { lemonadeRecipeLeads } from '@offgrid/models'
+import type { MlxEngineStatus } from '../../shared/engine-updates'
 import type { LemonadeHost } from './lemonade-host'
+import { installMlx } from './mlx-install'
 
 /** An installed model as the models manager describes it. */
 export interface HostModel {
@@ -20,6 +24,8 @@ export interface HostModel {
   checkpoints?: Record<string, string>
   /** The app's own launch settings for this model, under Lemonade's names. */
   options?: Record<string, string | number>
+  /** The one engine that runs this kind of file, for a model our core has no form of. */
+  recipe?: ExtraEngine
 }
 
 /** The engine folder: lemond with its resources, our three engines, and the chip they were built for. */
@@ -71,15 +77,117 @@ function pathWithFfmpeg(current = ''): string {
 
 const isProjector = (name: string): boolean => /mmproj/i.test(name)
 
-/** Lemonade's own model list, for the installed models whose files say all it needs to run them. */
-export function lemonadeModels(models: readonly HostModel[]): Record<string, unknown> {
+/** Engines an engine folder may carry beside the core ones: they run models the core has no form of. */
+const EXTRA_ENGINES = {
+  onnxruntime: 'ort-server',
+  executorch: 'executorch-speech',
+  anemll: 'anemll-server',
+  litert: 'litert-server'
+} as const
+/** The chips each of them can be started on; the others run on the CPU alone. */
+const EXTRA_BACKENDS: Partial<Record<string, readonly string[]>> = {
+  anemll: ['ane'],
+  litert: ['gpu', 'cpu']
+}
+/** MLX is no program in the folder: the API installs it as its own Python environment, on Apple chips only. */
+type ExtraEngine = keyof typeof EXTRA_ENGINES | 'mlx'
+/** The first macOS each of these starts on, as its Darwin number (macOS 14 is 23, 15 is 24). macOS refuses
+ *  to start a program built for a newer one, so on an older Mac the engine is not offered. */
+const FIRST_DARWIN: Partial<Record<ExtraEngine, number>> = {
+  onnxruntime: 23,
+  mlx: 24,
+  executorch: 24,
+  anemll: 24
+}
+export const startsOnThisSystem = (
+  recipe: string,
+  platform: string = process.platform,
+  release: string = os.release()
+): boolean =>
+  platform !== 'darwin' ||
+  Number.parseInt(release, 10) >= (FIRST_DARWIN[recipe as ExtraEngine] ?? 0)
+const mlxRunsHere = (): boolean =>
+  process.platform === 'darwin' && process.arch === 'arm64' && startsOnThisSystem('mlx')
+
+/** Whether this folder is a model saved by MLX. Other software's SafeTensors look alike by name, so its own
+ *  mark inside the first weights file decides. */
+function isMlxModel(dir: string): boolean {
+  let file: number | undefined
+  try {
+    const weights = fs.readdirSync(dir).filter((name) => name.endsWith('.safetensors'))
+    if (!weights.length || !fs.existsSync(path.join(dir, 'config.json'))) return false
+    file = fs.openSync(path.join(dir, weights.sort()[0]!), 'r')
+    // SafeTensors: eight bytes of length, then that much JSON.
+    const length = Buffer.alloc(8)
+    fs.readSync(file, length, 0, 8, 0)
+    const size = Number(length.readBigUInt64LE())
+    if (size > 100_000_000) return false
+    const header = Buffer.alloc(size)
+    fs.readSync(file, header, 0, size, 8)
+    const { __metadata__: about } = JSON.parse(header.toString('utf8')) as {
+      __metadata__?: { format?: string }
+    }
+    return about?.format === 'mlx'
+  } catch {
+    return false
+  } finally {
+    if (file !== undefined) fs.closeSync(file)
+  }
+}
+
+/** The extra engines this folder has, each with its program. */
+export function extraEngines(folder: EngineFolder): Partial<Record<ExtraEngine, string>> {
+  return Object.fromEntries(
+    Object.entries(EXTRA_ENGINES)
+      .map(([recipe, name]) => [recipe, path.join(folder.dir, 'bin', name, exe(name))] as const)
+      .filter(([recipe, program]) => startsOnThisSystem(recipe) && fs.existsSync(program))
+  )
+}
+
+function folderEngine(name: string, whole: string): ExtraEngine | undefined {
+  if (name.endsWith('.litertlm')) return 'litert'
+  if (fs.existsSync(path.join(whole, 'meta.yaml'))) return 'anemll'
+  return isMlxModel(whole) ? 'mlx' : undefined
+}
+
+/** Chat models that only an extra engine runs, by what is in the models folder: a LiteRT file, or a
+ *  folder of Core ML parts with ANEMLL's meta.yaml at its top, or a folder saved by MLX. The models
+ *  manager knows single files. */
+export function extraEngineModels(modelsDir: string): HostModel[] {
+  let entries: fs.Dirent[]
+  try {
+    entries = fs.readdirSync(modelsDir, { withFileTypes: true })
+  } catch {
+    return []
+  }
+  return entries.flatMap(({ name }) => {
+    const whole = path.join(modelsDir, name)
+    const recipe = folderEngine(name, whole)
+    return recipe ? [{ id: name, kind: 'text', files: [{ name, path: whole }], recipe }] : []
+  })
+}
+
+/** Lemonade's own model list, for the installed models whose files say all it needs to run them.
+ *  `extra` names the engines beside the core ones that this computer's engine folder has. */
+export function lemonadeModels(
+  models: readonly HostModel[],
+  extra: readonly string[] = []
+): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   const add = (id: string, recipe: string, labels: string[], files: object): void => {
     out[id] = { ...files, labels: ['custom', ...labels], recipe, source: 'local_path' }
   }
-  for (const { id, kind, files, checkpoints: named, options } of models) {
+  for (const { id, kind, files, checkpoints: named, options, recipe } of models) {
+    if (recipe) {
+      if (extra.includes(recipe)) add(id, recipe, [], { checkpoint: files[0]!.path })
+      continue
+    }
     if (kind === 'video' && named) {
       add(id, 'sd-cpp', ['video'], { checkpoints: named })
+      continue
+    }
+    if (kind === 'voice' && named) {
+      if (extra.includes('executorch')) add(id, 'executorch', ['tts'], { checkpoints: named })
       continue
     }
     const projector = files.find((file) => isProjector(file.name))
@@ -95,6 +203,10 @@ export function lemonadeModels(models: readonly HostModel[]): Record<string, unk
       } else add(id, 'llamacpp', [], { checkpoint: main.path, ...own })
     } else if (kind === 'embedding' && main.name.endsWith('.gguf')) {
       add(id, 'llamacpp', ['embeddings'], { checkpoint: main.path })
+    } else if (kind === 'embedding' && main.name.endsWith('.onnx')) {
+      // The same model in our core's own form came first and stays.
+      if (extra.includes('onnxruntime') && !(id in out))
+        add(id, 'onnxruntime', ['embeddings'], { checkpoint: main.path })
     } else if (kind === 'reranking' && main.name.endsWith('.gguf')) {
       add(id, 'llamacpp', ['reranking'], { checkpoint: main.path })
     } else if (kind === 'voice' && main.name.endsWith('.gguf') && projector) {
@@ -124,6 +236,12 @@ function mainFiles(models: string): Record<string, string> {
       model.checkpoint ?? model.checkpoints?.main ?? ''
     ])
   )
+}
+
+/** Each model's engine, from the same list. */
+function modelRecipes(models: string): Record<string, string> {
+  const list = JSON.parse(models) as Record<string, { recipe: string }>
+  return Object.fromEntries(Object.entries(list).map(([id, { recipe }]) => [id, recipe]))
 }
 
 /** Launch flags Lemonade sets itself. */
@@ -190,7 +308,19 @@ function lemonadeConfig(folder: EngineFolder, chip: string, port: number): Recor
     max_loaded_models: 2,
     llamacpp: { ...engine('llama'), prefer_system: false },
     sdcpp: engine('sd'),
-    whispercpp: engine('whisper')
+    // The Mac speech program is one build for the graphics chip and the Neural Engine: a request says which.
+    whispercpp: {
+      ...engine('whisper'),
+      ...(chip === 'metal' ? { ane_bin: engineBin(folder, 'whisper') } : {})
+    },
+    ...Object.fromEntries(
+      Object.entries(extraEngines(folder)).map(([recipe, program]) => [
+        recipe,
+        Object.fromEntries(
+          (EXTRA_BACKENDS[recipe] ?? ['cpu']).map((backend) => [`${backend}_bin`, program])
+        )
+      ])
+    )
   }
 }
 
@@ -206,7 +336,7 @@ export class LemonadeProcess {
   private child: ChildProcess | null = null
   private host: LemonadeHost | null = null
   private models = ''
-  /** The models it was last to be started with, whether or not it started. */
+  /** The models it was last to lead with, whether or not it started. */
   private wanted: readonly string[] = []
   private modelsReadAt = 0
   /** Why the last start failed, and when it may be tried again: until then nothing waits for it. */
@@ -214,6 +344,7 @@ export class LemonadeProcess {
   /** The chip it last started on. A failed start leaves it alone, so the reason still reaches the reply. */
   private found: string | null = null
   private readonly starting = new Mutex()
+  private addingMlx: Promise<MlxEngineStatus> | null = null
 
   constructor(
     private readonly folder: () => EngineFolder | null,
@@ -248,6 +379,35 @@ export class LemonadeProcess {
     }
   }
 
+  /** Whether MLX is here, on its way, or still to add; undefined where it cannot run. */
+  get mlx(): MlxEngineStatus | undefined {
+    if (!mlxRunsHere() || !this.folder()) return undefined
+    if (this.addingMlx) return { state: 'installing' }
+    return { state: this.hasMlx() ? 'installed' : 'missing' }
+  }
+
+  private hasMlx(): boolean {
+    const mark = path.join(this.workDir(), 'cache', 'bin', 'mlx', 'metal', 'active.json')
+    return fs.existsSync(mark)
+  }
+
+  /** Installs MLX because a person asked. Asking again while it runs waits for the same install. */
+  addMlx(): Promise<MlxEngineStatus | undefined> {
+    if (this.mlx?.state === 'missing') {
+      this.addingMlx = this.ensure()
+        .then((host) => {
+          if (!host) throw new Error(this.notRunningBecause)
+          return installMlx(host, () => this.hasMlx())
+        })
+        .then<MlxEngineStatus, MlxEngineStatus>(
+          () => ({ state: 'installed' }),
+          (error: Error) => ({ state: 'missing', error: error.message })
+        )
+        .finally(() => (this.addingMlx = null))
+    }
+    return this.addingMlx ?? Promise.resolve(this.mlx)
+  }
+
   /** The running host; undefined when this build has no engine folder or Lemonade will not start. */
   ensure(): Promise<LemonadeHost | undefined> {
     return this.starting.runExclusive(async () => {
@@ -258,11 +418,16 @@ export class LemonadeProcess {
       }
       this.modelsReadAt = Date.now()
       const models = JSON.stringify(
-        lemonadeModels([...folder.models, ...(await this.installed())]),
+        lemonadeModels(
+          [...folder.models, ...(await this.installed())],
+          [...Object.keys(extraEngines(folder)), ...(mlxRunsHere() ? ['mlx'] : [])]
+        ),
         null,
         2
       )
-      this.wanted = Object.keys(JSON.parse(models) as object)
+      this.wanted = Object.entries(modelRecipes(models))
+        .filter(([, recipe]) => lemonadeRecipeLeads(recipe))
+        .map(([id]) => id)
       if (this.host && this.child?.exitCode === null) {
         // Lemonade reads its model list at start. A job in progress is never cut for a new model.
         if (models === this.models || (await this.busy())) return this.host
@@ -325,7 +490,12 @@ export class LemonadeProcess {
     const spawned = { failed: false }
     child.once('error', () => (spawned.failed = true))
     this.child = child
-    const host = { url: `http://127.0.0.1:${port}`, key, ours: mainFiles(models) }
+    const host = {
+      url: `http://127.0.0.1:${port}`,
+      key,
+      ours: mainFiles(models),
+      recipes: modelRecipes(models)
+    }
     for (let i = 0; i < READY_TRIES && !spawned.failed && child.exitCode === null; i++) {
       if (await this.health(host)) {
         this.host = host
@@ -361,6 +531,7 @@ export class LemonadeProcess {
   }
 
   private async busy(): Promise<boolean> {
+    if (this.addingMlx) return true
     const health = this.host ? await this.health(this.host) : undefined
     return Boolean(health?.all_models_loaded?.some((model) => model.is_busy))
   }

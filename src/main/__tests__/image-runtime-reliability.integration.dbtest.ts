@@ -13,10 +13,7 @@ import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { DOCUMENT_EMBEDDER } from '../embedding-models'
 import { createOfflineFetchBoundary, type OfflineFetchBoundary } from './harness/offline-fetch'
-import {
-  BLANK_PNG_BASE64,
-  PICTURE_PNG_BASE64 as PNG_BASE64
-} from './harness/fake-picture'
+import { BLANK_PNG_BASE64, PICTURE_PNG_BASE64 as PNG_BASE64 } from './harness/fake-picture'
 
 const hostFetch = globalThis.fetch.bind(globalThis)
 
@@ -118,6 +115,7 @@ function installFakeImageBoundary(): void {
 const fs = require('node:fs')
 const args = process.argv.slice(2)
 const value = (flag) => args[args.indexOf(flag) + 1]
+if (args[0] === '--list-devices') process.exit(0) // the app asks which card this is; not a picture run
 fs.appendFileSync(process.env.OFFGRID_TEST_IMAGE_LOG, JSON.stringify(args) + '\\n')
 const onCpu = args.includes('--backend') && value('--backend') === 'cpu'
 const blank = !onCpu && fs.existsSync(process.env.OFFGRID_TEST_BLANK_GPU_MARKER || '')
@@ -480,8 +478,7 @@ describe('multimodal runtime reliability', () => {
       size: fs.statSync(sourcePath).size
     })
     await vi.waitFor(
-      async () =>
-        expect((await documentStore.getDocument(added.documentId!))?.state).toBe('ready'),
+      async () => expect((await documentStore.getDocument(added.documentId!))?.state).toBe('ready'),
       { timeout: 10_000, interval: 50 }
     )
     const question = 'What does LOCAL_SESSION_AURORA record?'
@@ -508,7 +505,7 @@ describe('multimodal runtime reliability', () => {
       steps: 4
     })
     const modelDir = path.join(fixture.dataDir, 'models')
-    fs.writeFileSync(path.join(modelDir, 'mmproj.gguf'), 'gguf')
+    createValidGguf(path.join(modelDir, 'mmproj.gguf'))
     fs.writeFileSync(
       path.join(modelDir, 'active-model.json'),
       JSON.stringify({ id: 'runtime-fixture', primary: CHAT_MODEL, mmproj: 'mmproj.gguf' })
