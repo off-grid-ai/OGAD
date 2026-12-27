@@ -1,97 +1,109 @@
 // @vitest-environment node
 /**
- * Search and re-ranking on the Snapdragon NPU. ONNX Runtime is the boundary (the NPU exists only on a
- * Snapdragon X): the pipeline loader stands in for it, and answers or refuses as the QNN plugin does.
- * Our ladder, the fp16-safe model copy, the fixed-length inputs and the fallback reason run for real.
+ * Search and re-ranking on the Snapdragon NPU. ONNX Runtime and Transformers.js are the boundary (the NPU
+ * exists only on a Snapdragon X): they stand in for the QNN plugin and the CPU pipeline, and answer as
+ * they do. Our ladder, the chip's compiled model on disk, the int32 fixed-length inputs, the pooling and
+ * the fallback reason run for real.
  */
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { onnx } from 'onnx-proto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { configureRuntime } from '../runtime-env'
 
 const host = vi.hoisted(() => ({
   pipeline: vi.fn(),
+  rerankerModel: vi.fn(),
   env: {} as Record<string, unknown>,
-  tokenized: [] as unknown[]
+  tokenized: [] as unknown[],
+  sessions: [] as { file: string; options: unknown }[],
+  feeds: [] as Record<string, { type: string; data: unknown; dims: readonly number[] }>[],
+  output: { data: Float32Array.from([0]), dims: [1, 1] as number[] }
 }))
 vi.mock('@huggingface/transformers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@huggingface/transformers')>()
+  const tokenizer = (text: string, options: unknown): Record<string, unknown> => {
+    host.tokenized.push({ text, options })
+    return {
+      input_ids: new actual.Tensor('int64', BigInt64Array.from([101n, 7n, 0n]), [1, 3]),
+      attention_mask: new actual.Tensor('int64', BigInt64Array.from([1n, 1n, 0n]), [1, 3])
+    }
+  }
   return {
     pipeline: host.pipeline,
     env: host.env,
     mean_pooling: actual.mean_pooling,
-    AutoTokenizer: { from_pretrained: async () => () => ({}) },
-    AutoModelForSequenceClassification: { from_pretrained: async () => ({}) }
+    Tensor: actual.Tensor,
+    AutoTokenizer: { from_pretrained: async () => tokenizer },
+    AutoModelForSequenceClassification: { from_pretrained: host.rerankerModel }
+  }
+})
+vi.mock('onnxruntime-node', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('onnxruntime-node')>()
+  return {
+    Tensor: actual.Tensor,
+    InferenceSession: {
+      create: async (file: string, options: unknown) => {
+        host.sessions.push({ file, options })
+        return {
+          inputNames: ['input_ids', 'attention_mask'],
+          outputNames: ['output_0'],
+          run: async (feeds: (typeof host.feeds)[number]) => {
+            host.feeds.push(feeds)
+            return { output_0: host.output }
+          },
+          release: async () => {}
+        }
+      }
+    }
   }
 })
 
-const { Tensor } = await import('@huggingface/transformers').then(() =>
-  vi.importActual<typeof import('@huggingface/transformers')>('@huggingface/transformers')
-)
-const { disposeEmbeddingModel, embedTexts, embeddingDevice, embeddingFallback, setQnnPluginPath } =
-  await import('../embeddings-core')
+const {
+  disposeEmbeddingModel,
+  embedTexts,
+  embeddingDevice,
+  embeddingFallback,
+  rerankPassages,
+  rerankerDevice,
+  rerankerFallback,
+  setQnnPluginPath
+} = await import('../embeddings-core')
 
 const MODEL = 'Xenova/all-MiniLM-L6-v2'
+const RERANKER = 'Xenova/ms-marco-MiniLM-L-6-v2'
+const PLUGIN = 'C:\\app\\qnn\\onnxruntime_providers_qnn.dll'
+const SOC = 'snapdragon-x2-elite'
 let profile = ''
-let folder = ''
 
-/** A real one-node ONNX file holding the float32-min mask constant the NPU cannot take. */
-function writeModel(file: string): void {
-  const raw = new Uint8Array(4)
-  new DataView(raw.buffer).setFloat32(0, -3.4028234663852886e38, true)
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(
-    file,
-    onnx.ModelProto.encode({
-      irVersion: 8,
-      opsetImport: [{ domain: '', version: 17 }],
-      graph: {
-        name: 'm',
-        node: [
-          {
-            opType: 'Constant',
-            output: ['big'],
-            attribute: [{ name: 'value', type: 4, t: { dataType: 1, rawData: raw } }]
-          }
-        ],
-        output: [{ name: 'big' }]
-      }
-    }).finish()
-  )
-}
-
-/** A pipeline as the NPU path uses it: the tokenizer pads to the fixed length, the model returns states. */
-function npuPipeline(): unknown {
-  const pipe = Object.assign(vi.fn(), {
-    tokenizer: (text: string, options: unknown) => {
-      host.tokenized.push({ text, options })
-      return { attention_mask: new Tensor('int64', BigInt64Array.from([1n, 1n, 0n]), [1, 3]) }
-    },
-    model: async () => ({
-      last_hidden_state: new Tensor('float32', Float32Array.from([3, 0, 1, 0, 9, 9]), [1, 3, 2])
-    }),
-    dispose: vi.fn()
-  })
-  return pipe
+/** A downloaded model folder; with `compiled`, also its NPU copy for the X2 Elite as AI Hub makes it. */
+function writeModel(id: string, compiled: boolean): string {
+  const folder = path.join(profile, 'models', id)
+  fs.mkdirSync(path.join(folder, 'onnx'), { recursive: true })
+  for (const name of ['config.json', 'tokenizer.json', 'tokenizer_config.json'])
+    fs.writeFileSync(path.join(folder, name), '{}')
+  fs.writeFileSync(path.join(folder, 'onnx', 'model_quantized.onnx'), 'weights')
+  if (compiled) {
+    const dir = path.join(folder, 'onnx', 'qnn', SOC)
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'model.onnx'), 'EPContext')
+    fs.writeFileSync(path.join(dir, 'model.bin'), 'context binary')
+  }
+  return folder
 }
 
 beforeEach(() => {
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-embeddings-npu-'))
-  folder = path.join(profile, 'models', MODEL)
-  for (const name of ['config.json', 'tokenizer.json', 'tokenizer_config.json']) {
-    fs.mkdirSync(folder, { recursive: true })
-    fs.writeFileSync(path.join(folder, name), '{}')
-  }
-  writeModel(path.join(folder, 'onnx', 'model.onnx'))
   configureRuntime({ dataDir: profile, modelsDir: path.join(profile, 'models') })
   host.tokenized.length = 0
+  host.sessions.length = 0
+  host.feeds.length = 0
 })
 afterEach(async () => {
   await disposeEmbeddingModel()
   setQnnPluginPath(null)
   host.pipeline.mockReset()
+  host.rerankerModel.mockReset()
   configureRuntime({ dataDir: undefined, modelsDir: undefined })
   fs.rmSync(profile, { recursive: true, force: true })
 })
@@ -99,27 +111,10 @@ afterEach(async () => {
 const root = (): string => path.join(profile, 'models')
 const roots = (): string[] => [root()]
 
-it('runs on the NPU from an fp16-safe copy, one fixed-length text at a time', async () => {
-  setQnnPluginPath('C:\\app\\qnn\\onnxruntime_providers_qnn.dll')
-  host.pipeline.mockImplementation(async (_task, _source, options) => {
-    expect(options).toMatchObject({
-      device: 'cpu',
-      dtype: 'fp32',
-      model_file_name: 'model_npu',
-      session_options: {
-        executionProviders: [
-          {
-            name: 'qnn',
-            pluginPath: 'C:\\app\\qnn\\onnxruntime_providers_qnn.dll',
-            enableFp16Precision: true
-          }
-        ],
-        freeDimensionOverrides: { batch_size: 1, sequence_length: 256 },
-        extra: { session: { disable_cpu_ep_fallback: '1' } }
-      }
-    })
-    return npuPipeline()
-  })
+it("runs search on the NPU from the chip's compiled model, int32 and fixed-length, nothing on the CPU", async () => {
+  const folder = writeModel(MODEL, true)
+  setQnnPluginPath(PLUGIN, SOC)
+  host.output = { data: Float32Array.from([3, 0, 1, 0, 9, 9]), dims: [1, 3, 2] }
   const vectors = await embedTexts(
     ['first', 'second'],
     MODEL,
@@ -133,36 +128,56 @@ it('runs on the NPU from an fp16-safe copy, one fixed-length text at a time', as
     [1, 0],
     [1, 0]
   ])
+  expect(host.sessions).toEqual([
+    {
+      file: path.join(folder, 'onnx', 'qnn', SOC, 'model.onnx'),
+      options: {
+        executionProviders: [{ name: 'qnn', pluginPath: PLUGIN, backendType: 'htp' }],
+        extra: { session: { disable_cpu_ep_fallback: '1' } },
+        enableCpuMemArena: false
+      }
+    }
+  ])
+  expect(host.feeds).toHaveLength(2)
+  expect(host.feeds[0]?.input_ids?.type).toBe('int32')
+  expect(Array.from(host.feeds[0]?.input_ids?.data as Int32Array)).toEqual([101, 7, 0])
+  expect(host.feeds[0]?.attention_mask?.dims).toEqual([1, 3])
   expect(host.tokenized).toEqual([
     { text: 'first', options: { padding: 'max_length', max_length: 256, truncation: true } },
     { text: 'second', options: { padding: 'max_length', max_length: 256, truncation: true } }
   ])
+  expect(host.pipeline).not.toHaveBeenCalled()
   expect(embeddingDevice()).toBe('qnn')
   expect(embeddingFallback()).toBeUndefined()
-  const npuCopy = onnx.ModelProto.decode(
-    fs.readFileSync(path.join(folder, 'onnx', 'model_npu.onnx'))
-  )
-  const value = npuCopy.graph?.node?.[0]?.attribute?.[0]?.t?.rawData
-  if (!value) throw new Error('the copy lost its constant')
-  expect(new DataView(value.buffer, value.byteOffset, 4).getFloat32(0, true)).toBe(-1e4)
 })
 
-it('moves to the next device with the reason when the NPU does not start', async () => {
-  setQnnPluginPath('C:\\app\\qnn\\onnxruntime_providers_qnn.dll')
-  host.pipeline.mockImplementation(async (_task, _source, options) => {
-    if (options.session_options?.executionProviders?.[0]?.name === 'qnn') {
-      throw new Error('No Qualcomm NPU device was found for the QNN plugin.')
-    }
-    return Object.assign(async () => ({ tolist: () => [[0.6, 0.8]] }), { dispose: vi.fn() })
-  })
+it('says the NPU model is not downloaded, and searches on the next device, when the chip has no compiled copy', async () => {
+  writeModel(MODEL, false)
+  setQnnPluginPath(PLUGIN, SOC)
+  host.pipeline.mockResolvedValue(
+    Object.assign(async () => ({ tolist: () => [[0.6, 0.8]] }), { dispose: vi.fn() })
+  )
   await expect(
     embedTexts(['q'], MODEL, root(), undefined, ['qnn', 'cpu'], roots())
   ).resolves.toEqual([[0.6, 0.8]])
+  expect(host.sessions).toEqual([])
   expect(embeddingDevice()).toBe('cpu')
-  expect(embeddingFallback()).toBe('qnn: No Qualcomm NPU device was found for the QNN plugin.')
+  expect(embeddingFallback()).toBe('qnn: NPU model not downloaded')
+})
+
+it('treats a compiled copy for another Snapdragon generation as not downloaded', async () => {
+  writeModel(MODEL, true)
+  setQnnPluginPath(PLUGIN, 'snapdragon-x-elite')
+  host.pipeline.mockResolvedValue(
+    Object.assign(async () => ({ tolist: () => [[1, 0]] }), { dispose: vi.fn() })
+  )
+  await embedTexts(['q'], MODEL, root(), undefined, ['qnn', 'cpu'], roots())
+  expect(host.sessions).toEqual([])
+  expect(embeddingFallback()).toBe('qnn: NPU model not downloaded')
 })
 
 it('says so when the build has no QNN plugin, and the default ladder keeps its own pipeline', async () => {
+  writeModel(MODEL, true)
   host.pipeline.mockResolvedValue(
     Object.assign(async () => ({ tolist: () => [[1, 0]] }), { dispose: vi.fn() })
   )
@@ -171,4 +186,44 @@ it('says so when the build has no QNN plugin, and the default ladder keeps its o
   await embedTexts(['q'], MODEL, root(), undefined, ['cpu'], roots())
   expect(embeddingFallback()).toBeUndefined()
   expect(host.pipeline).toHaveBeenCalledTimes(2)
+})
+
+it("re-ranks on the NPU from the chip's compiled model: the sigmoid of its logit, one pair at a time", async () => {
+  const folder = writeModel(RERANKER, true)
+  setQnnPluginPath(PLUGIN, SOC)
+  host.output = { data: Float32Array.from([0]), dims: [1, 1] }
+  await expect(
+    rerankPassages('query', ['a', 'b'], root(), ['qnn', 'cpu'], roots())
+  ).resolves.toEqual([0.5, 0.5])
+  expect(host.sessions.map((s) => s.file)).toEqual([
+    path.join(folder, 'onnx', 'qnn', SOC, 'model.onnx')
+  ])
+  expect(host.feeds).toHaveLength(2)
+  expect(host.feeds[1]?.input_ids?.type).toBe('int32')
+  expect(host.tokenized[1]).toEqual({
+    text: 'query',
+    options: { text_pair: 'b', padding: 'max_length', max_length: 256, truncation: true }
+  })
+  expect(host.rerankerModel).not.toHaveBeenCalled()
+  expect(rerankerDevice()).toBe('qnn')
+  expect(rerankerFallback()).toBeUndefined()
+})
+
+it('re-ranks on the next device with the reason when the NPU model is not downloaded', async () => {
+  writeModel(RERANKER, false)
+  setQnnPluginPath(PLUGIN, SOC)
+  const { Tensor } = await vi.importActual<typeof import('@huggingface/transformers')>(
+    '@huggingface/transformers'
+  )
+  host.rerankerModel.mockResolvedValue(
+    Object.assign(async () => ({ logits: new Tensor('float32', Float32Array.from([0]), [1, 1]) }), {
+      dispose: vi.fn()
+    })
+  )
+  await expect(rerankPassages('query', ['a'], root(), ['qnn', 'cpu'], roots())).resolves.toEqual([
+    0.5
+  ])
+  expect(host.sessions).toEqual([])
+  expect(rerankerDevice()).toBe('cpu')
+  expect(rerankerFallback()).toBe('qnn: NPU model not downloaded')
 })

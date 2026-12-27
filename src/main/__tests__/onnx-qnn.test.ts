@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { onnxQnnFact, qnnPluginPath } from '../onnx-qnn'
+import { onnxQnnFact, qnnContextModel, qnnPluginPath, qnnSoc } from '../onnx-qnn'
 
 it('is absent off Windows arm64, and names the missing plugin on a build without it', () => {
   expect(onnxQnnFact('darwin', 'arm64', null)).toBeUndefined()
@@ -67,4 +67,31 @@ it('finds the plugin beside the binding Transformers.js loads, though its export
   expect(qnnPluginPath('win32', 'arm64', from)).toBeNull()
   write(plugin, '')
   expect(qnnPluginPath('win32', 'arm64', from)).toBe(plugin)
+})
+
+it('names the Snapdragon generation a compiled NPU model must match, from the processor name', () => {
+  expect(qnnSoc('Snapdragon(R) X2 Elite - X2E88100 - Qualcomm Oryon(TM) CPU')).toBe(
+    'snapdragon-x2-elite'
+  )
+  expect(qnnSoc('Snapdragon(R) X Elite - X1E78100 - Qualcomm(R) Oryon(TM) CPU')).toBe(
+    'snapdragon-x-elite'
+  )
+  expect(qnnSoc('Snapdragon(R) X Plus - X1P42100 - Qualcomm(R) Oryon(TM) CPU')).toBe(
+    'snapdragon-x-elite'
+  )
+  expect(qnnSoc('Apple M4 Pro')).toBeNull()
+  expect(qnnSoc('AMD Ryzen AI 9 HX 370 w/ Radeon 890M')).toBeNull()
+})
+
+it('finds the compiled NPU copy only when both its model and its context binary are on disk', () => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'qnn-'))
+  const dir = path.join(root, 'onnx', 'qnn', 'snapdragon-x2-elite')
+  expect(qnnContextModel(root, 'snapdragon-x2-elite')).toBeNull()
+  write(path.join(dir, 'model.onnx'), 'EPContext')
+  expect(qnnContextModel(root, 'snapdragon-x2-elite')).toBeNull()
+  write(path.join(dir, 'model.bin'), 'context binary')
+  expect(qnnContextModel(root, 'snapdragon-x2-elite')).toBe(path.join(dir, 'model.onnx'))
+  expect(qnnContextModel(root, 'snapdragon-x-elite')).toBeNull()
+  expect(qnnContextModel(root, null)).toBeNull()
+  expect(qnnContextModel(null, 'snapdragon-x2-elite')).toBeNull()
 })

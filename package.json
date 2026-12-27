@@ -129,7 +129,6 @@
     "media-chrome": "4.19.3",
     "node-machine-id": "^1.1.12",
     "ollama": "^0.6.3",
-    "onnx-proto": "8.0.1",
     "onnxruntime-node": "1.30.0",
     "pdfjs-dist": "4.8.69",
     "posthog-node": "5.55.0",
