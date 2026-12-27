@@ -51,6 +51,13 @@ jobs:
       - name: Pull the Kev server launcher from LFS
         shell: bash
         run: git lfs pull --include="resources/bin/kev-local-server.py" --exclude=""
+      # The arm image has Visual Studio 2026, which npm's bundled node-gyp (11) cannot find; install
+      # scripts in npm ci then fail. node-gyp 12.4 (the version electron-rebuild already uses) can.
+      - name: Point npm at a node-gyp that finds Visual Studio 2026
+        shell: pwsh
+        run: |
+          npm install -g node-gyp@12.4.0
+          "npm_config_node_gyp=$(npm root -g)\node-gyp\bin\node-gyp.js" >> $env:GITHUB_ENV
       - name: Resolve pinned Pro source
         if: env.HAS_PRO_TOKEN == 'true'
         id: pro_source
