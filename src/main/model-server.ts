@@ -73,7 +73,11 @@ import {
 import type { LemonadeHost } from './model-server/lemonade-host'
 import { engineApi, onAppEngines, startEngineApi } from './model-server/engine-api'
 import { backendFacts } from './backend-facts'
-import { getBackendPreference, withRequestBackendPreference } from './backend-preferences'
+import {
+  getBackendPreference,
+  requestBackendPreference,
+  withRequestBackendPreference
+} from './backend-preferences'
 import { GATEWAY_HOST, GATEWAY_BIND_HOST, GATEWAY_PORT } from '../shared/ports'
 import { isPortFreeOnAll, onIsolatedProfile, pickFreePort, preferredPort } from './free-port'
 import { isPackagedHost } from './runtime-env'
@@ -1817,7 +1821,7 @@ async function localChatModelIds(): Promise<Set<string>> {
  *  send, or null when the model is ready to take the request. */
 async function prepareTeamChatModel(
   requested: string,
-  onLoading?: (model: string) => void
+  onLoading?: (model: string, device?: string) => void
 ): Promise<string | null> {
   const active = llm.activeModelInfo()?.id
   const move = await llm.offRequestedBackend()
@@ -1830,7 +1834,8 @@ async function prepareTeamChatModel(
     chatLimiter().exclusive(async () => {
       const { loadLocalChatModelForRequest, displayModelName } = await import('./models-manager')
       const loading = swap ? requested : llm.activeModelInfo()?.id
-      if (loading && (swap || !llm.isReady())) onLoading?.(displayModelName(loading) ?? loading)
+      if (loading && (swap || move || !llm.isReady()))
+        onLoading?.(displayModelName(loading) ?? loading, requestBackendPreference('llm'))
       if (swap && llm.activeModelInfo()?.id !== requested) {
         const result = await loadLocalChatModelForRequest(requested)
         if (!result.success) {
@@ -1988,8 +1993,8 @@ async function handleTeamChat(
   res.once('close', () => early?.stop())
   if (!remote) {
     try {
-      const failure = await prepareTeamChatModel(requested, (model) =>
-        waitingStream()?.status('loading', { model })
+      const failure = await prepareTeamChatModel(requested, (model, device) =>
+        waitingStream()?.status('loading', { model, ...(device ? { device } : {}) })
       )
       if (failure) {
         json(res, 400, errBody(failure))
