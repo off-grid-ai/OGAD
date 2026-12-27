@@ -4,6 +4,19 @@ import { engineSpawnEnv, VULKAN_DISABLE_BFLOAT16 } from '../spawn-env'
 const BIN = '/opt/off-grid/bin/llama'
 
 describe('engineSpawnEnv', () => {
+  it('runs the OpenVINO build on the Intel NPU, unless the environment already chose', () => {
+    const binDir = 'C:\\Program Files\\Off Grid AI\\resources\\bin\\llama-openvino'
+    // The variable name is the OpenVINO backend's own (llama.cpp docs/backend/OPENVINO.md).
+    expect(engineSpawnEnv({ platform: 'win32', binDir }).GGML_OPENVINO_DEVICE).toBe('NPU')
+    expect(
+      engineSpawnEnv({ platform: 'win32', binDir, currentEnv: { GGML_OPENVINO_DEVICE: 'GPU' } })
+        .GGML_OPENVINO_DEVICE
+    ).toBeUndefined()
+    expect(
+      engineSpawnEnv({ platform: 'win32', binDir: 'C:\\app\\bin\\llama' }).GGML_OPENVINO_DEVICE
+    ).toBeUndefined()
+  })
+
   it('exports the exact variable name ggml-vulkan reads', () => {
     // Hardcoded ON PURPOSE. This is a contract with a THIRD-PARTY binary, not one of
     // our own values, so the test must fail if the constant is ever mistyped. Importing

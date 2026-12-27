@@ -2,7 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
   BACKEND_MODALITIES,
+  INTEL_NPU_DRIVER_FLOOR,
   NVIDIA_DRIVER_FLOORS,
+  compareDriverVersions,
   backendChoicesFor,
   backendLadder,
   nvidiaDriverMeets,
@@ -25,6 +27,7 @@ import {
   hasWindowsNvidiaDriver
 } from './nvidia-driver'
 import { onnxCudaVerified } from './onnx-host/onnx-cuda-verified'
+import { cachedIntelNpuDriverVersion } from './intel-npu-driver'
 
 /** The installed NVIDIA driver version, as last read (nvidia-driver.ts). */
 export function nvidiaDriverVersion(): string | null {
@@ -49,6 +52,8 @@ function scanEngineCandidates(modality: BackendModality, binaryName?: string): E
   const folders: [string, NativeBackend][] = []
   if (llama) {
     if (platform === 'win32' || platform === 'linux') folders.push(['llama-cuda', 'cuda'])
+    // The OpenVINO build of llama.cpp, run on the Intel NPU. The router keeps the GPU first (DEVICE_ORDER).
+    if (platform === 'win32') folders.push(['llama-openvino', 'intel-npu'])
     folders.push(['llama', native], ['llama-cpu', 'cpu'], ['', native])
   } else if (modality === 'image' || modality === 'video') {
     // Video runs on the image engine (stable-diffusion.cpp's sd-cli).
@@ -90,6 +95,17 @@ function scanEngineCandidates(modality: BackendModality, binaryName?: string): E
           if (!present) reason = { code: 'no-device' }
           else if (driver && floor && !nvidiaDriverMeets(driver, floor))
             reason = { code: 'driver-too-old', have: driver, need: floor }
+        }
+        if (backend === 'intel-npu') {
+          const npuDriver = cachedIntelNpuDriverVersion()
+          if (!npuDriver) reason = { code: 'no-device' }
+          else if (compareDriverVersions(npuDriver, INTEL_NPU_DRIVER_FLOOR) < 0)
+            reason = {
+              code: 'driver-too-old',
+              have: npuDriver,
+              need: INTEL_NPU_DRIVER_FLOOR,
+              driver: 'Intel NPU'
+            }
         }
         if (
           (modality === 'image' || modality === 'video') &&
@@ -136,7 +152,9 @@ async function probeCandidates(
   const probe = usesSd ? sdDeviceAvailable : gpuDeviceAvailable
   return Promise.all(
     candidates.map(async (candidate) => {
-      if (!candidate.usable || candidate.backend === 'cpu') return candidate
+      // The NPU build is checked by its driver (scanEngineCandidates), not by a Vulkan or CUDA probe.
+      if (!candidate.usable || candidate.backend === 'cpu' || candidate.backend === 'intel-npu')
+        return candidate
       const available = await cachedProbe(candidate.id, () =>
         probe(candidate.id, candidate.backend === 'cuda' ? 'CUDA' : 'Vulkan', process.platform)
       )

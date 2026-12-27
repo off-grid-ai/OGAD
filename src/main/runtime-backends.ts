@@ -161,8 +161,12 @@ export function parseNativeBackend(
   if (explicit) return { backend: explicit }
   const allocated = new Set<string>()
   const selected = new Set<string>()
+  // The OpenVINO build names its devices OPENVINO0..2 and says which one it was set to run on.
+  const openvino = /GGML_OPENVINO_DEVICE=(NPU|GPU|CPU) \(selected\)/i.exec(output)?.[1]?.toUpperCase()
   const normalize = (raw: string): string => {
     const name = raw.toLowerCase()
+    if (name.startsWith('openvino'))
+      return openvino === 'NPU' ? 'Intel NPU' : openvino === 'GPU' ? 'OpenVINO GPU' : 'CPU'
     return name.startsWith('cuda')
       ? 'CUDA'
       : name.startsWith('vulkan')
@@ -172,7 +176,7 @@ export function parseNativeBackend(
           : 'CPU'
   }
   for (const match of output.matchAll(
-    /\b(CUDA\d*(?:_[A-Za-z]+)?|Vulkan\d*(?:_[A-Za-z]+)?|MTL\d*(?:_[A-Za-z]+)?|Metal|CPU(?:_[A-Za-z]+)?)\s+(?:(?:total\s+)?(?:model\s+)?buffer|total)\s+size\s*=\s*([\d.]+)/gi
+    /\b(CUDA\d*(?:_[A-Za-z]+)?|Vulkan\d*(?:_[A-Za-z]+)?|OPENVINO\d*(?:_[A-Za-z]+)?|MTL\d*(?:_[A-Za-z]+)?|Metal|CPU(?:_[A-Za-z]+)?)\s+(?:(?:total\s+)?(?:model\s+)?buffer|total)\s+size\s*=\s*([\d.]+)/gi
   )) {
     if (Number(match[2]) > 0) allocated.add(normalize(match[1]!))
   }
@@ -203,7 +207,9 @@ export function parseNativeBackend(
   const backend = [...used]
     .sort((a, b) => (a === 'CPU' ? 1 : b === 'CPU' ? -1 : a.localeCompare(b)))
     .join(' + ')
-  const device = /using device\s+(?:CUDA\d*|Vulkan\d*|Metal)\s*\(([^)]+)\)/i.exec(output)?.[1]
+  const device =
+    /using device\s+(?:CUDA\d*|Vulkan\d*|Metal)\s*\(([^)]+)\)/i.exec(output)?.[1] ??
+    /using device\s+OPENVINO\d*\s*\(GGML_OPENVINO_DEVICE=\w+ \(selected\) - (.+?)\)\s*(?:\(|-|$)/im.exec(output)?.[1]
   const selectedDevice = device ?? (used.has('Metal') ? metalDevice : undefined)
   return { backend, ...(selectedDevice ? { device: selectedDevice } : {}) }
 }

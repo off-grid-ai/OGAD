@@ -5,6 +5,7 @@ const ACCELERATOR_NAMES: Partial<Record<string, string>> = {
   cuda: 'CUDA',
   vulkan: 'Vulkan',
   metal: 'Metal',
+  'intel-npu': 'Intel NPU',
   cpu: 'CPU'
 }
 
