@@ -10,6 +10,7 @@ import { DEFAULT_EMBEDDER } from '../../embedding-models'
 import { installedOnnxCudaDir, onnxHelperEnv } from '../onnx-runtime-env'
 import { onnxCudaVerified } from '../onnx-cuda-verified'
 import { probeOnnxCuda, probeOwed } from '../onnx-cuda-probe'
+import { onnxBindingDir } from '../../onnx-qnn'
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-onnx-env-'))
 const SHA = 'ab'.repeat(32)
@@ -122,6 +123,10 @@ describe('helper environment', () => {
     expect(forced.OFFGRID_ONNX_CUDA_VERIFIED).toBe('1')
     expect(forced.OFFGRID_PERFORMANCE_PACK_BIN).toBe(path.join(pack, 'bin'))
     expect(forced.PATH!.startsWith(`${libraries}${path.win32.delimiter}`)).toBe(true)
+    // Then the stock binding's folder, for the Visual C++ runtime the pack's addon needs.
+    const runtime = onnxBindingDir('x64')
+    expect(runtime).toMatch(/napi-v6[\\/]win32[\\/]x64$/)
+    expect(forced.PATH!.split(path.win32.delimiter)[1]).toBe(runtime)
 
     // The check passed for this pack and driver: every helper gets the addon.
     fs.writeFileSync(

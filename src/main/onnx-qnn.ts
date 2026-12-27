@@ -33,15 +33,11 @@ function packageFolder(entry: string, name: string): string | null {
 }
 
 /**
- * The QNN plugin of the onnxruntime-node copy Transformers.js loads, when this build has one. Found from
- * Transformers.js's entry file, since its exports map does not offer its package.json.
+ * The folder of the onnxruntime-node binding Transformers.js loads, for `arch` on Windows, outside the asar
+ * archive (native files are unpacked). It also holds the Visual C++ runtime DLLs the build ships beside the
+ * binding. Found from Transformers.js's entry file, since its exports map does not offer its package.json.
  */
-export function qnnPluginPath(
-  platform: string = process.platform,
-  arch: string = process.arch,
-  from: string = __filename
-): string | null {
-  if (platform !== 'win32' || arch !== 'arm64') return null
+export function onnxBindingDir(arch: string = process.arch, from: string = __filename): string | null {
   try {
     const load = createRequire(from)
     const transformers = packageFolder(
@@ -54,13 +50,25 @@ export function qnnPluginPath(
         'onnxruntime-node/package.json'
       )
     )
-    const plugin = path
-      .join(ort, 'bin', 'napi-v6', 'win32', 'arm64', 'qnn', QNN_PLUGIN_FILE)
+    const dir = path
+      .join(ort, 'bin', 'napi-v6', 'win32', arch)
       .replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`)
-    return fs.existsSync(plugin) ? plugin : null
+    return fs.existsSync(dir) ? dir : null
   } catch {
     return null
   }
+}
+
+/** The QNN plugin of the onnxruntime-node copy Transformers.js loads, when this build has one. */
+export function qnnPluginPath(
+  platform: string = process.platform,
+  arch: string = process.arch,
+  from: string = __filename
+): string | null {
+  if (platform !== 'win32' || arch !== 'arm64') return null
+  const dir = onnxBindingDir(arch, from)
+  const plugin = dir && path.join(dir, 'qnn', QNN_PLUGIN_FILE)
+  return plugin && fs.existsSync(plugin) ? plugin : null
 }
 
 /** What the router needs to know: absent off Windows arm64, usable when the plugin is here. */
