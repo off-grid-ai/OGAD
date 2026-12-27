@@ -26,12 +26,12 @@
   },
   "sd": {
     "repo": "leejet/stable-diffusion.cpp",
-    "ref": "master-1127-79dc7ca",
-    "commit": "79dc7ca9074d79419a46380cdb95a4524db9b74c",
+    "ref": "master-1350-f8259ea",
+    "commit": "f8259eadbe58147143cc48914585ba7b1e2e0f82",
     "sha256": {
-      "win-cuda": "984b6e22803df7cf8ddff968c6e7abbb026b06f326e1d00471b484e59f891f2b",
-      "win-vulkan": "cc504eabda2001367ab21d752b27da60a884e7c5c61f84d79e006b5ea4e5dc9f",
-      "win-cpu": "345d3ab72eec70c23f29cd3414a4403f8ee4d706811cd04b92e3b3ac9c75edbb"
+      "win-cuda": "5ba59a400fc0a705368ba3b103c478682932959d658fd9faac7eeac55f36ef77",
+      "win-vulkan": "1c0c07f201f05a115568c3bcc472d15943a17d15b852089993f256967c519024",
+      "win-cpu": "18b41b207871ce1e2e17f1867da2721bd0285679682a1c360573b7187ec075b0"
     }
   },
   "whisper": {
