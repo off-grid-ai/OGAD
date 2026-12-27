@@ -2979,10 +2979,13 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
   startingGateway = true
   try {
     // Free on every interface and on loopback: a port another app holds on 127.0.0.1 only would
-    // let local clients reach that app instead of this gateway.
+    // let local clients reach that app instead of this gateway. Open to the network, it must also
+    // be free on each of this computer's network addresses: macOS lets 0.0.0.0 bind a port another
+    // app holds on one address, and devices on that network would reach that app instead.
+    const hosts = [GATEWAY_BIND_HOST, GATEWAY_HOST, ...(onNetworkSource() ? networkIPv4s() : [])]
     const availablePort = await pickFreePort(
       port,
-      (candidate) => isPortFreeOnAll(candidate, [GATEWAY_BIND_HOST, GATEWAY_HOST]),
+      (candidate) => isPortFreeOnAll(candidate, hosts),
       exactPort ? 1 : undefined
     )
     if (availablePort === null) {
@@ -3543,6 +3546,15 @@ let onNetworkSource: () => boolean = () => true
 
 export function setGatewayNetworkSource(source: () => boolean): void {
   onNetworkSource = source
+}
+
+/** Every IPv4 address of this computer's network interfaces, link-local included: the addresses
+ *  a 0.0.0.0 bind serves besides loopback. */
+function networkIPv4s(): string[] {
+  return Object.values(os.networkInterfaces())
+    .flatMap((addresses) => addresses ?? [])
+    .filter((address) => address.family === 'IPv4' && !address.internal)
+    .map((address) => address.address)
 }
 
 /** Where the gateway listens: every interface while other devices may use it, else this computer
