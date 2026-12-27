@@ -131,6 +131,40 @@ async function call(
 }
 
 describe('POST /v1/run', () => {
+  it('runs chat on Vulkan on an NVIDIA PC before its speed-up download, and says CUDA waits for it', async () => {
+    const beforePack: BackendFacts = {
+      platform: 'win32',
+      arch: 'x64',
+      nvidiaDriver: '596.36',
+      pack: { offered: true, installed: false },
+      onnxCuda: { usable: false, reason: { code: 'needs-pack' } },
+      demoted: {},
+      engines: {
+        llm: [
+          { id: 'llama', backend: 'vulkan', usable: true },
+          { id: 'llama-cpu', backend: 'cpu', usable: true }
+        ]
+      }
+    }
+    const { status, json } = await call(
+      '/v1/run',
+      { type: 'chat', input: { messages: [] } },
+      deps({
+        facts: async () => beforePack,
+        handlers: { ...deps().handlers, chat: engineHandler('Vulkan') },
+        chatBackend: () => 'Vulkan'
+      })
+    )
+    expect(status).toBe(200)
+    expect(json.ran_on).toMatchObject({
+      runtime: 'llama.cpp',
+      device: 'vulkan',
+      fallback_from: [
+        { runtime: 'llama.cpp', device: 'cuda', reason: 'Needs the NVIDIA speed-up download' }
+      ]
+    })
+  })
+
   it('runs chat on the planned device and says where it ran', async () => {
     const { status, json } = await call(
       '/v1/run',
@@ -554,7 +588,12 @@ describe('POST /v1/run, video jobs', () => {
     )
     expect(status).toBe(200)
     expect(json.status).toBe('completed')
-    expect(json.ran_on).toMatchObject({ runtime: 'sd.cpp', device: 'vulkan', fallback_from: [] })
+    // This box has an NVIDIA driver but no speed-up download yet, so the reply says CUDA waits for it.
+    expect(json.ran_on).toMatchObject({
+      runtime: 'sd.cpp',
+      device: 'vulkan',
+      fallback_from: [{ runtime: 'sd.cpp', device: 'cuda', reason: 'Needs the NVIDIA speed-up download' }]
+    })
   })
 
   it('says video needs Pro when no video route answers', async () => {
@@ -890,7 +929,8 @@ describe('our own API leads where it is measured as good', () => {
   it("leaves a model that only ONNX runs with the app's own engine", async () => {
     const { json, asked } = await ask({ ...embed, model: 'onnx' })
     expect(asked).toBe(0)
-    expect(json.ran_on).toMatchObject({ runtime: 'onnxruntime', fallback_from: [] })
+    // This box has no speed-up download yet: the reply names the CUDA build it waits for, and no move.
+    expect(json.ran_on).toMatchObject({ runtime: 'onnxruntime', fallback_from: [{ runtime: 'onnxruntime', device: 'cuda', reason: 'Needs the NVIDIA speed-up download' }] })
   })
 
   it("hands over to the app's engine when it fails, and the reply says so", async () => {
@@ -920,13 +960,16 @@ describe('our own API leads where it is measured as good', () => {
       expect(await down({})).toMatchObject({
         device: 'cpu',
         planned: { runtime: 'lemonade', device: 'cuda' },
-        fallback_from: [{ runtime: 'lemonade', device: 'cuda', reason: 'It did not start.' }]
+        fallback_from: [
+          { runtime: 'lemonade', device: 'cuda', reason: 'It did not start.' },
+          { runtime: 'onnxruntime', device: 'cuda', reason: 'Needs the NVIDIA speed-up download' }
+        ]
       })
     })
 
     it('a request it would not have done anyway names no move', async () => {
       expect(await down({ device: 'cpu' })).toMatchObject({ fallback_from: [] })
-      expect(await down({ model: 'another' })).toMatchObject({ fallback_from: [] })
+      expect(await down({ model: 'another' })).toMatchObject({ fallback_from: [{ runtime: 'onnxruntime', device: 'cuda', reason: 'Needs the NVIDIA speed-up download' }] })
     })
   })
 
