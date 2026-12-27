@@ -20,6 +20,7 @@ import { llm } from './llm'
 import { getSetting } from './database'
 import {
   imageEngineSettings,
+  imageModelTakesReferences,
   QWEN_IMAGE_21_COMPANIONS,
   sdImagePackFor,
   type SDImagePack
@@ -426,6 +427,25 @@ export function activeImageModel(): string | null {
   return m ? path.basename(m) : null
 }
 
+/** A request with several reference images needs a model that reads them all; any other model
+ *  would use only the first, so it is refused instead (status 400 for the gateway). */
+function assertTakesReferences(base: string, references: string[] | undefined): void {
+  if ((references?.length ?? 0) <= 1 || imageModelTakesReferences(base)) return
+  throw Object.assign(
+    new Error(
+      `${stripCheckpointExt(base)} uses one reference image. Send one, or pick a model that takes several (Qwen-Image 2.1, FLUX.2 klein, FLUX 3 Image Klein).`
+    ),
+    { status: 400 }
+  )
+}
+
+/** Whether the image model a request names (or the active one) takes several reference images.
+ *  True when no local model resolves: the job then says what is wrong itself. */
+export function imageRequestTakesReferences(model?: string): boolean {
+  const resolved = resolveModel(model)
+  return !resolved || imageModelTakesReferences(path.basename(resolved))
+}
+
 function resolveModel(preferred?: string): string | null {
   const dir = modelsDir()
   if (preferred) {
@@ -689,7 +709,7 @@ export async function generateImage(
         params.prompt,
         onUpdate,
         params.enhancePrompt,
-        params.initImage ? [params.initImage] : []
+        params.referenceImages ?? (params.initImage ? [params.initImage] : [])
       )
       if (signal?.aborted) throw new Error(IMAGE_CANCELLED_MESSAGE)
       const remote = getActiveRemoteVisionServerForModality('image')
@@ -700,6 +720,11 @@ export async function generateImage(
       ) {
         if (remoteAbort)
           throw new Error('An image is already generating — please wait for it to finish.')
+        if ((params.referenceImages?.length ?? 0) > 1)
+          throw Object.assign(
+            new Error('The remote image model uses one reference image. Send one.'),
+            { status: 400 }
+          )
         const stored = getSetting<ImageDimensionStore>('imageParams', {})
         const remoteParameters = resolveImageDimensions(
           { id: remoteId!, name: remote.selectedModel },
@@ -932,6 +957,7 @@ async function runImageGen(
 
   const model = resolveModel(params.model)
   if (!model) throw new Error('No image model installed. Download one from Models.')
+  assertTakesReferences(path.basename(model), params.referenceImages)
   // Core ML models are directories of .mlmodelc resources → routed to the ANE
   // Swift helper; everything else (GGUF) runs on sd-cli.
   const coreml = isCoreMLModelDir(model)
@@ -994,6 +1020,11 @@ async function runImageGen(
   const isZImage = isZImageModel(base)
   const isQwenImage21 = isQwenImage21Model(base)
   const fluxPack = fluxKleinPack(base)
+  const references = params.referenceImages?.length
+    ? params.referenceImages
+    : params.initImage
+      ? [params.initImage]
+      : []
   const previewPath = path.join(outDir, `preview-${stamp}.png`)
 
   // Reuse the existing server for resident checkpoints and Qwen's companion stack.
@@ -1042,8 +1073,10 @@ async function runImageGen(
           sampleMethod: engineSettings.sampler,
           scheduler: engineSettings.scheduler,
           seed,
-          refImages: params.initImage
-            ? [(await fs.promises.readFile(params.initImage)).toString('base64')]
+          refImages: references.length
+            ? await Promise.all(
+                references.map(async (ref) => (await fs.promises.readFile(ref)).toString('base64'))
+              )
             : undefined
         },
         onProgress ? (progress) => onProgress({ ...progress, secPerStep: 0 }) : undefined
@@ -1141,7 +1174,8 @@ async function runImageGen(
       seed,
       threads,
       previewArgs,
-      initImage: params.initImage
+      initImage: params.initImage,
+      refImages: references
     })
   } else if (isQwenImage21) {
     const llm = findInModels(QWEN_IMAGE_21_COMPANIONS.llm)
@@ -1171,7 +1205,8 @@ async function runImageGen(
       seed,
       threads,
       previewArgs,
-      initImage: params.initImage
+      initImage: params.initImage,
+      refImages: references
     })
   } else {
     // Full checkpoint → load with -m. UNET-only SDXL quant → load the diffusion

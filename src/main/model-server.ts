@@ -51,6 +51,7 @@ import {
   activeImageModel,
   listImageModels,
   maybeEnhancePrompt,
+  imageRequestTakesReferences,
   type ImageGenParams
 } from './imagegen'
 import { whisperModel } from './media-text'
@@ -142,6 +143,7 @@ import {
   REMOTE_TEAM_CONCURRENCY,
   TEAM_DRAIN_TIMEOUT_MS,
   TEAM_KEEP_AWAKE_GRACE_MS,
+  MAX_REFERENCE_IMAGES,
   chatRequestTokens
 } from '@offgrid/models'
 import {
@@ -2699,24 +2701,47 @@ async function handleImagesUnified(
     allowUnsafeMemoryOverride: payload.allow_unsafe_memory_override === true
   }
 
-  // image-to-image: first input_reference becomes the init image.
-  let tmp: string | null = null
-  const refs = payload.input_references
-  const firstRef = Array.isArray(refs) ? refs[0] : undefined
-  const refUrl =
-    typeof firstRef === 'string'
-      ? firstRef
-      : (firstRef as { image_url?: { url?: string } } | undefined)?.image_url?.url
+  // image-to-image: every input_reference, in order. The first is the init image; a model that
+  // reads reference images (Qwen-Image 2.1, FLUX klein) gets each as its own reference.
+  const refs = Array.isArray(payload.input_references) ? payload.input_references : []
+  const refUrls = refs
+    .map((ref) =>
+      typeof ref === 'string'
+        ? ref
+        : (ref as { image_url?: { url?: string } } | null)?.image_url?.url
+    )
+    .filter((url): url is string => typeof url === 'string' && url.length > 0)
+  if (refUrls.length > MAX_REFERENCE_IMAGES) {
+    json(res, 400, errBody(`Send at most ${MAX_REFERENCE_IMAGES} input_references.`))
+    return
+  }
+  if (refUrls.length > 1 && !imageRequestTakesReferences(params.model)) {
+    json(
+      res,
+      400,
+      errBody(
+        'This image model uses one reference image. Send one, or pick a model that takes several (Qwen-Image 2.1, FLUX.2 klein, FLUX 3 Image Klein).'
+      )
+    )
+    return
+  }
+  const tmps: string[] = []
+  const cleanup = (): void => {
+    for (const tmp of tmps) fs.promises.unlink(tmp).catch(() => {})
+  }
   try {
-    if (refUrl) {
+    for (const [index, refUrl] of refUrls.entries()) {
       const { data, mime } = await fetchImage(refUrl)
-      const ext = extForMime(mime)
-      // Named by the request: two references of the same size must not share a file.
-      tmp = path.join(os.tmpdir(), `offgrid-imgref-${process.pid}-${rid}${ext}`)
+      // Named by the request and position: two references must not share a file.
+      const tmp = path.join(
+        os.tmpdir(),
+        `offgrid-imgref-${process.pid}-${rid}-${index}${extForMime(mime)}`
+      )
+      tmps.push(tmp)
       await fs.promises.writeFile(tmp, data)
-      params.initImage = tmp
     }
   } catch (e) {
+    cleanup()
     json(
       res,
       500,
@@ -2724,9 +2749,8 @@ async function handleImagesUnified(
     )
     return
   }
-  const cleanup = (): void => {
-    if (tmp) fs.promises.unlink(tmp).catch(() => {})
-  }
+  if (tmps.length) params.initImage = tmps[0]
+  if (tmps.length > 1) params.referenceImages = tmps
   const fmt = String(payload.response_format ?? 'b64_json')
   await selectRequestedModal('image', params.model)
   await serve(
