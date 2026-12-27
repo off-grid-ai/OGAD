@@ -139,7 +139,8 @@ export function engineBuild(program: string): string {
     .split(path.delimiter)
     .filter(Boolean)
     .find((dir) => program.startsWith(dir + path.sep))
-  return root ? path.basename(root).replace(`${process.platform}-`, '') : 'app'
+  // The folder is named for the platform the engine was published for (engineFolderName).
+  return root ? path.basename(root).replace(/^(darwin|linux|win32)-/, '') : 'app'
 }
 
 /** Which engine our API runs from. */
