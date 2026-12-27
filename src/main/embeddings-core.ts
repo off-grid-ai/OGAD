@@ -1,16 +1,19 @@
 import {
   AutoModelForSequenceClassification,
   AutoTokenizer,
+  mean_pooling,
   pipeline,
-  type DeviceType,
   type FeatureExtractionPipeline,
   type PreTrainedModel,
-  type PreTrainedTokenizer
+  type PreTrainedTokenizer,
+  type Tensor
 } from '@huggingface/transformers'
 import { modelReadDirectories, resolveTransformersPackage } from './model-paths'
 import { requireModelStorage } from './runtime-env'
 import { configureTransformersEnv } from './embeddings-env'
-import { loadWithOnnxFallback } from './onnx-device'
+import { loadWithOnnxFallback, type LoadedOnnxRuntime } from './onnx-device'
+import { NPU_MODEL_FILE, prepareNpuModel } from './onnx-fp16-safe'
+import { QNN_SEQUENCE_LENGTH, qnnSessionOptions } from './onnx-qnn'
 import type { OnnxDevice } from '@offgrid/models'
 import { DOCUMENT_RERANKER } from './embedding-models'
 export {
@@ -29,35 +32,84 @@ export {
  * in-process, where there is no built worker to spawn. Sharing the implementation is what keeps the
  * second path honest: the alternative was a second copy that could drift from the one users run.
  *
- * Pipelines are cached per process and per model, because loading one is the expensive part.
+ * Pipelines are cached per process, per model and per device ladder, because loading one is the
+ * expensive part. A request that asks for the NPU (a /v1/run plan) gets its own copy beside the default.
  */
-const pipes = new Map<string, Promise<FeatureExtractionPipeline>>()
-let activeDevice: DeviceType | null = null
-let activeRerankerDevice: DeviceType | null = null
+const pipes = new Map<string, Promise<LoadedOnnxRuntime<FeatureExtractionPipeline, OnnxDevice>>>()
+let activeDevice: OnnxDevice | null = null
+let activeFallback: string | undefined
+let activeRerankerDevice: OnnxDevice | null = null
+let activeRerankerFallback: string | undefined
+let qnnPlugin: string | null = null
 
-export function embeddingDevice(): DeviceType | null {
+/** Qualcomm's QNN plugin (onnx-qnn.ts), set by the host on a Windows arm64 build that carries it. */
+export function setQnnPluginPath(plugin: string | null): void {
+  qnnPlugin = plugin
+}
+
+export function embeddingDevice(): OnnxDevice | null {
   return activeDevice
 }
 
+/** Why the last embedding ran where it did and not on an earlier device of its ladder. */
+export function embeddingFallback(): string | undefined {
+  return activeFallback
+}
+
 /** Where the re-ranker runs: its own load may have settled on another device than the search model's. */
-export function rerankerDevice(): DeviceType | null {
+export function rerankerDevice(): OnnxDevice | null {
   return activeRerankerDevice
 }
+
+export function rerankerFallback(): string | undefined {
+  return activeRerankerFallback
+}
+
+/** NPU load options: the folder's fp16-safe full-precision copy, fixed shapes, nothing moved to the CPU. */
+function npuOptions(folder: string | null): { folder: string; options: Record<string, unknown> } {
+  if (!qnnPlugin) throw new Error('This build has no QNN plugin for the NPU.')
+  if (!folder)
+    throw new Error(
+      'The NPU needs the full-precision model file (onnx/model.onnx), and it is not on this computer.'
+    )
+  prepareNpuModel(folder)
+  return {
+    folder,
+    options: {
+      device: 'cpu',
+      dtype: 'fp32',
+      model_file_name: NPU_MODEL_FILE,
+      local_files_only: true,
+      session_options: qnnSessionOptions(qnnPlugin)
+    }
+  }
+}
+
+/** The tokenizer's fixed-length form of one input, as the NPU takes it. */
+const NPU_TOKENS = {
+  padding: 'max_length',
+  max_length: QNN_SEQUENCE_LENGTH,
+  truncation: true
+} as const
 
 /** Called after serialized inference when the model is configured on demand. */
 export async function disposeEmbeddingModel(): Promise<void> {
   const loaded = [...pipes.values()]
   pipes.clear()
   activeDevice = null
-  for (const pipe of loaded) await (await pipe.catch(() => null))?.dispose()
-  const reranker = rerankerLoading
-  rerankerLoading = null
+  for (const pipe of loaded) await (await pipe.catch(() => null))?.runtime.dispose()
+  const rerankers = [...rerankerLoading.values()]
+  rerankerLoading.clear()
   activeRerankerDevice = null
-  await (await reranker?.catch(() => null))?.model.dispose()
+  for (const reranker of rerankers)
+    await (await reranker.catch(() => null))?.model.runtime.dispose()
 }
 
-let rerankerLoading: Promise<{ tokenizer: PreTrainedTokenizer; model: PreTrainedModel }> | null =
-  null
+interface LoadedReranker {
+  tokenizer: PreTrainedTokenizer
+  model: LoadedOnnxRuntime<PreTrainedModel, OnnxDevice>
+}
+const rerankerLoading = new Map<string, Promise<LoadedReranker>>()
 
 /**
  * ONNX Runtime's CPU memory pool plans one block for a whole pass. On the second pass of a large batch
@@ -89,9 +141,27 @@ export async function embedTexts(
   readDirectories = modelReadDirectories()
 ): Promise<number[][]> {
   if (!texts.length) return []
-  const pipe = await loadPipeline(model, modelsDir, onReady, devices, readDirectories)
-  const output = await pipe(texts, { pooling: 'mean', normalize: true })
+  const loaded = await loadPipeline(model, modelsDir, onReady, devices, readDirectories)
+  activeDevice = loaded.device
+  activeFallback = loaded.fallbackReason
+  if (loaded.device === 'qnn') return embedOnNpu(loaded.runtime, texts)
+  const output = await loaded.runtime(texts, { pooling: 'mean', normalize: true })
   return output.tolist() as number[][]
+}
+
+/** One text at a time at the NPU's fixed length; the same pooling as the pipeline's. */
+async function embedOnNpu(pipe: FeatureExtractionPipeline, texts: string[]): Promise<number[][]> {
+  const vectors: number[][] = []
+  for (const text of texts) {
+    const inputs = pipe.tokenizer(text, NPU_TOKENS)
+    const outputs = (await pipe.model(inputs)) as Record<string, Tensor>
+    const hidden = outputs.last_hidden_state ?? outputs.logits ?? outputs.token_embeddings
+    if (!hidden) throw new Error('The model gave no token states to pool.')
+    vectors.push(
+      ...(mean_pooling(hidden, inputs.attention_mask).normalize(2, -1).tolist() as number[][])
+    )
+  }
+  return vectors
 }
 
 /** The model's pipeline: full-precision weights when present, else quantized; downloads on first use. */
@@ -101,8 +171,9 @@ function loadPipeline(
   onReady: ((device: string, reason?: string) => void) | undefined,
   devices: OnnxDevice[],
   readDirectories: string[]
-): Promise<FeatureExtractionPipeline> {
-  const loaded = pipes.get(model)
+): Promise<LoadedOnnxRuntime<FeatureExtractionPipeline, OnnxDevice>> {
+  const key = `${model}|${devices.join(',')}`
+  const loaded = pipes.get(key)
   if (loaded) return loaded
   const fp32 = resolveTransformersPackage(model, 'model.onnx', readDirectories)
   const cached = fp32 ?? resolveTransformersPackage(model, 'model_quantized.onnx', readDirectories)
@@ -110,23 +181,24 @@ function loadPipeline(
   // folder choice when the pipeline can download; default storage is created lazily.
   if (!cached && process.env.OFFGRID_EMBEDDINGS_OFFLINE !== '1') requireModelStorage()
   configureTransformersEnv(modelsDir, !!cached)
-  const loading = loadWithOnnxFallback(
-    (device) =>
-      pipeline('feature-extraction', cached ?? model, {
-        device,
-        ...SESSION,
-        ...(cached ? { local_files_only: true, ...(fp32 ? {} : { dtype: 'q8' as const }) } : {})
-      }),
-    embeddingDevices(devices)
-  ).then(({ runtime, device, fallbackReason }) => {
-    onReady?.(device, fallbackReason)
-    activeDevice = device
-    return runtime
+  const loading = loadWithOnnxFallback<FeatureExtractionPipeline, OnnxDevice>(async (device) => {
+    if (device === 'qnn') {
+      const npu = npuOptions(fp32)
+      return pipeline('feature-extraction', npu.folder, npu.options)
+    }
+    return pipeline('feature-extraction', cached ?? model, {
+      device,
+      ...SESSION,
+      ...(cached ? { local_files_only: true, ...(fp32 ? {} : { dtype: 'q8' as const }) } : {})
+    })
+  }, embeddingDevices(devices)).then((result) => {
+    onReady?.(result.device, result.fallbackReason)
+    return result
   })
   loading.catch(() => {
-    if (pipes.get(model) === loading) pipes.delete(model)
+    if (pipes.get(key) === loading) pipes.delete(key)
   })
-  pipes.set(model, loading)
+  pipes.set(key, loading)
   return loading
 }
 
@@ -139,32 +211,47 @@ export async function rerankPassages(
   readDirectories = modelReadDirectories()
 ): Promise<number[]> {
   if (!passages.length) return []
-  if (!rerankerLoading) {
+  const key = devices.join(',')
+  let loading = rerankerLoading.get(key)
+  if (!loading) {
     const cached = prepareModel(DOCUMENT_RERANKER, modelsDir, readDirectories)
     // By folder once it is on disk: local-only reads do not look in the download cache by model name.
     const source = cached ?? DOCUMENT_RERANKER
     const options = cached ? { local_files_only: true } : {}
-    rerankerLoading = Promise.all([
+    const fp32 = resolveTransformersPackage(DOCUMENT_RERANKER, 'model.onnx', readDirectories)
+    loading = Promise.all([
       AutoTokenizer.from_pretrained(source, options),
-      loadWithOnnxFallback(
-        (device) =>
-          AutoModelForSequenceClassification.from_pretrained(source, {
-            device,
-            dtype: 'q8',
-            ...SESSION,
-            ...options
-          }),
-        embeddingDevices(devices)
-      ).then(({ runtime, device }) => {
-        activeRerankerDevice = device
-        return runtime
-      })
+      loadWithOnnxFallback<PreTrainedModel, OnnxDevice>(async (device) => {
+        if (device === 'qnn') {
+          const npu = npuOptions(fp32)
+          return AutoModelForSequenceClassification.from_pretrained(npu.folder, npu.options)
+        }
+        return AutoModelForSequenceClassification.from_pretrained(source, {
+          device,
+          dtype: 'q8',
+          ...SESSION,
+          ...options
+        })
+      }, embeddingDevices(devices))
     ]).then(([tokenizer, model]) => ({ tokenizer, model }))
-    rerankerLoading.catch(() => {
-      rerankerLoading = null
+    const started = loading
+    started.catch(() => {
+      if (rerankerLoading.get(key) === started) rerankerLoading.delete(key)
     })
+    rerankerLoading.set(key, started)
   }
-  const { tokenizer, model } = await rerankerLoading
+  const { tokenizer, model: loaded } = await loading
+  activeRerankerDevice = loaded.device
+  activeRerankerFallback = loaded.fallbackReason
+  const model = loaded.runtime
+  if (loaded.device === 'qnn') {
+    const scores: number[] = []
+    for (const passage of passages) {
+      const { logits } = await model(tokenizer(query, { text_pair: passage, ...NPU_TOKENS }))
+      scores.push((logits.sigmoid().tolist() as number[][])[0]?.[0] ?? 0)
+    }
+    return scores
+  }
   const scores: number[] = []
   // Small groups keep padding low; the model reads query and passage together.
   for (let i = 0; i < passages.length; i += 6) {

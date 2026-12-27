@@ -1,0 +1,62 @@
+// The Snapdragon X NPU for search and re-ranking: ONNX Runtime with Qualcomm's QNN plugin EP.
+// A Windows arm64 build carries the plugin beside onnxruntime-node's binding (bin/.../win32/arm64/qnn,
+// from .github/workflows/build-onnxruntime-qnn.yml); the patched binding registers it when a session asks
+// for 'qnn' with its path. Kept free of transformers.js and ONNX Runtime so the main process can ask.
+
+import fs from 'node:fs'
+import { createRequire } from 'node:module'
+import path from 'node:path'
+import type { BackendFacts } from '@offgrid/models'
+
+/** The plugin's file name in its folder. */
+export const QNN_PLUGIN_FILE = 'onnxruntime_providers_qnn.dll'
+
+/**
+ * The longest input the NPU takes, in tokens. The NPU needs fixed input shapes, so every text is padded
+ * to this length; longer text is cut, as the CPU path cuts at the model's own limit.
+ */
+export const QNN_SEQUENCE_LENGTH = 256
+
+/** The QNN plugin of the onnxruntime-node copy Transformers.js loads, when this build has one. */
+export function qnnPluginPath(
+  platform: string = process.platform,
+  arch: string = process.arch
+): string | null {
+  if (platform !== 'win32' || arch !== 'arm64') return null
+  try {
+    const load = createRequire(__filename)
+    const transformers = path.dirname(load.resolve('@huggingface/transformers/package.json'))
+    const ort = path.dirname(
+      load.resolve('onnxruntime-node/package.json', { paths: [transformers] })
+    )
+    const plugin = path
+      .join(ort, 'bin', 'napi-v6', 'win32', 'arm64', 'qnn', QNN_PLUGIN_FILE)
+      .replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`)
+    return fs.existsSync(plugin) ? plugin : null
+  } catch {
+    return null
+  }
+}
+
+/** What the router needs to know: absent off Windows arm64, usable when the plugin is here. */
+export function onnxQnnFact(
+  platform: string = process.platform,
+  arch: string = process.arch,
+  plugin: string | null = qnnPluginPath(platform, arch)
+): BackendFacts['onnxQnn'] {
+  if (platform !== 'win32' || arch !== 'arm64') return undefined
+  return plugin ? { usable: true } : { usable: false, reason: { code: 'not-installed' } }
+}
+
+/**
+ * Session options that keep the work on the NPU or fail: fixed shapes, fp16 on the HTP, and no quiet
+ * move of unsupported nodes to the CPU (a session that would split fails, and the ladder moves on).
+ */
+export function qnnSessionOptions(pluginPath: string): Record<string, unknown> {
+  return {
+    executionProviders: [{ name: 'qnn', pluginPath, enableFp16Precision: true }],
+    freeDimensionOverrides: { batch_size: 1, sequence_length: QNN_SEQUENCE_LENGTH },
+    extra: { session: { disable_cpu_ep_fallback: '1' } },
+    enableCpuMemArena: false
+  }
+}

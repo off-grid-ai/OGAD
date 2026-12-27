@@ -77,7 +77,8 @@ const unusableDevices = new Set<DeviceType>()
 const lastProgress = new Map<number, number>()
 
 function speechDeviceCandidates(): DeviceType[] {
-  return devices
+  // Voice never runs on the Snapdragon NPU (its ladder never names 'qnn'; that is search only).
+  return devices.filter((device): device is Exclude<OnnxDevice, 'qnn'> => device !== 'qnn')
 }
 
 function hasAudibleSamples(samples: Float32Array): boolean {

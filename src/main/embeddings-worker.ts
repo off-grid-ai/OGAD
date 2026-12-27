@@ -15,8 +15,11 @@ import {
   DEFAULT_EMBEDDER,
   embedTexts,
   embeddingDevice,
+  embeddingFallback,
   rerankerDevice,
-  rerankPassages
+  rerankerFallback,
+  rerankPassages,
+  setQnnPluginPath
 } from './embeddings-core'
 import { configureRuntime } from './runtime-env'
 import type { OnnxDevice } from '@offgrid/models'
@@ -29,6 +32,8 @@ export interface EmbeddingWorkerInit {
   chosenModelsDir?: string
   modelReadDirectories?: string[]
   devices: OnnxDevice[]
+  /** Qualcomm's QNN plugin for the Snapdragon NPU, on a Windows arm64 build that carries it. */
+  qnnPluginPath?: string
 }
 
 let port: HelperPort<EmbeddingRequest>
@@ -44,6 +49,8 @@ export interface EmbeddingRequest {
   model?: string
   /** Score `texts` against this query with the cross-encoder instead of embedding them. */
   rerankQuery?: string
+  /** The ladder for this request (a /v1/run plan may lead with the NPU); the spawn ladder when absent. */
+  devices?: OnnxDevice[]
 }
 export interface EmbeddingResponse {
   id: number
@@ -63,13 +70,14 @@ function handle(request: EmbeddingRequest): void {
           request.rerankQuery,
           request.texts,
           modelsDir,
-          devices,
+          request.devices ?? devices,
           modelReadDirectories
         )
         port.post({
           id: request.id,
           scores,
-          device: rerankerDevice() ?? undefined
+          device: rerankerDevice() ?? undefined,
+          fallbackReason: rerankerFallback()
         } satisfies EmbeddingResponse)
         return
       }
@@ -85,13 +93,14 @@ function handle(request: EmbeddingRequest): void {
             fallbackReason
           } satisfies EmbeddingResponse)
         },
-        devices,
+        request.devices ?? devices,
         modelReadDirectories
       )
       port.post({
         id: request.id,
         vectors,
-        device: embeddingDevice() ?? undefined
+        device: embeddingDevice() ?? undefined,
+        fallbackReason: embeddingFallback()
       } satisfies EmbeddingResponse)
     } catch (error) {
       port.post({
@@ -107,6 +116,7 @@ void connectHelper<EmbeddingWorkerInit, EmbeddingRequest>().then(({ init, port: 
   modelsDir = init.modelsDir
   modelReadDirectories = init.modelReadDirectories ?? [init.modelsDir]
   devices = init.devices
+  setQnnPluginPath(init.qnnPluginPath ?? null)
   // Preserve the host's explicit choice without treating its default path as chosen.
   configureRuntime({ modelsDir: init.chosenModelsDir })
   port.onRequest(handle)
