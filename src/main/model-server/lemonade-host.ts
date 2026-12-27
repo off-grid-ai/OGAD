@@ -4,6 +4,7 @@ import { pipeline } from 'node:stream/promises'
 import type { ReadableStream as WebStream } from 'node:stream/web'
 import {
   engineRanOn,
+  hostedEngine,
   lemonadeDevice,
   reportedDevice,
   type EngineRanOn,
@@ -326,11 +327,13 @@ export async function runOnLemonade(
   // A live reply is passed on as it comes; the model is loaded by its first byte, so its device is known.
   const reply = live ? undefined : Buffer.from(await upstream.arrayBuffer())
   const backend = await loadedBackend(host, model)
+  // Lemonade is the host; the engine is what it ran (MLX for an MLX model).
+  const engine = hostedEngine(step)
   const ranOn: EngineRanOn = engineRanOn(
-    step,
+    { runtime: engine, device: step.device },
     backend,
     undefined,
-    'lemonade',
+    engine,
     undefined,
     host.ours ? apiBuild() : undefined
   )

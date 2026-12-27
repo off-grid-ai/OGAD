@@ -581,6 +581,47 @@ describe('an engine that runs on more than one chip', () => {
   })
 })
 
+describe('an MLX model, served by Lemonade', () => {
+  it('is asked for as engine "mlx" and says MLX did the work', async () => {
+    const installed = { state: 'installed' }
+    const host = http.createServer(async (req, res) => {
+      for await (const _ of req) void _
+      const replies: Record<string, unknown> = {
+        '/api/v1/system-info': {
+          'OS Version': 'macOS 26.5',
+          recipes: { mlx: { backends: { metal: installed } } }
+        },
+        '/api/v1/health': {
+          all_models_loaded: [{ model_name: 'q-mlx', recipe: 'mlx', ran_on: { device: 'Metal' } }]
+        },
+        '/api/v1/chat/completions': { choices: [{ message: { content: '391' } }] }
+      }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(replies[req.url ?? ''] ?? {}))
+    })
+    await new Promise<void>((resolve) => host.listen(0, '127.0.0.1', resolve))
+    const url = `http://127.0.0.1:${(host.address() as AddressInfo).port}`
+    const lemonade = { url, ours: { 'q-mlx': '' }, recipes: { 'q-mlx': 'mlx' } }
+    const input = { messages: [{ role: 'user', content: '17 x 23?' }] }
+    try {
+      const { status, json } = await call(
+        '/v1/run',
+        { type: 'chat', model: 'q-mlx', engine: 'mlx', input },
+        deps({ lemonade })
+      )
+      expect(status).toBe(200)
+      expect(json.ran_on).toMatchObject({
+        runtime: 'mlx',
+        device: 'metal',
+        planned: { runtime: 'mlx', device: 'metal' },
+        fallback_from: []
+      })
+    } finally {
+      host.close()
+    }
+  })
+})
+
 describe('our own API leads where it is measured as good', () => {
   const embed = { type: 'embed', model: 'llamacpp', input: { input: ['harbour'] } }
   const ask = async (
