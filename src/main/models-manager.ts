@@ -1587,6 +1587,13 @@ async function downloadModelInner(
         // vision on now (main-side, so it works even when no Models screen is open).
         await reconcileActiveModelProjector().catch(() => false)
         settingsChanged()
+        for (const listener of downloadListeners) {
+          try {
+            listener(installedId)
+          } catch (error) {
+            console.error('[models] a download listener failed:', error)
+          }
+        }
         send({ percent: 100, status: 'completed', installedId })
         return { success: true }
       } catch (err) {
@@ -1938,6 +1945,20 @@ export function resolveChatModelFiles(
   modelId: string
 ): Promise<{ files: LlamaModelFiles } | { error: string }> {
   return resolveLlamaModelFiles(modelId, isChatLoadable, 'the chat LLM')
+}
+
+/** The weights file an installed chat model loads, or null when it is not installed. */
+export async function chatModelFilePath(modelId: string): Promise<string | null> {
+  const resolved = await resolveChatModelFiles(modelId).catch(() => null)
+  return resolved && 'files' in resolved ? modelFilePath(llm.getModelsDir(), resolved.files.primary) : null
+}
+
+type DownloadListener = (modelId: string) => void
+const downloadListeners: DownloadListener[] = []
+
+/** Called with each model id whose download just finished. */
+export function onModelDownloaded(listener: DownloadListener): void {
+  downloadListeners.push(listener)
 }
 
 /** Whether a GGUF on disk uses a tensor type the bundled engine cannot load (a model made for
