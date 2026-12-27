@@ -5,6 +5,7 @@
 
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
+import os from 'node:os'
 import path from 'node:path'
 import type { BackendFacts } from '@offgrid/models'
 
@@ -12,10 +13,36 @@ import type { BackendFacts } from '@offgrid/models'
 export const QNN_PLUGIN_FILE = 'onnxruntime_providers_qnn.dll'
 
 /**
- * The longest input the NPU takes, in tokens. The NPU needs fixed input shapes, so every text is padded
- * to this length; longer text is cut, as the CPU path cuts at the model's own limit.
+ * The longest input the NPU takes, in tokens: the length its models are compiled at. The NPU needs fixed
+ * input shapes, so every text is padded to this length; longer text is cut, as the CPU path cuts at the
+ * model's own limit.
  */
 export const QNN_SEQUENCE_LENGTH = 256
+
+/** Why the NPU route passed when the model's compiled NPU copy for this chip is not on this computer. */
+export const NPU_MODEL_NOT_DOWNLOADED = 'NPU model not downloaded'
+
+/**
+ * The Snapdragon family an NPU model is compiled for, from the processor's name, or null on any other
+ * chip. A compiled model runs only on the NPU generation it was built for: X Elite and X Plus share one,
+ * X2 Elite and X2 Plus the next.
+ */
+export function qnnSoc(cpu: string = os.cpus()[0]?.model ?? ''): string | null {
+  if (/\bX2[EP]\d|\bX2 (Elite|Plus)\b/i.test(cpu)) return 'snapdragon-x2-elite'
+  if (/\bX1[EP]\d|\bX (Elite|Plus)\b/i.test(cpu)) return 'snapdragon-x-elite'
+  return null
+}
+
+/**
+ * A model folder's NPU copy compiled for `soc`, when both its files are on disk: onnx/qnn/<soc>/model.onnx
+ * (one EPContext node) and the context binary model.bin it names beside it.
+ */
+export function qnnContextModel(folder: string | null, soc: string | null): string | null {
+  if (!folder || !soc) return null
+  const dir = path.join(folder, 'onnx', 'qnn', soc)
+  const file = path.join(dir, 'model.onnx')
+  return fs.existsSync(file) && fs.existsSync(path.join(dir, 'model.bin')) ? file : null
+}
 
 /** The package folder of a module: the nearest parent of its entry file holding its package.json. */
 function packageFolder(entry: string, name: string): string | null {
@@ -37,7 +64,10 @@ function packageFolder(entry: string, name: string): string | null {
  * archive (native files are unpacked). It also holds the Visual C++ runtime DLLs the build ships beside the
  * binding. Found from Transformers.js's entry file, since its exports map does not offer its package.json.
  */
-export function onnxBindingDir(arch: string = process.arch, from: string = __filename): string | null {
+export function onnxBindingDir(
+  arch: string = process.arch,
+  from: string = __filename
+): string | null {
   try {
     const load = createRequire(from)
     const transformers = packageFolder(
@@ -82,13 +112,12 @@ export function onnxQnnFact(
 }
 
 /**
- * Session options that keep the work on the NPU or fail: fixed shapes, fp16 on the HTP, and no quiet
- * move of unsupported nodes to the CPU (a session that would split fails, and the ladder moves on).
+ * Session options that keep the work on the NPU's HTP or fail: no quiet move of any node to the CPU (a
+ * session that would split fails, and the ladder moves on). Shapes and precision come compiled in.
  */
 export function qnnSessionOptions(pluginPath: string): Record<string, unknown> {
   return {
-    executionProviders: [{ name: 'qnn', pluginPath, enableFp16Precision: true }],
-    freeDimensionOverrides: { batch_size: 1, sequence_length: QNN_SEQUENCE_LENGTH },
+    executionProviders: [{ name: 'qnn', pluginPath, backendType: 'htp' }],
     extra: { session: { disable_cpu_ep_fallback: '1' } },
     enableCpuMemArena: false
   }

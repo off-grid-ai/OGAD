@@ -3,17 +3,17 @@ import {
   AutoTokenizer,
   mean_pooling,
   pipeline,
+  Tensor,
   type FeatureExtractionPipeline,
   type PreTrainedModel,
-  type PreTrainedTokenizer,
-  type Tensor
+  type PreTrainedTokenizer
 } from '@huggingface/transformers'
 import { modelReadDirectories, resolveTransformersPackage } from './model-paths'
 import { requireModelStorage } from './runtime-env'
 import { configureTransformersEnv } from './embeddings-env'
 import { loadWithOnnxFallback, type LoadedOnnxRuntime } from './onnx-device'
-import { NPU_MODEL_FILE, prepareNpuModel } from './onnx-fp16-safe'
-import { QNN_SEQUENCE_LENGTH, qnnSessionOptions } from './onnx-qnn'
+import { loadQnnContext, type QnnContextModel, type TokenInput } from './onnx-qnn-context'
+import { NPU_MODEL_NOT_DOWNLOADED, QNN_SEQUENCE_LENGTH, qnnContextModel, qnnSoc } from './onnx-qnn'
 import type { OnnxDevice } from '@offgrid/models'
 import { DOCUMENT_RERANKER } from './embedding-models'
 export {
@@ -35,16 +35,29 @@ export {
  * Pipelines are cached per process, per model and per device ladder, because loading one is the
  * expensive part. A request that asks for the NPU (a /v1/run plan) gets its own copy beside the default.
  */
-const pipes = new Map<string, Promise<LoadedOnnxRuntime<FeatureExtractionPipeline, OnnxDevice>>>()
+/** On the NPU: the model's own tokenizer and its copy compiled for this chip. */
+interface NpuEmbedder {
+  tokenizer: PreTrainedTokenizer
+  npu: QnnContextModel
+  dispose(): Promise<void>
+}
+type Embedder = FeatureExtractionPipeline | NpuEmbedder
+
+const pipes = new Map<string, Promise<LoadedOnnxRuntime<Embedder, OnnxDevice>>>()
 let activeDevice: OnnxDevice | null = null
 let activeFallback: string | undefined
 let activeRerankerDevice: OnnxDevice | null = null
 let activeRerankerFallback: string | undefined
 let qnnPlugin: string | null = null
+let npuSoc: string | null = null
 
-/** Qualcomm's QNN plugin (onnx-qnn.ts), set by the host on a Windows arm64 build that carries it. */
-export function setQnnPluginPath(plugin: string | null): void {
+/**
+ * Qualcomm's QNN plugin (onnx-qnn.ts), set by the host on a Windows arm64 build that carries it, and the
+ * Snapdragon family whose compiled models this NPU runs.
+ */
+export function setQnnPluginPath(plugin: string | null, soc: string | null = qnnSoc()): void {
   qnnPlugin = plugin
+  npuSoc = soc
 }
 
 export function embeddingDevice(): OnnxDevice | null {
@@ -65,24 +78,12 @@ export function rerankerFallback(): string | undefined {
   return activeRerankerFallback
 }
 
-/** NPU load options: the folder's fp16-safe full-precision copy, fixed shapes, nothing moved to the CPU. */
-function npuOptions(folder: string | null): { folder: string; options: Record<string, unknown> } {
+/** The folder's NPU model for this chip and the plugin that runs it, or why the NPU cannot. */
+function npuModel(folder: string | null): { file: string; plugin: string } {
   if (!qnnPlugin) throw new Error('This build has no QNN plugin for the NPU.')
-  if (!folder)
-    throw new Error(
-      'The NPU needs the full-precision model file (onnx/model.onnx), and it is not on this computer.'
-    )
-  prepareNpuModel(folder)
-  return {
-    folder,
-    options: {
-      device: 'cpu',
-      dtype: 'fp32',
-      model_file_name: NPU_MODEL_FILE,
-      local_files_only: true,
-      session_options: qnnSessionOptions(qnnPlugin)
-    }
-  }
+  const file = qnnContextModel(folder, npuSoc)
+  if (!file) throw new Error(NPU_MODEL_NOT_DOWNLOADED)
+  return { file, plugin: qnnPlugin }
 }
 
 /** The tokenizer's fixed-length form of one input, as the NPU takes it. */
@@ -107,7 +108,7 @@ export async function disposeEmbeddingModel(): Promise<void> {
 
 interface LoadedReranker {
   tokenizer: PreTrainedTokenizer
-  model: LoadedOnnxRuntime<PreTrainedModel, OnnxDevice>
+  model: LoadedOnnxRuntime<PreTrainedModel | QnnContextModel, OnnxDevice>
 }
 const rerankerLoading = new Map<string, Promise<LoadedReranker>>()
 
@@ -144,19 +145,21 @@ export async function embedTexts(
   const loaded = await loadPipeline(model, modelsDir, onReady, devices, readDirectories)
   activeDevice = loaded.device
   activeFallback = loaded.fallbackReason
-  if (loaded.device === 'qnn') return embedOnNpu(loaded.runtime, texts)
-  const output = await loaded.runtime(texts, { pooling: 'mean', normalize: true })
+  if (loaded.device === 'qnn') return embedOnNpu(loaded.runtime as NpuEmbedder, texts)
+  const pipe = loaded.runtime as FeatureExtractionPipeline
+  const output = await pipe(texts, { pooling: 'mean', normalize: true })
   return output.tolist() as number[][]
 }
 
 /** One text at a time at the NPU's fixed length; the same pooling as the pipeline's. */
-async function embedOnNpu(pipe: FeatureExtractionPipeline, texts: string[]): Promise<number[][]> {
+async function embedOnNpu({ tokenizer, npu }: NpuEmbedder, texts: string[]): Promise<number[][]> {
   const vectors: number[][] = []
   for (const text of texts) {
-    const inputs = pipe.tokenizer(text, NPU_TOKENS)
-    const outputs = (await pipe.model(inputs)) as Record<string, Tensor>
-    const hidden = outputs.last_hidden_state ?? outputs.logits ?? outputs.token_embeddings
-    if (!hidden) throw new Error('The model gave no token states to pool.')
+    const inputs = tokenizer(text, NPU_TOKENS) as Record<string, TokenInput> & {
+      attention_mask: Tensor
+    }
+    const states = await npu.run(inputs)
+    const hidden = new Tensor('float32', states.data, states.dims)
     vectors.push(
       ...(mean_pooling(hidden, inputs.attention_mask).normalize(2, -1).tolist() as number[][])
     )
@@ -171,7 +174,7 @@ function loadPipeline(
   onReady: ((device: string, reason?: string) => void) | undefined,
   devices: OnnxDevice[],
   readDirectories: string[]
-): Promise<LoadedOnnxRuntime<FeatureExtractionPipeline, OnnxDevice>> {
+): Promise<LoadedOnnxRuntime<Embedder, OnnxDevice>> {
   const key = `${model}|${devices.join(',')}`
   const loaded = pipes.get(key)
   if (loaded) return loaded
@@ -181,10 +184,14 @@ function loadPipeline(
   // folder choice when the pipeline can download; default storage is created lazily.
   if (!cached && process.env.OFFGRID_EMBEDDINGS_OFFLINE !== '1') requireModelStorage()
   configureTransformersEnv(modelsDir, !!cached)
-  const loading = loadWithOnnxFallback<FeatureExtractionPipeline, OnnxDevice>(async (device) => {
+  const loading = loadWithOnnxFallback<Embedder, OnnxDevice>(async (device) => {
     if (device === 'qnn') {
-      const npu = npuOptions(fp32)
-      return pipeline('feature-extraction', npu.folder, npu.options)
+      const { file, plugin } = npuModel(cached)
+      const tokenizer = await AutoTokenizer.from_pretrained(cached ?? model, {
+        local_files_only: true
+      })
+      const npu = await loadQnnContext(file, plugin)
+      return { tokenizer, npu, dispose: () => npu.dispose() }
     }
     return pipeline('feature-extraction', cached ?? model, {
       device,
@@ -218,13 +225,12 @@ export async function rerankPassages(
     // By folder once it is on disk: local-only reads do not look in the download cache by model name.
     const source = cached ?? DOCUMENT_RERANKER
     const options = cached ? { local_files_only: true } : {}
-    const fp32 = resolveTransformersPackage(DOCUMENT_RERANKER, 'model.onnx', readDirectories)
     loading = Promise.all([
       AutoTokenizer.from_pretrained(source, options),
-      loadWithOnnxFallback<PreTrainedModel, OnnxDevice>(async (device) => {
+      loadWithOnnxFallback<PreTrainedModel | QnnContextModel, OnnxDevice>(async (device) => {
         if (device === 'qnn') {
-          const npu = npuOptions(fp32)
-          return AutoModelForSequenceClassification.from_pretrained(npu.folder, npu.options)
+          const { file, plugin } = npuModel(cached)
+          return loadQnnContext(file, plugin)
         }
         return AutoModelForSequenceClassification.from_pretrained(source, {
           device,
@@ -243,15 +249,17 @@ export async function rerankPassages(
   const { tokenizer, model: loaded } = await loading
   activeRerankerDevice = loaded.device
   activeRerankerFallback = loaded.fallbackReason
-  const model = loaded.runtime
   if (loaded.device === 'qnn') {
+    const npu = loaded.runtime as QnnContextModel
     const scores: number[] = []
     for (const passage of passages) {
-      const { logits } = await model(tokenizer(query, { text_pair: passage, ...NPU_TOKENS }))
-      scores.push((logits.sigmoid().tolist() as number[][])[0]?.[0] ?? 0)
+      const inputs = tokenizer(query, { text_pair: passage, ...NPU_TOKENS })
+      const { data } = await npu.run(inputs as Record<string, TokenInput>)
+      scores.push(1 / (1 + Math.exp(-(data[0] ?? 0))))
     }
     return scores
   }
+  const model = loaded.runtime as PreTrainedModel
   const scores: number[] = []
   // Small groups keep padding low; the model reads query and passage together.
   for (let i = 0; i < passages.length; i += 6) {
