@@ -23,6 +23,7 @@ import type { TranscriptionService, Transcript, TranscribeOptions, Seg } from '.
 import { runNativeTranscriptionProcess } from './native-process'
 import { HINDI_SCRIPT_RECOVERY_MESSAGE } from '../../shared/transcription-recovery'
 import { findWhisperBinary, findWhisperBinaries, whisperRuntimeLibraryEnv } from './whisper-runtime'
+import { WHISPER_GREEDY } from './whisper-server'
 
 export { ffmpegBin }
 
@@ -244,7 +245,7 @@ class WhisperCliTranscription implements TranscriptionService {
           }
           // -nt strips timestamps (plain text). Keep them when the caller wants
           // per-utterance segments (meetings interleave two speakers by time).
-          const args = ['-m', model, '-f', wav, '-l', language]
+          const args = ['-m', model, '-f', wav, '-l', language, ...WHISPER_GREEDY]
           if (!opts.timestamps) args.push('-nt')
           // -mc 0 + -sns: kill the repetition/hallucination loop + non-speech tokens.
           if (suppress) args.push('-mc', '0', '-sns')
