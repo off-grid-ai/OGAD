@@ -51,13 +51,23 @@ jobs:
       - name: Pull the Kev server launcher from LFS
         shell: bash
         run: git lfs pull --include="resources/bin/kev-local-server.py" --exclude=""
-      # The arm image has Visual Studio 2026, which npm's bundled node-gyp (11) cannot find; install
-      # scripts in npm ci then fail. node-gyp 12.4 (the version electron-rebuild already uses) can.
-      - name: Point npm at a node-gyp that finds Visual Studio 2026
+      # The arm image has only Visual Studio 2026, which npm's bundled node-gyp (11) cannot find, and
+      # node-pre-gyp calls that bundled copy directly. Swap it for node-gyp 12.4 (the version
+      # electron-rebuild already uses) in the same Node 22 that setup-desktop selects.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Give npm a node-gyp that finds Visual Studio 2026
         shell: pwsh
         run: |
-          npm install -g node-gyp@12.4.0
-          "npm_config_node_gyp=$(npm root -g)\node-gyp\bin\node-gyp.js" >> $env:GITHUB_ENV
+          $npmGyp = Join-Path (npm root -g) 'npm\node_modules\node-gyp'
+          $tmp = Join-Path $env:RUNNER_TEMP 'node-gyp-12'
+          npm install --prefix $tmp node-gyp@12.4.0 --no-audit --no-fund
+          Remove-Item -Recurse -Force $npmGyp
+          Copy-Item -Recurse (Join-Path $tmp 'node_modules\node-gyp') $npmGyp
+          Get-ChildItem (Join-Path $tmp 'node_modules') -Directory | Where-Object Name -ne 'node-gyp' |
+            ForEach-Object { $dest = Join-Path (Join-Path $npmGyp 'node_modules') $_.Name; if (-not (Test-Path $dest)) { Copy-Item -Recurse $_.FullName $dest } }
+          node (Join-Path $npmGyp 'bin\node-gyp.js') --version
       - name: Resolve pinned Pro source
         if: env.HAS_PRO_TOKEN == 'true'
         id: pro_source
