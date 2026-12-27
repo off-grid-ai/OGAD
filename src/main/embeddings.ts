@@ -183,6 +183,21 @@ class EmbeddingService {
     texts: string[],
     opts: { model?: string; interactive?: boolean; source?: string } = {}
   ): Promise<number[][]> {
+    const vectors = await this.embedOnce(texts, opts)
+    // The CUDA check at launch waits for the search model; once an embedding has run, the model is on
+    // disk, so a check still owed runs now and moves voice and search onto CUDA when it passes.
+    if (process.platform === 'win32' && texts.length) {
+      void import('./onnx-host/onnx-cuda-probe')
+        .then((probe) => (probe.probeOwed() ? probe.probeOnnxCudaAndRestart() : false))
+        .catch((error: unknown) => console.warn('[ONNX] CUDA check failed to run', error))
+    }
+    return vectors
+  }
+
+  private async embedOnce(
+    texts: string[],
+    opts: { model?: string; interactive?: boolean; source?: string }
+  ): Promise<number[][]> {
     if (!texts.length) return []
     const model = opts.model ?? DEFAULT_EMBEDDER.model
     // Read here, in the request: a /v1/run plan (device "npu") sets the ladder for this request only.

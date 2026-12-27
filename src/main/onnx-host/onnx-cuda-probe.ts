@@ -28,6 +28,26 @@ function needsProbe(root: string): boolean {
 
 let running: Promise<boolean> | null = null
 
+/** This Windows machine has the pack, and its CUDA check has not run for this pack and driver. */
+export function probeOwed(): boolean {
+  if (process.platform !== 'win32' || process.arch !== 'x64') return false
+  const root = packRoot()
+  return !!root && needsProbe(root)
+}
+
+/** Run the CUDA check, and when CUDA passes, move voice and search onto it. */
+export async function probeOnnxCudaAndRestart(): Promise<boolean> {
+  if (!(await probeOnnxCuda())) return false
+  const [{ invalidateBackendFacts }, { embeddings }, { ttsOnnxRuntime }] = await Promise.all([
+    import('../backend-facts'),
+    import('../embeddings'),
+    import('../tts')
+  ])
+  invalidateBackendFacts()
+  await Promise.all([embeddings.restart(), ttsOnnxRuntime.restart()])
+  return true
+}
+
 /** Run one embedding on CUDA in a helper and record the result. Windows only; true when CUDA ran.
  *  Waits until the default embedder is on disk, so an offline machine is not marked failed. */
 export function probeOnnxCuda(): Promise<boolean> {
