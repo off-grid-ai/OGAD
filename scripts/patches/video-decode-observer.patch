@@ -154,6 +154,35 @@ index f1a921fa..9c534e2e 100644
          if (!packed.empty())
              return Value::object(make_tensor(std::move(packed)));
          return fp32 ? tensor_value(std::move(output)) : image_to_u8(output);
+diff --git a/src/model/vae/vae_tiling.cpp b/src/model/vae/vae_tiling.cpp
+index cb26c475..ebb62534 100644
+--- a/src/model/vae/vae_tiling.cpp
++++ b/src/model/vae/vae_tiling.cpp
+@@ -5,6 +5,7 @@
+ 
+ #if defined(SD_USE_CUDA) || defined(SD_USE_HIP) || defined(SD_USE_MUSA) || defined(SD_USE_VULKAN)
+ #define SD_VAE_GPU_TILING
++#include "core/util.h"
+ #include "core/vae_tile.h"
+ #include "ggml-alloc.h"
+ #include "weights/residency.h"
+@@ -331,6 +332,8 @@ VAE::TileDecodeStatus VAE::decode_tiled_gpu(int n_threads,
+         const int input_start = windows ? static_cast<int>(windows->plan.tiles[index].start) : 0;
+         ggml_backend_tensor_memset(layout.canvas, 0, 0, ggml_nbytes(layout.canvas));
+         int done = 0;
++        int decoded_tiles = 0;
++        sd_video_decode_progress(0, count);
+         if (!silent)
+             report_tile_progress(0, count, 0.f);
+         for (const auto& y : ys) {
+@@ -344,6 +347,7 @@ VAE::TileDecodeStatus VAE::decode_tiled_gpu(int n_threads,
+                 }
+                 if (!silent)
+                     report_tile_progress(++done, count, (ggml_time_ms() - begin) / 1000.f);
++                sd_video_decode_progress(++decoded_tiles, count);
+             }
+         }
+         const bool last        = index + 1 == window_count;
 diff --git a/src/runtime/tiling.cpp b/src/runtime/tiling.cpp
 index 44b575a8..591ec319 100644
 --- a/src/runtime/tiling.cpp
