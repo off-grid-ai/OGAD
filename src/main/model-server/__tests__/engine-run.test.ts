@@ -385,6 +385,128 @@ describe('POST /v1/run, device "npu" on an Intel laptop', () => {
     })
   })
 
+  it('answers on the Arc GPU while the NPU compiles the model, and says so', async () => {
+    const preferences: BackendPreference[] = []
+    const asked: string[] = []
+    const { status, json } = await call(
+      '/v1/run',
+      { ...chat, model: 'unsloth/Qwen3.5-2B-GGUF' },
+      deps({
+        facts: async () => lunarLake({ usable: true }),
+        chatBackend: () => 'Vulkan',
+        handlers: { ...deps().handlers, chat: engineHandler('Vulkan') },
+        npuWait: async (model) => {
+          asked.push(model)
+          return 'compiling (first use, ~8 min)'
+        },
+        withPreference: (_modality, preference, fn) => {
+          preferences.push(preference)
+          return fn()
+        }
+      })
+    )
+    expect(status).toBe(200)
+    expect(asked).toEqual(['unsloth/Qwen3.5-2B-GGUF'])
+    expect(preferences).toEqual(['vulkan'])
+    expect(json.ran_on).toMatchObject({
+      runtime: 'llama.cpp',
+      device: 'vulkan',
+      fallback_from: [{ runtime: 'llama.cpp', device: 'intel-npu', reason: 'compiling (first use, ~8 min)' }]
+    })
+  })
+
+  it('runs on the NPU once its compile is ready', async () => {
+    const preferences: BackendPreference[] = []
+    const { json } = await call(
+      '/v1/run',
+      chat,
+      deps({
+        facts: async () => lunarLake({ usable: true }),
+        chatBackend: () => 'Intel NPU',
+        handlers: { ...deps().handlers, chat: engineHandler('Intel NPU') },
+        npuWait: async () => undefined,
+        withPreference: (_modality, preference, fn) => {
+          preferences.push(preference)
+          return fn()
+        }
+      })
+    )
+    expect(preferences).toEqual(['intel-npu'])
+    expect(json.ran_on).toMatchObject({ device: 'intel-npu', fallback_from: [] })
+  })
+
+  it('answers on the Arc GPU when the NPU compile failed, with the reason', async () => {
+    const { json } = await call(
+      '/v1/run',
+      chat,
+      deps({
+        facts: async () => lunarLake({ usable: true }),
+        chatBackend: () => 'Vulkan',
+        handlers: { ...deps().handlers, chat: engineHandler('Vulkan') },
+        npuWait: async () => 'NPU compile failed: out of memory'
+      })
+    )
+    expect(json.ran_on).toMatchObject({
+      device: 'vulkan',
+      fallback_from: [{ device: 'intel-npu', reason: 'NPU compile failed: out of memory' }]
+    })
+  })
+
+  it('streams on the Arc GPU while the NPU compiles, and the stream says why', async () => {
+    const d = deps({
+      facts: async () => lunarLake({ usable: true }),
+      chatBackend: () => 'Vulkan',
+      chatSteps: async () => undefined,
+      npuWait: async () => 'compiling (first use, ~8 min)'
+    })
+    d.handlers.chat = async (_req, res) => {
+      await recordAIRequest({ modality: 'text', source: 'engine-run test' }, async (log) => {
+        log.update({ backend: 'Vulkan' })
+        return { ok: true }
+      })
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      res.write('data: {"choices":[{"delta":{"content":"Paris"}}]}\n\n')
+      res.end('data: [DONE]\n\n')
+    }
+    server = http.createServer((req, res) => void handleRun(req, res, 'test', d))
+    await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve))
+    const { port } = server.address() as AddressInfo
+    const res = await fetch(`http://127.0.0.1:${port}/v1/run`, {
+      method: 'POST',
+      body: JSON.stringify({ ...chat, stream: true, input: { messages: [], stream: true } })
+    })
+    expect(res.headers.get('x-ogai-ran-device')).toBe('vulkan')
+    expect(res.headers.get('x-ogai-fallback-from')).toBe('llama.cpp/intel-npu')
+    expect(res.headers.get('x-ogai-fallback-reason')).toBe('compiling (first use, ~8 min)')
+    const frames = (await res.text()).trim().split('\n\n')
+    const ranOn = frames
+      .filter((frame) => frame.startsWith('data: {'))
+      .map((frame) => JSON.parse(frame.slice('data: '.length)) as { ran_on?: unknown })
+      .find((frame) => frame.ran_on)?.ran_on
+    expect(ranOn).toMatchObject({
+      device: 'vulkan',
+      fallback_from: [{ device: 'intel-npu', reason: 'compiling (first use, ~8 min)' }]
+    })
+  })
+
+  it('asks about the NPU compile only for a chat that named the NPU', async () => {
+    const asked: string[] = []
+    await call(
+      '/v1/run',
+      { type: 'chat', input: { messages: [] } },
+      deps({
+        facts: async () => lunarLake({ usable: true }),
+        chatBackend: () => 'Vulkan',
+        handlers: { ...deps().handlers, chat: engineHandler('Vulkan') },
+        npuWait: async (model) => {
+          asked.push(model)
+          return 'compiling (first use, ~8 min)'
+        }
+      })
+    )
+    expect(asked).toEqual([])
+  })
+
   it('runs on the Arc GPU with no device named', async () => {
     const { json } = await call(
       '/v1/run',

@@ -1503,6 +1503,7 @@ async function engineRunDeps(): Promise<EngineRunDeps> {
     captureRanOn: (sink, fn) => withRanOnCapture(sink, () => onAppEngines(fn)),
     userPreference: getBackendPreference,
     withPreference: withRequestBackendPreference,
+    npuWait: async (model) => (await import('./npu-warm')).npuWait(model),
     lemonade: await lemonadeHost(),
     lemonadeDown: engineApi.down,
     speechInput: tts.kokoroCoreInput,

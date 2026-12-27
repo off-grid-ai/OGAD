@@ -125,6 +125,27 @@ export interface EngineRunDeps {
   chatSteps?: () => Promise<ChatSteps | undefined>
   /** A video model's own settings on this computer. */
   videoDefaults?: (weight: string) => Partial<VideoGenerationRequestContract>
+  /** Why a chat model cannot run on the Intel NPU yet (its first compile is running, or failed), starting that
+   *  compile; undefined when the NPU has it compiled. */
+  npuWait?: (model: string) => Promise<string | undefined>
+}
+
+/** This request's engines with the Intel NPU set aside for chat, and why: the GPU answers meanwhile. */
+function npuSetAside(engines: HostEngines, reason: string): HostEngines {
+  return {
+    ...engines,
+    capabilities: engines.capabilities.map((capability) =>
+      capability.runtime === 'llama.cpp'
+        ? { ...capability, devices: capability.devices.filter((device) => device !== 'intel-npu') }
+        : capability
+    ),
+    unavailable: [
+      ...engines.unavailable.filter(
+        (pair) => !(pair.runtime === 'llama.cpp' && pair.device === 'intel-npu')
+      ),
+      { runtime: 'llama.cpp', device: 'intel-npu', types: ['chat'], reason: { code: 'compiling', detail: reason } }
+    ]
+  }
 }
 
 /** Every engine this machine offers: the desktop scan, plus Lemonade's own probe when it runs. */
@@ -619,7 +640,15 @@ export async function handleRun(
   }
   const parsed = engineRequest(type, body, deps.userPreference(DESKTOP_TYPES[type].modality))
   const recipe = deps.lemonade?.recipes?.[parsed.model]
-  const { all: engines, own, api } = await machineEngines(deps, recipe)
+  const found = await machineEngines(deps, recipe)
+  // The NPU compiles a chat model for minutes on its first use; meanwhile the GPU answers and says why.
+  const npuWaits =
+    (parsed.device as string | undefined) === 'npu' && type === 'chat' && deps.npuWait
+      ? await deps.npuWait(parsed.model)
+      : undefined
+  const engines = npuWaits ? npuSetAside(found.all, npuWaits) : found.all
+  const own = npuWaits ? npuSetAside(found.own, npuWaits) : found.own
+  const { api } = found
   // "npu" or "gpu" asks for this machine's chip of that kind, and says why when the work runs elsewhere.
   const { request: asked, family } = readChipFamily(parsed, engines)
   // A model the API does not carry goes straight to the app's engine, with no failed try first.

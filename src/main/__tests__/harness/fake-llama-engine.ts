@@ -38,6 +38,13 @@ if (fs.existsSync(oom) && args.join(' ').includes(fs.readFileSync(oom, 'utf8')))
   process.stderr.write('ggml_backend_cuda_buffer_type_alloc_buffer: allocating 4096.00 MiB on device 0: cudaMalloc failed: out of memory\\n')
   process.exit(1)
 }
+// The OpenVINO build writes the compiled model into its cache folder while it loads; \`no-cache-write\`
+// makes that write fail, as a full or read-only disk does.
+const ovCache = process.env.GGML_OPENVINO_COMPILED_MODEL_CACHE_DIR
+if (ovCache && !fs.existsSync(path.join(root, 'no-cache-write'))) {
+  fs.mkdirSync(ovCache, { recursive: true })
+  fs.writeFileSync(path.join(ovCache, model + '.blob'), 'compiled')
+}
 const held = () => fs.existsSync(path.join(root, 'hold'))
 // llama-server prints while it loads; the owner treats a silent engine as stalled.
 const progress = setInterval(() => process.stderr.write('.'), 100)
@@ -92,6 +99,8 @@ export interface FakeLlamaEngine {
   outOfMemory(folder: string, whenArgsInclude?: string): void
   /** The JSON body the engine answers every POST with. */
   reply(body: unknown): void
+  /** Make the OpenVINO build's compiled model cache write fail. */
+  noCacheWrite(): void
   /** Every server start so far, oldest first; device probes are in probes(). */
   launches(): { folder: string; pid: number; args: string[] }[]
   /** Every `--list-devices` probe so far, oldest first (Linux and Windows run one before a start). */
@@ -131,6 +140,7 @@ export function installFakeLlamaEngine(
     outOfMemory: (folder, whenArgsInclude = '') =>
       fs.writeFileSync(path.join(binDir, `${folder}.oom`), whenArgsInclude),
     reply: (body) => fs.writeFileSync(path.join(binDir, 'reply.json'), JSON.stringify(body)),
+    noCacheWrite: () => fs.writeFileSync(path.join(binDir, 'no-cache-write'), ''),
     launches: () => read('launches.log').map(launchOf),
     probes: () => read('probes.log').map(launchOf),
     requests: () => read('requests.log')

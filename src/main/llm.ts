@@ -18,7 +18,6 @@ import { modelMetadataFile, resolveModelReference } from './model-paths'
 import {
   modelsDir as getModelsDir,
   binRoots,
-  dataDir,
   exe,
   isPackaged,
   isPackagedHost,
@@ -103,6 +102,7 @@ import { pickFreePort, isPortFree, preferredPort, onIsolatedProfile } from './fr
 import { ModelServerError, postCompletionOnce } from './llm/http-post'
 import { modalityQueue } from './modality-queue/queue'
 import { engineSpawnEnv } from './llm/spawn-env'
+import { npuCacheDir, npuCompileKey, npuCompiler, type NpuCompileJob } from './npu-compile'
 import { gpuDeviceAvailable, offloadedLayerShare, probedGpuMemoryMB } from './llm/gpu-device-probe'
 import { shouldAutoRecover } from './llm/crash-policy'
 import { engineCandidates, nativeLadder, runsOffLadder, type NativeStep } from './backend-facts'
@@ -1867,6 +1867,8 @@ export class LLMService {
         // so only this matches what actually ran. A successful spawn makes it the working launch.
         const launchedWith = { settings: this.getSettings(), explicit: new Set(this.userExplicit) }
         if (await this.launchServer(serverPath, args)) {
+          // Loading on the NPU compiled the model into OpenVINO's cache: later NPU requests start from it.
+          if (!cpuOnly && ladderBackend === 'intel-npu') this.recordNpuCompiled()
           this.lastWorkingLaunch = launchedWith
           this.engineTakeover = failed
           if (a > 0) {
@@ -1943,7 +1945,7 @@ export class LLMService {
             platform: process.platform,
             binDir,
             currentEnv: process.env,
-            compiledCacheDir: path.join(dataDir(), 'engine-cache', 'openvino')
+            compiledCacheDir: npuCacheDir()
           })
         }
       })
@@ -3071,6 +3073,40 @@ export class LLMService {
     return this.engineBuild
   }
 
+  /** The NPU compile of a chat model with the chat server's own graph settings, on a port of its own; null where
+   *  no OpenVINO build ships (every machine but Windows). `modelPath` defaults to the loaded chat model. */
+  npuCompileJob(port: number, modelPath = this.modelPath): NpuCompileJob | null {
+    const serverPath = binRoots()
+      .map((root) => path.join(root, 'llama-openvino', exe('llama-server')))
+      .find((candidate) => fs.existsSync(candidate))
+    if (!serverPath || !modelPath || !fs.existsSync(modelPath)) return null
+    const args = withArg(withArg(this.launchArgsFor(this.ctxSize, 99, serverPath), '-m', modelPath), '--port', String(port))
+    // Another model's projector is not this model's; the text graph is what the NPU compiles.
+    const own = modelPath === this.modelPath ? args : withoutArg(args, '--mmproj')
+    const env = engineSpawnEnv({
+      platform: process.platform,
+      binDir: path.dirname(serverPath),
+      currentEnv: process.env,
+      compiledCacheDir: npuCacheDir()
+    })
+    return { modelPath, serverPath, args: own, port, env }
+  }
+
+  /** The key of the loaded chat model's NPU compile, when this machine has the OpenVINO build. */
+  npuCompileKeyFor(modelPath = this.modelPath): string | null {
+    const job = this.npuCompileJob(0, modelPath)
+    return job ? npuCompileKey(modelPath, job.args) : null
+  }
+
+  private recordNpuCompiled(): void {
+    try {
+      const key = this.npuCompileKeyFor()
+      if (key) npuCompiler.markReady(key, this.modelPath)
+    } catch (error) {
+      console.error('[LLMService] could not record the NPU compile:', error)
+    }
+  }
+
   /** A request that asked for a device (a /v1/run plan or pin) finds the server on another one its ladder
    *  does not start with: an NPU request loaded it on the NPU, and the next request without a device belongs
    *  on the GPU. Only a request's own preference moves the server, so the saved setting never restarts it. */
@@ -3154,6 +3190,17 @@ export class LLMService {
     if (!this.initialized)
       throw new Error('Server did not come back up — check the model is downloaded')
   }
+}
+
+/** `args` with `flag` set to `value`, added when missing. */
+function withArg(args: string[], flag: string, value: string): string[] {
+  const at = args.indexOf(flag)
+  return at < 0 ? [...args, flag, value] : args.map((arg, i) => (i === at + 1 ? value : arg))
+}
+
+function withoutArg(args: string[], flag: string): string[] {
+  const at = args.indexOf(flag)
+  return at < 0 ? args : [...args.slice(0, at), ...args.slice(at + 2)]
 }
 
 /** A remote server that does not report its window: budget as if it were 1M tokens. */
