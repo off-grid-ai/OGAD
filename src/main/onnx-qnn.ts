@@ -17,17 +17,42 @@ export const QNN_PLUGIN_FILE = 'onnxruntime_providers_qnn.dll'
  */
 export const QNN_SEQUENCE_LENGTH = 256
 
-/** The QNN plugin of the onnxruntime-node copy Transformers.js loads, when this build has one. */
+/** The package folder of a module: the nearest parent of its entry file holding its package.json. */
+function packageFolder(entry: string, name: string): string | null {
+  for (let dir = path.dirname(entry); dir !== path.dirname(dir); dir = path.dirname(dir)) {
+    const manifest = path.join(dir, 'package.json')
+    if (!fs.existsSync(manifest)) continue
+    try {
+      if ((JSON.parse(fs.readFileSync(manifest, 'utf8')) as { name?: string }).name === name)
+        return dir
+    } catch {
+      // An unreadable manifest is not the package's; keep looking up.
+    }
+  }
+  return null
+}
+
+/**
+ * The QNN plugin of the onnxruntime-node copy Transformers.js loads, when this build has one. Found from
+ * Transformers.js's entry file, since its exports map does not offer its package.json.
+ */
 export function qnnPluginPath(
   platform: string = process.platform,
-  arch: string = process.arch
+  arch: string = process.arch,
+  from: string = __filename
 ): string | null {
   if (platform !== 'win32' || arch !== 'arm64') return null
   try {
-    const load = createRequire(__filename)
-    const transformers = path.dirname(load.resolve('@huggingface/transformers/package.json'))
+    const load = createRequire(from)
+    const transformers = packageFolder(
+      load.resolve('@huggingface/transformers'),
+      '@huggingface/transformers'
+    )
+    if (!transformers) return null
     const ort = path.dirname(
-      load.resolve('onnxruntime-node/package.json', { paths: [transformers] })
+      createRequire(path.join(transformers, 'package.json')).resolve(
+        'onnxruntime-node/package.json'
+      )
     )
     const plugin = path
       .join(ort, 'bin', 'napi-v6', 'win32', 'arm64', 'qnn', QNN_PLUGIN_FILE)
