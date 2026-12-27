@@ -93,10 +93,10 @@ afterEach(() => server?.close())
 
 /** A voice handler: synthesises in the request log first, then sends audio bytes, as the speech route does. */
 const audioHandler =
-  (backend: string, engine: string) =>
+  (backend: string, engine: string, takeover?: string) =>
   async (_req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
     await recordAIRequest({ modality: 'tts', source: 'engine-run test' }, async (log) => {
-      log.update({ backend, metrics: { engine } })
+      log.update({ backend, metrics: { engine, ...(takeover ? { takeover } : {}) } })
       return { ok: true }
     })
     res.writeHead(200, { 'content-type': 'audio/wav' })
@@ -378,6 +378,24 @@ describe('POST /v1/run, audio replies', () => {
     expect(json.headers).toMatchObject({
       'x-ogai-ran-runtime': 'executorch',
       'x-ogai-fallback-from': 'onnxruntime/cpu'
+    })
+  })
+
+  it('says on the headers why the audio moved', async () => {
+    const reason = 'downloading: the voice for this chip is not on disk yet'
+    const { json } = await call(
+      '/v1/run',
+      { type: 'tts', input: { input: 'hi' } },
+      deps({
+        handlers: {
+          ...deps().handlers,
+          tts: audioHandler('CPU (ExecuTorch)', 'executorch', reason)
+        }
+      })
+    )
+    expect(json.headers).toMatchObject({
+      'x-ogai-fallback-from': 'onnxruntime/cpu',
+      'x-ogai-fallback-reason': reason
     })
   })
 
