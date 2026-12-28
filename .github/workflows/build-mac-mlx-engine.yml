@@ -70,7 +70,11 @@ jobs:
           archive=$(ls build/lemonade-embeddable-*-macos-arm64.tar.gz)
           mkdir "$RUNNER_TEMP/api"
           tar -xzf "$archive" -C "$RUNNER_TEMP/api" --strip-components 1
-          ls -la "$RUNNER_TEMP/api"
+          # The embeddable copies a fixed list of resources and leaves out uv.json, which MLX's install needs to
+          # set up Python. lemond reads its whole resources folder, so it gets all of it but the docs and web app.
+          rsync -a --exclude docs --exclude web-app build/resources/ "$RUNNER_TEMP/api/resources/"
+          test -f "$RUNNER_TEMP/api/resources/uv.json"
+          ls -la "$RUNNER_TEMP/api" "$RUNNER_TEMP/api/resources"
       - name: Stage the engine folder
         run: |
           node scripts/stage-mac-mlx-engine.mjs --api "$RUNNER_TEMP/api" --version "lemonade-${LEMONADE_REF:0:7}" \
