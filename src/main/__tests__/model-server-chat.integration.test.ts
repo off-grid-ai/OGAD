@@ -12,7 +12,7 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import type { AddressInfo } from 'net'
-import { LLAMA_SERVER_PORT } from '../../shared/ports'
+import { appChatEngineThrough } from './harness/fake-llama-engine'
 
 const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-gateway-chat-'))
 const hostFetch = globalThis.fetch.bind(globalThis)
@@ -37,10 +37,15 @@ let releaseUpstream: (() => void) | undefined
 let upstreamRequest: Record<string, unknown> | undefined
 let upstreamHealthOk = true
 let directChatReply: string | null = null
+let suiteModel = ''
 let startModelServer: typeof import('../model-server').startModelServer
 let stopModelServer: typeof import('../model-server').stopModelServer
 const previousDataDir = process.env.OFFGRID_DATA_DIR
 const previousCatalogUrl = process.env.OFFGRID_MODEL_CATALOG_URL
+const previousEngineEnv = {
+  OFFGRID_BIN_DIR: process.env.OFFGRID_BIN_DIR,
+  OFFGRID_LLAMA_PORT: process.env.OFFGRID_LLAMA_PORT
+}
 
 function installLlamaBoundary(source: string): string {
   const binRoot = path.join(TMP_DIR, 'test-bin')
@@ -129,7 +134,6 @@ async function waitForGateway(): Promise<void> {
 
 beforeAll(async () => {
   process.env.OFFGRID_DATA_DIR = TMP_DIR
-  ;({ startModelServer, stopModelServer } = await import('../model-server'))
   upstream = http.createServer((req, res) => {
     if (req.method === 'GET' && req.url === '/health') {
       res.writeHead(upstreamHealthOk ? 200 : 503, { 'Content-Type': 'application/json' })
@@ -184,8 +188,16 @@ beforeAll(async () => {
   })
   await new Promise<void>((resolve, reject) => {
     upstream.once('error', reject)
-    upstream.listen(LLAMA_SERVER_PORT, '127.0.0.1', () => resolve())
+    upstream.listen(0, '127.0.0.1', () => resolve())
   })
+  // The app starts its own chat engine on the first chat; the suite's model above answers through it.
+  ;({ model: suiteModel } = await appChatEngineThrough(
+    TMP_DIR,
+    `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`
+  ))
+  ;({ startModelServer, stopModelServer } = await import('../model-server'))
+  // The chat engine is up before the first test, as it is once the app has answered a chat.
+  await (await import('../llm')).llm.init()
 
   gatewayPort = await unusedPort()
   startModelServer(gatewayPort)
@@ -195,12 +207,17 @@ beforeAll(async () => {
 afterAll(async () => {
   releaseUpstream?.()
   stopModelServer()
+  ;(await import('../llm')).llm.stop()
   await new Promise<void>((resolve) => upstream.close(() => resolve()))
   fs.rmSync(TMP_DIR, { recursive: true, force: true })
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir
   if (previousCatalogUrl === undefined) delete process.env.OFFGRID_MODEL_CATALOG_URL
   else process.env.OFFGRID_MODEL_CATALOG_URL = previousCatalogUrl
+  for (const [name, value] of Object.entries(previousEngineEnv)) {
+    if (value === undefined) delete process.env[name]
+    else process.env[name] = value
+  }
 })
 
 describe('model gateway chat streaming', () => {
@@ -488,7 +505,10 @@ describe('model gateway chat streaming', () => {
     expect(response.headers.get('x-request-id')).toBeTruthy()
 
     const reader = response.body!.getReader()
-    const first = new TextDecoder().decode((await reader.read()).value)
+    // The early stream may first say the model is loading; the first token still comes before the end.
+    let first = ''
+    while (!first.includes('"content"'))
+      first += new TextDecoder().decode((await reader.read()).value)
     expect(first).toContain('"content":"first"')
     expect(first).not.toContain('[DONE]')
     expect(upstreamRequest).toMatchObject({
@@ -602,7 +622,10 @@ process.on('SIGTERM', () => server.close(() => process.exit(0)))`
       expect(chosen).not.toBeNull()
 
       expect(await manager.downloadModel(chosen!.id)).toEqual({ success: true })
-      expect(await manager.listInstalled()).toEqual([chosen!.id])
+      // Beside the suite's own chat model, only the chosen one was downloaded.
+      expect((await manager.listInstalled()).filter((id) => id !== suiteModel)).toEqual([
+        chosen!.id
+      ])
       expect(await manager.activateModel(chosen!.id)).toEqual({ success: true })
       await llm.restart()
 

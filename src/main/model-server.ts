@@ -1067,6 +1067,16 @@ async function inlineChatImages(body: unknown): Promise<boolean> {
   return changed
 }
 
+/** The thinking switch a chat is written in before it is sent on. This computer's loaded model reads
+ *  its own; a chat for a remote model keeps the client's llama.cpp switch, which the remote leg turns
+ *  into that provider's own control. The loaded model's dialect would drop it when its template
+ *  has no switch, and a remote model asked to stop reasoning would keep reasoning. */
+function chatDialectFor(body: Record<string, unknown>): ThinkingDialect {
+  return typeof body.model === 'string' && parseRemoteVisionModelId(body.model)
+    ? 'enable-thinking'
+    : llm.currentThinkingDialect
+}
+
 /** A client's chat as any local model takes it, on whichever engine runs it. Returns whether it changed. */
 async function prepareChatBody(
   body: Record<string, unknown>,
@@ -1681,7 +1691,7 @@ async function handleChat(
           reportFallbackModel(res, early, requested)
         }
         try {
-          if (await prepareChatBody(body, () => llm.currentThinkingDialect))
+          if (await prepareChatBody(body, () => chatDialectFor(body)))
             forward = Buffer.from(JSON.stringify(body))
         } catch {
           // Image fetch failed — forward the original valid request unchanged so the
@@ -2060,7 +2070,7 @@ async function handleTeamChat(
 
   let forward: Buffer = buf
   try {
-    if (await prepareChatBody(body, () => llm.currentThinkingDialect))
+    if (await prepareChatBody(body, () => chatDialectFor(body)))
       forward = Buffer.from(JSON.stringify(body))
   } catch {
     // Image fetch failed — forward the original request so the model returns its own error.

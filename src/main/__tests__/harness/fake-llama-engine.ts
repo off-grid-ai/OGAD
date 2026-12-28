@@ -336,3 +336,27 @@ export function processAlive(pid: number): boolean {
     return false
   }
 }
+
+/**
+ * The app's own chat engine for a gateway suite: a chat model on disk, made active the way the
+ * app's import does, and the llama-server stand-in installed where the app looks for its engine,
+ * on a free port of its own (never the installed app's 8439). The app starts it itself on the
+ * first chat. Every generation request is passed to `upstream` (the suite's own model, with its
+ * own timing), so the suite drives the reply while the engine start stays the app's real one.
+ * Call before the suite imports the app's modules: the engine port is read when they load.
+ */
+export async function appChatEngineThrough(
+  root: string,
+  upstream: string
+): Promise<{ engine: FakeLlamaEngine; model: string }> {
+  const binDir = path.join(root, 'engine-bin')
+  process.env.OFFGRID_BIN_DIR = binDir
+  process.env.OFFGRID_LLAMA_PORT = String(await unusedPort())
+  const engine = installFakeLlamaEngine(binDir)
+  fs.writeFileSync(path.join(binDir, 'brain'), upstream)
+  const manager = await import('../../models-manager')
+  const model = await manager.importLocalModel(writeGguf(path.join(root, 'fixtures'), 'chat.gguf'))
+  if (!model.id || !(await manager.setActiveModel(model.id)).success)
+    throw new Error('The suite chat model could not be made active.')
+  return { engine, model: model.id }
+}
