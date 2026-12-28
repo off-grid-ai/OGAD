@@ -11,17 +11,21 @@ import Database from 'better-sqlite3-multiple-ciphers'
 
 const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-db-recovery-'))
 
-// The OS keychain: a key is stored as its own bytes, so a test can write a wrong one.
+// The OS keychain: a key is stored as its own bytes, so a test can write a wrong one, or lock it.
+const keychain = vi.hoisted(() => ({ locked: false }))
 vi.mock('electron', () => ({
   app: { getPath: () => TMP_DIR, isPackaged: false, getAppPath: () => process.cwd() },
   safeStorage: {
     isEncryptionAvailable: () => true,
     encryptString: (s: string) => Buffer.from(s),
-    decryptString: (b: Buffer) => b.toString()
+    decryptString: (b: Buffer) => {
+      if (keychain.locked) throw new Error('Decryption is not available.')
+      return b.toString()
+    }
   }
 }))
 
-import { closeDB, databasePath, getDB, getSetting } from '../database'
+import { canUnlockDatabase, closeDB, databasePath, getDB, getSetting } from '../database'
 import { pendingRecovery, restoreSetAside } from '../database-recovery'
 import { configureRuntime } from '../runtime-env'
 
@@ -46,6 +50,7 @@ function setAsideFolders(): string[] {
 }
 
 beforeEach(() => {
+  keychain.locked = false
   closeDB()
   for (const name of fs.readdirSync(TMP_DIR))
     fs.rmSync(path.join(TMP_DIR, name), { recursive: true, force: true })
@@ -89,6 +94,25 @@ describe('a database that will not open', () => {
     kept.pragma(`key = '${fs.readFileSync(path.join(fresh, '.dbkey'), 'utf8')}'`)
     expect(kept.prepare('SELECT x FROM test_since').get()).toEqual({ x: 'fresh' })
     kept.close()
+  })
+
+  it('leaves the database untouched while the keychain is locked, and opens it once unlocked', () => {
+    encryptedDb(RIGHT_KEY)
+    const before = fs.readdirSync(TMP_DIR).sort()
+    const bytes = fs.readFileSync(DB_PATH)
+    keychain.locked = true
+
+    expect(canUnlockDatabase()).toBe(false)
+    expect(() => getDB()).toThrow(/can't be unlocked yet/)
+    expect(fs.readdirSync(TMP_DIR).sort()).toEqual(before)
+    expect(fs.readFileSync(DB_PATH)).toEqual(bytes)
+    expect(fs.readFileSync(KEY_PATH, 'utf8')).toBe(RIGHT_KEY)
+    expect(setAsideFolders()).toEqual([])
+    expect(pendingRecovery(DB_PATH)).toBeNull()
+
+    keychain.locked = false
+    expect(canUnlockDatabase()).toBe(true)
+    expect(getDB().prepare('SELECT note FROM test_kept').get()).toEqual({ note: 'my old note' })
   })
 
   it('leaves a healthy encrypted database where it is', () => {

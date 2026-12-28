@@ -15,7 +15,7 @@ import {
 } from '@offgrid/rag/records'
 import { registerFtsFunctions } from './fts-functions'
 import { dataDir } from './runtime-env'
-import { isUnreadableDatabase, setAsideUnreadable } from './database-recovery'
+import { DatabaseLockedError, isUnreadableDatabase, setAsideUnreadable } from './database-recovery'
 import fs from 'fs'
 import crypto from 'crypto'
 import { createSettingsStore, initializeSettingsStore } from './settings-store'
@@ -53,17 +53,32 @@ let db: Database.Database | null = null
 //   • neither                   → fresh install → generate a key + create encrypted
 // If the OS can't provide real encryption (no Keychain), we fall back to plaintext
 // so the app still works rather than refusing to open.
+// A key that exists but can't be decrypted right now (the keychain is locked or unavailable) is not
+// a broken database: it throws DatabaseLockedError, so nothing is moved aside and no new DB is made.
+function readKey(keyFile: string): string {
+  try {
+    return safeStorage.decryptString(fs.readFileSync(keyFile))
+  } catch (e) {
+    console.error('[db] the DB key cannot be unlocked yet; leaving the database untouched', e)
+    throw new DatabaseLockedError(e)
+  }
+}
+
+/** False while the database's key exists but the OS keychain can't decrypt it. */
+export function canUnlockDatabase(): boolean {
+  const keyFile = path.join(path.dirname(databasePath()), '.dbkey')
+  if (!fs.existsSync(keyFile)) return true
+  try {
+    readKey(keyFile)
+    return true
+  } catch {
+    return false
+  }
+}
+
 function loadOrCreateKey(dbPath: string): string | null {
   const keyFile = path.join(path.dirname(dbPath), '.dbkey')
-  try {
-    if (fs.existsSync(keyFile)) {
-      const blob = fs.readFileSync(keyFile)
-      return safeStorage.decryptString(blob)
-    }
-  } catch (e) {
-    console.error('[db] failed to read DB key — opening without encryption', e)
-    return null
-  }
+  if (fs.existsSync(keyFile)) return readKey(keyFile)
   // No key yet. Only create one (→ encrypted DB) if there's no existing DB to
   // migrate and the OS gives us real encryption.
   if (fs.existsSync(dbPath)) return null // legacy plaintext DB — leave it

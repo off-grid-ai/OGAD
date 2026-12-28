@@ -20,6 +20,14 @@ export type DatabaseRecovery = {
   at: string
 }
 
+/** The database's key exists but the OS keychain can't decrypt it yet. The data is fine; wait. */
+export class DatabaseLockedError extends Error {
+  constructor(cause: unknown) {
+    super("The saved data's key can't be unlocked yet", { cause })
+    this.name = 'DatabaseLockedError'
+  }
+}
+
 /** True for the errors that mean the file itself can't be read: not a database, or malformed. */
 export function isUnreadableDatabase(error: unknown): boolean {
   const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown }

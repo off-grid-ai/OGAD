@@ -435,6 +435,8 @@ async function applyHeadlessSpeedSettings(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
+  // A locked keychain must never look like an empty app: wait for the key before anything opens the DB.
+  await (await import('./database-recovery-dialog')).waitForDatabaseUnlock()
   // Engines a crashed or force-quit run left behind still hold GPU memory (a stale 35B chat
   // engine is 30+ GB); reclaim them before this run starts its own.
   try {

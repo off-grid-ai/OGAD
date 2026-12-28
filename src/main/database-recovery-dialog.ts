@@ -3,7 +3,7 @@
  * and lets them put it back. See database-recovery.ts for what is moved where.
  */
 import { app, dialog, shell, type BrowserWindow } from 'electron'
-import { closeDB, databasePath } from './database'
+import { canUnlockDatabase, closeDB, databasePath } from './database'
 import { acknowledgeRecovery, pendingRecovery, restoreSetAside } from './database-recovery'
 
 const CONTINUE = 0
@@ -39,4 +39,30 @@ export async function showDatabaseRecovery(win: BrowserWindow): Promise<void> {
     return
   }
   acknowledgeRecovery(dbPath)
+}
+
+const TRY_AGAIN = 0
+
+/**
+ * Before anything opens the database: while its key exists but the keychain can't decrypt it, ask the
+ * user to unlock it and try again. The database is never touched in the meantime.
+ */
+export async function waitForDatabaseUnlock(): Promise<void> {
+  while (!canUnlockDatabase()) {
+    const { response } = await dialog.showMessageBox({
+      type: 'warning',
+      title: "Can't unlock your data yet",
+      message: "Off Grid AI can't unlock your saved data yet.",
+      detail:
+        'Your chats, notes and settings are safe and untouched. Your system keychain did not hand over ' +
+        'the key. Unlock your keychain or sign in again, then choose Try again.',
+      buttons: ['Try again', 'Quit'],
+      defaultId: TRY_AGAIN,
+      cancelId: 1
+    })
+    if (response !== TRY_AGAIN) {
+      app.exit(0)
+      return new Promise(() => {})
+    }
+  }
 }
