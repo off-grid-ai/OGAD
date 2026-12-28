@@ -31,7 +31,12 @@ import { getActiveModal } from './active-models'
 import { getActiveRemoteVisionServerForModality } from './vision/remote-vision-server'
 import { listRemoteVoices, synthesizeRemoteVoice } from './remote-media-runtime'
 import { writeDiagnosticLog } from './diagnostics-log'
-import { modelsDir, requireModelStorage, resourceDirs } from './runtime-env'
+import { modelsDir, requireModelStorage } from './runtime-env'
+import {
+  bundledCacheDirectory,
+  downloadedVoices,
+  executorchVoiceFolders
+} from './executorch-voice-folders'
 import { modelReadDirectories, resolveIndexedModelPackage } from './model-paths'
 import type { ManagedRuntime } from './runtime-manager'
 import { modalityQueue, SPEECH_JOB } from './modality-queue/queue'
@@ -158,17 +163,6 @@ function voiceFiles(voice: string): { name: string; url: string }[] {
     }))
 }
 
-const downloadedVoices = (): string => path.join(modelsDir(), '.cache', 'executorch-speech')
-
-/** Where ExecuTorch's voices are: the folder they are downloaded to, then the one this build ships. */
-export function executorchVoiceFolders(): { main: string; bundled?: string } | undefined {
-  const [main, bundled] = [downloadedVoices(), bundledCacheDirectory()].filter(
-    (folder): folder is string =>
-      folder !== undefined && fs.existsSync(path.join(folder, 'index.json'))
-  )
-  return main ? { main, ...(bundled ? { bundled } : {}) } : undefined
-}
-
 /** Whether the API's engine finds this voice complete; the app's own engine downloads one that is not. */
 function voiceOnDisk(voice: string): boolean {
   const folders = Object.values(executorchVoiceFolders() ?? {})
@@ -191,16 +185,6 @@ function cacheDirectory(voice: string): string {
   if (cached) return cached
   requireModelStorage()
   return downloadedVoices()
-}
-
-function bundledCacheDirectory(): string | undefined {
-  return [
-    ...modelReadDirectories()
-      .filter((root) => root !== modelsDir())
-      .map((root) => path.join(root, '.cache', 'executorch-speech')),
-    ...resourceDirs().map((root) => path.join(root, 'speech-assets')),
-    path.resolve(process.cwd(), '../executorch-speech/generated/default-assets')
-  ].find((candidate) => fs.existsSync(path.join(candidate, 'index.json')))
 }
 
 function runtime(voice: string): ExecutorchSpeechRuntime {

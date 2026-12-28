@@ -58,7 +58,7 @@ export const engineApi = new LemonadeProcess(
       kind: 'embedding',
       files: [{ name: path.basename(file), path: file }]
     }))
-    const { executorchVoiceFolders } = await import('../tts')
+    const { executorchVoiceFolders } = await import('../executorch-voice-folders')
     const checkpoints = executorchVoiceFolders()
     const voices = checkpoints
       ? [{ id: KOKORO_ON_EXECUTORCH, kind: 'voice', files: [], checkpoints }]
