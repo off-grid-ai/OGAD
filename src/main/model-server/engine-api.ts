@@ -14,6 +14,7 @@ import { writeDiagnosticLog } from '../diagnostics-log'
 import { llm } from '../llm'
 import { dataDir, engineFolderDir } from '../runtime-env'
 import { installedVideoPacks } from '../generated-videos/status'
+import type { TransferableModel } from '../models/transferable-model'
 import { askEngine, type EngineReply, type LemonadeBody, type LemonadeHost } from './lemonade-host'
 import {
   engineFolder,
@@ -27,12 +28,18 @@ export const KOKORO_ON_EXECUTORCH = 'kokoro-executorch'
 
 const folder = (): ReturnType<typeof engineFolder> => engineFolder(engineFolderDir())
 
+/** The installed models the engine API lists. The models manager hands in its list when it loads. */
+let installedModels: () => Promise<(TransferableModel | null)[]> = async () => []
+
+export function setInstalledModelSource(source: () => Promise<(TransferableModel | null)[]>): void {
+  installedModels = source
+}
+
 /** The app's one engine API, for the gateway and for the app's own screens. */
 export const engineApi = new LemonadeProcess(
   folder,
   async () => {
-    const { getTransferableModel, listInstalled } = await import('../models-manager')
-    const models = await Promise.all((await listInstalled()).map((id) => getTransferableModel(id)))
+    const models = await installedModels()
     const videos = installedVideoPacks().flatMap(({ name, pack }) => {
       const checkpoints = lemonadeVideoFiles(pack)
       return checkpoints ? [{ id: name, kind: 'video', files: [], checkpoints }] : []

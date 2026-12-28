@@ -107,6 +107,12 @@ import {
   resolveModelReference
 } from './model-paths'
 import { readModelScanFolders } from './model-storage-choice'
+import type {
+  TransferableModel,
+  TransferableModelFile,
+  TransferableModelSource
+} from './models/transferable-model'
+import { setInstalledModelSource } from './model-server/engine-api'
 
 // Bonsai's PTQ1_0 packs run on the bundled llama.cpp. Keep this entry here: the shared catalog
 // also feeds Mobile, whose llama.rn runtime cannot load PTQ1_0 yet.
@@ -2408,23 +2414,11 @@ export interface LocalModel {
   sizeBytes: number
 }
 
-export type TransferableModelSource = 'catalog' | 'downloaded' | 'local'
-
-export interface TransferableModelFile {
-  name: string
-  sizeBytes: number
-  path: string
-}
-
-export interface TransferableModel {
-  id: string
-  familyId: string
-  packageIdentity?: string
-  name: string
-  kind: string
-  source: TransferableModelSource
-  files: TransferableModelFile[]
-}
+export type {
+  TransferableModel,
+  TransferableModelFile,
+  TransferableModelSource
+} from './models/transferable-model'
 
 function localRegistryFile(dir = llm.getModelsDir()): string {
   return path.join(dir, 'local-models.json')
@@ -2579,6 +2573,11 @@ export async function getTransferableModel(
     files
   }
 }
+
+// The engine API lists what is installed, without importing this module (it sits below it).
+setInstalledModelSource(async () =>
+  Promise.all((await listInstalled()).map((id) => getTransferableModel(id)))
+)
 
 /**
  * Register model files only after the transfer owner has checksum-verified and atomically promoted
