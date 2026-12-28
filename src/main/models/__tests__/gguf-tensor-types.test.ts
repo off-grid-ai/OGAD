@@ -56,10 +56,10 @@ describe('GGUF tensor types', () => {
     expect(unsupportedGgufTensorType(file, fs)).toBeNull()
   })
 
-  it('names a type the bundled engine does not know (the fork NVQ2, 142)', () => {
-    expect(unsupportedGgufTensorType(write('nvq2.gguf', gguf([12, 142])), fs)).toBe(142)
-    // The fork's ternary type the bundled engine does carry.
-    expect(unsupportedGgufTensorType(write('ptq1.gguf', gguf([143])), fs)).toBeNull()
+  it('names a type the bundled engine does not know (one past its type count)', () => {
+    expect(unsupportedGgufTensorType(write('future.gguf', gguf([12, 144])), fs)).toBe(144)
+    // The fork's NVQ2 and ternary types, and upstream's F8_E5M2, the bundled engine does carry.
+    expect(unsupportedGgufTensorType(write('fork.gguf', gguf([44, 142, 143])), fs)).toBeNull()
   })
 
   it('leaves a truncated file to the corrupt check', () => {

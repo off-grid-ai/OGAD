@@ -5,12 +5,12 @@
 
 import type { GgufFs } from './gguf'
 
-/** ggml types the bundled engine (off-grid-ai/llama.cpp b13683-ogai1, ggml/include/ggml.h) loads.
- *  4, 5, 31-33 and 36-38 were removed upstream; 142 (NVQ2) exists only in the OGAI-E fork. Update
+/** ggml types the bundled engine (off-grid-ai/llama.cpp b13741-ogai1, ggml/include/ggml.h) loads.
+ *  4, 5, 31-33 and 36-38 were removed upstream; 142 (NVQ2) exists only in our fork. Update
  *  this with resources/engine-pins.json when the pinned engine gains a type. */
 export const KNOWN_GGML_TYPES: ReadonlySet<number> = new Set([
   0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
-  28, 29, 30, 34, 35, 39, 40, 41, 42, 43, 143
+  28, 29, 30, 34, 35, 39, 40, 41, 42, 43, 44, 142, 143
 ])
 
 const SCALAR_BYTES: Record<number, number> = {
