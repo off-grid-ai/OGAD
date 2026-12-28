@@ -69,4 +69,31 @@ describe('Settings > Engines', () => {
     ).toBeTruthy()
     expect(screen.queryByText(/Metal for Chat/)).toBeNull()
   })
+
+  it('says one chip and reason once, with every job and engine it holds back', async () => {
+    type Pair = EnginesReport['unavailable'][number]
+    const needsPack = (runtime: string, types: Pair['types']): Pair => ({
+      runtime,
+      device: 'cuda',
+      types,
+      reason: { code: 'lemonade-config', detail: 'Download the NVIDIA pack to use it' }
+    })
+    ;(window as unknown as { api: unknown }).api = {
+      platform: 'linux',
+      engines: async () => ({
+        ...report,
+        unavailable: [
+          needsPack('onnxruntime', ['embed', 'rerank']),
+          needsPack('sd.cpp', ['image']),
+          needsPack('whisper.cpp', ['stt'])
+        ]
+      })
+    }
+    render(<EnginesSection />)
+    const line = await screen.findByText(
+      /^CUDA for Search index, Search ranking, Images, Speech to text/
+    )
+    expect(line.textContent).toMatch(/ONNX Runtime, stable-diffusion.cpp, whisper.cpp/)
+    expect(screen.getAllByText(/Download the NVIDIA pack/)).toHaveLength(1)
+  })
 })
