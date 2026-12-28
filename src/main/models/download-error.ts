@@ -100,6 +100,10 @@ const RETRY_MAX_DELAY_MS = 60_000
 /** How long one file keeps retrying without a single new byte before the download fails. */
 export const DOWNLOAD_RETRY_BUDGET_MS = 10 * 60_000
 
+/** How long one connection may go without a byte before it is dropped and resumed from the partial
+ *  file. A stalled connection otherwise never errors, and waits out the whole retry budget. */
+export const DOWNLOAD_STALL_MS = 30_000
+
 /** The wait before retry number `attempt` (0-based): 5 s, 15 s, 30 s, then every minute. */
 export function downloadRetryDelayMs(attempt: number): number {
   return RETRY_DELAYS_MS[attempt] ?? RETRY_MAX_DELAY_MS
