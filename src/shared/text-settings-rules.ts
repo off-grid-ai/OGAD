@@ -62,24 +62,27 @@ export function thinkingBudgetOptions(s: TextRuleSettings): number[] {
 
 export function speculativeOptions(
   s: TextRuleSettings
-): { value: SpeculativeMode; label: string; disabled: boolean }[] {
+): { value: SpeculativeMode; label: string; disabled: boolean; hint?: string }[] {
+  // The reason a choice is off goes in `hint`, under its name, so the menu opens wide enough to read it.
+  const unavailable = (off: boolean, hint: string): { disabled: boolean; hint?: string } =>
+    off ? { disabled: true, hint } : { disabled: false }
   return [
     { value: 'off', label: 'Off', disabled: false },
     { value: 'ngram', label: 'N-gram', disabled: false },
     {
       value: 'mtp',
-      label: s.supportsMtp === false ? 'MTP · Not supported by this model' : 'MTP',
-      disabled: s.supportsMtp === false
+      label: 'MTP',
+      ...unavailable(s.supportsMtp === false, 'Not supported by this model')
     },
     {
       value: 'draft',
-      label: s.compatibleDraftModels?.length ? 'Draft model' : 'Draft model · None fits this model',
-      disabled: !s.compatibleDraftModels?.length
+      label: 'Draft model',
+      ...unavailable(!s.compatibleDraftModels?.length, 'None fits this model')
     },
     {
       value: 'dflash',
-      label: s.compatibleDflashModels?.length ? 'Draft head' : 'Draft head · None fits this model',
-      disabled: !s.compatibleDflashModels?.length
+      label: 'Draft head',
+      ...unavailable(!s.compatibleDflashModels?.length, 'None fits this model')
     }
   ]
 }
