@@ -1,5 +1,5 @@
 import type http from 'node:http'
-import { Readable } from 'node:stream'
+import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { ReadableStream as WebStream } from 'node:stream/web'
 import {
@@ -311,6 +311,51 @@ interface LemonadeRun {
  * that Lemonade put on another device is refused, as on our own engines. With `canMove` a failure is handed
  * back instead of answered, for the next engine to do the work.
  */
+const DONE = Buffer.from('data: [DONE]')
+
+/** How many bytes at the end of `bytes` could begin a `data: [DONE]` line still to come. */
+function startOfDone(bytes: Buffer): number {
+  for (let length = Math.min(bytes.length, DONE.length - 1); length > 0; length--) {
+    const start = bytes.length - length
+    const atLineStart = start === 0 || bytes[start - 1] === 0x0a
+    if (atLineStart && DONE.subarray(0, length).equals(bytes.subarray(start))) return length
+  }
+  return 0
+}
+
+/** Passes a streamed reply on unchanged, with one last frame carrying `ran_on` just before its
+ *  `data: [DONE]` line (or at its end, when it has none). The line may arrive split across chunks. */
+export function withRanOnFrame(ranOn: EngineRanOn): Transform {
+  let carry = Buffer.alloc(0)
+  let closing: Buffer | undefined
+  const frame = (): Buffer =>
+    Buffer.from(
+      `data: ${JSON.stringify({ object: 'chat.completion.chunk', choices: [], ran_on: ranOn })}\n\n`
+    )
+  return new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      if (closing) {
+        closing = Buffer.concat([closing, chunk])
+        return done()
+      }
+      const bytes = Buffer.concat([carry, chunk])
+      const at = bytes.indexOf(DONE)
+      if (at >= 0 && (at === 0 || bytes[at - 1] === 0x0a)) {
+        closing = bytes.subarray(at)
+        carry = Buffer.alloc(0)
+        return done(null, bytes.subarray(0, at))
+      }
+      // Hold back only a tail that could be the start of the [DONE] line, so every word passes on at once.
+      const keep = startOfDone(bytes)
+      carry = bytes.subarray(bytes.length - keep)
+      done(null, bytes.subarray(0, bytes.length - keep))
+    },
+    flush(done) {
+      done(null, closing ? Buffer.concat([frame(), closing]) : Buffer.concat([carry, frame()]))
+    }
+  })
+}
+
 export async function runOnLemonade(
   host: LemonadeHost,
   step: RouteStep,
@@ -396,8 +441,11 @@ export async function runOnLemonade(
       statusCode: 200
     })
     observeAIResponse(words as unknown as http.IncomingMessage, res, log)
-    // Either side can hang up mid-reply; the other is closed with it.
-    await pipeline(words, res).catch(() => undefined)
+    // Either side can hang up mid-reply; the other is closed with it. A streamed reply's body says where it
+    // ran too, in a last frame before [DONE], as the app's own engine's streamed replies do.
+    const passed =
+      type === 'chat' ? pipeline(words, withRanOnFrame(ranOn), res) : pipeline(words, res)
+    await passed.catch(() => undefined)
     return undefined
   }
   if (upstream.ok && contentType.startsWith('audio/')) {

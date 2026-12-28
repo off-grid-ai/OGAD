@@ -388,7 +388,11 @@ describe('POST /v1/run, device "npu" on an Intel laptop', () => {
     )
     expect(status).toBe(200)
     expect(preferences).toEqual(['intel-npu'])
-    expect(json.ran_on).toMatchObject({ runtime: 'llama.cpp', device: 'intel-npu', fallback_from: [] })
+    expect(json.ran_on).toMatchObject({
+      runtime: 'llama.cpp',
+      device: 'intel-npu',
+      fallback_from: []
+    })
   })
 
   it('runs on the Arc GPU when the NPU driver is too old, and says so', async () => {
@@ -399,7 +403,12 @@ describe('POST /v1/run, device "npu" on an Intel laptop', () => {
         facts: async () =>
           lunarLake({
             usable: false,
-            reason: { code: 'driver-too-old', have: '32.0.100.4023', need: '32.0.100.5540', driver: 'Intel NPU' }
+            reason: {
+              code: 'driver-too-old',
+              have: '32.0.100.4023',
+              need: '32.0.100.5540',
+              driver: 'Intel NPU'
+            }
           }),
         chatBackend: () => 'Vulkan',
         handlers: { ...deps().handlers, chat: engineHandler('Vulkan') }
@@ -445,7 +454,9 @@ describe('POST /v1/run, device "npu" on an Intel laptop', () => {
     expect(json.ran_on).toMatchObject({
       runtime: 'llama.cpp',
       device: 'vulkan',
-      fallback_from: [{ runtime: 'llama.cpp', device: 'intel-npu', reason: 'compiling (first use, ~8 min)' }]
+      fallback_from: [
+        { runtime: 'llama.cpp', device: 'intel-npu', reason: 'compiling (first use, ~8 min)' }
+      ]
     })
   })
 
@@ -551,7 +562,11 @@ describe('POST /v1/run, device "npu" on an Intel laptop', () => {
         handlers: { ...deps().handlers, chat: engineHandler('Vulkan') }
       })
     )
-    expect(json.ran_on).toMatchObject({ device: 'vulkan', planned: { device: 'vulkan' }, fallback_from: [] })
+    expect(json.ran_on).toMatchObject({
+      device: 'vulkan',
+      planned: { device: 'vulkan' },
+      fallback_from: []
+    })
   })
 })
 
@@ -592,7 +607,9 @@ describe('POST /v1/run, video jobs', () => {
     expect(json.ran_on).toMatchObject({
       runtime: 'sd.cpp',
       device: 'vulkan',
-      fallback_from: [{ runtime: 'sd.cpp', device: 'cuda', reason: 'Needs the NVIDIA speed-up download' }]
+      fallback_from: [
+        { runtime: 'sd.cpp', device: 'cuda', reason: 'Needs the NVIDIA speed-up download' }
+      ]
     })
   })
 
@@ -1022,7 +1039,12 @@ describe('our own API leads where it is measured as good', () => {
     const { json, asked } = await ask({ ...embed, model: 'onnx' })
     expect(asked).toBe(0)
     // This box has no speed-up download yet: the reply names the CUDA build it waits for, and no move.
-    expect(json.ran_on).toMatchObject({ runtime: 'onnxruntime', fallback_from: [{ runtime: 'onnxruntime', device: 'cuda', reason: 'Needs the NVIDIA speed-up download' }] })
+    expect(json.ran_on).toMatchObject({
+      runtime: 'onnxruntime',
+      fallback_from: [
+        { runtime: 'onnxruntime', device: 'cuda', reason: 'Needs the NVIDIA speed-up download' }
+      ]
+    })
   })
 
   it("hands over to the app's engine when it fails, and the reply says so", async () => {
@@ -1061,7 +1083,11 @@ describe('our own API leads where it is measured as good', () => {
 
     it('a request it would not have done anyway names no move', async () => {
       expect(await down({ device: 'cpu' })).toMatchObject({ fallback_from: [] })
-      expect(await down({ model: 'another' })).toMatchObject({ fallback_from: [{ runtime: 'onnxruntime', device: 'cuda', reason: 'Needs the NVIDIA speed-up download' }] })
+      expect(await down({ model: 'another' })).toMatchObject({
+        fallback_from: [
+          { runtime: 'onnxruntime', device: 'cuda', reason: 'Needs the NVIDIA speed-up download' }
+        ]
+      })
     })
   })
 
@@ -1153,7 +1179,7 @@ describe('POST /v1/run on Lemonade', () => {
     }
   }
 
-  it('streams chat word by word, and says on the headers which chip runs it', async () => {
+  it('streams chat word by word, and says which chip runs it on the headers and in a last frame', async () => {
     const host = await lemonade()
     const d = deps({ gatewayJson: pro, lemonade: { url: host.url, key: LOCK } })
     server = http.createServer((req, res) => void handleRun(req, res, 'test', d))
@@ -1175,7 +1201,11 @@ describe('POST /v1/run on Lemonade', () => {
       const words = res.body!.pipeThrough(new TextDecoderStream()).getReader()
       expect((await words.read()).value).toBe('data: one\n\n')
       host.firstWordRead()
-      expect((await words.read()).value).toBe('data: two\n\n')
+      let rest = ''
+      for (let part = await words.read(); !part.done; part = await words.read()) rest += part.value
+      expect(rest.startsWith('data: two\n\n')).toBe(true)
+      const last = JSON.parse(rest.trim().split('\n\n').at(-1)!.slice('data: '.length))
+      expect(last.ran_on).toMatchObject({ runtime: 'lemonade', device: 'vulkan' })
       expect(JSON.parse(host.seen[0]!.body)).toMatchObject({ stream: true })
     } finally {
       host.close()
