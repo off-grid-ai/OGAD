@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { errBody, errMeta } from '../errors'
+import { errBody, errMeta, noModelInstalled } from '../errors'
 
 describe('errBody', () => {
   it('defaults the type to invalid_request_error', () => {
@@ -50,5 +50,36 @@ describe('errMeta', () => {
 
   it('handles undefined (defaults status 500, message "undefined")', () => {
     expect(errMeta(undefined)).toEqual({ status: 500, type: 'server_error', message: 'undefined' })
+  })
+})
+
+describe('noModelInstalled', () => {
+  it('names the kind and the catalog model to pull', () => {
+    const missing = noModelInstalled('chat', 'LiquidAI/LFM3-1.7B-GGUF')
+    expect(missing.status).toBe(409)
+    expect(missing.body.error.type).toBe('model_not_installed')
+    expect(missing.body.error.suggested_model).toBe('LiquidAI/LFM3-1.7B-GGUF')
+    expect(missing.body.error.message).toContain('No chat model is installed')
+    expect(missing.body.error.message).toContain(
+      'POST /v1/models/pull {"id":"LiquidAI/LFM3-1.7B-GGUF"}'
+    )
+  })
+
+  it('points at the catalog when it has no model to suggest', () => {
+    const missing = noModelInstalled('image', null)
+    expect(missing.body.error.message).toContain('No image model is installed')
+    expect(missing.body.error.message).toContain('GET /v1/models/catalog')
+    expect(missing.body.error).not.toHaveProperty('suggested_model')
+  })
+})
+
+describe('errMeta with a carried type', () => {
+  it('keeps the type the error carries', () => {
+    const error = Object.assign(new Error('none yet'), { status: 409, type: 'model_not_installed' })
+    expect(errMeta(error)).toEqual({
+      status: 409,
+      type: 'model_not_installed',
+      message: 'none yet'
+    })
   })
 })

@@ -92,7 +92,7 @@ import {
   extForMime,
   toDataUrl
 } from './model-server/data-url'
-import { errBody, errMeta } from './model-server/errors'
+import { errBody, errMeta, noModelInstalled } from './model-server/errors'
 import {
   applyKeepLoaded,
   keepLoadedLimiter,
@@ -115,7 +115,7 @@ import {
   sanitizeChatMessages,
   parseDecisionChatMessages
 } from './model-server/chat-messages'
-import { applyThinkingPayload, requestedThinking } from './llm/chat-payload'
+import { applyLocalChatThinking, applyThinkingPayload, requestedThinking } from './llm/chat-payload'
 import type { ThinkingDialect } from './llm/thinking-dialect'
 import { readGgufTemplateTraits } from './models/gguf-metadata'
 import { parseMultipart } from './model-server/multipart'
@@ -1083,6 +1083,22 @@ async function prepareChatBody(
   return changed
 }
 
+/** The catalog model this computer would be offered first, for a client that has none yet. */
+async function suggestedModel(kind: 'chat' | 'image'): Promise<string | null> {
+  try {
+    if (kind === 'chat') return (await (await import('./setup')).recommendChatModel())?.id ?? null
+    const { getCatalog } = await import('./models-manager')
+    const { recommendedImageModelId } = await import('@offgrid/models')
+    const models = (await getCatalog()).models as { id: string; kind: string; tags?: string[] }[]
+    return recommendedImageModelId(
+      models.filter((model) => model.kind === 'image'),
+      os.totalmem() / 1e9
+    )
+  } catch {
+    return null
+  }
+}
+
 /** The thinking control an installed chat model's own template reads. */
 async function modelThinkingDialect(id: string): Promise<ThinkingDialect> {
   const { getTransferableModel } = await import('./models-manager')
@@ -1509,6 +1525,7 @@ async function engineRunDeps(): Promise<EngineRunDeps> {
     speechInput: tts.kokoroCoreInput,
     prepareChat: async (chat, model) => {
       await prepareChatBody(chat, () => modelThinkingDialect(model))
+      applyLocalChatThinking(chat, await modelThinkingDialect(model))
     },
     fetchImage,
     // The chat model looks at the starting picture too, from a file, as in our own picture engine.
@@ -1626,6 +1643,14 @@ async function handleChat(
               return
             }
           }
+          const remoteChosen = catalog.some(
+            (model) => model.id === requested && !!model.remoteServerId
+          )
+          if (!llm.modelsExist() && !remoteChosen && !getActiveRemoteVisionServer()) {
+            const missing = noModelInstalled('chat', await suggestedModel('chat'))
+            json(res, missing.status, missing.body)
+            return
+          }
           // A request that names no model takes this Mac's chat model, loaded if it is not yet.
           if ((selected || !requested || unknownName) && llm.modelsExist()) {
             const active = llm.activeModelInfo()?.id
@@ -1663,6 +1688,10 @@ async function handleChat(
         })
         activity.update({ effectiveRequest: body, backend: llm.activeAccelerator() ?? 'Unknown' })
         if (proxyToSelectedRemote(res, body, activity)) return
+        // This computer's model answers: as the app's chat does, thinking only when asked.
+        applyLocalChatThinking(body, llm.currentThinkingDialect)
+        forward = Buffer.from(JSON.stringify(body))
+        activity.update({ effectiveRequest: body })
         const takeover = llm.takeover()
         const build = llm.build()
         activity.update({
@@ -2025,6 +2054,8 @@ async function handleTeamChat(
   } catch {
     // Image fetch failed — forward the original request so the model returns its own error.
   }
+  applyLocalChatThinking(body, llm.currentThinkingDialect)
+  forward = Buffer.from(JSON.stringify(body))
   if (!res.headersSent) res.setHeader('X-Request-Id', rid)
   // What this request may take from the shared KV pool: its prompt (images by their token cost,
   // not their encoded size) and its reply cap, which thinking makes longer when none is set.
@@ -2650,6 +2681,14 @@ async function executeImage(
   try {
     const status = imageGenStatus()
     if (!status.available) {
+      if (status.reason === 'no image model installed') {
+        const missing = noModelInstalled('image', await suggestedModel('image'))
+        throw Object.assign(new Error(missing.body.error.message), {
+          status: missing.status,
+          type: missing.body.error.type,
+          suggested_model: missing.body.error.suggested_model
+        })
+      }
       const err = new Error(`Image generation unavailable: ${status.reason}.`) as Error & {
         status?: number
       }
