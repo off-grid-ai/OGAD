@@ -18,6 +18,7 @@ import {
   engineFolderName,
   engineIndexUrl,
   enginesToInstall,
+  olderThanShipped,
   ENGINE_SIGNING_PUBLIC_KEY,
   parseEngineIndex,
   verifyEngineIndexSignature,
@@ -44,6 +45,8 @@ export interface EngineUpdaterDeps {
   /** The folder that holds `engines/`. */
   dataDir: () => string
   appVersion: () => string
+  /** The llama.cpp build this app ships (its pin); a store llama older than it is never installed or run. */
+  shippedLlama?: string
   enabled: () => boolean
   setEnabled: (enabled: boolean) => void
   /** CUDA engines only help machines with an NVIDIA GPU. */
@@ -190,6 +193,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
     // A machine that gained the CUDA pack keeps its earlier engine beside the CUDA one, which leads.
     const cudaFirst = ([id]: [string, unknown]): number => (id.endsWith('-cuda') ? 0 : 1)
     return Object.entries(record.engines)
+      .filter(([id, engine]) => !olderThanShipped({ id, version: engine.version }, deps.shippedLlama))
       .sort((a, b) => cudaFirst(a) - cudaFirst(b))
       .map(([, engine]) => path.join(root(), engine.folder))
       .filter((folder) => fs.existsSync(folder))
@@ -409,7 +413,13 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
       }
       const nvidia = deps.hasNvidiaGpu() && Boolean(deps.packBin())
       const pending = index
-        ? enginesToInstall(index, installedVersions(), deps.appVersion(), { nvidia })
+        ? enginesToInstall(
+            index,
+            installedVersions(),
+            deps.appVersion(),
+            { nvidia },
+            deps.shippedLlama
+          )
         : []
       if (pending.length) {
         downloadedBytes = 0

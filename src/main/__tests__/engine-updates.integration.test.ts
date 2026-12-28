@@ -57,11 +57,12 @@ function publish(
   routes.set('/index.json.sig', Buffer.from(sign(null, index, signWith).toString('base64')))
 }
 
-function updater(fileIdleTimeoutMs?: number): EngineUpdater {
+function updater(fileIdleTimeoutMs?: number, shippedLlama?: string): EngineUpdater {
   return createEngineUpdater({
     platform: 'linux',
     dataDir: () => dataDir,
     appVersion: () => '0.0.56',
+    shippedLlama,
     enabled: () => enabled,
     setEnabled: (value) => {
       enabled = value
@@ -144,6 +145,17 @@ describe('engine updates', () => {
       expect((await engines.check()).installed).toEqual({ 'llama-cuda': 'b11551' })
     }
   )
+
+  it('never installs, or runs ahead of the app, a store llama.cpp older than the one the app ships', async () => {
+    publish([{ version: 'b11551', server: engineScript('b11551') }])
+    expect((await updater().check()).installed).toEqual({ 'llama-cuda': 'b11551' })
+
+    // The app was updated to one that ships a newer llama.cpp: the store's older one stays out of the way.
+    const newer = updater(undefined, 'b13741-ogai1')
+    expect(newer.activeRoots()).toEqual([])
+    expect((await newer.check()).phase).toBe('up-to-date')
+    expect(newer.activeRoots()).toEqual([])
+  })
 
   it('installs a signed engine, reuses the pack’s identical files, and searches it first', async () => {
     publish([{ version: 'b11551', server: engineScript('b11551') }])

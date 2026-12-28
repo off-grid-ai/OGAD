@@ -4,7 +4,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { applyEngineFloors } from '../../../scripts/engine-floors.mjs'
-import { enginesToInstall, parseEngineIndex } from '../engine-updates'
+import {
+  enginesToInstall,
+  olderThanShipped,
+  parseEngineIndex,
+  type EngineRelease
+} from '../engine-updates'
 
 // An engine that moves with app code gets a floor in its pin; staging and publishing carry it into
 // the signed index; an older app then skips it. Staging and publishing run as the real scripts
@@ -108,5 +113,39 @@ describe('engine floors', () => {
     expect(ids('0.0.69')).toEqual([])
     expect(ids('0.0.70')).toEqual(['llama'])
     expect(ids('0.0.71')).toEqual(['llama'])
+  })
+})
+
+describe('a store llama.cpp older than the one the app ships', () => {
+  const release = (id: string, version: string): EngineRelease => ({
+    id,
+    version,
+    smokeTest: 'llama/llama-server',
+    files: []
+  })
+  const index = {
+    schemaVersion: 1 as const,
+    platform: 'linux' as const,
+    engines: [
+      release('llama', 'b13729'),
+      release('llama-cpu', 'b13729'),
+      release('llama-prism', 'prism-b12397-30256a2'),
+      release('sd', 'master-1127-79dc7ca')
+    ]
+  }
+
+  it('is not installed, so the newer engine the app carries keeps running', () => {
+    const ids = (shipped?: string): string[] =>
+      enginesToInstall(index, {}, '0.0.66', { nvidia: false }, shipped).map(({ id }) => id)
+    expect(ids('b13741-ogai1')).toEqual(['llama-prism', 'sd'])
+    expect(ids('b13700')).toEqual(['llama', 'llama-cpu', 'llama-prism', 'sd'])
+    expect(ids()).toEqual(['llama', 'llama-cpu', 'llama-prism', 'sd'])
+  })
+
+  it('is older only by its build number', () => {
+    expect(olderThanShipped({ id: 'llama-cuda', version: 'b13729' }, 'b13741-ogai1')).toBe(true)
+    expect(olderThanShipped({ id: 'llama-cuda', version: 'b13741' }, 'b13741-ogai1')).toBe(false)
+    expect(olderThanShipped({ id: 'llama', version: 'b13750' }, 'b13741-ogai1')).toBe(false)
+    expect(olderThanShipped({ id: 'whisper', version: 'b1' }, 'b13741-ogai1')).toBe(false)
   })
 })

@@ -247,14 +247,34 @@ export function enginesToInstall(
   index: EngineIndex,
   installed: Record<string, string>,
   appVersion: string,
-  machine: { nvidia: boolean }
+  machine: { nvidia: boolean },
+  shippedLlama?: string
 ): EngineRelease[] {
   return index.engines.filter(
     (engine) =>
       installed[engine.id] !== engine.version &&
+      !olderThanShipped(engine, shippedLlama) &&
       (!engine.minAppVersion || appVersionAtLeast(appVersion, engine.minAppVersion)) &&
       (machine.nvidia ? engine.skipOn !== 'nvidia' : !engineNeedsNvidia(engine))
   )
+}
+
+/** The llama.cpp build number in a release or pin name: b13741-ogai1 is 13741. */
+function llamaBuildNumber(version: string): number | undefined {
+  const match = /^b(\d+)(?:-|$)/.exec(version)
+  return match ? Number(match[1]) : undefined
+}
+
+/** Whether a store llama.cpp is older than the one this app ships (its pin). An updated engine is
+ *  searched first, so installing or keeping it would run the older build ahead of the app's own. */
+export function olderThanShipped(
+  release: Pick<EngineRelease, 'id' | 'version'>,
+  shippedLlama: string | undefined
+): boolean {
+  if (!shippedLlama || !release.id.startsWith('llama')) return false
+  const store = llamaBuildNumber(release.version)
+  const own = llamaBuildNumber(shippedLlama)
+  return store !== undefined && own !== undefined && store < own
 }
 
 /** Folder name for one installed engine release. */

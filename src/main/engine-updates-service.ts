@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { app } from 'electron'
+import enginePins from '../../resources/engine-pins.json'
 import { createEngineUpdater } from './engine-updates'
 import { getSetting, saveSetting } from './database'
 import { offerPerformancePack } from './performance-pack'
@@ -16,6 +17,7 @@ export const engineUpdater = createEngineUpdater({
   platform: process.platform,
   dataDir,
   appVersion: () => app.getVersion(),
+  shippedLlama: enginePins.llama.ref,
   enabled: () =>
     storeAllowsDownloadedEngines(storeDistribution()) &&
     getSetting<boolean>(KEEP_ENGINES_UPDATED, true) !== false,
