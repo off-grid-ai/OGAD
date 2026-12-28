@@ -32,7 +32,8 @@
       "win-cuda": "5ba59a400fc0a705368ba3b103c478682932959d658fd9faac7eeac55f36ef77",
       "win-vulkan": "1c0c07f201f05a115568c3bcc472d15943a17d15b852089993f256967c519024",
       "win-cpu": "18b41b207871ce1e2e17f1867da2721bd0285679682a1c360573b7187ec075b0"
-    }
+    },
+    "minApp": "0.0.66"
   },
   "whisper": {
     "repo": "ggml-org/whisper.cpp",
