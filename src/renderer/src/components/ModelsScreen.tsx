@@ -1506,6 +1506,10 @@ export function ModelsScreen({
         {comingSoon && m.availabilityNote && (
           <p className="text-xs leading-relaxed text-neutral-600">{m.availabilityNote}</p>
         )}
+        {/* Said on the card, not only on hover: the person sees why it can't be picked. */}
+        {isInstalled && vs?.unsupported && (
+          <p className="text-xs leading-relaxed text-amber-500">{MODEL_UNSUPPORTED_REASON}</p>
+        )}
       </>
     )
     // The status half of the action row: what is happening to this model right now (coming soon,
@@ -1520,7 +1524,7 @@ export function ModelsScreen({
             {/* A task model says the role it plays, and where: several are active at once. */}
             {(m.kind === 'computer_use' && taskRoles?.badges[m.id]) || 'Active'}
           </span>
-        ) : isInstalled ? (
+        ) : isInstalled && vs?.unsupported ? null : isInstalled ? (
           // Every installed model is activatable for its type — no kind branch.
           // Includes a downloaded HF model (registered as installed), so its search
           // card flips from Download to Use instead of resetting.

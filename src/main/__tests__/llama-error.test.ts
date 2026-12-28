@@ -74,7 +74,7 @@ main: exiting due to model loading error`
     ].join('\n')
     expect(classifyLlamaError(nvq2)).toEqual({
       code: 'model_unsupported',
-      reason: "This model was made for a different engine and can't run on this computer."
+      reason: "This model was made for a different engine and can't run on this computer. Delete it, or choose another model."
     })
     expect(
       classifyLlamaError(
