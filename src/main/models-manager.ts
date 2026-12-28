@@ -2279,9 +2279,24 @@ export async function activateModel(
       return { success: true }
     }
   }
+  const incomplete = await incompleteModelError(modelId)
+  if (incomplete) return { success: false, error: incomplete }
   const modal = requestedModal ?? modalityForModel(kind)
   const result = modal ? await setActiveModalChoice(modal, modelId) : await setActiveModel(modelId)
   return result
+}
+
+/** Why a catalog model cannot be used yet: some of its files are still missing (a download that
+ *  stopped partway). Its finished files alone run nothing, so it is never made the active model. */
+async function incompleteModelError(modelId: string): Promise<string | undefined> {
+  if (modelId.startsWith('local:') || modelId.startsWith('external:')) return undefined
+  if ((await listInstalled()).includes(modelId)) return undefined
+  const entry = (await desktopCatalog()).find((model) => model.id === modelId)
+  if (!entry || entry.runtime === 'mflux') return undefined
+  const dir = llm.getModelsDir()
+  const here = entry.files.filter((file) => fileSizeOf(dir, file.name) > 0).length
+  if (here === 0) return undefined
+  return `${entry.name} is incomplete: ${here} of ${entry.files.length} files are downloaded. Download it again to resume where it stopped.`
 }
 
 /** The file an image or video engine loads for a catalog or package id, or undefined. */

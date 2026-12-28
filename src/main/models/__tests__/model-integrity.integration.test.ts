@@ -455,6 +455,28 @@ describe('active model persistence', () => {
     expect(restartedManager.getActiveModalities()).toEqual(activeBeforeRestart)
   })
 
+  it('never makes a model active while some of its files are still missing', async () => {
+    // A FLUX download that died after its main file ran nothing: the image engine needs every file.
+    const pack = CATALOG.find((entry) => entry.kind === 'image' && entry.files.length > 1)
+    if (!pack) throw new Error('Model catalog needs a multi-file image model')
+    const [first, ...rest] = pack.files
+    const at = (name: string): string => path.join(dataDir, 'models', name)
+    fs.writeFileSync(at(first!.name), Buffer.alloc(2_048, 1))
+    try {
+      const partial = await manager.activateModel(pack.id)
+      expect(partial.success).toBe(false)
+      expect(partial.error).toContain(`incomplete: 1 of ${pack.files.length} files`)
+      expect(manager.getActiveModalities().image).toBeNull()
+      expect(await manager.getActiveModelIds()).not.toContain(pack.id)
+
+      for (const file of rest) fs.writeFileSync(at(file.name), Buffer.alloc(2_048, 1))
+      expect(await manager.activateModel(pack.id)).toEqual({ success: true })
+      expect(await manager.getActiveModelIds()).toContain(pack.id)
+    } finally {
+      for (const file of pack.files) fs.rmSync(at(file.name), { force: true })
+    }
+  })
+
   it('shows a Computer Use model active only in the role Tasks gives it', async () => {
     // Review finding: the Models screens marked an old pick active while Tasks ran another model.
     const fixture = activeSelectionFixtures.find(({ kind }) => kind === 'computer_use')
