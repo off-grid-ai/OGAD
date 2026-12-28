@@ -2,16 +2,16 @@
   "schemaVersion": 1,
   "cuda": {
     "win32": {
-      "url": "https://runtime.getoffgridai.co/desktop/cuda/win32/2026-12-27-auto-r80.tar.gz",
-      "sha256": "457042cfe6b523ba012c1f0b97d7eae1813dcd15effd80b0fa154cba35a16805",
-      "bytes": 7899062666,
-      "version": "2026-12-27-auto-r80"
+      "url": "https://runtime.getoffgridai.co/desktop/cuda/win32/2026-12-28-auto-r82.tar.gz",
+      "sha256": "6409e4cddbef3627d77e89082b43e92c62b452432bf21e36089b398d3257fd7b",
+      "bytes": 7903522858,
+      "version": "2026-12-28-auto-r82"
     },
     "linux": {
-      "url": "https://runtime.getoffgridai.co/desktop/cuda/linux/2026-12-27-auto-r80.tar.gz",
-      "sha256": "4259fd3a28ea17a0ca1cd85eac9df575e0265a2505bb055514ea292d77721551",
-      "bytes": 7219713227,
-      "version": "2026-12-27-auto-r80"
+      "url": "https://runtime.getoffgridai.co/desktop/cuda/linux/2026-12-28-auto-r82.tar.gz",
+      "sha256": "7094ca8c1d249628757ae3ba6d90b954c5936aeb861356563960bb17c467b63f",
+      "bytes": 7222349952,
+      "version": "2026-12-28-auto-r82"
     }
   }
 }
