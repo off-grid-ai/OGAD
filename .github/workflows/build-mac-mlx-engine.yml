@@ -37,8 +37,8 @@ concurrency:
 env:
   R2_ENDPOINT: https://0693da34a224264a4ec10f07fc8336ae.r2.cloudflarestorage.com
   R2_BUCKET: offgrid-desktop-runtime-packs
-  # A tiny MLX chat model for the check (about 100 MB).
-  MLX_MODEL: mlx-community/SmolLM2-135M-Instruct-4bit
+  # A tiny MLX chat model for the check (about 150 MB). The 4-bit one it replaces is gone from Hugging Face.
+  MLX_MODEL: mlx-community/SmolLM2-135M-Instruct-8bit
 
 defaults:
   run:
@@ -102,7 +102,9 @@ jobs:
         run: node scripts/check-mac-mlx-engine.mjs "$RUNNER_TEMP/staged/ogai-metal/engine" "$MLX_MODEL" "$RUNNER_TEMP/check"
       - name: Show the lemond log
         if: always()
-        run: cat "$RUNNER_TEMP/check/lemonade.log" 2>/dev/null | tail -80 || true
+        run: |
+          cat "$RUNNER_TEMP/check/lemonade.log" 2>/dev/null | tail -80 || true
+          cat "$RUNNER_TEMP/check/mlx-server.log" 2>/dev/null | tail -60 || true
       - name: Publish
         env:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}

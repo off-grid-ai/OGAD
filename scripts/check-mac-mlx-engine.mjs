@@ -22,14 +22,20 @@ const say = (line) => console.log(`[${seconds()} s] ${line}`)
 const name = repo.split('/').pop()
 const model = path.join(work, 'models', name)
 fs.mkdirSync(model, { recursive: true })
-const listing = await (await fetch(`https://huggingface.co/api/models/${repo}`)).json()
-for (const { rfilename } of listing.siblings ?? []) {
+const listed = await fetch(`https://huggingface.co/api/models/${repo}`)
+const listing = await listed.json()
+// A repo that is gone answers with an error and no files: stop here, not at an empty folder later.
+if (!listed.ok || !listing.siblings?.length)
+  throw new Error(`${repo} lists no files: ${JSON.stringify(listing).slice(0, 200)}`)
+for (const { rfilename } of listing.siblings) {
   if (rfilename.startsWith('.') || rfilename.endsWith('.md')) continue
   const reply = await fetch(`https://huggingface.co/${repo}/resolve/main/${rfilename}`)
   if (!reply.ok) throw new Error(`${rfilename}: HTTP ${reply.status}`)
+  fs.mkdirSync(path.dirname(path.join(model, rfilename)), { recursive: true })
   fs.writeFileSync(path.join(model, rfilename), Buffer.from(await reply.arrayBuffer()))
 }
-say(`downloaded ${repo}`)
+if (!fs.existsSync(path.join(model, 'config.json'))) throw new Error(`${repo} has no config.json`)
+say(`downloaded ${repo}: ${fs.readdirSync(model).join(', ')}`)
 
 const port = 13_620
 const key = randomBytes(24).toString('hex')
@@ -116,10 +122,48 @@ try {
   const body = await reply.json()
   const answer = body.choices?.[0]?.message?.content ?? ''
   say(`answer: ${JSON.stringify(answer)}`)
-  if (!reply.ok || !answer.trim())
-    throw new Error(`no answer: ${JSON.stringify(body).slice(0, 600)}`)
+  if (!reply.ok || !answer.trim()) {
+    say(`no answer: ${JSON.stringify(body).slice(0, 600)}`)
+    say(`mlx_lm.server on its own, for its traceback:\n${await mlxServerAlone()}`)
+    throw new Error('MLX gave no answer')
+  }
   const backend = await (await api('/api/v1/health')).json()
   say(`loaded: ${JSON.stringify(backend.all_models_loaded ?? backend).slice(0, 400)}`)
 } finally {
   child.kill('SIGTERM')
+}
+
+/** Lemonade keeps mlx_lm.server's own output to itself: run it from the installed venv on the same model,
+ *  ask once, and give back what it printed. */
+async function mlxServerAlone() {
+  const envs = path.join(cache, 'bin', 'mlx', 'metal', 'envs')
+  const env = fs.existsSync(envs) ? fs.readdirSync(envs)[0] : undefined
+  if (!env) return 'no MLX environment was installed'
+  const port = 13_640
+  const out = path.join(work, 'mlx-server.log')
+  const server = spawn(
+    path.join(envs, env, 'venv', 'bin', 'python'),
+    ['-I', '-m', 'mlx_lm.server', '--model', model, '--host', '127.0.0.1', '--port', String(port)],
+    { stdio: ['ignore', fs.openSync(out, 'w'), fs.openSync(out, 'a')] }
+  )
+  try {
+    for (let i = 0; i < 120; i++) {
+      if (
+        await fetch(`http://127.0.0.1:${port}/v1/models`).then(
+          (r) => r.ok,
+          () => false
+        )
+      )
+        break
+      await new Promise((done) => setTimeout(done, 1000))
+    }
+    await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Hi' }], max_tokens: 8 })
+    }).catch(() => undefined)
+  } finally {
+    server.kill('SIGTERM')
+  }
+  return fs.readFileSync(out, 'utf8').split('\n').slice(-40).join('\n')
 }
