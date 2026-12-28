@@ -28,6 +28,13 @@ on:
         type: boolean
         required: false
         default: false
+      mac_runner:
+        # self-hosted = the team's own Mac (label ogai-release-mac), used when GitHub's
+        # hosted macOS arm64 pool has no capacity; github = the hosted macos-15 runner.
+        description: 'Where the macOS build runs: self-hosted (our Mac) or github (macos-15)'
+        type: choice
+        options: [self-hosted, github]
+        default: self-hosted
 
 permissions:
   contents: write
@@ -122,7 +129,7 @@ jobs:
   # channel (latest-mac.yml).
   build-mac:
     needs: version
-    runs-on: macos-15 # Standard arm64 runner; matches the pinned native payload.
+    runs-on: ${{ inputs.mac_runner == 'github' && 'macos-15' || 'ogai-release-mac' }} # Our own Mac by default; macos-15 when asked.
     env:
       MACOSX_DEPLOYMENT_TARGET: '13.0'
       SPEECH_REF: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # ExecuTorch 1.5.1 with Phonemis from our fork; the same commit on every platform
