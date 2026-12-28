@@ -57,7 +57,7 @@
   "name": "Speculative decoding menu",
   "group": "Speculation",
   "what": "Settings > Model settings > Text > Performance. Qwen 3.5 2B active, Qwen 3.5 0.8B installed.",
-  "file": "screens/v/speculation-menu-3.jpg",
+  "file": "screens/v/speculation-menu-4.jpg",
   "versions": [
    {
     "v": 1,
@@ -79,6 +79,13 @@
     "at": "2026-12-28T14:07:52Z",
     "file": "screens/v/speculation-menu-3.jpg",
     "what": "Menu still the trigger's width: the reasons here sit in the option label, not hint, so 531c1930a's min-w-80 does not apply to this menu."
+   },
+   {
+    "v": 4,
+    "label": "Wider menu, clearer reason",
+    "at": "2026-12-28T14:14:19Z",
+    "file": "screens/v/speculation-menu-4.jpg",
+    "what": "The menu opens wider and each reason sits on its own muted line under the choice (\"Not supported by this model\", \"None fits this model\"). Draft model is the current choice."
    }
   ]
  },
@@ -117,7 +124,7 @@
   "name": "Models: made for a different engine",
   "group": "Models",
   "what": "A test GGUF with a tensor type the bundled engine does not know (type 144), in an added folder.",
-  "file": "screens/v/models-cant-run-3.jpg",
+  "file": "screens/v/models-cant-run-4.jpg",
   "versions": [
    {
     "v": 1,
@@ -139,6 +146,13 @@
     "at": "2026-12-28T14:07:52Z",
     "file": "screens/v/models-cant-run-3.jpg",
     "what": "The reason is on the card in amber, with the next step, and the card offers no Use."
+   },
+   {
+    "v": 4,
+    "label": "Wider menu, clearer reason",
+    "at": "2026-12-28T14:14:19Z",
+    "file": "screens/v/models-cant-run-4.jpg",
+    "what": "The reason on the card is now amber-700 in light mode, readable on white; still no Use, delete only."
    }
   ]
  },
