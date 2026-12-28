@@ -23,6 +23,11 @@ if [ "${OFFGRID_TTS_PREBUILT:-0}" = 1 ]; then
   exit 0
 fi
 "$PYTHON" -c 'import torchgen, yaml, jinja2'
+# The source build compiles the vendored ExecuTorch, React Native and Phonemis trees. A checkout
+# without submodules (the CI setup takes the speech repository at depth 1) gets them here.
+if [ ! -f "$SPEECH_ROOT/vendor/executorch/CMakeLists.txt" ]; then
+  GIT_LFS_SKIP_SMUDGE=1 git -C "$SPEECH_ROOT" submodule update --init --recursive --depth 1
+fi
 npm --prefix "$SPEECH_ROOT" ci
 cmake -S "$SPEECH_ROOT/native" -B "$SPEECH_ROOT/native/build" \
   -DCMAKE_BUILD_TYPE=Release -DFLATCC_ALLOW_WERROR=OFF \
