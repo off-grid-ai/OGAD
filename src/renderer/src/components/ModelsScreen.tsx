@@ -1508,7 +1508,7 @@ export function ModelsScreen({
         )}
         {/* Said on the card, not only on hover: the person sees why it can't be picked. */}
         {isInstalled && vs?.unsupported && (
-          <p className="text-xs leading-relaxed text-amber-500">{MODEL_UNSUPPORTED_REASON}</p>
+          <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-400">{MODEL_UNSUPPORTED_REASON}</p>
         )}
       </>
     )
