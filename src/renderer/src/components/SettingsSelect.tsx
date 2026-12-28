@@ -138,7 +138,11 @@ export function SettingsSelect<T extends string>({
           }
         </SelectValue>
       </SelectTrigger>
-      <SelectPopup portalProps={popupPortalProps}>
+      {/* Options that carry a reason get a wider menu, so the reason reads on one or two lines. */}
+      <SelectPopup
+        portalProps={popupPortalProps}
+        className={options.some((option) => option.hint) ? 'min-w-80' : undefined}
+      >
         {options.map((option) => (
           <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
             <span>
