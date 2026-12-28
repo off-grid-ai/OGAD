@@ -384,7 +384,7 @@ export async function getSetupPlan(mode?: RecMode): Promise<SetupPlan> {
   if (embedding) {
     items.push({
       kind: 'embedding',
-      capability: 'Search embeddings',
+      capability: 'Search index',
       id: embedding.id,
       name: embedding.name,
       sizeGb: embedding.totalBytes / 1e9,

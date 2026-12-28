@@ -70,7 +70,7 @@ it('places each backend choice with its model settings and saves the selected de
   expect(screen.getByRole('combobox', { name: 'Grounding backend' })).toBeTruthy()
   expect(screen.getByRole('combobox', { name: 'Decider backend' })).toBeTruthy()
   await user.click(screen.getByRole('radio', { name: 'tools' }))
-  expect(screen.getByRole('combobox', { name: 'Search embeddings backend' })).toBeTruthy()
+  expect(screen.getByRole('combobox', { name: 'Search index backend' })).toBeTruthy()
   expect(screen.queryByRole('combobox', { name: 'Grounding backend' })).toBeNull()
 
   await user.click(screen.getByRole('radio', { name: 'image' }))
