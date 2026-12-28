@@ -21,6 +21,13 @@ name: Publish engine update
 on:
   workflow_dispatch:
     inputs:
+      mac_runner:
+        # self-hosted = the team's own Mac (label ogai-release-mac), used when GitHub's hosted
+        # macOS arm64 pool has no capacity; github = the hosted macos-15 runner.
+        description: 'Where the macOS engines are signed and published: self-hosted (our Mac) or github (macos-15)'
+        type: choice
+        options: [self-hosted, github]
+        default: self-hosted
       min_app_version:
         description: 'Oldest app version that may install these engines (optional; overrides each pin''s minApp)'
         required: false
@@ -30,6 +37,10 @@ on:
       ref:
         type: string
         required: true
+      mac_runner:
+        type: string
+        required: false
+        default: self-hosted
     secrets:
       R2_ACCESS_KEY_ID:
         required: true
@@ -67,7 +78,9 @@ jobs:
 
   darwin:
     needs: gate
-    runs-on: macos-15
+    # Our own Mac by default (the hosted macOS pool can leave this queued for hours); macos-15 when asked.
+    # A push to main has no inputs, so it takes our Mac too.
+    runs-on: ${{ inputs.mac_runner == 'github' && 'macos-15' || 'ogai-release-mac' }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
