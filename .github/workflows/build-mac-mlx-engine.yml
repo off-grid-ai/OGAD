@@ -20,6 +20,11 @@ on:
         description: Publish to every Mac app at or above minApp. Unticked builds, checks and uploads nothing.
         type: boolean
         default: false
+      mac_runner:
+        description: 'Where it builds: self-hosted (our Mac) or github (macos-15)'
+        type: choice
+        options: [self-hosted, github]
+        default: self-hosted
 
 permissions:
   contents: read
@@ -41,7 +46,8 @@ defaults:
 
 jobs:
   build:
-    runs-on: macos-15
+    # Our own Mac by default: the hosted macOS arm64 pool left this unstarted twice; macos-15 when asked.
+    runs-on: ${{ inputs.mac_runner == 'github' && 'macos-15' || 'ogai-release-mac' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4

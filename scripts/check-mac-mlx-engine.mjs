@@ -64,7 +64,19 @@ const log = fs.openSync(path.join(work, 'lemonade.log'), 'w')
 const child = spawn(
   path.join(engine, 'lemond'),
   ['--port', String(port), '--host', '127.0.0.1', '--no-broadcast', cache, config],
-  { cwd: engine, env: { ...process.env, LEMONADE_API_KEY: key }, stdio: ['ignore', log, log] }
+  {
+    cwd: engine,
+    // Python, mlx-lm and their caches stay in this check's folder, never in the runner's home.
+    env: {
+      ...process.env,
+      LEMONADE_API_KEY: key,
+      UV_CACHE_DIR: path.join(work, 'uv-cache'),
+      UV_PYTHON_INSTALL_DIR: path.join(work, 'uv-python'),
+      XDG_CACHE_HOME: path.join(work, 'xdg-cache'),
+      HF_HOME: path.join(work, 'hf')
+    },
+    stdio: ['ignore', log, log]
+  }
 )
 const api = (route, body) =>
   fetch(`http://127.0.0.1:${port}${route}`, {
