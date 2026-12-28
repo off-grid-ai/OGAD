@@ -372,7 +372,11 @@ describe('macOS artifact integrity', () => {
     ]) {
       const destination = path.join(resources, relative)
       fs.mkdirSync(path.dirname(destination), { recursive: true })
-      fs.writeFileSync(destination, 'fixture')
+      // The static image engine carries its Vulkan backend inside the binary.
+      fs.writeFileSync(
+        destination,
+        /sd-(cli|server)$/.test(relative) ? 'fixture ggml_backend_vk_reg' : 'fixture'
+      )
     }
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
       'installer input is missing required runtime: bin/executorch-speech'
