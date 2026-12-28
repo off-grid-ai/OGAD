@@ -245,9 +245,9 @@ button, textarea { font: inherit; color: inherit; }
         <button type="button" class="ctl-head" id="ctl-fold" aria-controls="ctl-body"><span class="chev" aria-hidden="true">▾</span><span class="ctl-sum" id="ctl-sum">View</span></button>
         <div class="ctl-body" id="ctl-body">
           <label class="verpick" id="verpick" hidden>Version <select id="ver" aria-label="Version"></select></label>
-          <div class="views" id="plats" role="group" aria-label="Phone" hidden>
-            <button type="button" id="plat-ios" aria-pressed="true">iPhone</button>
-            <button type="button" id="plat-android" aria-pressed="false">Android</button>
+          <div class="views" id="plats" role="group" aria-label="Platform" hidden>
+            <button type="button" id="plat-ios" aria-pressed="true">Linux</button>
+            <button type="button" id="plat-android" aria-pressed="false">Mac</button>
           </div>
           <div class="views" id="views" role="group" aria-label="Before or after">
             <button type="button" id="view-before" aria-pressed="false">Before</button>
@@ -427,7 +427,7 @@ function renderStage() {
   // an older version's Android shot does not cover the latest one).
   // Judged on the panes shown: Before shows the version before the chosen one, Side by side both.
   const shownVersions = view === "before" && a > 0 ? [vs[a - 1]] : view === "both" && a > 0 ? [vs[a - 1], vs[a]] : [vs[a]];
-  const noAndroid = platform === "android" && shownVersions.some((v) => !v.android) ? " (iPhone shot: no Android one for this version)" : "";
+  const noAndroid = platform === "android" && shownVersions.some((v) => !v.android) ? " (Linux shot: no Mac one for this version)" : "";
   $("what").textContent = (vs[a].what || s.what || "") + noAndroid;
   $("views").hidden = a === 0;
   // The version picker: every version of this screen, newest first.
@@ -443,7 +443,7 @@ function renderStage() {
   const sum = [];
   if (vs.length > 1) sum.push(`v${vs[a].n}${vs[a].label ? " · " + vs[a].label : ""}`);
   if (a > 0) sum.push({ before: "Before", after: "After", both: "Side by side" }[shownView(s)]);
-  if (!$("plats").hidden) sum.push(platform === "android" ? "Android" : "iPhone");
+  if (!$("plats").hidden) sum.push(platform === "android" ? "Mac" : "Linux");
   $("ctl").hidden = !sum.length;
   $("ctl-sum").textContent = "View · " + sum.join(" · ");
   const list = panes(s);

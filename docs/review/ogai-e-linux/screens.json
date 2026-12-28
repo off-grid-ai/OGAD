@@ -25,7 +25,8 @@
     "label": "Review fixes",
     "at": "2026-12-28T14:07:52Z",
     "file": "screens/v/engines-3.jpg",
-    "what": "Search ranking is named, and \"Not used here\" says each chip and reason once (here two lines). The llama.cpp row is missing only because this dev checkout carries a Mac llama binary, so its Linux probe fails."
+    "what": "Search ranking is named, and \"Not used here\" says each chip and reason once (here two lines). The llama.cpp row is missing only because this dev checkout carries a Mac llama binary, so its Linux probe fails.",
+    "android": "screens/v/engines-mac.jpg"
    }
   ]
  },
@@ -85,7 +86,8 @@
     "label": "Wider menu, clearer reason",
     "at": "2026-12-28T14:14:19Z",
     "file": "screens/v/speculation-menu-4.jpg",
-    "what": "The menu opens wider and each reason sits on its own muted line under the choice (\"Not supported by this model\", \"None fits this model\"). Draft model is the current choice."
+    "what": "The menu opens wider and each reason sits on its own muted line under the choice (\"Not supported by this model\", \"None fits this model\"). Draft model is the current choice.",
+    "android": "screens/v/speculation-menu-mac.jpg"
    }
   ]
  },
@@ -152,7 +154,8 @@
     "label": "Wider menu, clearer reason",
     "at": "2026-12-28T14:14:19Z",
     "file": "screens/v/models-cant-run-4.jpg",
-    "what": "The reason on the card is now amber-700 in light mode, readable on white; still no Use, delete only."
+    "what": "The reason on the card is now amber-700 in light mode, readable on white; still no Use, delete only.",
+    "android": "screens/v/models-cant-run-mac.jpg"
    }
   ]
  },
@@ -205,7 +208,8 @@
     "label": "Review fixes",
     "at": "2026-12-28T14:07:52Z",
     "file": "screens/v/search-backends-3.jpg",
-    "what": "The row reads \"Search index backend\", and the menu widens so \"Needs the NVIDIA speed-up download\" fits on one line."
+    "what": "The row reads \"Search index backend\", and the menu widens so \"Needs the NVIDIA speed-up download\" fits on one line.",
+    "android": "screens/v/search-backends-mac.jpg"
    }
   ]
  }
