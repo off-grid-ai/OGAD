@@ -64,20 +64,24 @@ export const MLX_CHECKS: readonly { question: string; answer: RegExp }[] = [
   { question: 'Which planet is the largest in our solar system? One word.', answer: /jupiter/i }
 ]
 
-/** One engine's run of the checks: which it answered right, and its writing speed. */
+/**
+ * One engine's run of the checks: which it answered right, and the time to the full answer of a realistic turn
+ * (about 200 tokens read, about 200 written): first word, reading and writing together.
+ */
 export interface EngineMeasure {
   right: boolean[]
-  tokensPerSecond: number
+  turnSeconds: number
+  replyTokens: number
 }
 
-/** MLX must write at least this much faster to take a model from llama.cpp: a tie stays where it is. */
+/** MLX must finish the turn at least this much sooner to take a model from llama.cpp: a tie stays where it is. */
 const MLX_MARGIN = 1.05
 
-/** Whether MLX takes this model: the same answers right, and faster. */
+/** Whether MLX takes this model: the same answers right, and the full answer at least 5% sooner. */
 export function mlxWins(mlx: EngineMeasure, llama: EngineMeasure): boolean {
   const same =
     mlx.right.length === llama.right.length && mlx.right.every((ok, i) => ok === llama.right[i])
-  return same && mlx.tokensPerSecond > llama.tokensPerSecond * MLX_MARGIN
+  return same && mlx.turnSeconds > 0 && mlx.turnSeconds * MLX_MARGIN <= llama.turnSeconds
 }
 
 /** A model installed in both forms, and what the measure found. */

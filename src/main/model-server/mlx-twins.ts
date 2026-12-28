@@ -56,9 +56,20 @@ async function installedForms(): Promise<InstalledForms> {
   return { gguf, mlx }
 }
 
-/** A short piece for the writing speed, after the checks. */
-const SPEED_PROMPT = 'Write four sentences about the sea.'
-const SPEED_TOKENS = 128
+/** A realistic turn after the checks: about 200 tokens to read and a reply long enough to fill 200 tokens. */
+const TURN_PROMPT = [
+  'Here are my notes from this morning. The team met at nine to plan the spring release of the',
+  'garden app. Priya said the photo upload still fails on slow connections and wants it retried',
+  'three times before the user sees an error. Tom thinks the onboarding has too many screens and',
+  'proposed cutting it from five to two, keeping only the plant picker and the reminder time.',
+  'Sara reported that support tickets doubled after the last update, mostly about reminders',
+  'arriving an hour late after the clocks changed. We agreed to fix the reminder bug first, then',
+  'the upload retry, and to test the shorter onboarding with ten users before deciding. Budget is',
+  'fixed, the release date is the second week of April, and nobody can take leave in March.',
+  'Write a full status update for the wider company from these notes, in plain sentences, covering',
+  'every decision, owner and date, and what customers will notice.'
+].join(' ')
+const TURN_TOKENS = 200
 
 /** One chat, the way both engines take it: no thinking, the same answer every time. */
 async function chatOnce(
@@ -118,8 +129,8 @@ async function measureOn(
   const right: boolean[] = []
   for (const { question, answer } of MLX_CHECKS)
     right.push(answer.test((await chatOnce(url, key, model, question, 64)).text))
-  const speed = await chatOnce(url, key, model, SPEED_PROMPT, SPEED_TOKENS)
-  return { right, tokensPerSecond: speed.seconds > 0 ? speed.tokens / speed.seconds : 0 }
+  const turn = await chatOnce(url, key, model, TURN_PROMPT, TURN_TOKENS)
+  return { right, turnSeconds: turn.seconds, replyTokens: turn.tokens }
 }
 
 let choices: MlxChoices | undefined

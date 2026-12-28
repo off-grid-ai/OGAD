@@ -55,16 +55,17 @@ describe('a model installed as a GGUF and as an MLX folder', () => {
 })
 
 describe('which engine runs it', () => {
-  const run = (right: boolean[], tokensPerSecond: number): EngineMeasure => ({
+  const run = (right: boolean[], turnSeconds: number): EngineMeasure => ({
     right,
-    tokensPerSecond
+    turnSeconds,
+    replyTokens: 200
   })
 
-  it('is MLX only when it writes faster and gets the same answers right', () => {
-    expect(mlxWins(run([true, true, true], 60), run([true, true, true], 50))).toBe(true)
-    expect(mlxWins(run([true, false, true], 60), run([true, true, true], 50))).toBe(false)
-    // A tie stays with llama.cpp.
-    expect(mlxWins(run([true, true, true], 51), run([true, true, true], 50))).toBe(false)
+  it('is MLX only when the full answer comes at least 5% sooner with the same answers right', () => {
+    expect(mlxWins(run([true, true, true], 9), run([true, true, true], 10))).toBe(true)
+    expect(mlxWins(run([true, false, true], 6), run([true, true, true], 10))).toBe(false)
+    // A tie, or less than 5% sooner, stays with llama.cpp.
+    expect(mlxWins(run([true, true, true], 9.8), run([true, true, true], 10))).toBe(false)
   })
 
   it('stays llama.cpp until both engines were measured, then keeps what the measure found', async () => {
@@ -72,7 +73,7 @@ describe('which engine runs it', () => {
     const asked: string[] = []
     const choices = new MlxChoices(file, async (engine, model) => {
       asked.push(`${engine}:${model}`)
-      return engine === 'mlx' ? run([true, true, true], 70) : run([true, true, true], 50)
+      return engine === 'mlx' ? run([true, true, true], 7) : run([true, true, true], 10)
     })
     expect(choices.choice('qwen3-4b', forms)).toMatchObject({ use: 'llamacpp' })
     await choices.run('qwen3-4b|Qwen3-4B-4bit', { gguf: 'qwen3-4b', mlx: 'Qwen3-4B-4bit' })
@@ -80,7 +81,7 @@ describe('which engine runs it', () => {
     expect(asked).toContain('mlx:Qwen3-4B-4bit')
     expect(choices.choice('qwen3-4b', forms)).toMatchObject({
       use: 'mlx',
-      measured: { mlx: { tokensPerSecond: 70 }, llamacpp: { tokensPerSecond: 50 } }
+      measured: { mlx: { turnSeconds: 7 }, llamacpp: { turnSeconds: 10 } }
     })
   })
 
