@@ -108,6 +108,8 @@ export interface EngineUpdater {
   /** Folders to search for engine binaries, before the CUDA pack. */
   activeRoots(): string[]
   check(): Promise<EngineUpdateStatus>
+  /** Installs one on-demand engine a person asked for, even with updates off; `percent` hears the download. */
+  add(id: string, percent?: (done: number) => void): Promise<void>
   setEnabled(enabled: boolean): Promise<EngineUpdateStatus>
   onChanged(callback: (status: EngineUpdateStatus) => void): void
   start(): void
@@ -459,6 +461,58 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
     return running
   }
 
+  async function add(id: string, percent: (done: number) => void = () => {}): Promise<void> {
+    if (!platform) throw new Error('This computer gets no engines from the engine store.')
+    // One install at a time: a background check already running finishes first.
+    await running?.catch(() => undefined)
+    const job = (async () => {
+      const index = await fetchIndex()
+      const nvidia = deps.hasNvidiaGpu() && Boolean(deps.packBin())
+      const release = index
+        ? enginesToInstall(
+            index,
+            installedVersions(),
+            deps.appVersion(),
+            { nvidia },
+            deps.shippedLlama,
+            id
+          ).find((engine) => engine.id === id)
+        : undefined
+      if (!release) {
+        if (id in installedVersions()) return status()
+        throw new Error('The engine store has no such engine for this app.')
+      }
+      downloadedBytes = 0
+      totalBytes = release.files.reduce((sum, file) => sum + file.size, 0)
+      const before = phase
+      phase = 'downloading'
+      const reportedTo = notify
+      notify = (now) => {
+        reportedTo?.(now)
+        if (now.totalBytes) percent((100 * now.downloadedBytes) / now.totalBytes)
+      }
+      try {
+        await install(release)
+      } finally {
+        notify = reportedTo
+        downloadedBytes = 0
+        totalBytes = 0
+        phase = before
+      }
+      process.env.OFFGRID_ENGINE_ROOTS = activeRoots().join(path.delimiter)
+      percent(100)
+      publish()
+      return status()
+    })()
+    // A check waiting on this one carries on whether it worked or not; the person hears why it failed.
+    running = job
+      .catch(() => status())
+      .finally(() => {
+        running = null
+      })
+    await job
+  }
+
   function schedule(delay: number): void {
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => {
@@ -471,6 +525,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
     status,
     activeRoots,
     check,
+    add,
     async setEnabled(enabled) {
       deps.setEnabled(enabled)
       if (enabled) return check()

@@ -244,6 +244,56 @@ describe('engine updates', () => {
     expect(requested).not.toContain(`/files/${sha(RUNTIME)}`)
   })
 
+  it('leaves an on-demand engine in the store until a person adds it, even with updates off, and updates it after', async () => {
+    const serve = (version: string): { lemond: Buffer; config: Buffer } => {
+      const lemond = engineScript(version)
+      const config = Buffer.from(JSON.stringify({ serves: ['mlx'], chip: 'metal' }))
+      const release: EngineRelease = {
+        id: 'ogai-metal',
+        version,
+        onDemand: true,
+        smokeTest: 'engine/lemond',
+        files: [
+          { path: 'engine/engine.json', sha256: sha(config), size: config.length },
+          { path: 'engine/lemond', sha256: sha(lemond), size: lemond.length, mode: 0o755 }
+        ]
+      }
+      const index = Buffer.from(
+        JSON.stringify({ schemaVersion: 1, platform: 'linux', engines: [release] })
+      )
+      routes.set('/index.json', index)
+      routes.set(
+        '/index.json.sig',
+        Buffer.from(sign(null, index, keys.privateKey).toString('base64'))
+      )
+      routes.set(`/files/${sha(config)}`, config)
+      routes.set(`/files/${sha(lemond)}`, lemond)
+      return { lemond, config }
+    }
+    const first = serve('lemonade-1')
+    const engines = updater()
+    expect((await engines.check()).installed).toEqual({})
+    expect(requested).not.toContain(`/files/${sha(first.lemond)}`)
+
+    enabled = false
+    const seen: number[] = []
+    await engines.add('ogai-metal', (percent) => seen.push(percent))
+    expect(engines.status().installed).toEqual({ 'ogai-metal': 'lemonade-1' })
+    expect(seen.at(-1)).toBe(100)
+    expect(engineFolderDir()).toBe(
+      path.join(dataDir, 'engines', 'linux-ogai-metal-lemonade-1', 'engine')
+    )
+
+    enabled = true
+    serve('lemonade-2')
+    expect((await engines.check()).installed).toEqual({ 'ogai-metal': 'lemonade-2' })
+  })
+
+  it('says so when a person adds an engine the store does not have', async () => {
+    publish([])
+    await expect(updater().add('ogai-metal')).rejects.toThrow('no such engine')
+  })
+
   it('downloads a file once when several engines in a release carry it', async () => {
     const body = engineScript('b13705')
     const core = Buffer.from('the core every engine is built on')
