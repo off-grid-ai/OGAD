@@ -157,6 +157,17 @@ describe('engine updates', () => {
     expect(newer.activeRoots()).toEqual([])
   })
 
+  it('never puts a stock llama.cpp ahead of the fork build the app ships, even a newer one', async () => {
+    publish([{ version: 'b13743', server: engineScript('b13743') }])
+    const fork = updater(undefined, 'b13741-ogai1')
+    expect((await fork.check()).installed).toEqual({})
+    expect(fork.activeRoots()).toEqual([])
+
+    publish([{ version: 'b13750-ogai1', server: engineScript('b13750') }])
+    expect((await fork.check()).installed).toEqual({ 'llama-cuda': 'b13750-ogai1' })
+    expect(fork.activeRoots()).toHaveLength(1)
+  })
+
   it('installs a signed engine, reuses the pack’s identical files, and searches it first', async () => {
     publish([{ version: 'b11551', server: engineScript('b11551') }])
     const engines = updater()

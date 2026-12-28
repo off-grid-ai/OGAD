@@ -18,7 +18,7 @@ import {
   engineFolderName,
   engineIndexUrl,
   enginesToInstall,
-  olderThanShipped,
+  downgradesShippedLlama,
   ENGINE_SIGNING_PUBLIC_KEY,
   parseEngineIndex,
   verifyEngineIndexSignature,
@@ -82,9 +82,7 @@ export function supplyVcRuntime(
   const runtime = fs.readdirSync(vcRuntimeDir).filter((name) => VC_RUNTIME_DLL.test(name))
   if (!runtime.length) return []
   const folders = new Set(
-    files
-      .filter((file) => /\.exe$/i.test(file.path))
-      .map((file) => path.posix.dirname(file.path))
+    files.filter((file) => /\.exe$/i.test(file.path)).map((file) => path.posix.dirname(file.path))
   )
   const supplied: string[] = []
   for (const folder of folders) {
@@ -193,7 +191,10 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
     // A machine that gained the CUDA pack keeps its earlier engine beside the CUDA one, which leads.
     const cudaFirst = ([id]: [string, unknown]): number => (id.endsWith('-cuda') ? 0 : 1)
     return Object.entries(record.engines)
-      .filter(([id, engine]) => !olderThanShipped({ id, version: engine.version }, deps.shippedLlama))
+      .filter(
+        ([id, engine]) =>
+          !downgradesShippedLlama({ id, version: engine.version }, deps.shippedLlama)
+      )
       .sort((a, b) => cudaFirst(a) - cudaFirst(b))
       .map(([, engine]) => path.join(root(), engine.folder))
       .filter((folder) => fs.existsSync(folder))

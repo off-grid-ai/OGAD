@@ -253,7 +253,7 @@ export function enginesToInstall(
   return index.engines.filter(
     (engine) =>
       installed[engine.id] !== engine.version &&
-      !olderThanShipped(engine, shippedLlama) &&
+      !downgradesShippedLlama(engine, shippedLlama) &&
       (!engine.minAppVersion || appVersionAtLeast(appVersion, engine.minAppVersion)) &&
       (machine.nvidia ? engine.skipOn !== 'nvidia' : !engineNeedsNvidia(engine))
   )
@@ -265,16 +265,24 @@ function llamaBuildNumber(version: string): number | undefined {
   return match ? Number(match[1]) : undefined
 }
 
-/** Whether a store llama.cpp is older than the one this app ships (its pin). An updated engine is
- *  searched first, so installing or keeping it would run the older build ahead of the app's own. */
-export function olderThanShipped(
+/** Whether a store llama.cpp would take the place of a lesser-or-equal build than the one this app
+ *  ships (its pin). An updated engine is searched first, so installing or keeping it would run it
+ *  ahead of the app's own. Two cases: an older build number, or a stock ggml-org build over our fork
+ *  (bNNNN-ogaiN), whatever its number: stock llama.cpp reaches users only through a fork release. */
+export function downgradesShippedLlama(
   release: Pick<EngineRelease, 'id' | 'version'>,
   shippedLlama: string | undefined
 ): boolean {
   if (!shippedLlama || !release.id.startsWith('llama')) return false
   const store = llamaBuildNumber(release.version)
   const own = llamaBuildNumber(shippedLlama)
-  return store !== undefined && own !== undefined && store < own
+  if (store === undefined || own === undefined) return false
+  return store < own || (isForkBuild(shippedLlama) && !isForkBuild(release.version))
+}
+
+/** Whether a llama.cpp release or pin name is one of our fork's builds: b13741-ogai1. */
+function isForkBuild(version: string): boolean {
+  return /-ogai\d+$/.test(version)
 }
 
 /** Folder name for one installed engine release. */

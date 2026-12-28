@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { applyEngineFloors } from '../../../scripts/engine-floors.mjs'
 import {
   enginesToInstall,
-  olderThanShipped,
+  downgradesShippedLlama,
   parseEngineIndex,
   type EngineRelease
 } from '../engine-updates'
@@ -116,7 +116,7 @@ describe('engine floors', () => {
   })
 })
 
-describe('a store llama.cpp older than the one the app ships', () => {
+describe('a store llama.cpp below the one the app ships', () => {
   const release = (id: string, version: string): EngineRelease => ({
     id,
     version,
@@ -142,10 +142,24 @@ describe('a store llama.cpp older than the one the app ships', () => {
     expect(ids()).toEqual(['llama', 'llama-cpu', 'llama-prism', 'sd'])
   })
 
-  it('is older only by its build number', () => {
-    expect(olderThanShipped({ id: 'llama-cuda', version: 'b13729' }, 'b13741-ogai1')).toBe(true)
-    expect(olderThanShipped({ id: 'llama-cuda', version: 'b13741' }, 'b13741-ogai1')).toBe(false)
-    expect(olderThanShipped({ id: 'llama', version: 'b13750' }, 'b13741-ogai1')).toBe(false)
-    expect(olderThanShipped({ id: 'whisper', version: 'b1' }, 'b13741-ogai1')).toBe(false)
+  it('is an older build, or a stock build over our fork whatever its number', () => {
+    expect(downgradesShippedLlama({ id: 'llama-cuda', version: 'b13729' }, 'b13741-ogai1')).toBe(
+      true
+    )
+    expect(downgradesShippedLlama({ id: 'llama-cuda', version: 'b13741' }, 'b13741-ogai1')).toBe(
+      true
+    )
+    expect(downgradesShippedLlama({ id: 'llama', version: 'b13743' }, 'b13741-ogai1')).toBe(true)
+    expect(downgradesShippedLlama({ id: 'llama', version: 'b13750-ogai1' }, 'b13741-ogai1')).toBe(
+      false
+    )
+    expect(downgradesShippedLlama({ id: 'llama', version: 'b13741-ogai2' }, 'b13741-ogai1')).toBe(
+      false
+    )
+    expect(downgradesShippedLlama({ id: 'llama', version: 'b13750' }, 'b13741')).toBe(false)
+    expect(
+      downgradesShippedLlama({ id: 'llama-prism', version: 'prism-b12397-30256a2' }, 'b13741-ogai1')
+    ).toBe(false)
+    expect(downgradesShippedLlama({ id: 'whisper', version: 'b1' }, 'b13741-ogai1')).toBe(false)
   })
 })
