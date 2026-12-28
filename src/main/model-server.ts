@@ -1889,8 +1889,12 @@ async function prepareTeamChatModel(
   const swap = selected && requested !== active
   if (!swap && !move && (llm.isReady() || !(selected || llm.modelsExist()))) return null
   let failure: string | null = null
-  await modalityQueue.run(CHAT_JOB, () =>
-    chatLimiter().exclusive(async () => {
+  await modalityQueue.run(CHAT_JOB, async () => {
+    // A request that queued while the engine was down finds it up once an earlier one started it:
+    // it streams beside that one. Taking the engine to itself here would wait for every stream in
+    // flight, and a team server would serve one chat at a time after each eviction.
+    if (!swap && llm.isReady() && !(await llm.offRequestedBackend())) return
+    await chatLimiter().exclusive(async () => {
       const { loadLocalChatModelForRequest, displayModelName } = await import('./models-manager')
       const loading = swap ? requested : llm.activeModelInfo()?.id
       if (loading && (swap || move || !llm.isReady()))
@@ -1906,7 +1910,7 @@ async function prepareTeamChatModel(
       if (move && !swap && (await llm.offRequestedBackend())) await llm.restart()
       else await llm.init()
     })
-  )
+  })
   return failure
 }
 
