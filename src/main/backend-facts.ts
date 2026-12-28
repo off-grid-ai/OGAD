@@ -28,6 +28,7 @@ import {
 } from './nvidia-driver'
 import { onnxCudaVerified } from './onnx-host/onnx-cuda-verified'
 import { cachedIntelNpuDriverVersion } from './intel-npu-driver'
+import { onnxQnnFact } from './onnx-qnn'
 
 /** The installed NVIDIA driver version, as last read (nvidia-driver.ts). */
 export function nvidiaDriverVersion(): string | null {
@@ -203,6 +204,7 @@ function runtimeFacts(): BackendFacts {
     nvidiaDriver: driver,
     pack: { offered: status.phase !== 'unavailable' && status.phase !== 'not-needed', installed },
     onnxCuda,
+    ...(process.platform === 'win32' && process.arch === 'arm64' ? { onnxQnn: onnxQnnFact() } : {}),
     demoted
   }
 }

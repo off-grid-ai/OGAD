@@ -152,7 +152,7 @@ jobs:
             exit 1
           fi
           llama_ref="${LLAMA_REF_INPUT:-$(node -p "require('./resources/engine-pins.json').llama.ref")}"
-          [[ "$llama_ref" =~ ^b[0-9]+$ ]] || { echo "llama_ref must look like b11532, got '$llama_ref'" >&2; exit 1; }
+          [[ "$llama_ref" =~ ^b[0-9]+(-ogai[0-9]+)?$ ]] || { echo "llama_ref must look like b11532 or b11532-ogai1, got '$llama_ref'" >&2; exit 1; }
           echo "LLAMA_REF=$llama_ref" >> "$GITHUB_ENV"
           if [ "$PLATFORM" = linux ]; then
             # The Linux staging scripts write into build/linux-bin.

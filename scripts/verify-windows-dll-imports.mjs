@@ -18,7 +18,9 @@ import { pathToFileURL } from 'node:url'
 /** DLLs every supported Windows 10/11 install has (System32), lowercase. Also the loaders a GPU or NPU driver
  *  puts in System32 (nvcuda, vulkan-1, ze_loader): an engine that needs one runs only where that driver is
  *  installed. ze_loader is Intel's Level Zero loader, which the OpenVINO NPU plugin imports; the app offers that
- *  engine only when an Intel NPU driver is found (backend-facts.ts). */
+ *  engine only when an Intel NPU driver is found (backend-facts.ts). libcdsprpc is Qualcomm FastRPC from the
+ *  Snapdragon NPU driver, which the QNN plugin's HTP stubs import; the plugin starts only when ONNX Runtime finds
+ *  that NPU. OpenCL is the GPU driver's ICD loader; llama.cpp skips its OpenCL backend when it is absent. */
 const WINDOWS_DLLS = new Set(
   `advapi32 advapi32res authz bcrypt bcryptprimitives cabinet cfgmgr32 clbcatq comctl32 comdlg32
   crypt32 cryptbase cryptnet cryptsp d2d1 d3d10warp d3d11 d3d12 d3d9 d3dcompiler_47 dbgeng dbghelp
@@ -28,7 +30,7 @@ const WINDOWS_DLLS = new Set(
   netapi32 normaliz ntdll ntmarta ole32 oleacc oleaut32 opengl32 pdh powrprof profapi propsys
   psapi rpcrt4 rstrtmgr sechost secur32 setupapi shcore shell32 shlwapi sspicli ucrtbase urlmon
   user32 userenv usp10 uxtheme version winhttp wininet winmm winspool wintrust wldap32 wlanapi
-  ws2_32 wsock32 wtsapi32 xinput1_4 dxva2 mfcore ninput nvcuda vulkan-1 ze_loader comppkgsup windows.storage
+  ws2_32 wsock32 wtsapi32 xinput1_4 dxva2 mfcore ninput nvcuda vulkan-1 ze_loader libcdsprpc opencl comppkgsup windows.storage
   combase avrt avicap32 wevtapi wer winusb hidparse srvcli netutils samcli logoncli wkscli cryptui credui`
     .split(/\s+/)
     .filter(Boolean)

@@ -11,6 +11,7 @@ import { recordAIRequest, type AIRequestHandle } from './ai-request-log'
 import type { EmbeddingRequest, EmbeddingResponse, EmbeddingWorkerInit } from './embeddings-worker'
 import { writeDiagnosticLog } from './diagnostics-log'
 import { onnxLadder } from './backend-facts'
+import { qnnPluginPath } from './onnx-qnn'
 import { mayUseEngineApi, onEngineApi } from './model-server/engine-api'
 
 /**
@@ -26,7 +27,7 @@ const SERVICE_NAME = 'offgrid-search'
 /** The in-process path loads transformers.js only when there is no helper to run it. */
 const core = (): Promise<typeof import('./embeddings-core')> => import('./embeddings-core')
 
-function builtWorkerEntry(): string | null {
+export function builtWorkerEntry(): string | null {
   const built = path.join(__dirname, 'embeddings-worker.js')
   return existsSync(built) ? built : null
 }
@@ -59,6 +60,8 @@ class EmbeddingService {
   /** When the last interactive request was scheduled or finished (ms epoch). */
   private lastInteractiveAt = 0
   private reportedDevice: string | null = null
+  /** Why the last answer ran on its device and not an earlier one on the ladder (the NPU did not start). */
+  private reportedFallback: string | undefined
   private shuttingDown = false
 
   /** Stop the worker before Electron destroys its Node environment, including a cold model load. */
@@ -95,7 +98,8 @@ class EmbeddingService {
           modelsDir: modelsDir(),
           chosenModelsDir: chosenModelsDir(),
           modelReadDirectories: modelReadDirectories(),
-          devices: onnxLadder('embeddings')
+          devices: onnxLadder('embeddings'),
+          qnnPluginPath: qnnPluginPath() ?? undefined
         } satisfies EmbeddingWorkerInit,
         { serviceName: SERVICE_NAME, label: 'Search' }
       )
@@ -113,6 +117,7 @@ class EmbeddingService {
       if (!pending) return
       this.waiting.delete(response.id)
       backendState.recordRequest(pending.log)
+      if (response.device) this.reportedFallback = response.fallbackReason
       if (response.device && response.device !== this.reportedDevice) {
         this.reportedDevice = response.device
         writeDiagnosticLog('embeddings', 'runtime.ready', {
@@ -178,8 +183,25 @@ class EmbeddingService {
     texts: string[],
     opts: { model?: string; interactive?: boolean; source?: string } = {}
   ): Promise<number[][]> {
+    const vectors = await this.embedOnce(texts, opts)
+    // The CUDA check at launch waits for the search model; once an embedding has run, the model is on
+    // disk, so a check still owed runs now and moves voice and search onto CUDA when it passes.
+    if (process.platform === 'win32' && texts.length) {
+      void import('./onnx-host/onnx-cuda-probe')
+        .then((probe) => (probe.probeOwed() ? probe.probeOnnxCudaAndRestart() : false))
+        .catch((error: unknown) => console.warn('[ONNX] CUDA check failed to run', error))
+    }
+    return vectors
+  }
+
+  private async embedOnce(
+    texts: string[],
+    opts: { model?: string; interactive?: boolean; source?: string }
+  ): Promise<number[][]> {
     if (!texts.length) return []
     const model = opts.model ?? DEFAULT_EMBEDDER.model
+    // Read here, in the request: a /v1/run plan (device "npu") sets the ladder for this request only.
+    const devices = onnxLadder('embeddings')
     const source =
       opts.source ??
       (texts.length > 1 ? 'Embedding batch' : texts[0] ? 'Embedding' : 'Embedding warm-up')
@@ -197,7 +219,7 @@ class EmbeddingService {
             // failed embedding silently demotes every search to keyword only, which is a far worse
             // outcome than briefly holding this thread in a context that has no UI to block.
             entry
-              ? this.post({ id: this.nextId++, texts, model }, entry, log).then(
+              ? this.post({ id: this.nextId++, texts, model, devices }, entry, log).then(
                   (r) => r.vectors ?? []
                 )
               : core().then(({ embedTexts }) =>
@@ -389,6 +411,7 @@ class EmbeddingService {
   async rerank(query: string, passages: string[]): Promise<number[]> {
     if (!passages.length) return []
     let ran: string | undefined
+    const devices = onnxLadder('embeddings')
     const allowed = mayUseEngineApi()
     return withStorageDownload(() =>
       this.runModel(
@@ -418,7 +441,7 @@ class EmbeddingService {
             own: () =>
               entry
                 ? this.post(
-                    { id: this.nextId++, texts: passages, rerankQuery: query },
+                    { id: this.nextId++, texts: passages, rerankQuery: query, devices },
                     entry,
                     log
                   ).then((r) => r.scores ?? [])
@@ -461,9 +484,14 @@ class EmbeddingService {
           }),
         interactive
       )
+      const api = ranOn?.()
+      const takeover = api ? undefined : this.reportedFallback
+      const measured = metrics ? metrics(result) : undefined
       log.update({
-        backend: ranOn?.() ?? this.reportedDevice ?? 'Unknown',
-        ...(metrics ? { metrics: metrics(result) } : {})
+        backend: api ?? this.reportedDevice ?? 'Unknown',
+        ...(measured || takeover
+          ? { metrics: { ...measured, ...(takeover ? { takeover } : {}) } }
+          : {})
       })
       return result
     })

@@ -55,6 +55,11 @@ export interface WhisperInferenceRequest {
   signal?: AbortSignal
 }
 
+/** Greedy decoding (one beam, one candidate), as MLX-Whisper decodes. whisper.cpp's default is 5 beams and best of 5:
+ *  on 100 LibriSpeech test-clean clips with large-v3-turbo that took twice as long (RTF 0.065 vs 0.031 on an M-series
+ *  Mac) for no better words (WER 1.66% vs 1.49%). 27 Dec 2026. */
+export const WHISPER_GREEDY = ['-bs', '1', '-bo', '1'] as const
+
 /** Build the whisper-server launch argv (context/model args only; per-request
  *  params are sent over HTTP). Pure. Mirrors buildSdServerContextArgs. */
 export function buildWhisperServerArgs(ctx: WhisperServerContext): string[] {
@@ -66,7 +71,8 @@ export function buildWhisperServerArgs(ctx: WhisperServerContext): string[] {
     '--port',
     String(ctx.port ?? WHISPER_SERVER_PORT),
     '-t',
-    String(ctx.threads ?? Math.max(1, usableCpuCount() - 2))
+    String(ctx.threads ?? Math.max(1, usableCpuCount() - 2)),
+    ...WHISPER_GREEDY
   ]
   return args
 }

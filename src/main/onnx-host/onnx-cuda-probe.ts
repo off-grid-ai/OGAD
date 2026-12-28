@@ -7,7 +7,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { cachedNvidiaDriverVersion } from '../nvidia-driver'
 import {
+  failedHere,
   matches,
+  PROBE_CHECK,
   onnxCudaVerified,
   packRoot,
   readRecord,
@@ -22,11 +24,31 @@ const PROBE_TIMEOUT_MS = 120_000
 function needsProbe(root: string): boolean {
   return (
     !matches(readRecord(path.join(root, 'onnx-cuda-verified.json')), root) &&
-    !matches(readRecord(path.join(root, 'onnx-cuda-failed.json')), root)
+    !failedHere(readRecord(path.join(root, 'onnx-cuda-failed.json')), root)
   )
 }
 
 let running: Promise<boolean> | null = null
+
+/** This Windows machine has the pack, and its CUDA check has not run for this pack and driver. */
+export function probeOwed(): boolean {
+  if (process.platform !== 'win32' || process.arch !== 'x64') return false
+  const root = packRoot()
+  return !!root && needsProbe(root)
+}
+
+/** Run the CUDA check, and when CUDA passes, move voice and search onto it. */
+export async function probeOnnxCudaAndRestart(): Promise<boolean> {
+  if (!(await probeOnnxCuda())) return false
+  const [{ invalidateBackendFacts }, { embeddings }, { ttsOnnxRuntime }] = await Promise.all([
+    import('../backend-facts'),
+    import('../embeddings'),
+    import('../tts')
+  ])
+  invalidateBackendFacts()
+  await Promise.all([embeddings.restart(), ttsOnnxRuntime.restart()])
+  return true
+}
 
 /** Run one embedding on CUDA in a helper and record the result. Windows only; true when CUDA ran.
  *  Waits until the default embedder is on disk, so an offline machine is not marked failed. */
@@ -51,15 +73,21 @@ export function probeOnnxCuda(): Promise<boolean> {
 }
 
 async function runProbe(root: string): Promise<boolean> {
-  const [{ forkHelper }, { onnxHelperEnv }] = await Promise.all([
+  const [{ forkHelper }, { onnxHelperEnv }, { builtWorkerEntry }] = await Promise.all([
     import('./utility-host'),
-    import('./onnx-runtime-env')
+    import('./onnx-runtime-env'),
+    import('../embeddings')
   ])
-  const entry = path.join(__dirname, 'embeddings-worker.js')
+  // The search helper's own lookup: this module is built into a chunk folder, where __dirname is
+  // not the folder that holds embeddings-worker.js. Running from source there is no built helper,
+  // and that is not a CUDA failure, so nothing is recorded.
+  const entry = builtWorkerEntry()
+  if (!entry) return false
   const record: ProbeRecord = {
     packRoot: root,
     driver: cachedNvidiaDriverVersion(),
-    at: new Date().toISOString()
+    at: new Date().toISOString(),
+    check: PROBE_CHECK
   }
   let helper: Awaited<ReturnType<typeof forkHelper>> | null = null
   try {

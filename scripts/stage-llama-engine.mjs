@@ -26,7 +26,7 @@ const { values } = parseArgs({
 })
 const platform = values.platform
 const ref = values.ref
-if (!['linux', 'win32'].includes(platform) || !/^b\d+$/.test(ref ?? '') || !values.out) {
+if (!['linux', 'win32'].includes(platform) || !/^b\d+(-ogai\d+)?$/.test(ref ?? '') || !values.out) {
   console.error(
     'Usage: stage-llama-engine.mjs --platform linux|win32 --ref b<build> --out <dir> [--gomp <libgomp.so.1>]'
   )

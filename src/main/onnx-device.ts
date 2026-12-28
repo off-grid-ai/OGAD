@@ -1,15 +1,16 @@
 import type { DeviceType } from '@huggingface/transformers'
 
-export interface LoadedOnnxRuntime<T> {
+export interface LoadedOnnxRuntime<T, D extends string = DeviceType> {
   runtime: T
-  device: DeviceType
+  device: D
   fallbackReason?: string
 }
 
-export async function loadWithOnnxFallback<T>(
-  load: (device: DeviceType) => Promise<T>,
-  candidates: DeviceType[]
-): Promise<LoadedOnnxRuntime<T>> {
+/** `D`: the device names the caller loads by (Transformers.js devices, or ours with 'qnn' for the NPU). */
+export async function loadWithOnnxFallback<T, D extends string = DeviceType>(
+  load: (device: D) => Promise<T>,
+  candidates: D[]
+): Promise<LoadedOnnxRuntime<T, D>> {
   const failures: string[] = []
   for (const device of candidates) {
     try {

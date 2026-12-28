@@ -21,7 +21,11 @@ describe('buildWhisperServerArgs', () => {
       '--port',
       '8441',
       '-t',
-      '4'
+      '4',
+      '-bs',
+      '1',
+      '-bo',
+      '1'
     ])
   })
 

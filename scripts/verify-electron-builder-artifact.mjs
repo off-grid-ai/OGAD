@@ -64,7 +64,6 @@ export default async function verifyElectronBuilderArtifact(event) {
         path.join('bin', 'licenses', 'c2patool.txt'),
         path.join('bin', 'sd', 'sd-cli'),
         path.join('bin', 'sd', 'sd-server'),
-        path.join('bin', 'sd', 'libggml-vulkan.so'),
         path.join('bin', 'sd', 'libgomp.so.1'),
         path.join('bin', 'sd', 'libvulkan.so.1'),
         path.join('bin', 'licenses', 'libgomp1.txt'),
@@ -78,6 +77,16 @@ export default async function verifyElectronBuilderArtifact(event) {
       const file = path.join(appOutDir, 'resources', relative)
       if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
         throw new Error(`installer input is missing required runtime: ${relative}`)
+      }
+    }
+    // sd-cli and sd-server are built static (fetch-image-linux.sh), so the Vulkan backend lives
+    // inside each binary rather than in a libggml-vulkan.so beside them.
+    if (artifact.endsWith('.appimage') || artifact.endsWith('.deb')) {
+      for (const binary of ['sd-cli', 'sd-server']) {
+        const relative = path.join('bin', 'sd', binary)
+        if (!fs.readFileSync(path.join(appOutDir, 'resources', relative)).includes('ggml_backend_vk_reg')) {
+          throw new Error(`installer input has no Vulkan backend in ${relative}`)
+        }
       }
     }
     const optionalGpuFolders = [

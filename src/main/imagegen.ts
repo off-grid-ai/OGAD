@@ -89,13 +89,13 @@ import {
 import {
   buildCoreMLArgs,
   buildQwenImage21Args,
-  qwenImageArgsForBackend,
   buildZImageArgs,
   buildFluxKleinArgs,
   buildStandardArgs,
   DEFAULT_NEGATIVE
 } from './imagegen/args'
 import { initialProgressState, reduceProgress, type ProgressEvent } from './imagegen/progress'
+import { videoFitsGpu } from './video-memory'
 import {
   resolveExistingOwnedEntry,
   resolveExistingOwnedPath,
@@ -1118,6 +1118,8 @@ async function runImageGen(
   ]
 
   let args: string[]
+  // The weight files of a model whose arguments offload to the CPU; the GPU keeps them when it clearly can.
+  let offloadWeights: string[] = []
   if (coreml) {
     // Core ML (ANE) helper — directory model, prompt to PNG. No preview file.
     args = buildCoreMLArgs({
@@ -1139,6 +1141,7 @@ async function runImageGen(
         'Z-Image text encoder (Qwen3-4B-Instruct) not found — download it from Models.'
       )
     if (!vae) throw new Error('Z-Image VAE (ae.safetensors) not found — download it from Models.')
+    offloadWeights = [model, llm, vae]
     args = buildZImageArgs({
       model,
       llm,
@@ -1161,6 +1164,7 @@ async function runImageGen(
       throw new Error(
         `The ${fluxPack.family === 'flux3-klein' ? 'FLUX 3 Image Klein' : 'FLUX.2 klein'} ${llm ? 'VAE' : 'text encoder'} is missing. Download the complete model from Models.`
       )
+    offloadWeights = [model, llm, vae]
     args = buildFluxKleinArgs({
       model,
       llm,
@@ -1191,6 +1195,7 @@ async function runImageGen(
       )
     if (!vae)
       throw new Error('Qwen-Image 2.1 VAE not found — download the complete model from Models.')
+    offloadWeights = [model, llm, vae, ...(llmVision ? [llmVision] : [])]
     args = buildQwenImage21Args({
       model,
       llm,
@@ -1285,17 +1290,17 @@ async function runImageGen(
   // model's load spike — otherwise the brief overlap causes a short stutter.
   try {
     await generationLifecycle.waitForMemoryReclaim()
-    const runNativeCli = (runtime: string, cpuOnly = false, backend = 'cpu'): Promise<void> =>
+    const runNativeCli = (
+      runtime: string,
+      cpuOnly = false,
+      backend = 'cpu',
+      lean = false
+    ): Promise<void> =>
       new Promise<void>((resolve, reject) => {
         // cwd at the binary dir so @executable_path rpath resolves libstable-diffusion.dylib.
         const binDir = path.dirname(runtime)
-        // Qwen keeps CPU offload unless the GPU is known to hold it (see qwenImageArgsForBackend).
-        const runtimeArgs = isQwenImage21
-          ? qwenImageArgsForBackend(
-              [...args],
-              cpuOnly ? 'CPU' : imageBackendForRuntime(process.platform, runtime)
-            )
-          : [...args]
+        // A lean run keeps every weight on the GPU; the others offload idle weights to the CPU.
+        const runtimeArgs = lean ? args.filter((arg) => arg !== '--offload-to-cpu') : [...args]
         if (cpuOnly && backend !== 'cpu') runtimeArgs.push('--backend', 'cpu')
         const child = spawn(runtime, runtimeArgs, {
           cwd: binDir,
@@ -1381,9 +1386,25 @@ async function runImageGen(
         })
       })
 
-    const runtimes = coreml
+    const ladder = coreml
       ? [{ path: cli, backend: 'metal', cpuOnly: false }]
       : await findSdBinaries('sd-cli')
+    // The video rule (video-memory.ts): an NVIDIA GPU with clearly enough free memory first runs
+    // without CPU offload, then the same GPU with it, then the next engine.
+    const neededMB =
+      offloadWeights.reduce(
+        (sum, file) => sum + (fs.existsSync(file) ? fs.statSync(file).size : 0),
+        0
+      ) /
+      (1024 * 1024)
+    const runtimes = ladder.flatMap((step) =>
+      offloadWeights.length && videoFitsGpu(step.backend, step.cpuOnly, neededMB)
+        ? [
+            { ...step, lean: true },
+            { ...step, lean: false }
+          ]
+        : [{ ...step, lean: false }]
+    )
     let completedRuntime: string | undefined
     let completedCpuOnly = false
     let lastError: unknown
@@ -1398,7 +1419,7 @@ async function runImageGen(
             backend: step.cpuOnly ? 'CPU' : imageBackendForRuntime(process.platform, runtime),
             request: params
           },
-          async () => runNativeCli(runtime, step.cpuOnly, step.backend)
+          async () => runNativeCli(runtime, step.cpuOnly, step.backend, step.lean)
         )
         // A blank frame is a failed run, so the next engine (down to CPU) gets the prompt.
         // The blank file is removed first: outPath is in the gallery folder, and a run that failed

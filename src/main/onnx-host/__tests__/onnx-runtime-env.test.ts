@@ -5,10 +5,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { configureRuntime } from '../../runtime-env'
+import { configureRuntime, modelsDir } from '../../runtime-env'
+import { DEFAULT_EMBEDDER } from '../../embedding-models'
 import { installedOnnxCudaDir, onnxHelperEnv } from '../onnx-runtime-env'
-import { onnxCudaVerified } from '../onnx-cuda-verified'
-import { probeOnnxCuda } from '../onnx-cuda-probe'
+import { onnxCudaVerified, PROBE_CHECK } from '../onnx-cuda-verified'
+import { probeOnnxCuda, probeOwed } from '../onnx-cuda-probe'
+import { onnxBindingDir } from '../../onnx-qnn'
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-onnx-env-'))
 const SHA = 'ab'.repeat(32)
@@ -121,6 +123,10 @@ describe('helper environment', () => {
     expect(forced.OFFGRID_ONNX_CUDA_VERIFIED).toBe('1')
     expect(forced.OFFGRID_PERFORMANCE_PACK_BIN).toBe(path.join(pack, 'bin'))
     expect(forced.PATH!.startsWith(`${libraries}${path.win32.delimiter}`)).toBe(true)
+    // Then the stock binding's folder, for the Visual C++ runtime the pack's addon needs.
+    const runtime = onnxBindingDir('x64')
+    expect(runtime).toMatch(/napi-v6[\\/]win32[\\/]x64$/)
+    expect(forced.PATH!.split(path.win32.delimiter)[1]).toBe(runtime)
 
     // The check passed for this pack and driver: every helper gets the addon.
     fs.writeFileSync(
@@ -140,6 +146,52 @@ describe('helper environment', () => {
       JSON.stringify({ packRoot: '/elsewhere', driver: null, at: new Date().toISOString() })
     )
     expect(onnxCudaVerified().usable).toBe(false)
+  })
+
+  it('owes the CUDA check until it ran for this pack, and names a failed check as failed', () => {
+    runOn('linux')
+    manifest('linux')
+    installPack('linux')
+    expect(probeOwed()).toBe(false)
+
+    runOn('win32')
+    manifest('win32')
+    const pack = installPack('win32')
+    expect(probeOwed()).toBe(true)
+
+    // A failure written by an older, broken check is not believed: the check is owed again.
+    const old = JSON.stringify({ packRoot: pack, driver: null, at: new Date().toISOString() })
+    fs.writeFileSync(path.join(pack, 'onnx-cuda-failed.json'), old)
+    expect(probeOwed()).toBe(true)
+    expect(onnxCudaVerified()).toEqual({ usable: false, reason: { code: 'not-verified' } })
+
+    const record = JSON.stringify({ packRoot: pack, driver: null, at: new Date().toISOString(), check: PROBE_CHECK })
+    fs.writeFileSync(path.join(pack, 'onnx-cuda-failed.json'), record)
+    expect(probeOwed()).toBe(false)
+    expect(onnxCudaVerified()).toEqual({ usable: false, reason: { code: 'probe-failed' } })
+
+    fs.writeFileSync(path.join(pack, 'onnx-cuda-verified.json'), record)
+    expect(probeOwed()).toBe(false)
+    expect(onnxCudaVerified()).toEqual({ usable: true })
+  })
+
+  it('does not mark CUDA failed when there is no built search helper to run the check', async () => {
+    runOn('win32')
+    manifest('win32')
+    const pack = installPack('win32')
+    // The search model is on disk, so the check is due.
+    const model = path.join(modelsDir(), DEFAULT_EMBEDDER.model)
+    fs.mkdirSync(path.join(model, 'onnx'), { recursive: true })
+    for (const file of ['config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/model.onnx'])
+      fs.writeFileSync(path.join(model, file), '{}')
+    try {
+      // Running from source there is no built helper: the check cannot run, and that is not a CUDA failure.
+      expect(await probeOnnxCuda()).toBe(false)
+      expect(fs.existsSync(path.join(pack, 'onnx-cuda-failed.json'))).toBe(false)
+      expect(probeOwed()).toBe(true)
+    } finally {
+      fs.rmSync(model, { recursive: true, force: true })
+    }
   })
 
   it('says why CUDA voice and search are unavailable', async () => {

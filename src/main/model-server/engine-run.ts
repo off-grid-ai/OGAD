@@ -10,6 +10,7 @@ import {
   planRoute,
   readChipFamily,
   missedChip,
+  missedEngine,
   type BackendFacts,
   type BackendModality,
   type BackendPreference,
@@ -672,6 +673,9 @@ export async function handleRun(
     ? { runtime: moved.runtime, device: moved.device }
     : { runtime: step.runtime, device: step.device }
   const missed = family && missedChip(family, type, step, engines)
+  // A request that named no device still hears of a faster engine the person can unlock (the NVIDIA speed-up
+  // download, a newer driver), after any real move, so the headers still name the move first.
+  const waiting = family || pinned ? undefined : missedEngine(type, step, engines)
   if (step.runtime === 'lemonade' && deps.lemonade) {
     next = pinned ? undefined : plan.steps.find(({ runtime }) => runtime !== 'lemonade')
     const host = deps.lemonade
@@ -720,8 +724,12 @@ export async function handleRun(
     () => {
       const ran = ranOnFor(runs, records)
       const before = [...(missed ? [missed] : []), ...(moved ? [moved] : [])]
-      if (!before.length) return ran
-      return { ...ran, ...(moved ? { planned } : {}), fallback_from: [...before, ...ran.fallback_from] }
+      if (!before.length && !waiting) return ran
+      return {
+        ...ran,
+        ...(moved ? { planned } : {}),
+        fallback_from: [...before, ...ran.fallback_from, ...(waiting ? [waiting] : [])]
+      }
     },
     count && (async () => stepsBetween(before, await count()))
   )
