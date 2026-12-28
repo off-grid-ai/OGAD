@@ -33,7 +33,7 @@ const RIGHT_KEY = 'a'.repeat(64)
 function encryptedDb(key: string): void {
   const db = new Database(DB_PATH)
   db.pragma(`key = '${key}'`)
-  db.exec("CREATE TABLE kept (note TEXT); INSERT INTO kept VALUES ('my old note')")
+  db.exec("CREATE TABLE test_kept (note TEXT); INSERT INTO test_kept VALUES ('my old note')")
   db.close()
   fs.writeFileSync(KEY_PATH, key)
 }
@@ -69,7 +69,9 @@ describe('a database that will not open', () => {
     fs.writeFileSync(KEY_PATH, 'b'.repeat(64)) // the keychain now hands back a different key
 
     expect(() => getDB()).not.toThrow()
-    getDB().exec("CREATE TABLE IF NOT EXISTS since (x TEXT); INSERT INTO since VALUES ('fresh')")
+    getDB().exec(
+      "CREATE TABLE IF NOT EXISTS test_since (x TEXT); INSERT INTO test_since VALUES ('fresh')"
+    )
     const recovery = pendingRecovery(DB_PATH)!
     expect(fs.readdirSync(recovery.folder).sort()).toEqual(['.dbkey', 'memories.db'])
 
@@ -78,21 +80,21 @@ describe('a database that will not open', () => {
     closeDB()
     const fresh = restoreSetAside(DB_PATH, recovery)
 
-    expect(getDB().prepare('SELECT note FROM kept').get()).toEqual({ note: 'my old note' })
+    expect(getDB().prepare('SELECT note FROM test_kept').get()).toEqual({ note: 'my old note' })
     expect(pendingRecovery(DB_PATH)).toBeNull()
     expect(fs.existsSync(recovery.folder)).toBe(false)
     // The fresh start is kept too, with what was written to it.
     closeDB()
     const kept = new Database(path.join(fresh, 'memories.db'))
     kept.pragma(`key = '${fs.readFileSync(path.join(fresh, '.dbkey'), 'utf8')}'`)
-    expect(kept.prepare('SELECT x FROM since').get()).toEqual({ x: 'fresh' })
+    expect(kept.prepare('SELECT x FROM test_since').get()).toEqual({ x: 'fresh' })
     kept.close()
   })
 
   it('leaves a healthy encrypted database where it is', () => {
     encryptedDb(RIGHT_KEY)
 
-    expect(getDB().prepare('SELECT note FROM kept').get()).toEqual({ note: 'my old note' })
+    expect(getDB().prepare('SELECT note FROM test_kept').get()).toEqual({ note: 'my old note' })
     expect(pendingRecovery(DB_PATH)).toBeNull()
     expect(setAsideFolders()).toEqual([])
   })
