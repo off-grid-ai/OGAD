@@ -150,13 +150,21 @@ export function installedDraftModels(
       draft.set(primary, { value: primary, label: model.name })
     }
   }
-  // A compatible file the catalog does not list (added by hand) goes by its file name.
+  // A compatible file not found above (added by hand into a models folder) takes the name of the
+  // catalog model that ships that file, and only a file no catalog model lists goes by its file name.
+  const catalogName = new Map<string, string>()
+  for (const model of models)
+    for (const file of model.files ?? [])
+      if (!catalogName.has(file.name)) catalogName.set(file.name, model.name)
   for (const [files, options] of [
     [draftFiles, draft],
     [dflashFiles, dflashOptions]
   ] as const)
     for (const file of files)
       if (!options.has(file))
-        options.set(file, { value: file, label: file.replace(/\.gguf$/i, '') })
+        options.set(file, {
+          value: file,
+          label: catalogName.get(file) ?? file.replace(/\.gguf$/i, '')
+        })
   return { draft: [...draft.values()], dflash: [...dflashOptions.values()] }
 }
