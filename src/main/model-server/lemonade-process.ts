@@ -382,7 +382,7 @@ export class LemonadeProcess {
   private readonly starting = new Mutex()
   private addingMlx: Promise<MlxEngineStatus> | null = null
   /** How far the install in progress is: the engine folder first, then MLX itself. */
-  private mlxProgress: Pick<MlxEngineStatus, 'step' | 'percent'> = {}
+  private mlxProgress: Pick<MlxEngineStatus, 'step' | 'percent' | 'waiting'> = {}
 
   constructor(
     private readonly folder: () => EngineFolder | null,
@@ -436,7 +436,10 @@ export class LemonadeProcess {
    *  (`getEngine`), then MLX itself. `onChange` hears each step of progress. Asking again while it runs
    *  waits for the same install. */
   addMlx(
-    getEngine: (percent: (done: number) => void) => Promise<void> = async () => {},
+    getEngine: (
+      percent: (done: number) => void,
+      waiting: () => void
+    ) => Promise<void> = async () => {},
     onChange: () => void = () => {}
   ): Promise<MlxEngineStatus | undefined> {
     if (this.mlx?.state === 'missing') {
@@ -447,7 +450,14 @@ export class LemonadeProcess {
       this.mlxProgress = { step: this.folder() ? 'mlx' : 'engine', percent: 0 }
       // Started on the next turn, so the status already reads "installing" when the first progress arrives.
       this.addingMlx = Promise.resolve()
-        .then(() => (this.folder() ? undefined : getEngine(progress('engine'))))
+        .then(() =>
+          this.folder()
+            ? undefined
+            : getEngine(progress('engine'), () => {
+                this.mlxProgress = { step: 'engine', percent: 0, waiting: true }
+                onChange()
+              })
+        )
         .then(() => {
           if (!this.folder()) throw new Error('The MLX engine did not download.')
           this.failure = null

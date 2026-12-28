@@ -301,7 +301,10 @@ export function setupIPC(): void {
       BrowserWindow.getAllWindows().forEach((window) =>
         window.webContents.send('mlx-engine:changed', engineApi.mlx)
       )
-    return engineApi.addMlx((percent) => engineUpdater.add(MLX_ENGINE_ID, percent), changed)
+    return engineApi.addMlx(
+      (percent, waiting) => engineUpdater.add(MLX_ENGINE_ID, percent, waiting),
+      changed
+    )
   }
   ipcMain.handle('mlx-engine:status', () => mlx(false))
   ipcMain.handle('mlx-engine:install', () => mlx(true))

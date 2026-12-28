@@ -103,6 +103,8 @@ export interface MlxEngineStatus {
   step?: 'engine' | 'mlx'
   /** How far that step is, 0 to 100. */
   percent?: number
+  /** The engine folder waits for other engine downloads to finish before its own starts. */
+  waiting?: boolean
   /** Why the last install failed. */
   error?: string
 }

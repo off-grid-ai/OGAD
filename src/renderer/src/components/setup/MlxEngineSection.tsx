@@ -16,7 +16,8 @@ const LABELS: Record<MlxEngineStatus['state'], string> = {
 const SIZE = 'about 540 MB'
 
 /** What the install is doing now, with how far it is. */
-function progressText({ step, percent }: MlxEngineStatus): string {
+function progressText({ step, percent, waiting }: MlxEngineStatus): string {
+  if (waiting) return 'Waiting for other engine downloads to finish...'
   const done = percent === undefined ? '' : ` ${percent}%`
   return step === 'engine' ? `Downloading the MLX engine...${done}` : `Installing MLX...${done}`
 }

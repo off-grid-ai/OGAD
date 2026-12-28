@@ -339,12 +339,15 @@ describe("a Mac's MLX engine folder", () => {
     )
     const seen: unknown[] = []
     const done = await running.addMlx(
-      async (percent) => {
+      async (percent, waiting) => {
+        waiting()
         percent(40)
         percent(100)
       },
       () => seen.push(running!.mlx)
     )
+    // Behind another engine download it says it waits, then counts once its own download starts.
+    expect(seen).toContainEqual({ state: 'installing', step: 'engine', percent: 0, waiting: true })
     expect(seen).toContainEqual({ state: 'installing', step: 'engine', percent: 40 })
     expect(done).toEqual({ state: 'missing', error: 'The MLX engine did not download.' })
     expect(running.mlx).toEqual({ state: 'missing' })

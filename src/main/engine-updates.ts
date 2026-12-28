@@ -109,7 +109,7 @@ export interface EngineUpdater {
   activeRoots(): string[]
   check(): Promise<EngineUpdateStatus>
   /** Installs one on-demand engine a person asked for, even with updates off; `percent` hears the download. */
-  add(id: string, percent?: (done: number) => void): Promise<void>
+  add(id: string, percent?: (done: number) => void, waiting?: () => void): Promise<void>
   setEnabled(enabled: boolean): Promise<EngineUpdateStatus>
   onChanged(callback: (status: EngineUpdateStatus) => void): void
   start(): void
@@ -461,9 +461,15 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
     return running
   }
 
-  async function add(id: string, percent: (done: number) => void = () => {}): Promise<void> {
+  async function add(
+    id: string,
+    percent: (done: number) => void = () => {},
+    /** Told when this engine waits for another engine download to finish first. */
+    waiting: () => void = () => {}
+  ): Promise<void> {
     if (!platform) throw new Error('This computer gets no engines from the engine store.')
     // One install at a time: a background check already running finishes first.
+    if (running) waiting()
     await running?.catch(() => undefined)
     const job = (async () => {
       const index = await fetchIndex()

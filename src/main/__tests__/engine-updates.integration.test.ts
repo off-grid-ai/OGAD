@@ -277,7 +277,16 @@ describe('engine updates', () => {
 
     enabled = false
     const seen: number[] = []
-    await engines.add('ogai-metal', (percent) => seen.push(percent))
+    let waited = false
+    // A store check is still running when the person presses Add: the add says it waits, then goes on.
+    const checking = engines.check()
+    await engines.add(
+      'ogai-metal',
+      (percent) => seen.push(percent),
+      () => (waited = true)
+    )
+    await checking
+    expect(waited).toBe(true)
     expect(engines.status().installed).toEqual({ 'ogai-metal': 'lemonade-1' })
     expect(seen.at(-1)).toBe(100)
     expect(engineFolderDir()).toBe(
