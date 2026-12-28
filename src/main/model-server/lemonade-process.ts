@@ -34,6 +34,9 @@ export interface EngineFolder {
   backend: string
   /** Models that ship with the engines: search and voice in the form our core runs. */
   models: HostModel[]
+  /** The only engines this folder serves (a Mac's folder: ["mlx"]). The app's own llama.cpp, image and
+   *  speech engines keep everything else. Absent: the folder serves every model it can. */
+  only?: string[]
 }
 
 const FIRST_PORT = 13_620
@@ -43,23 +46,34 @@ const RETRY_MS = 5 * 60_000
 /** Listing the installed models takes tens of milliseconds: a new one is noticed within this time. */
 const MODELS_FRESH_MS = 10_000
 
-/** `engine.json` names the chip ({"backend": "vulkan"}) and the models beside it; without it this build carries no engine folder. */
+/** `engine.json` names the chip ({"backend": "vulkan"}) and the models beside it; without it this build carries no engine folder.
+ *  A folder for some engines only names them and its chip apart ({"serves": ["mlx"], "chip": "metal"}), with no
+ *  `backend`: an app from before that reads no folder there, rather than one that runs everything. */
 export function engineFolder(dir: string | null | undefined): EngineFolder | null {
   if (!dir) return null
   try {
-    const { backend, models = [] } = JSON.parse(
-      fs.readFileSync(path.join(dir, 'engine.json'), 'utf8')
-    ) as {
+    const {
+      backend: every,
+      chip,
+      serves,
+      models = []
+    } = JSON.parse(fs.readFileSync(path.join(dir, 'engine.json'), 'utf8')) as {
       backend?: unknown
       models?: { id: string; kind: string; files: string[] }[]
+      chip?: unknown
+      serves?: unknown
     }
-    if (typeof backend !== 'string') return null
+    const only = Array.isArray(serves)
+      ? serves.filter((recipe): recipe is string => typeof recipe === 'string')
+      : undefined
+    const backend = only ? chip : every
+    if (typeof backend !== 'string' || only?.length === 0) return null
     const own = models.map(({ id, kind, files }) => ({
       id,
       kind,
       files: files.map((name) => ({ name, path: path.join(dir, 'models', name) }))
     }))
-    return { dir, backend, models: own }
+    return { dir, backend, models: own, ...(only ? { only } : {}) }
   } catch {
     return null
   }
@@ -140,7 +154,12 @@ export function extraEngines(folder: EngineFolder): Partial<Record<ExtraEngine, 
   return Object.fromEntries(
     Object.entries(EXTRA_ENGINES)
       .map(([recipe, name]) => [recipe, path.join(folder.dir, 'bin', name, exe(name))] as const)
-      .filter(([recipe, program]) => startsOnThisSystem(recipe) && fs.existsSync(program))
+      .filter(
+        ([recipe, program]) =>
+          (!folder.only || folder.only.includes(recipe)) &&
+          startsOnThisSystem(recipe) &&
+          fs.existsSync(program)
+      )
   )
 }
 
@@ -165,6 +184,13 @@ export function extraEngineModels(modelsDir: string): HostModel[] {
     const recipe = folderEngine(name, whole)
     return recipe ? [{ id: name, kind: 'text', files: [{ name, path: whole }], recipe }] : []
   })
+}
+
+/** The models this folder serves: all of them, or only those of the engines it names (a Mac's folder runs
+ *  MLX models, and the app's own llama.cpp keeps every GGUF). */
+export function servedBy(folder: EngineFolder, models: HostModel[]): HostModel[] {
+  const { only } = folder
+  return only ? models.filter(({ recipe }) => recipe && only.includes(recipe)) : models
 }
 
 /** Lemonade's own model list, for the installed models whose files say all it needs to run them.
@@ -287,7 +313,13 @@ async function usableChip(folder: EngineFolder): Promise<string> {
   return 'cpu'
 }
 
-function lemonadeConfig(folder: EngineFolder, chip: string, port: number): Record<string, unknown> {
+/** Lemonade's settings for this folder. A folder that serves only some engines (`only`) is given no core
+ *  engine, so it never starts one in place of the app's own. */
+export function lemonadeConfig(
+  folder: EngineFolder,
+  chip: string,
+  port: number
+): Record<string, unknown> {
   const engine = (name: string): Record<string, unknown> => {
     const bin = engineBin(folder, name)
     return { backend: chip, [`${chip}_bin`]: bin, cpu_bin: bin }
@@ -306,13 +338,17 @@ function lemonadeConfig(folder: EngineFolder, chip: string, port: number): Recor
     // Search uses two models at once: with one slot a kind, each question reloaded one (2.8 s). When a
     // model does not fit beside the others, Lemonade drops them all and tries again.
     max_loaded_models: 2,
-    llamacpp: { ...engine('llama'), prefer_system: false },
-    sdcpp: engine('sd'),
-    // The Mac speech program is one build for the graphics chip and the Neural Engine: a request says which.
-    whispercpp: {
-      ...engine('whisper'),
-      ...(chip === 'metal' ? { ane_bin: engineBin(folder, 'whisper') } : {})
-    },
+    ...(folder.only
+      ? {}
+      : {
+          llamacpp: { ...engine('llama'), prefer_system: false },
+          sdcpp: engine('sd'),
+          // The Mac speech program is one build for the graphics chip and the Neural Engine: a request says which.
+          whispercpp: {
+            ...engine('whisper'),
+            ...(chip === 'metal' ? { ane_bin: engineBin(folder, 'whisper') } : {})
+          }
+        }),
     ...Object.fromEntries(
       Object.entries(extraEngines(folder)).map(([recipe, program]) => [
         recipe,
@@ -345,12 +381,16 @@ export class LemonadeProcess {
   private found: string | null = null
   private readonly starting = new Mutex()
   private addingMlx: Promise<MlxEngineStatus> | null = null
+  /** How far the install in progress is: the engine folder first, then MLX itself. */
+  private mlxProgress: Pick<MlxEngineStatus, 'step' | 'percent'> = {}
 
   constructor(
     private readonly folder: () => EngineFolder | null,
     private readonly installed: () => Promise<HostModel[]>,
     /** Its settings, cache and log. */
-    private readonly workDir: () => string
+    private readonly workDir: () => string,
+    /** Whether MLX can run on this computer: a Mac with an Apple chip on macOS 15 or later. */
+    private readonly mlxHere: () => boolean = mlxRunsHere
   ) {}
 
   /** Whether it is up now, so asking it costs no wait for a start. */
@@ -379,11 +419,12 @@ export class LemonadeProcess {
     }
   }
 
-  /** Whether MLX is here, on its way, or still to add; undefined where it cannot run. */
+  /** Whether MLX is here, on its way, or still to add; undefined where it cannot run. Where it can, it is
+   *  always offered: with no engine folder yet, adding MLX downloads that first. */
   get mlx(): MlxEngineStatus | undefined {
-    if (!mlxRunsHere() || !this.folder()) return undefined
-    if (this.addingMlx) return { state: 'installing' }
-    return { state: this.hasMlx() ? 'installed' : 'missing' }
+    if (!this.mlxHere()) return undefined
+    if (this.addingMlx) return { state: 'installing', ...this.mlxProgress }
+    return { state: this.folder() && this.hasMlx() ? 'installed' : 'missing' }
   }
 
   private hasMlx(): boolean {
@@ -391,19 +432,42 @@ export class LemonadeProcess {
     return fs.existsSync(mark)
   }
 
-  /** Installs MLX because a person asked. Asking again while it runs waits for the same install. */
-  addMlx(): Promise<MlxEngineStatus | undefined> {
+  /** Installs MLX because a person asked: the engine folder from the engine store when there is none yet
+   *  (`getEngine`), then MLX itself. `onChange` hears each step of progress. Asking again while it runs
+   *  waits for the same install. */
+  addMlx(
+    getEngine: (percent: (done: number) => void) => Promise<void> = async () => {},
+    onChange: () => void = () => {}
+  ): Promise<MlxEngineStatus | undefined> {
     if (this.mlx?.state === 'missing') {
-      this.addingMlx = this.ensure()
+      const progress = (step: 'engine' | 'mlx') => (percent: number) => {
+        this.mlxProgress = { step, percent: Math.max(0, Math.min(100, Math.round(percent))) }
+        onChange()
+      }
+      this.mlxProgress = { step: this.folder() ? 'mlx' : 'engine', percent: 0 }
+      // Started on the next turn, so the status already reads "installing" when the first progress arrives.
+      this.addingMlx = Promise.resolve()
+        .then(() => (this.folder() ? undefined : getEngine(progress('engine'))))
+        .then(() => {
+          if (!this.folder()) throw new Error('The MLX engine did not download.')
+          this.failure = null
+          progress('mlx')(0)
+          return this.ensure()
+        })
         .then((host) => {
           if (!host) throw new Error(this.notRunningBecause)
-          return installMlx(host, () => this.hasMlx())
+          return installMlx(host, () => this.hasMlx(), progress('mlx'))
         })
         .then<MlxEngineStatus, MlxEngineStatus>(
           () => ({ state: 'installed' }),
           (error: Error) => ({ state: 'missing', error: error.message })
         )
-        .finally(() => (this.addingMlx = null))
+        .finally(() => {
+          this.addingMlx = null
+          this.mlxProgress = {}
+          onChange()
+        })
+      onChange()
     }
     return this.addingMlx ?? Promise.resolve(this.mlx)
   }
@@ -418,10 +482,10 @@ export class LemonadeProcess {
       }
       this.modelsReadAt = Date.now()
       const models = JSON.stringify(
-        lemonadeModels(
-          [...folder.models, ...(await this.installed())],
-          [...Object.keys(extraEngines(folder)), ...(mlxRunsHere() ? ['mlx'] : [])]
-        ),
+        lemonadeModels(servedBy(folder, [...folder.models, ...(await this.installed())]), [
+          ...Object.keys(extraEngines(folder)),
+          ...(this.mlxHere() ? ['mlx'] : [])
+        ]),
         null,
         2
       )

@@ -843,7 +843,13 @@ const offGridApi = {
   },
   mlxEngine: {
     status: (): Promise<MlxEngineStatus | undefined> => ipcRenderer.invoke('mlx-engine:status'),
-    install: (): Promise<MlxEngineStatus | undefined> => ipcRenderer.invoke('mlx-engine:install')
+    install: (): Promise<MlxEngineStatus | undefined> => ipcRenderer.invoke('mlx-engine:install'),
+    onChanged: (callback: (status: MlxEngineStatus | undefined) => void): (() => void) => {
+      const subscription = (_event: unknown, status: MlxEngineStatus | undefined): void =>
+        callback(status)
+      ipcRenderer.on('mlx-engine:changed', subscription)
+      return unsubscribe('mlx-engine:changed', subscription)
+    }
   },
   systemHealth: (): Promise<SystemHealthContract> => ipcRenderer.invoke('system:health'),
   setupRecommendation: (mode?: string) => ipcRenderer.invoke('setup:recommendation', mode),

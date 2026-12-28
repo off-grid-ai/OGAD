@@ -18,8 +18,27 @@ function installError(body: string): string | undefined {
   return undefined
 }
 
-/** Installs MLX through the running API; `installed` says whether it is really there afterwards. */
-export async function installMlx(host: LemonadeHost, installed: () => boolean): Promise<void> {
+/** The last percent in a piece of the API's progress stream ({"percent": 40} lines). */
+export function installPercent(text: string): number | undefined {
+  let percent: number | undefined
+  for (const line of text.split('\n')) {
+    try {
+      const said = (JSON.parse(line.replace(/^data: ?/, '')) as { percent?: unknown }).percent
+      if (typeof said === 'number' && Number.isFinite(said)) percent = said
+    } catch {
+      // Not every line is JSON.
+    }
+  }
+  return percent
+}
+
+/** Installs MLX through the running API; `installed` says whether it is really there afterwards, and
+ *  `progress` hears each percent the API reports. */
+export async function installMlx(
+  host: LemonadeHost,
+  installed: () => boolean,
+  progress: (percent: number) => void = () => {}
+): Promise<void> {
   const post = async (route: string, body: object): Promise<Response> =>
     fetch(host.url + route, {
       method: 'POST',
@@ -34,7 +53,20 @@ export async function installMlx(host: LemonadeHost, installed: () => boolean): 
     if (!allowed.ok) throw new Error('The engine would not start the download.')
     // Streamed: a plain reply comes only at the end, and a slow download would outlast the wait for it.
     const reply = await post('/api/v1/install', { recipe: 'mlx', backend: 'metal', stream: true })
-    said = await reply.text()
+    said = ''
+    const decoder = new TextDecoder()
+    let line = ''
+    const reader = reply.body?.getReader()
+    for (let next = await reader?.read(); next && !next.done; next = await reader?.read()) {
+      const text = decoder.decode(next.value, { stream: true })
+      said += text
+      // Only whole lines: a JSON line split across two chunks is read once it ends.
+      const lines = (line + text).split('\n')
+      line = lines.pop() ?? ''
+      const percent = installPercent(lines.join('\n'))
+      if (percent !== undefined) progress(percent)
+    }
+    said += decoder.decode()
   } finally {
     await mayFetch(false)
   }

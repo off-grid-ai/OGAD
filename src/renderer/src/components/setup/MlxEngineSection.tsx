@@ -1,22 +1,32 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle, CircleNotch, DownloadSimple } from '@phosphor-icons/react'
 import { LiveStatus, SettingRow } from '@offgrid/operator-ui/operator/presence'
+import { TextShimmer } from '@offgrid/operator-ui/operator/text-shimmer'
 import type { MlxEngineStatus } from '../../../../shared/engine-updates'
 import { IconTip } from '../IconTip'
 import { Button } from '../ui/button'
 
 const LABELS: Record<MlxEngineStatus['state'], string> = {
-  missing: 'Install MLX',
-  installing: 'Installing MLX...',
-  installed: 'MLX is installed'
+  missing: 'Add MLX',
+  installing: 'Adding MLX...',
+  installed: 'MLX is ready'
+}
+
+/** The engine folder (about 11 MB) and MLX's own Python environment (about 530 MB). */
+const SIZE = 'about 540 MB'
+
+/** What the install is doing now, with how far it is. */
+function progressText({ step, percent }: MlxEngineStatus): string {
+  const done = percent === undefined ? '' : ` ${percent}%`
+  return step === 'engine' ? `Downloading the MLX engine...${done}` : `Installing MLX...${done}`
 }
 const ICONS = { missing: DownloadSimple, installing: CircleNotch, installed: CheckCircle }
 
-/** Adds MLX, which runs chat models saved in Apple's MLX format. Shown only where it can run. */
+/** Adds MLX, which runs chat models saved in Apple's MLX format. Shown on every Mac it can run on. */
 export function MlxEngineSection(): React.ReactElement | null {
   const [status, setStatus] = useState<MlxEngineStatus>()
   const install = (): void => {
-    setStatus({ state: 'installing' })
+    setStatus((now) => (now?.state === 'installing' ? now : { state: 'installing' }))
     void window.api.mlxEngine
       .install()
       .then(setStatus)
@@ -34,6 +44,7 @@ export function MlxEngineSection(): React.ReactElement | null {
         if (now?.state === 'installing') install()
       })
       .catch(() => {})
+    return mlx?.onChanged((now) => now && setStatus(now))
   }, [])
 
   if (!status) return null
@@ -43,7 +54,7 @@ export function MlxEngineSection(): React.ReactElement | null {
     <div className="mt-4 border-t border-neutral-800 pt-4">
       <SettingRow
         title="MLX models"
-        description="Runs chat models saved in Apple's MLX format from your models folder. Takes about 530 MB."
+        description={`Runs chat models saved in Apple's MLX format from your models folder. Takes ${SIZE}.`}
         className="py-0"
         toggle={
           <IconTip label={LABELS[state]}>
@@ -60,6 +71,11 @@ export function MlxEngineSection(): React.ReactElement | null {
           </IconTip>
         }
       />
+      {state === 'installing' ? (
+        <p role="status" aria-busy="true" className="mt-2 text-xs text-neutral-500">
+          <TextShimmer as="span">{progressText(status)}</TextShimmer>
+        </p>
+      ) : null}
       {error ? <LiveStatus className="mt-2 text-xs text-red-400">{error}</LiveStatus> : null}
     </div>
   )

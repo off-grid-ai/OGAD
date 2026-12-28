@@ -78,7 +78,7 @@ import {
   startPerformancePack
 } from './performance-pack'
 import { engineUpdater } from './engine-updates-service'
-import type { MlxEngineStatus } from '../shared/engine-updates'
+import { MLX_ENGINE_ID, type MlxEngineStatus } from '../shared/engine-updates'
 import { storeAllowsDownloadedEngines, storeDistribution } from './store-distribution'
 import { notifyRagConversationChanged } from './rag-conversation-events'
 import { keepTaskResultsLast } from './tasks/task-result-chat'
@@ -295,7 +295,13 @@ export function setupIPC(): void {
   const mlx = async (add: boolean): Promise<MlxEngineStatus | undefined> => {
     if (!storeAllowsDownloadedEngines(storeDistribution())) return undefined
     const { engineApi } = await import('./model-server/engine-api')
-    return add ? engineApi.addMlx() : engineApi.mlx
+    if (!add) return engineApi.mlx
+    // The Mac's MLX engine folder is on demand: adding MLX downloads it from the engine store first.
+    const changed = (): void =>
+      BrowserWindow.getAllWindows().forEach((window) =>
+        window.webContents.send('mlx-engine:changed', engineApi.mlx)
+      )
+    return engineApi.addMlx((percent) => engineUpdater.add(MLX_ENGINE_ID, percent), changed)
   }
   ipcMain.handle('mlx-engine:status', () => mlx(false))
   ipcMain.handle('mlx-engine:install', () => mlx(true))

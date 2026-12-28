@@ -10,6 +10,8 @@ import {
   LemonadeProcess,
   type HostModel,
   lemonadeChatOptions,
+  lemonadeConfig,
+  servedBy,
   startsOnThisSystem
 } from '../lemonade-process'
 
@@ -267,4 +269,111 @@ describe("the app's chat settings on Lemonade", () => {
     expect(llamacpp_args).toContain('--cache-type-k q8_0')
     expect(llamacpp_args).not.toContain('draft')
   })
+})
+
+describe("a Mac's MLX engine folder", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lemonade-mlx-'))
+  const folderAt = (name: string, json: object): string => {
+    const at = path.join(dir, name)
+    fs.mkdirSync(at, { recursive: true })
+    fs.writeFileSync(path.join(at, 'engine.json'), JSON.stringify(json))
+    return at
+  }
+  let running: LemonadeProcess | undefined
+  afterEach(() => running?.stop())
+
+  it('serves only the engines it names, on its chip', () => {
+    const at = folderAt('mac', { serves: ['mlx'], chip: 'metal', models: [] })
+    expect(engineFolder(at)).toMatchObject({ dir: at, backend: 'metal', only: ['mlx'] })
+  })
+
+  it('is no folder at all without its chip, or with nothing to serve', () => {
+    expect(engineFolder(folderAt('no-chip', { serves: ['mlx'] }))).toBeNull()
+    expect(engineFolder(folderAt('nothing', { serves: [], chip: 'metal' }))).toBeNull()
+  })
+
+  it("leaves every GGUF to the app's own llama.cpp and tells Lemonade of MLX models alone", () => {
+    const folder = engineFolder(folderAt('mac', { serves: ['mlx'], chip: 'metal' }))!
+    const models: HostModel[] = [
+      { id: 'org/chat', kind: 'text', files: [file('chat-Q4.gguf')] },
+      { id: 'qwen-mlx', kind: 'text', files: [file('qwen-mlx')], recipe: 'mlx' },
+      { id: 'phone.litertlm', kind: 'text', files: [file('phone.litertlm')], recipe: 'litert' }
+    ]
+    expect(servedBy(folder, models).map(({ id }) => id)).toEqual(['qwen-mlx'])
+    const every = engineFolder(folderAt('linux', { backend: 'vulkan' }))!
+    expect(servedBy(every, models)).toHaveLength(3)
+  })
+
+  it('starts no llama.cpp, image or speech engine of its own', () => {
+    const folder = engineFolder(folderAt('mac', { serves: ['mlx'], chip: 'metal' }))!
+    const config = lemonadeConfig(folder, 'metal', 13_620)
+    expect(config).not.toHaveProperty('llamacpp')
+    expect(config).not.toHaveProperty('sdcpp')
+    expect(config).not.toHaveProperty('whispercpp')
+    expect(config).toMatchObject({ offline: true, no_fetch_executables: true })
+  })
+
+  it('offers MLX on a Mac that can run it before the folder is there, and nowhere else', () => {
+    running = new LemonadeProcess(
+      () => null,
+      async () => [],
+      () => dir,
+      () => true
+    )
+    expect(running.mlx).toEqual({ state: 'missing' })
+    const elsewhere = new LemonadeProcess(
+      () => null,
+      async () => [],
+      () => dir,
+      () => false
+    )
+    expect(elsewhere.mlx).toBeUndefined()
+  })
+
+  it('downloads the folder first, saying how far it is, and says why when it does not arrive', async () => {
+    running = new LemonadeProcess(
+      () => null,
+      async () => [],
+      () => dir,
+      () => true
+    )
+    const seen: unknown[] = []
+    const done = await running.addMlx(
+      async (percent) => {
+        percent(40)
+        percent(100)
+      },
+      () => seen.push(running!.mlx)
+    )
+    expect(seen).toContainEqual({ state: 'installing', step: 'engine', percent: 40 })
+    expect(done).toEqual({ state: 'missing', error: 'The MLX engine did not download.' })
+    expect(running.mlx).toEqual({ state: 'missing' })
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'goes on to install MLX once the folder has arrived',
+    async () => {
+      let at: string | null = null
+      running = new LemonadeProcess(
+        () => engineFolder(at),
+        async () => [],
+        () => path.join(dir, 'work'),
+        () => true
+      )
+      const seen: unknown[] = []
+      const done = await running.addMlx(
+        async () => {
+          at = folderAt('arrived', { serves: ['mlx'], chip: 'metal' })
+          fs.writeFileSync(path.join(at, 'lemond'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+        },
+        () => seen.push(running!.mlx)
+      )
+      expect(seen).toContainEqual({ state: 'installing', step: 'mlx', percent: 0 })
+      // This lemond quits at once, so the install stops there, with the reason replies carry.
+      expect(done).toMatchObject({
+        state: 'missing',
+        error: expect.stringContaining('did not start')
+      })
+    }
+  )
 })
