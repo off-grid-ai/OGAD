@@ -92,7 +92,7 @@ import {
   extForMime,
   toDataUrl
 } from './model-server/data-url'
-import { errBody, errMeta, noModelInstalled } from './model-server/errors'
+import { errBody, errBodyFor, errMeta, noModelInstalled } from './model-server/errors'
 import {
   applyKeepLoaded,
   keepLoadedLimiter,
@@ -495,7 +495,7 @@ interface ApiRequest {
   created_at: number
   updated_at: number
   result?: unknown
-  error?: { message: string; type: string }
+  error?: { message: string; type: string; suggested_model?: string }
   progress?: { step: number; total: number }
   controller?: AbortController
 }
@@ -529,12 +529,12 @@ function settle<T>(r: ApiRequest, work: Promise<T>): Promise<T> {
       return result
     },
     (e) => {
-      const { type, message } = errMeta(e)
+      const { type, message, suggested_model } = errMeta(e)
       r.status = 'failed'
       // Image cancellation aborts the controller.
       r.error = r.controller?.signal.aborted
         ? { message: IMAGE_CANCELLED_MESSAGE, type: 'cancelled' }
-        : { message, type }
+        : { message, type, ...(suggested_model ? { suggested_model } : {}) }
       r.updated_at = Date.now()
       throw e
     }
@@ -1140,8 +1140,8 @@ async function serve(
     const result = await settle(r, work(r.controller?.signal ?? gone?.signal))
     syncRespond(result)
   } catch (e) {
-    const { status, type, message } = errMeta(e)
-    json(res, status, errBody(message, type))
+    const failure = errMeta(e)
+    json(res, failure.status, errBodyFor(failure))
   } finally {
     res.off('close', cancelDisconnectedImage)
   }
@@ -1426,7 +1426,7 @@ async function handleSpecialistChat(
     activity.finish(undefined, error)
     if (!res.headersSent && !res.destroyed) {
       const failure = errMeta(error)
-      json(res, failure.status, errBody(failure.message, failure.type))
+      json(res, failure.status, errBodyFor(failure))
     }
   }
   return true
@@ -1575,7 +1575,7 @@ async function handleChat(
     if (await handleSpecialistChat(req, res, rid, body)) return
   } catch (error) {
     const failure = errMeta(error)
-    json(res, failure.status, errBody(failure.message, failure.type))
+    json(res, failure.status, errBodyFor(failure))
     return
   }
   if (typeof body.model === 'string' && keepLoadedServes(body.model))
@@ -1749,7 +1749,7 @@ async function handleChat(
     .catch((error) => {
       if (!res.writableEnded && !res.destroyed) {
         const failure = errMeta(error)
-        json(res, failure.status, errBody(failure.message, failure.type))
+        json(res, failure.status, errBodyFor(failure))
       }
     })
 }
@@ -1992,7 +1992,7 @@ async function admitTeamRequest(
     if (error instanceof LimiterFullError) sendLimiterFull(res, error)
     else {
       const failure = errMeta(error)
-      json(res, failure.status, errBody(failure.message, failure.type))
+      json(res, failure.status, errBodyFor(failure))
     }
     return null
   } finally {
@@ -2040,7 +2040,7 @@ async function handleTeamChat(
       }
     } catch (error) {
       const failure = errMeta(error)
-      json(res, failure.status, errBody(failure.message, failure.type))
+      json(res, failure.status, errBodyFor(failure))
       return
     }
     reportFallbackModel(res, early, requested)
@@ -2660,7 +2660,7 @@ async function streamTeamSpeech(
   } catch (error) {
     if (!stream.started && !res.destroyed) {
       const failure = errMeta(error)
-      json(res, failure.status, errBody(failure.message, failure.type))
+      json(res, failure.status, errBodyFor(failure))
     } else res.destroy()
   } finally {
     res.off('close', leave)

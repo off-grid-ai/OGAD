@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { errBody, errMeta, noModelInstalled } from '../errors'
+import { errBody, errBodyFor, errMeta, noModelInstalled } from '../errors'
 
 describe('errBody', () => {
   it('defaults the type to invalid_request_error', () => {
@@ -81,5 +81,24 @@ describe('errMeta with a carried type', () => {
       type: 'model_not_installed',
       message: 'none yet'
     })
+  })
+})
+
+describe('errBodyFor', () => {
+  it('gives a thrown no-model error the same body as the chat 409, suggested model included', () => {
+    const missing = noModelInstalled('image', 'offgrid-ai/dreamshaper-xl-v2-turbo-GGUF')
+    const thrown = Object.assign(new Error(missing.body.error.message), {
+      status: missing.status,
+      type: missing.body.error.type,
+      suggested_model: missing.body.error.suggested_model
+    })
+    const meta = errMeta(thrown)
+    expect(meta.status).toBe(409)
+    expect(errBodyFor(meta)).toEqual(missing.body)
+  })
+
+  it('adds no suggested_model when the error carries none', () => {
+    const body = errBodyFor(errMeta(Object.assign(new Error('busy'), { status: 503 })))
+    expect(body).toEqual({ error: { message: 'busy', type: 'server_error' } })
   })
 })
