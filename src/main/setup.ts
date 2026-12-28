@@ -26,7 +26,6 @@ import {
   setActiveModel,
   setActiveModalChoice,
   desktopCatalog,
-  isAppOnlyModel,
   displayModelName,
   recordDownloadProgress,
   remainingModelDownloadBytes
@@ -41,13 +40,8 @@ import type {
 } from '../shared/ipc-contracts'
 import type { RecMode } from './models/setup-types'
 import { getNativeHelperHealth } from './native-helper-health'
-import {
-  normalizeMode,
-  recommendBudgetFraction,
-  baselineExtras,
-  totalDownloadGb,
-  fitMessage
-} from './models/setup-logic'
+import { recommendChatModel, settingsMode } from './chat-recommendation'
+import { baselineExtras, totalDownloadGb, fitMessage } from './models/setup-logic'
 
 export type ComponentStatus = SystemHealthComponentStatusContract
 export type HealthComponent = SystemHealthComponentContract
@@ -224,47 +218,7 @@ export async function getSystemHealth(): Promise<SystemHealth> {
  *  allows; falls back to text, then to a safe small default. */
 export type { RecMode } from './models/setup-types'
 
-/** Read performanceMode from settings, normalized to a RecMode (defaults balanced). */
-function settingsMode(): RecMode {
-  try {
-    return normalizeMode((llm.getSettings() as { performanceMode?: string }).performanceMode)
-  } catch {
-    return 'balanced'
-  }
-}
-
-export async function recommendChatModel(
-  modeOverride?: RecMode
-): Promise<{ id: string; name: string } | null> {
-  const { recommendForRam, pickModelsForDevice, pickForMode, toPickCandidate } =
-    await import('@offgrid/models')
-  const CATALOG = await desktopCatalog()
-  const gb = ramGb()
-  const mode: RecMode = modeOverride ?? settingsMode()
-  // The same Fast, Balanced and Best the Models screen shows, from the recommended catalog (the
-  // shared catalog and catalog/models.json): Conservative takes Fast, Extreme takes Best.
-  const pool = CATALOG.filter(
-    (m) =>
-      (m.kind === 'text' || m.kind === 'vision') &&
-      !m.quantOf &&
-      m.availability !== 'coming_soon' &&
-      !isAppOnlyModel(m.id)
-  )
-  const picks = pickModelsForDevice(
-    pool.map((m) => toPickCandidate(m, totalBytes(m as never))),
-    gb
-  )
-  const picked = pool.find((m) => m.id === pickForMode(picks, mode))
-  if (picked) return { id: picked.id, name: picked.name }
-  // A machine too small for any pick still gets the smallest chat model that fits.
-  const { chooseChatModel, recommendedParamCeiling } = await import('./model-sizing')
-  const maxParams = Math.min(recommendForRam(gb).maxParams, recommendedParamCeiling(gb, mode))
-  const pick = chooseChatModel(pool as never, gb, maxParams, recommendBudgetFraction(mode)) as {
-    id: string
-    name: string
-  } | null
-  return pick ? { id: pick.id, name: pick.name } : null
-}
+export { recommendChatModel } from './chat-recommendation'
 
 export interface FitEstimate {
   level: 'ok' | 'tight' | 'risky'

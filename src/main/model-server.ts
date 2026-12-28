@@ -1087,7 +1087,8 @@ async function prepareChatBody(
 /** The catalog model this computer would be offered first, for a client that has none yet. */
 async function suggestedModel(kind: 'chat' | 'image' | 'transcription'): Promise<string | null> {
   try {
-    if (kind === 'chat') return (await (await import('./setup')).recommendChatModel())?.id ?? null
+    if (kind === 'chat')
+      return (await (await import('./chat-recommendation')).recommendChatModel())?.id ?? null
     const { getCatalog } = await import('./models-manager')
     if (kind === 'transcription') {
       const catalog = (await getCatalog()).models as { id: string; kind: string }[]
