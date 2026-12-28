@@ -43,6 +43,7 @@ import { authorizeBearer } from './mcp-auth-logic'
 import { GATEWAY_HEALTH_COMPUTER_ID } from '@offgrid/sync'
 import type { GatewayApiKeyContract, GatewayApiKeySettingsContract } from '../shared/ipc-contracts'
 import { getActiveTranscription } from './transcription/select'
+import { NoTranscriptionModelError } from './transcription/types'
 import { transcriptionRequestOptions } from './model-server/transcription-request'
 import * as tts from './tts'
 import {
@@ -1084,10 +1085,15 @@ async function prepareChatBody(
 }
 
 /** The catalog model this computer would be offered first, for a client that has none yet. */
-async function suggestedModel(kind: 'chat' | 'image'): Promise<string | null> {
+async function suggestedModel(kind: 'chat' | 'image' | 'transcription'): Promise<string | null> {
   try {
     if (kind === 'chat') return (await (await import('./setup')).recommendChatModel())?.id ?? null
     const { getCatalog } = await import('./models-manager')
+    if (kind === 'transcription') {
+      const catalog = (await getCatalog()).models as { id: string; kind: string }[]
+      const speech = catalog.filter((model) => model.kind === 'transcription')
+      return (speech.find((model) => /whisper/i.test(model.id)) ?? speech[0])?.id ?? null
+    }
     const { recommendedImageModelId } = await import('@offgrid/models')
     const models = (await getCatalog()).models as { id: string; kind: string; tags?: string[] }[]
     return recommendedImageModelId(
@@ -2512,6 +2518,15 @@ async function handleTranscription(
         onLane ?? (await getActiveTranscription().transcribe({ path: tmp }, options))
       ).text.trim()
       return { text }
+    } catch (error) {
+      // Like chat and image: no model is a 409 that names the one to download, not a 500.
+      if (!(error instanceof NoTranscriptionModelError)) throw error
+      const missing = noModelInstalled('transcription', await suggestedModel('transcription'))
+      throw Object.assign(new Error(missing.body.error.message), {
+        status: missing.status,
+        type: missing.body.error.type,
+        suggested_model: missing.body.error.suggested_model
+      })
     } finally {
       fs.promises.unlink(tmp).catch(() => {})
     }

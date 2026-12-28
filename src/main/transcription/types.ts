@@ -44,3 +44,11 @@ export interface TranscriptionService {
   /** Transcribe an audio (or A/V) file at `input.path` to text. */
   transcribe(input: { path: string }, opts?: TranscribeOptions): Promise<Transcript>
 }
+
+/** No speech-to-text model is on this computer: the gateway answers it as "download one first". */
+export class NoTranscriptionModelError extends Error {
+  constructor() {
+    super('No transcription model found - download Whisper from Models first.')
+    this.name = 'NoTranscriptionModelError'
+  }
+}

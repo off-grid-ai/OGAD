@@ -9,6 +9,7 @@ import { decodeToWavArgs, DECODE_TIMEOUT_MS } from './ffmpeg-decode'
 import { wavHasSpeech } from './silence-gate'
 import { runNativeTranscriptionProcess } from './native-process'
 import type { TranscriptionService, Transcript, TranscribeOptions } from './types'
+import { NoTranscriptionModelError } from './types'
 import { ffmpegBin, whisperModel } from './whisper-cli'
 import { whisperServer, type WhisperServerService } from './whisper-server'
 
@@ -37,8 +38,7 @@ export class WhisperServerTranscription implements TranscriptionService {
             ? opts.model
             : whisperModel()
         log.update({ model: model ?? undefined, backend: 'Unknown' })
-        if (!model)
-          throw new Error('No transcription model found - download Whisper from Models first.')
+        if (!model) throw new NoTranscriptionModelError()
 
         let wav = input.path
         let tmp: string | null = null

@@ -20,6 +20,7 @@ import { catalogEngine } from './classify'
 import { decodeToWavArgs, DECODE_TIMEOUT_MS } from './ffmpeg-decode'
 import { wavHasSpeech } from './silence-gate'
 import type { TranscriptionService, Transcript, TranscribeOptions, Seg } from './types'
+import { NoTranscriptionModelError } from './types'
 import { runNativeTranscriptionProcess } from './native-process'
 import { HINDI_SCRIPT_RECOVERY_MESSAGE } from '../../shared/transcription-recovery'
 import { findWhisperBinary, findWhisperBinaries, whisperRuntimeLibraryEnv } from './whisper-runtime'
@@ -201,13 +202,13 @@ class WhisperCliTranscription implements TranscriptionService {
       },
       async (log) => {
         await log.inputFile(input.path)
+        // No model first: downloading one is the step that fixes it, whatever else is missing.
+        const model = resolveModel(opts.model)
+        log.update({ model: model ?? undefined, backend: 'Unknown' })
+        if (!model) throw new NoTranscriptionModelError()
         const binaries = await findWhisperBinaries('whisper-cli')
         if (binaries.length === 0)
           throw new Error('Transcription runtime (whisper) is not installed.')
-        const model = resolveModel(opts.model)
-        log.update({ model: model ?? undefined, backend: 'Unknown' })
-        if (!model)
-          throw new Error('No transcription model found — download Whisper from Models first.')
 
         const language = opts.language ?? 'auto'
         const suppress = opts.suppressNonSpeech !== false

@@ -60,7 +60,7 @@ export function errBodyFor(meta: { type: string; message: string; suggested_mode
 
 /** What a client gets when it asks for something this computer has no model for yet. */
 export function noModelInstalled(
-  kind: 'chat' | 'image',
+  kind: 'chat' | 'image' | 'transcription',
   suggestion: string | null
 ): {
   status: 409

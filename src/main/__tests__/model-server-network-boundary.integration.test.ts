@@ -192,4 +192,21 @@ describe('model gateway network boundary', () => {
 
     expect(response.status).toBe(403)
   })
+
+  it('answers speech-to-text with no model as a 409 that names the Whisper to download', async () => {
+    await waitForLoopbackGateway()
+    const form = new FormData()
+    form.append('file', new Blob([Buffer.alloc(3_200)], { type: 'audio/wav' }), 'clip.wav')
+    const response = await fetch(`http://127.0.0.1:${gatewayPort}/v1/audio/transcriptions`, {
+      method: 'POST',
+      body: form
+    })
+    const body = (await response.json()) as {
+      error: { type: string; message: string; suggested_model?: string }
+    }
+    expect(response.status).toBe(409)
+    expect(body.error.type).toBe('model_not_installed')
+    expect(body.error.suggested_model).toMatch(/whisper/i)
+    expect(body.error.message).toContain('No transcription model is installed')
+  })
 })
