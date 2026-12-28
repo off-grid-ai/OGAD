@@ -1,0 +1,8 @@
+{
+  "comment": "A Mac's MLX engine folder (scripts/stage-mac-mlx-engine.mjs): lemond from our Lemonade fork at this commit, serving MLX models only. build-mac-mlx-engine.yml builds, signs and checks it; it publishes on demand to apps at or above minApp.",
+  "lemonade": {
+    "repo": "off-grid-ai/lemonade",
+    "ref": "340547d69ea8cc0cb3ab45bd6b85a348f456b425"
+  },
+  "minApp": "0.0.66"
+}
