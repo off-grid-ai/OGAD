@@ -89,6 +89,15 @@ jobs:
           "$RUNNER_TEMP/staged/ogai-metal/engine/lemond" --version
       # What the app does when a person adds MLX: start lemond as the app does, let it fetch, install MLX,
       # then chat with an MLX model from the models folder.
+      # The signed folder as a run artifact, so a build can be tried on a Mac before anything is published.
+      - name: Pack the signed folder
+        run: tar -czf "$RUNNER_TEMP/ogai-metal.tar.gz" -C "$RUNNER_TEMP/staged" ogai-metal
+      - name: Keep the signed folder
+        uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4
+        with:
+          name: ogai-metal
+          path: ${{ runner.temp }}/ogai-metal.tar.gz
+          retention-days: 7
       - name: Install MLX and chat on an MLX model
         run: node scripts/check-mac-mlx-engine.mjs "$RUNNER_TEMP/staged/ogai-metal/engine" "$MLX_MODEL" "$RUNNER_TEMP/check"
       - name: Show the lemond log
