@@ -43,6 +43,13 @@ runs:
         rm -rf ../executorch-speech
         mkdir ../executorch-speech
         tar -xf "$RUNNER_TEMP/speech-runtime.tar" -C ../executorch-speech
+    # Submodules check out without their LFS files: upstream Phonemis (vendor/phonemis, and again
+    # inside vendor/react-native-executorch) has spent its LFS budget, and the build reads none of
+    # its LFS files (our Phonemis fork keeps the models it needs as plain files).
+    - name: Skip LFS files while the submodules check out
+      if: ${{ steps.speech_cache.outputs.cache-hit != 'true' }}
+      shell: bash
+      run: echo "GIT_LFS_SKIP_SMUDGE=1" >> "$GITHUB_ENV"
     - name: Check out the private Desktop speech runtime
       if: ${{ steps.speech_cache.outputs.cache-hit != 'true' }}
       uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -52,9 +59,20 @@ runs:
         ref: ${{ inputs.speech-ref }}
         path: _executorch_speech
         fetch-depth: 1 # one commit, and depth 1 for every submodule
-        lfs: true # Mac releases bundle the default English voices for offline first use.
+        lfs: false
         submodules: recursive
         persist-credentials: false
+    # Mac releases bundle the default English voices for offline first use: those are LFS files of
+    # executorch-speech itself, pulled here at its top level only.
+    - name: Pull the speech runtime's own LFS voices
+      if: ${{ steps.speech_cache.outputs.cache-hit != 'true' }}
+      shell: bash
+      env:
+        TOKEN: ${{ inputs.token }}
+      run: |
+        echo "GIT_LFS_SKIP_SMUDGE=0" >> "$GITHUB_ENV"
+        auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+        GIT_LFS_SKIP_SMUDGE=0 git -C _executorch_speech -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" lfs pull
     # The build runs ExecuTorch's code generators with the Kev runtime's Python (torchgen, YAML,
     # Jinja). Nothing in the checkout carries that runtime any more, so the pinned pack is fetched
     # and hash-checked here, outside the workspace.
