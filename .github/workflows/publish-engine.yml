@@ -139,9 +139,12 @@ jobs:
           echo "$(pin "archives['linux-native'].sha256")  $RUNNER_TEMP/linux.tar.gz" | sha256sum -c -
           mkdir -p build/linux-bin
           tar -xzf "$RUNNER_TEMP/linux.tar.gz" -C build/linux-bin --no-same-owner
+          node scripts/stage-llama-engine.mjs --platform linux --ref "$(pin llama.ref)" --out "$RUNNER_TEMP/llama-cuda"
+          # The native archive no longer carries the CUDA runtime (it ships in the pack); the CUDA
+          # image and voice engines are checked against the same pinned runtime the chat engine stages.
+          cp -a "$RUNNER_TEMP/llama-cuda/cuda-runtime" build/linux-bin/cuda-runtime
           bash scripts/build-image-cuda-linux.sh
           bash scripts/build-voice-linux.sh
-          node scripts/stage-llama-engine.mjs --platform linux --ref "$(pin llama.ref)" --out "$RUNNER_TEMP/llama-cuda"
           for engine in llama-cuda; do
             dir="build/linux-bin"; [ "$engine" = llama-cuda ] && dir="$RUNNER_TEMP/llama-cuda"
             deps="$(LD_LIBRARY_PATH="$dir/$engine:$dir/cuda-runtime:build/linux-bin/cuda-runtime" ldd "$dir/$engine/llama-server")"
