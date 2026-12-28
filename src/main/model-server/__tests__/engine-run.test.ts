@@ -786,7 +786,11 @@ async function lemonade(
         ]
       },
       '/api/v1/images/generations': { data: [{ b64_json: 'AA==' }] },
-      '/api/v1/audio/transcriptions': { text: 'hello' },
+      '/api/v1/audio/transcriptions': {
+        text: 'hello',
+        language: 'en',
+        segments: [{ start: 0, end: 1, text: 'hello' }]
+      },
       '/api/v1/videos': { id: 'job-1', status: 'queued' },
       '/api/v1/videos/job-1': { id: 'job-1', status: polls++ < 4 ? 'running' : 'completed' }
     }
@@ -1140,6 +1144,34 @@ describe('POST /v1/run on Lemonade', () => {
     expect(json).toMatchObject({ text: 'hello', ran_on: { device: 'vulkan' } })
     expect(seen[0]?.type).toMatch(/^multipart\/form-data; boundary=/)
     expect(seen[0]?.body).toContain('RIFF-audio')
+  })
+
+  it('asks Whisper for the whole transcript and answers in the format the caller asked for', async () => {
+    const audio = Buffer.from('RIFF-audio').toString('base64')
+    // json and text make Whisper skip timestamps and drop words across its 30 s windows.
+    const plain = await run({ type: 'stt', model: 'whispercpp', input: { audio } })
+    expect(plain.seen[0]?.body).toMatch(/name="response_format"\r\n\r\nverbose_json\r\n/)
+    expect(Object.keys(plain.json).sort()).toEqual(['ran_on', 'text'])
+    expect(plain.json.text).toBe('hello')
+
+    const text = await run({
+      type: 'stt',
+      model: 'whispercpp',
+      input: { audio, response_format: 'text' }
+    })
+    expect(text.seen[0]?.body).toMatch(/name="response_format"\r\n\r\nverbose_json\r\n/)
+    expect(text.json.headers).toMatchObject({
+      'content-type': 'text/plain; charset=utf-8',
+      'x-ogai-ran-device': 'vulkan'
+    })
+
+    // A caller that asked for segments gets Lemonade's own reply.
+    const verbose = await run({
+      type: 'stt',
+      model: 'whispercpp',
+      input: { audio, response_format: 'verbose_json' }
+    })
+    expect(verbose.json).toMatchObject({ text: 'hello', segments: [{ text: 'hello' }] })
   })
 
   it('speaks, and says on the headers which chip made the audio', async () => {

@@ -27,7 +27,8 @@ export function whisperOnEngineApi(work: WhisperWork): Promise<string> {
       const bytes = await fs.promises.readFile(wavPath, { signal })
       form.append('file', new Blob([bytes], { type: 'audio/wav' }), path.basename(wavPath))
       form.append('model', model)
-      form.append('response_format', 'json')
+      // json (and text) make Whisper skip timestamps, and it then drops words that cross a 30 s window.
+      form.append('response_format', 'verbose_json')
       if (language && language !== 'auto') form.append('language', language)
       if (prompt) form.append('prompt', prompt.slice(0, 800))
       const packed = new Response(form)

@@ -92,6 +92,20 @@ export interface LemonadeBody {
   route?: string
   /** What the app itself changed, added to a successful JSON reply. */
   notes?: Record<string, unknown>
+  /** A transcription asked of Lemonade as verbose_json: the reply the caller asked for instead. */
+  sttReply?: 'json' | 'text'
+}
+
+/** Lemonade's Whisper skips timestamps for json and text and then drops words that cross its 30 s
+ *  windows, so a transcription is always asked as verbose_json and answered in the asked format. */
+export function wholeTranscriptFormat(asked: unknown): {
+  response_format?: string
+  sttReply?: 'json' | 'text'
+} {
+  if (asked === undefined || asked === null || asked === '' || asked === 'json')
+    return { response_format: 'verbose_json', sttReply: 'json' }
+  if (asked === 'text') return { response_format: 'verbose_json', sttReply: 'text' }
+  return {}
 }
 
 /** Lemonade answers a video with a job; wait for it, then return the finished job with a link to the clip. */
@@ -403,6 +417,14 @@ export async function runOnLemonade(
   // Whisper puts each segment on its own line; our own reply is one line.
   if (type === 'stt' && typeof body.text === 'string')
     body.text = body.text.replace(/\s+/g, ' ').trim()
+  if (upstream.ok && type === 'stt' && request.sttReply && typeof body.text === 'string') {
+    log?.finish(loggedReply({ text: body.text }))
+    if (request.sttReply === 'text') {
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', ...ranHeaders(ranOn) })
+      res.end(body.text)
+    } else send(res, 200, { text: body.text, ran_on: ranOn })
+    return undefined
+  }
   log?.finish(loggedReply(body), upstream.ok ? undefined : new Error(`HTTP ${upstream.status}`))
   send(res, upstream.status, { ...body, ...(upstream.ok ? request.notes : {}), ran_on: ranOn })
   return undefined

@@ -49,6 +49,7 @@ import {
   sendLemonadeVideo,
   type LemonadeBody,
   type LemonadeHost,
+  wholeTranscriptFormat,
   type NotDone
 } from './lemonade-host'
 import { pinAllows, pinMissed, pinOf, type EnginePin } from './engine-pin'
@@ -604,10 +605,16 @@ async function lemonadeBody(
       revised = { revised_prompt: payload.prompt }
     }
   }
+  const whole = type === 'stt' ? wholeTranscriptFormat(payload.response_format) : {}
+  if (whole.response_format) payload.response_format = whole.response_format
   const form = type === 'stt' ? multipartBody(payload) : undefined
   if (typeof form === 'string') return refused(400, form)
   return form
-    ? { body: new Uint8Array(form.body), contentType: form.contentType }
+    ? {
+        body: new Uint8Array(form.body),
+        contentType: form.contentType,
+        ...(whole.sttReply ? { sttReply: whole.sttReply } : {})
+      }
     : {
         body: JSON.stringify({
           ...payload,
