@@ -3434,7 +3434,17 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
                   return json(res, 400, { error: 'fileName must be a non-empty string' })
                 // The model manager resolves the selected weights and their companion files.
                 // Kick off async; clients poll /v1/models/pull/status?id=.
-                void mm.downloadModel(String(id), undefined, fileName)
+                // A finished pull is usable at once when it is the first model of its kind.
+                void mm
+                  .downloadModel(String(id), undefined, fileName)
+                  .then(async (result) => {
+                    if (!result.success) return
+                    const { activateIfFirstOfItsKind } = await import('./model-activation-request')
+                    await activateIfFirstOfItsKind(String(id))
+                  })
+                  .catch((error: unknown) => {
+                    console.warn('[gateway] activating the pulled model failed', error)
+                  })
                 return json(res, 202, {
                   status: 'started',
                   id,

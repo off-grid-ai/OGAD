@@ -477,6 +477,31 @@ describe('active model persistence', () => {
     }
   })
 
+  it('makes a pulled model active when it is the first of its kind, and only then', async () => {
+    // The API said "download one, then send this again": the pull alone has to make that work.
+    const packs = CATALOG.filter(
+      (entry) => entry.kind === 'image' && entry.availability !== 'coming_soon'
+    ).slice(0, 2)
+    const [first, second] = packs
+    if (!first || !second) throw new Error('Model catalog needs two installable image models')
+    const at = (name: string): string => path.join(dataDir, 'models', name)
+    const { activateIfFirstOfItsKind } = await import('../../model-activation-request')
+    try {
+      for (const file of first.files) fs.writeFileSync(at(file.name), Buffer.alloc(2_048, 1))
+      await activateIfFirstOfItsKind(first.id)
+      expect(await manager.getActiveModelIds()).toContain(first.id)
+
+      for (const file of second.files) fs.writeFileSync(at(file.name), Buffer.alloc(2_048, 1))
+      await activateIfFirstOfItsKind(second.id)
+      const active = await manager.getActiveModelIds()
+      expect(active).toContain(first.id)
+      expect(active).not.toContain(second.id)
+    } finally {
+      for (const file of [...first.files, ...second.files])
+        fs.rmSync(at(file.name), { force: true })
+    }
+  })
+
   it('shows a Computer Use model active only in the role Tasks gives it', async () => {
     // Review finding: the Models screens marked an old pick active while Tasks ran another model.
     const fixture = activeSelectionFixtures.find(({ kind }) => kind === 'computer_use')
