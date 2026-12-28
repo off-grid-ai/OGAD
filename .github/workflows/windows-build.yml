@@ -327,10 +327,13 @@ jobs:
           OFFGRID_FORCE_CORE: ${{ env.HAS_PRO_TOKEN == 'true' && '0' || '1' }}
         run: npm run build:linux
 
-      - name: Verify packaged Kev runtime
+      # Kev's CUDA Python runtime ships in the NVIDIA performance pack, not the installer
+      # (electron-builder.yml leaves kev-runtime out). Check the built copy the pack takes.
+      - name: Verify Kev launcher and runtime
         run: |
           test -f dist/linux-unpacked/resources/bin/kev-local-server.py
-          dist/linux-unpacked/resources/bin/kev-runtime/python/bin/python3 -c 'import kev, torch, uvicorn; assert torch.version.cuda'
+          test ! -e dist/linux-unpacked/resources/bin/kev-runtime
+          build/linux-bin/kev-runtime/python/bin/python3 -c 'import kev, torch, uvicorn; assert torch.version.cuda'
       - name: Verify Linux package inputs
         shell: bash
         run: |
