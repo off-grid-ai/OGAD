@@ -1528,6 +1528,10 @@ async function engineRunDeps(): Promise<EngineRunDeps> {
     npuWait: async (model) => (await import('./npu-warm')).npuWait(model),
     lemonade: await lemonadeHost(),
     lemonadeDown: engineApi.down,
+    // MLX is only on Apple chips: elsewhere no model has an MLX form to choose.
+    ...(process.platform === 'darwin' && process.arch === 'arm64'
+      ? { mlxChoice: await (await import('./model-server/mlx-twins')).mlxChoiceFor(lemonadeHost) }
+      : {}),
     speechInput: tts.kokoroCoreInput,
     prepareChat: async (chat, model) => {
       await prepareChatBody(chat, () => modelThinkingDialect(model))

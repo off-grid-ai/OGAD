@@ -1,0 +1,143 @@
+// The router's view of chat models installed both as a GGUF and as an MLX folder, and the measure that decides
+// which engine runs them here (mlx-choice.ts holds the rules).
+import fs from 'node:fs'
+import path from 'node:path'
+import { app } from 'electron'
+import { llm } from '../llm'
+import {
+  ggufShape,
+  MLX_CHECKS,
+  MlxChoices,
+  mlxShape,
+  type EngineMeasure,
+  type InstalledForms,
+  type ModelShape
+} from './mlx-choice'
+import { readGgufHeaderValues } from '../models/gguf-metadata'
+import { extraEngineModels } from './lemonade-process'
+import type { LemonadeHost } from './lemonade-host'
+
+/** Shapes read once per file and its modification time: the router asks on every request. */
+const shapes = new Map<string, ModelShape | null>()
+function cachedShape(file: string, read: () => ModelShape | null): ModelShape | null {
+  let key: string
+  try {
+    key = `${file}:${fs.statSync(file).mtimeMs}`
+  } catch {
+    return null
+  }
+  if (!shapes.has(key)) shapes.set(key, read())
+  return shapes.get(key) ?? null
+}
+
+/** The installed chat models in both forms. */
+async function installedForms(): Promise<InstalledForms> {
+  const { getTransferableModel, listInstalled } = await import('../models-manager')
+  const models = await Promise.all((await listInstalled()).map((id) => getTransferableModel(id)))
+  const gguf = models.flatMap((model) => {
+    if (!model || (model.kind !== 'text' && model.kind !== 'vision')) return []
+    const main = model.files.find(
+      (file) => file.name.endsWith('.gguf') && !/mmproj/i.test(file.name)
+    )
+    if (!main) return []
+    return [
+      {
+        id: model.id,
+        shape: cachedShape(main.path, () => ggufShape(readGgufHeaderValues(main.path, fs)))
+      }
+    ]
+  })
+  const mlx = extraEngineModels(llm.getModelsDir())
+    .filter(({ recipe }) => recipe === 'mlx')
+    .map(({ id, files }) => {
+      const folder = files[0]!.path
+      return { id, shape: cachedShape(path.join(folder, 'config.json'), () => mlxShape(folder)) }
+    })
+  return { gguf, mlx }
+}
+
+/** A short piece for the writing speed, after the checks. */
+const SPEED_PROMPT = 'Write four sentences about the sea.'
+const SPEED_TOKENS = 128
+
+/** One chat, the way both engines take it: no thinking, the same answer every time. */
+async function chatOnce(
+  url: string,
+  key: string | undefined,
+  model: string,
+  question: string,
+  maxTokens: number
+): Promise<{ text: string; tokens: number; seconds: number }> {
+  const started = performance.now()
+  const reply = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      ...(key ? { authorization: `Bearer ${key}` } : {})
+    },
+    body: JSON.stringify({
+      model,
+      messages: [{ role: 'user', content: question }],
+      max_tokens: maxTokens,
+      temperature: 0,
+      chat_template_kwargs: { enable_thinking: false }
+    })
+  })
+  const body = (await reply.json()) as {
+    choices?: { message?: { content?: string; reasoning_content?: string } }[]
+    usage?: { completion_tokens?: number }
+    error?: { message?: string }
+  }
+  if (!reply.ok) throw new Error(body.error?.message ?? `HTTP ${reply.status}`)
+  const message = body.choices?.[0]?.message
+  return {
+    text: `${message?.reasoning_content ?? ''} ${message?.content ?? ''}`,
+    tokens: body.usage?.completion_tokens ?? 0,
+    seconds: (performance.now() - started) / 1000
+  }
+}
+
+/** Runs the checks on one engine. llama.cpp is measured only on the model it has loaded, so nothing reloads. */
+async function measureOn(
+  engine: 'mlx' | 'llamacpp',
+  model: string,
+  host: () => Promise<LemonadeHost | undefined>
+): Promise<EngineMeasure> {
+  let url: string
+  let key: string | undefined
+  if (engine === 'mlx') {
+    const api = await host()
+    if (!api) throw new Error('The engine API is not running.')
+    url = `${api.url}/api/v1/chat/completions`
+    key = api.key
+  } else {
+    if (llm.activeModelInfo()?.id !== model)
+      throw new Error(`${model} is not the loaded chat model.`)
+    url = `http://127.0.0.1:${llm.getPort()}/v1/chat/completions`
+  }
+  const right: boolean[] = []
+  for (const { question, answer } of MLX_CHECKS)
+    right.push(answer.test((await chatOnce(url, key, model, question, 64)).text))
+  const speed = await chatOnce(url, key, model, SPEED_PROMPT, SPEED_TOKENS)
+  return { right, tokensPerSecond: speed.seconds > 0 ? speed.tokens / speed.seconds : 0 }
+}
+
+let choices: MlxChoices | undefined
+/** The installed forms, read again at most this often: the router asks on every request. */
+const FORMS_FRESH_MS = 10_000
+let forms: { at: number; read: Promise<InstalledForms> } | undefined
+
+/** Which engine runs this chat model here, when it is installed in both forms. */
+export async function mlxChoiceFor(
+  host: () => Promise<LemonadeHost | undefined>
+): Promise<(model: string) => ReturnType<MlxChoices['choice']>> {
+  choices ??= new MlxChoices(
+    path.join(app.getPath('userData'), 'mlx-choices.json'),
+    (engine, model) => measureOn(engine, model, host)
+  )
+  if (!forms || Date.now() - forms.at > FORMS_FRESH_MS)
+    forms = { at: Date.now(), read: installedForms() }
+  const now = await forms.read
+  const known = choices
+  return (model) => known.choice(model, now)
+}

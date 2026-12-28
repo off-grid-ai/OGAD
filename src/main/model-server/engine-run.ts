@@ -37,6 +37,7 @@ import {
   isDesktopEngineType as isDesktopType,
   reportedDevice,
   engineRanOn,
+  hostedEngine,
   type EngineRanOn,
   unsizedModel,
   type DesktopEngineType as DesktopType
@@ -54,6 +55,7 @@ import {
 } from './lemonade-host'
 import { pinAllows, pinMissed, pinOf, type EnginePin } from './engine-pin'
 import type { EngineApiDown } from './lemonade-process'
+import type { MlxChoice } from './mlx-choice'
 import type { EnginesReport } from '../../shared/engines-report'
 
 /** The model in every format this machine's engines read for the type: search is ONNX here, GGUF on Lemonade. */
@@ -130,6 +132,8 @@ export interface EngineRunDeps {
   /** Why a chat model cannot run on the Intel NPU yet (its first compile is running, or failed), starting that
    *  compile; undefined when the NPU has it compiled. */
   npuWait?: (model: string) => Promise<string | undefined>
+  /** A chat model installed both as a GGUF and as an MLX folder, and which of the two runs it here. */
+  mlxChoice?: (model: string) => MlxChoice | undefined
 }
 
 /** This request's engines with the Intel NPU set aside for chat, and why: the GPU answers meanwhile. */
@@ -145,7 +149,12 @@ function npuSetAside(engines: HostEngines, reason: string): HostEngines {
       ...engines.unavailable.filter(
         (pair) => !(pair.runtime === 'llama.cpp' && pair.device === 'intel-npu')
       ),
-      { runtime: 'llama.cpp', device: 'intel-npu', types: ['chat'], reason: { code: 'compiling', detail: reason } }
+      {
+        runtime: 'llama.cpp',
+        device: 'intel-npu',
+        types: ['chat'],
+        reason: { code: 'compiling', detail: reason }
+      }
     ]
   }
 }
@@ -646,7 +655,16 @@ export async function handleRun(
   if (!isDesktopType(type)) {
     return error(res, 400, `Field "type" must be one of: ${ENGINE_TYPES.join(', ')}.`)
   }
-  const parsed = engineRequest(type, body, deps.userPreference(DESKTOP_TYPES[type].modality))
+  const named = engineRequest(type, body, deps.userPreference(DESKTOP_TYPES[type].modality))
+  // A model in both forms runs on MLX where MLX was measured faster with the same answers, and when the
+  // request names the MLX folder; llama.cpp runs its GGUF when MLX cannot.
+  const twin = type === 'chat' ? deps.mlxChoice?.(named.model) : undefined
+  const toMlx =
+    twin &&
+    deps.lemonade?.recipes?.[twin.mlx] === 'mlx' &&
+    !named.engine &&
+    (named.model === twin.mlx || twin.use === 'mlx')
+  const parsed = toMlx ? { ...named, model: twin.mlx } : named
   const recipe = deps.lemonade?.recipes?.[parsed.model]
   const found = await machineEngines(deps, recipe)
   // The NPU compiles a chat model for minutes on its first use; meanwhile the GPU answers and says why.
@@ -659,8 +677,16 @@ export async function handleRun(
   const { api } = found
   // "npu" or "gpu" asks for this machine's chip of that kind, and says why when the work runs elsewhere.
   const { request: asked, family } = readChipFamily(parsed, engines)
-  // A model the API does not carry goes straight to the app's engine, with no failed try first.
-  const request = ownEnginesFirst(asked, own, lemonadeRecipeLeads(recipe) ? api : undefined)
+  // A model the API does not carry goes straight to the app's engine, with no failed try first. An MLX
+  // model goes to the API, which runs MLX, with the app's llama.cpp behind it only when its GGUF is installed.
+  const ownOrder = [...new Set(own.capabilities.map((c) => c.runtime))]
+  const request =
+    recipe === 'mlx' && !asked.engine && !asked.provider?.order?.length
+      ? {
+          ...asked,
+          provider: { ...asked.provider, order: ['lemonade', ...(twin ? ownOrder : [])] }
+        }
+      : ownEnginesFirst(asked, own, lemonadeRecipeLeads(recipe) ? api : undefined)
   const model = request.model
   const plan = planRoute(request, { ...engines, model: desktopModel(type, model, engines) })
   const step = plan.steps[0]
@@ -705,7 +731,8 @@ export async function handleRun(
     if (!next || failed.type === 'safety_refused' || failed.type === 'pro_required') {
       return error(res, failed.status, failed.message, { type: failed.type })
     }
-    moved = { runtime: step.runtime, device: step.device, reason: failed.message }
+    // The engine that failed by name: MLX, for an MLX model Lemonade could not run.
+    moved = { runtime: hostedEngine(step), device: step.device, reason: failed.message }
   }
   if (pinned && type === 'chat') {
     const loaded = reportedDevice(deps.chatBackend())
@@ -756,9 +783,11 @@ export async function handleRun(
     if (typeof built === 'string') return error(res, 400, built)
     inner = innerRequest(ROUTES[type], req, built.body, built.contentType)
   } else {
+    // MLX could not run it: llama.cpp runs the same model's GGUF.
+    const own = moved && twin && model === twin.mlx ? twin.gguf : model
     const payload = {
       ...request.input,
-      ...(model ? { model } : {}),
+      ...(own ? { model: own } : {}),
       ...(typeof body.stream === 'boolean' ? { stream: body.stream } : {})
     }
     inner = innerRequest(

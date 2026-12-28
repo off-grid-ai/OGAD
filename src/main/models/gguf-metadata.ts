@@ -589,3 +589,43 @@ export function readGgufKvShape(
     return null
   }
 }
+
+/**
+ * The header's keys before the tokenizer, each a scalar (a per-layer list is given as its largest value).
+ * Empty when unreadable. Never throws.
+ */
+export function readGgufHeaderValues(
+  p: string,
+  fs: GgufFs,
+  maxBytes = GGUF_METADATA_PREFIX_BYTES
+): Map<string, number | string | boolean> {
+  const values = new Map<string, number | string | boolean>()
+  try {
+    const toRead = Math.min(fs.statSync(p).size, maxBytes)
+    if (toRead <= 0) return values
+    const fd = fs.openSync(p, 'r')
+    const buf = Buffer.alloc(toRead)
+    try {
+      fs.readSync(fd, buf, 0, toRead, 0)
+    } finally {
+      fs.closeSync(fd)
+    }
+    if (buf.subarray(0, 4).toString('ascii') !== 'GGUF') return values
+    const c = new Cursor(buf, 4)
+    if (c.u32() < 2) return values
+    c.u64()
+    const kvCount = c.u64()
+    for (let i = 0; i < kvCount; i++) {
+      const key = c.str()
+      const type = c.u32()
+      if (key.startsWith('tokenizer.')) break
+      const value = type === T.ARRAY ? readNumberArray(c) : readValue(c, type)
+      if (Array.isArray(value)) {
+        if (value.length) values.set(key, Math.max(...value))
+      } else if (value !== undefined) values.set(key, value)
+    }
+  } catch {
+    // A header longer than what was read keeps the keys read so far.
+  }
+  return values
+}

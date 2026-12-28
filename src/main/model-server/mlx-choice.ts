@@ -1,0 +1,163 @@
+// Which engine runs a chat model that is installed twice, as a GGUF for llama.cpp and as an MLX folder: MLX
+// only where it was measured faster on this computer and gave the same answers. Until it is measured, and
+// wherever it loses, llama.cpp runs it.
+import fs from 'node:fs'
+import path from 'node:path'
+
+/** What makes two files the same model whatever their format: its layers and their sizes. */
+export interface ModelShape {
+  layers: number
+  hidden: number
+  ffn: number
+  heads: number
+}
+
+/** A model saved by MLX: its config.json (a model that also sees keeps the text part under text_config). */
+export function mlxShape(folder: string): ModelShape | null {
+  try {
+    const config = JSON.parse(fs.readFileSync(path.join(folder, 'config.json'), 'utf8')) as Record<
+      string,
+      unknown
+    >
+    const text = (config.text_config as Record<string, unknown> | undefined) ?? config
+    // A per-layer list counts as its largest value, as the GGUF side reads it.
+    const one = (value: unknown): unknown =>
+      Array.isArray(value) && value.every((item) => typeof item === 'number')
+        ? Math.max(...(value as number[]))
+        : value
+    const shape = {
+      layers: one(text.num_hidden_layers),
+      hidden: one(text.hidden_size),
+      ffn: one(text.intermediate_size),
+      heads: one(text.num_attention_heads)
+    }
+    return Object.values(shape).every((value) => typeof value === 'number')
+      ? (shape as ModelShape)
+      : null
+  } catch {
+    return null
+  }
+}
+
+/** The same from a GGUF header's <arch>.block_count, embedding_length, feed_forward_length and head_count. */
+export function ggufShape(values: ReadonlyMap<string, unknown>): ModelShape | null {
+  const arch = values.get('general.architecture')
+  if (typeof arch !== 'string') return null
+  const shape = {
+    layers: values.get(`${arch}.block_count`),
+    hidden: values.get(`${arch}.embedding_length`),
+    ffn: values.get(`${arch}.feed_forward_length`),
+    heads: values.get(`${arch}.attention.head_count`)
+  }
+  return Object.values(shape).every((value) => typeof value === 'number')
+    ? (shape as ModelShape)
+    : null
+}
+
+export const sameShape = (a: ModelShape, b: ModelShape): boolean =>
+  a.layers === b.layers && a.hidden === b.hidden && a.ffn === b.ffn && a.heads === b.heads
+
+/** Questions with one right answer each: both engines must get the same ones right. */
+export const MLX_CHECKS: readonly { question: string; answer: RegExp }[] = [
+  { question: 'What is the capital of France? Answer in one word.', answer: /paris/i },
+  { question: 'What is 17 times 23? Answer with the number only.', answer: /391/ },
+  { question: 'Which planet is the largest in our solar system? One word.', answer: /jupiter/i }
+]
+
+/** One engine's run of the checks: which it answered right, and its writing speed. */
+export interface EngineMeasure {
+  right: boolean[]
+  tokensPerSecond: number
+}
+
+/** MLX must write at least this much faster to take a model from llama.cpp: a tie stays where it is. */
+const MLX_MARGIN = 1.05
+
+/** Whether MLX takes this model: the same answers right, and faster. */
+export function mlxWins(mlx: EngineMeasure, llama: EngineMeasure): boolean {
+  const same =
+    mlx.right.length === llama.right.length && mlx.right.every((ok, i) => ok === llama.right[i])
+  return same && mlx.tokensPerSecond > llama.tokensPerSecond * MLX_MARGIN
+}
+
+/** A model installed in both forms, and what the measure found. */
+export interface MlxChoice {
+  gguf: string
+  mlx: string
+  use: 'mlx' | 'llamacpp'
+  measured?: { mlx: EngineMeasure; llamacpp: EngineMeasure; at: number }
+}
+
+/** The installed models as the router needs them: each GGUF chat model's shape, and each MLX folder's. */
+export interface InstalledForms {
+  gguf: readonly { id: string; shape: ModelShape | null }[]
+  mlx: readonly { id: string; shape: ModelShape | null }[]
+}
+
+/** The pair a model belongs to, from either side; undefined when it is installed in one form only. */
+export function twinOf(
+  model: string,
+  forms: InstalledForms
+): { gguf: string; mlx: string } | undefined {
+  const mlx = forms.mlx.find(({ id }) => id === model)
+  const gguf = forms.gguf.find(({ id }) => id === model)
+  const shape = (mlx ?? gguf)?.shape
+  if (!shape) return undefined
+  const other = mlx
+    ? forms.gguf.find((entry) => entry.shape && sameShape(entry.shape, shape))
+    : forms.mlx.find((entry) => entry.shape && sameShape(entry.shape, shape))
+  if (!other) return undefined
+  return mlx ? { gguf: other.id, mlx: mlx.id } : { gguf: gguf!.id, mlx: other.id }
+}
+
+/** The choices measured on this computer, kept in one file; each pair is measured once, in the background. */
+export class MlxChoices {
+  private readonly measuring = new Set<string>()
+
+  constructor(
+    private readonly file: string,
+    /** Runs the checks on one engine with one model. */
+    private readonly measure: (engine: 'mlx' | 'llamacpp', model: string) => Promise<EngineMeasure>
+  ) {}
+
+  private read(): Record<string, MlxChoice> {
+    try {
+      return JSON.parse(fs.readFileSync(this.file, 'utf8')) as Record<string, MlxChoice>
+    } catch {
+      return {}
+    }
+  }
+
+  /** What runs this model now: MLX only once it has won; llama.cpp until then, and a measure starts. */
+  choice(model: string, forms: InstalledForms): MlxChoice | undefined {
+    const pair = twinOf(model, forms)
+    if (!pair) return undefined
+    const key = `${pair.gguf}|${pair.mlx}`
+    const known = this.read()[key]
+    if (known?.measured) return known
+    if (!this.measuring.has(key)) {
+      this.measuring.add(key)
+      void this.run(key, pair).finally(() => this.measuring.delete(key))
+    }
+    return { ...pair, use: 'llamacpp' }
+  }
+
+  /** Measures both engines on the same questions and keeps what it found. A run that fails is tried again later. */
+  async run(key: string, pair: { gguf: string; mlx: string }): Promise<MlxChoice | undefined> {
+    try {
+      const llamacpp = await this.measure('llamacpp', pair.gguf)
+      const mlx = await this.measure('mlx', pair.mlx)
+      const found: MlxChoice = {
+        ...pair,
+        use: mlxWins(mlx, llamacpp) ? 'mlx' : 'llamacpp',
+        measured: { mlx, llamacpp, at: Date.now() }
+      }
+      fs.mkdirSync(path.dirname(this.file), { recursive: true })
+      fs.writeFileSync(this.file, `${JSON.stringify({ ...this.read(), [key]: found }, null, 2)}\n`)
+      return found
+    } catch (error) {
+      console.warn('[mlx-choice] could not measure', key, error)
+      return undefined
+    }
+  }
+}

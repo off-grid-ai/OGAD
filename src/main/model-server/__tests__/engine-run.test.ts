@@ -887,6 +887,94 @@ describe('an MLX model, served by Lemonade', () => {
   })
 })
 
+describe('a chat model installed both as a GGUF and as an MLX folder', () => {
+  const choice = (use: 'mlx' | 'llamacpp') => (model: string) =>
+    model === 'qwen3-4b' || model === 'Qwen3-4B-4bit'
+      ? { gguf: 'qwen3-4b', mlx: 'Qwen3-4B-4bit', use }
+      : undefined
+  const ask = async (
+    model: string,
+    over: Partial<EngineRunDeps>,
+    mlxFails = false
+  ): Promise<{ json: Record<string, unknown>; ranModel?: string }> => {
+    const host = http.createServer(async (req, res) => {
+      for await (const _ of req) void _
+      if (req.url === '/api/v1/chat/completions' && mlxFails) {
+        res.writeHead(500, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ error: { message: 'MLX could not load the model' } }))
+        return
+      }
+      const replies: Record<string, unknown> = {
+        '/api/v1/system-info': {
+          'OS Version': 'macOS 26.5',
+          recipes: { mlx: { backends: { metal: { state: 'installed' } } } }
+        },
+        '/api/v1/health': {
+          all_models_loaded: [
+            { model_name: 'Qwen3-4B-4bit', recipe: 'mlx', ran_on: { device: 'Metal' } }
+          ]
+        },
+        '/api/v1/chat/completions': { choices: [{ message: { content: 'Paris' } }] }
+      }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(replies[req.url ?? ''] ?? {}))
+    })
+    await new Promise<void>((resolve) => host.listen(0, '127.0.0.1', resolve))
+    const url = `http://127.0.0.1:${(host.address() as AddressInfo).port}`
+    const lemonade = { url, ours: { 'Qwen3-4B-4bit': '' }, recipes: { 'Qwen3-4B-4bit': 'mlx' } }
+    let ranModel: string | undefined
+    const chat = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
+      const chunks: Buffer[] = []
+      for await (const chunk of req) chunks.push(chunk as Buffer)
+      ranModel = (JSON.parse(Buffer.concat(chunks).toString('utf8')) as { model?: string }).model
+      await engineHandler('CUDA')(req, res)
+    }
+    const input = { messages: [{ role: 'user', content: 'Capital of France?' }] }
+    try {
+      const base = deps({ lemonade, ...over })
+      const { json } = await call(
+        '/v1/run',
+        { type: 'chat', model, input },
+        { ...base, handlers: { ...base.handlers, chat } }
+      )
+      return { json, ranModel }
+    } finally {
+      host.close()
+    }
+  }
+
+  it('runs on MLX once MLX was measured faster with the same answers, and says so', async () => {
+    const { json, ranModel } = await ask('qwen3-4b', { mlxChoice: choice('mlx') })
+    expect(ranModel).toBeUndefined()
+    expect(json.ran_on).toMatchObject({ runtime: 'mlx', device: 'metal', fallback_from: [] })
+  })
+
+  it("stays on the app's llama.cpp where MLX lost or is not measured yet", async () => {
+    const { json, ranModel } = await ask('qwen3-4b', { mlxChoice: choice('llamacpp') })
+    expect(ranModel).toBe('qwen3-4b')
+    expect(json.ran_on).toMatchObject({ runtime: 'llama.cpp' })
+  })
+
+  it('falls back to llama.cpp on the GGUF when MLX cannot run it, and names MLX as the engine that failed', async () => {
+    const { json, ranModel } = await ask('qwen3-4b', { mlxChoice: choice('mlx') }, true)
+    expect(ranModel).toBe('qwen3-4b')
+    expect(json.ran_on).toMatchObject({
+      runtime: 'llama.cpp',
+      fallback_from: [
+        expect.objectContaining({
+          runtime: 'mlx',
+          reason: expect.stringContaining('MLX could not load')
+        })
+      ]
+    })
+  })
+
+  it('sends a request naming the MLX folder to MLX without asking for the engine', async () => {
+    const { json } = await ask('Qwen3-4B-4bit', {})
+    expect(json.ran_on).toMatchObject({ runtime: 'mlx', device: 'metal' })
+  })
+})
+
 describe('our own API leads where it is measured as good', () => {
   const embed = { type: 'embed', model: 'llamacpp', input: { input: ['harbour'] } }
   const ask = async (
