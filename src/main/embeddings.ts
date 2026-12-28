@@ -184,14 +184,15 @@ class EmbeddingService {
     opts: { model?: string; interactive?: boolean; source?: string } = {}
   ): Promise<number[][]> {
     const vectors = await this.embedOnce(texts, opts)
-    // The CUDA check at launch waits for the search model; once an embedding has run, the model is on
-    // disk, so a check still owed runs now and moves voice and search onto CUDA when it passes.
-    if (process.platform === 'win32' && texts.length) {
-      void import('./onnx-host/onnx-cuda-probe')
-        .then((probe) => (probe.probeOwed() ? probe.probeOnnxCudaAndRestart() : false))
-        .catch((error: unknown) => console.warn('[ONNX] CUDA check failed to run', error))
-    }
+    if (texts.length) this.afterEmbedded?.()
     return vectors
+  }
+
+  /** Runs after each embedding: once one has run, the search model is on disk (see index.ts). */
+  private afterEmbedded: (() => void) | null = null
+
+  onEmbedded(listener: () => void): void {
+    this.afterEmbedded = listener
   }
 
   private async embedOnce(

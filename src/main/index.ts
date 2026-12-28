@@ -890,6 +890,15 @@ app.whenReady().then(async () => {
             await Promise.all([embeddings.restart(), ttsOnnxRuntime.restart()])
           })
           .catch((error: unknown) => console.warn('[ONNX] CUDA check failed to run', error))
+        // The check at launch waits for the search model; once an embedding has run, the model is on
+        // disk, so a check still owed runs now and moves voice and search onto CUDA when it passes.
+        if (process.platform === 'win32') {
+          embeddings.onEmbedded(() => {
+            void import('./onnx-host/onnx-cuda-probe')
+              .then((probe) => (probe.probeOwed() ? probe.probeOnnxCudaAndRestart() : false))
+              .catch((error: unknown) => console.warn('[ONNX] CUDA check failed to run', error))
+          })
+        }
         app.once('will-quit', disposeResumeHealth)
         applyQueueConfig(modalityQueue, readQueueConfig(getSetting))
         // Models stay loaded while they fit live memory; the queue frees only what it must.
