@@ -19,6 +19,12 @@ on:
         type: string
         required: false
         default: ''
+      shared_ref:
+        # The exact shared commit this release builds. A full 40-character sha, no branch and no
+        # fallback, so a release ships the shared code that was checked, not whatever moved since.
+        description: 'shared commit to build: the full 40-character sha'
+        type: string
+        required: true
       artifact_only:
         # Internal demo build: the SAME signed + notarized DMG, but uploaded as a run
         # artifact (repo-scoped, auto-expiring) instead of a published Release. Skips the
@@ -65,6 +71,15 @@ jobs:
       sha: ${{ steps.bump.outputs.sha }}
       channel: ${{ steps.bump.outputs.channel }}
     steps:
+      - name: Check the shared commit is a full sha
+        env:
+          SHARED_REF: ${{ inputs.shared_ref }}
+        run: |
+          if ! printf '%s' "$SHARED_REF" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::shared_ref must be the full 40-character shared commit sha, got '$SHARED_REF'"
+            exit 1
+          fi
+          echo "shared: $SHARED_REF"
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -160,6 +175,7 @@ jobs:
           cross-repo-token: ${{ secrets.CI_CROSS_REPO_TOKEN }}
           ui-token: ${{ secrets.OPERATOR_UI_TOKEN }}
           pro-ref: ${{ steps.pro_source.outputs.ref }}
+          shared-ref: ${{ inputs.shared_ref }}
           pro-token: ${{ secrets.PRO_REPO_TOKEN }}
           speech-ref: ${{ env.SPEECH_REF }}
           speech-binary: 'false'
@@ -516,6 +532,7 @@ jobs:
           cross-repo-token: ${{ secrets.CI_CROSS_REPO_TOKEN }}
           ui-token: ${{ secrets.OPERATOR_UI_TOKEN }}
           pro-ref: ${{ steps.pro_source.outputs.ref }}
+          shared-ref: ${{ inputs.shared_ref }}
           pro-token: ${{ secrets.PRO_REPO_TOKEN }}
           speech-ref: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # ExecuTorch 1.5.1 with Phonemis from our fork; the same commit on every platform
           speech-binary: 'false'
@@ -692,6 +709,7 @@ jobs:
           cross-repo-token: ${{ secrets.CI_CROSS_REPO_TOKEN }}
           ui-token: ${{ secrets.OPERATOR_UI_TOKEN }}
           pro-ref: ${{ steps.pro_source.outputs.ref }}
+          shared-ref: ${{ inputs.shared_ref }}
           pro-token: ${{ secrets.PRO_REPO_TOKEN }}
           speech-ref: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # ExecuTorch 1.5.1 with Phonemis from our fork; the same commit on every platform
           speech-binary: 'false'
