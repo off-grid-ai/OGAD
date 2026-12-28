@@ -31,13 +31,13 @@ export function videoDefaultsHere(weight: string): ReturnType<typeof videoModelD
 export function installedVideoPacks(): Array<{ name: string; pack: VideoModelPack }> {
   const directory = modelsDir()
   try {
-    return fs
-      .readdirSync(directory)
+    const present = fs.readdirSync(directory)
+    return present
       .filter(
         (name) => isSupportedVideoWeight(name) && isVideoWeightAvailableOn(name, process.platform)
       )
       .flatMap((name) => {
-        const names = videoPackFiles(name)!
+        const names = videoPackFiles(name, present)!
         const pack: Record<string, string> = {}
         for (const [role, file] of Object.entries(names)) {
           const owned = resolveExistingOwnedEntry(directory, file)

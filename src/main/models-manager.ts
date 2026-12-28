@@ -1749,9 +1749,10 @@ async function installedVideoFileNames(excludeWeight?: string): Promise<Set<stri
   const { installedVideoPacks } = await import('./generated-videos/status')
   const { videoPackFiles } = await import('@offgrid/models')
   const names = new Set<string>()
+  const present = fs.readdirSync(llm.getModelsDir())
   for (const { name: weight } of installedVideoPacks()) {
     if (weight === excludeWeight) continue
-    const pack = videoPackFiles(weight)
+    const pack = videoPackFiles(weight, present)
     if (pack) Object.values(pack).forEach((name) => names.add(name))
   }
   return names
