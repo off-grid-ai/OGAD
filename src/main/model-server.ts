@@ -2253,6 +2253,9 @@ async function handleRerank(
 // that and fold in the image, speech (TTS), and transcription (STT) models.
 // Each entry carries a non-standard `kind` (chat/vision/image/speech/transcription).
 function fetchUpstreamModels(route = '/v1/models'): Promise<Record<string, unknown>> {
+  // Only this app's own running engine. Until it starts, the port may be another app's (an installed
+  // app beside a copy on a throwaway profile both prefer 8439), and its models are not ours to list.
+  if (!llm.isReady()) return Promise.resolve({})
   return new Promise((resolve) => {
     const r = http.request(
       { hostname: UPSTREAM_HOST, port: upstreamPort(), path: route, method: 'GET' },
