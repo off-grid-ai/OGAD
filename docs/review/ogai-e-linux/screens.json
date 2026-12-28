@@ -1,0 +1,163 @@
+[
+ {
+  "id": "engines",
+  "name": "Settings > Engines",
+  "group": "Engines",
+  "what": "Engines card: a new table of which engine does each job on which chip, and a \"Not used here\" list with the reason.",
+  "file": "screens/v/engines-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "origin/main",
+    "at": "2026-12-28T13:50:00Z",
+    "file": "screens/v/engines-1.jpg",
+    "what": "Before: only the NVIDIA download and engine updates"
+   },
+   {
+    "v": 2,
+    "label": "feature/ogai-e",
+    "at": "2026-12-28T13:55:00Z",
+    "file": "screens/v/engines-2.jpg",
+    "what": "Table added: engine, job, chips; and why the rest are not used. Engines card: a new table of which engine does each job on which chip, and a \"Not used here\" list with the reason."
+   }
+  ]
+ },
+ {
+  "id": "engines-why-not",
+  "name": "Engines: why the rest are not used",
+  "group": "Engines",
+  "what": "The \"Not used here\" detail under the table, plus the engine versions line, on Linux without the NVIDIA download.",
+  "file": "screens/v/engines-why-not-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "origin/main",
+    "at": "2026-12-28T13:50:00Z",
+    "file": "screens/v/engines-why-not-1.jpg",
+    "what": "Before: no reasons shown"
+   },
+   {
+    "v": 2,
+    "label": "feature/ogai-e",
+    "at": "2026-12-28T13:55:00Z",
+    "file": "screens/v/engines-why-not-2.jpg",
+    "what": "Each unused chip names its reason; Metal, Neural Engine and DirectML stay hidden on Linux; no MLX section on Linux. The \"Not used here\" detail under the table, plus the engine versions line, on Linux without the NVIDIA download."
+   }
+  ]
+ },
+ {
+  "id": "speculation-menu",
+  "name": "Speculative decoding menu",
+  "group": "Speculation",
+  "what": "Settings > Model settings > Text > Performance. Qwen 3.5 2B active, Qwen 3.5 0.8B installed.",
+  "file": "screens/v/speculation-menu-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "origin/main",
+    "at": "2026-12-28T13:50:00Z",
+    "file": "screens/v/speculation-menu-1.jpg",
+    "what": "Before: Draft model and DFlash greyed with no reason"
+   },
+   {
+    "v": 2,
+    "label": "feature/ogai-e",
+    "at": "2026-12-28T13:55:00Z",
+    "file": "screens/v/speculation-menu-2.jpg",
+    "what": "Draft model enabled; DFlash renamed Draft head, with the reason it is off. Settings > Model settings > Text > Performance. Qwen 3.5 2B active, Qwen 3.5 0.8B installed."
+   }
+  ]
+ },
+ {
+  "id": "speculation-draft",
+  "name": "Draft model picker",
+  "group": "Speculation",
+  "what": "Speculative decoding set to Draft model: the picker lists every installed model that shares the active model's vocabulary.",
+  "file": "screens/v/speculation-draft-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "origin/main",
+    "at": "2026-12-28T13:50:00Z",
+    "file": "screens/v/speculation-draft-1.jpg",
+    "what": "Before: Draft model could not be chosen"
+   },
+   {
+    "v": 2,
+    "label": "feature/ogai-e",
+    "at": "2026-12-28T13:55:00Z",
+    "file": "screens/v/speculation-draft-2.jpg",
+    "what": "Lists Qwen 3.5 0.8B as a draft for Qwen 3.5 2B. Speculative decoding set to Draft model: the picker lists every installed model that shares the active model's vocabulary."
+   }
+  ]
+ },
+ {
+  "id": "models-cant-run",
+  "name": "Models: made for a different engine",
+  "group": "Models",
+  "what": "A test GGUF with a tensor type the bundled engine does not know (type 144), in an added folder.",
+  "file": "screens/v/models-cant-run-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "origin/main",
+    "at": "2026-12-28T13:50:00Z",
+    "file": "screens/v/models-cant-run-1.jpg",
+    "what": "Before: listed as a normal model"
+   },
+   {
+    "v": 2,
+    "label": "feature/ogai-e",
+    "at": "2026-12-28T13:55:00Z",
+    "file": "screens/v/models-cant-run-2.jpg",
+    "what": "\"Can't run here\" chip; reason on hover. A test GGUF with a tensor type the bundled engine does not know (type 144), in an added folder."
+   }
+  ]
+ },
+ {
+  "id": "models-cant-run-use",
+  "name": "Models: choosing a model that can't run",
+  "group": "Models",
+  "what": "Pressing Use on the test model.",
+  "file": "screens/v/models-cant-run-use-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "origin/main",
+    "at": "2026-12-28T13:50:00Z",
+    "file": "screens/v/models-cant-run-use-1.jpg",
+    "what": "Before: it became Active with no warning"
+   },
+   {
+    "v": 2,
+    "label": "feature/ogai-e",
+    "at": "2026-12-28T13:55:00Z",
+    "file": "screens/v/models-cant-run-use-2.jpg",
+    "what": "Switch refused, with the reason; the old model stays active. Pressing Use on the test model."
+   }
+  ]
+ },
+ {
+  "id": "search-backends",
+  "name": "Search embeddings backend",
+  "group": "Search",
+  "what": "Settings > Model settings > Tools, bottom: the search backend picker on Linux. The new Snapdragon NPU label shows only on Windows on Snapdragon, so Linux is unchanged.",
+  "file": "screens/v/search-backends-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "origin/main",
+    "at": "2026-12-28T13:50:00Z",
+    "file": "screens/v/search-backends-1.jpg",
+    "what": "origin/main"
+   },
+   {
+    "v": 2,
+    "label": "feature/ogai-e",
+    "at": "2026-12-28T13:55:00Z",
+    "file": "screens/v/search-backends-2.jpg",
+    "what": "Same choices on Linux (Auto, CUDA, WebGPU, CPU); Snapdragon NPU is Windows-only. Settings > Model settings > Tools, bottom: the search backend picker on Linux. The new Snapdragon NPU label shows only on Windows on Snapdragon, so Linux is unchanged."
+   }
+  ]
+ }
+]
