@@ -2,16 +2,16 @@
   "schemaVersion": 1,
   "llama": {
     "repo": "ggml-org/llama.cpp",
-    "ref": "b13729",
+    "ref": "b13743",
     "sha256": {
-      "linux-cuda": "9051915e45dde7258272131c896548670a91446954d74317fa64336bec9398f5",
-      "linux-cudart": "59f4ef4c65378beeb4264d16f1bbadff3fd0d22da1a475bf94ea3128a044acf2",
-      "linux-vulkan": "5d42555c3cb8ca9094cde56b158dd30bad2e4f192a163d0b479c6bb621465817",
-      "linux-cpu": "13beb4f4e63e957da0488131eaf19358097f2870ecb690e42eac845575c65d9e",
-      "win-cuda": "26377c007dbbbff7406965080f86945ebed141435567a11467a517468c1f29f3",
+      "linux-cuda": "95aa2f07fdb2ab57d247a3a2ad332eac46641ca3086de7f46fa29affca98ba64",
+      "linux-cudart": "6c9bdc8e7b8c5762ff87bb9c38e1339f2b738bf9bc0e4d0fb148f96d76a3bda5",
+      "linux-vulkan": "929b4917d61332509a75db79504aefc7c58236b98175dd94a73fba5a7385df0b",
+      "linux-cpu": "910db3430bca5f117d9e559f05e361923911def07921426b2fb33f7c6d02b568",
+      "win-cuda": "11530fcf1ced1c991fa627b16ab8610b7f0ea3397de97006119a53535f707716",
       "win-cudart": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
-      "win-vulkan": "7d44fb73f38344cdcf69d92e1617586d34074e32ac7ec53c9c27d924f772edb2",
-      "win-cpu": "3b6294cce190079e62d8d331557991d0ce88108451f1d34b4b187679eb6e1f4a"
+      "win-vulkan": "d6c64cfcc83d06215347d721d76b2ed865e4ae248b09117bb2a3a469b7450832",
+      "win-cpu": "d354478ffd7e390a97d56469e6d039cb6a3f83fee4152f612cd6c8afb0f153cb"
     },
     "minApp": "0.0.63"
   },
@@ -30,12 +30,12 @@
   },
   "sd": {
     "repo": "leejet/stable-diffusion.cpp",
-    "ref": "master-1127-79dc7ca",
-    "commit": "79dc7ca9074d79419a46380cdb95a4524db9b74c",
+    "ref": "master-1352-400a530",
+    "commit": "400a53052b71177602590abfb33f8a39829d7d0a",
     "sha256": {
-      "win-cuda": "984b6e22803df7cf8ddff968c6e7abbb026b06f326e1d00471b484e59f891f2b",
-      "win-vulkan": "cc504eabda2001367ab21d752b27da60a884e7c5c61f84d79e006b5ea4e5dc9f",
-      "win-cpu": "345d3ab72eec70c23f29cd3414a4403f8ee4d706811cd04b92e3b3ac9c75edbb"
+      "win-cuda": "5418d1f04722f90dcbe6355371769899b677ada42e02af088ad62c6f86093b54",
+      "win-vulkan": "8deed846e8ca3d3aff009f64bbde37b23719b9484e8fd091382640bfecce694a",
+      "win-cpu": "3e33a8c40f7527dcf2a9e0942f44df200529badc1ba7e747c3bc023dcd7e4be0"
     }
   },
   "whisper": {
@@ -74,17 +74,17 @@
     }
   },
   "mlx": {
-    "version": "0.32.4",
+    "version": "0.32.5",
     "wheels": {
       "mlx": {
-        "name": "mlx-0.32.4-cp312-cp312-macosx_14_0_arm64.whl",
-        "url": "https://files.pythonhosted.org/packages/69/b0/e726ce51e1b445e4ed08c2d0e036a01c7532f4d1a856328da546a6f883bd/mlx-0.32.4-cp312-cp312-macosx_14_0_arm64.whl",
-        "sha256": "ff1d7be54758ea3a875b8fe54eff13bed17ad9566505e301f5d7851bf869680f"
+        "name": "mlx-0.32.5-cp312-cp312-macosx_14_0_arm64.whl",
+        "url": "https://files.pythonhosted.org/packages/e1/54/f82a1fe2a82f105ab97233963a2070b40210cc6e7ffad840fcb70befa1b5/mlx-0.32.5-cp312-cp312-macosx_14_0_arm64.whl",
+        "sha256": "d3564cd8286642ce93d74f7a303899c15a45705278766a09c34fa155da4489c4"
       },
       "mlx-metal": {
-        "name": "mlx_metal-0.32.4-py3-none-macosx_14_0_arm64.whl",
-        "url": "https://files.pythonhosted.org/packages/77/24/7e5b7ed5d28abacab4577c7a8dd1fca6e9058504f5f95ae4333c09420e2e/mlx_metal-0.32.4-py3-none-macosx_14_0_arm64.whl",
-        "sha256": "8019b2db622599267d66cc168b2f0dbf5af929790a6c3b3913e00eabc42a7947"
+        "name": "mlx_metal-0.32.5-py3-none-macosx_14_0_arm64.whl",
+        "url": "https://files.pythonhosted.org/packages/82/9f/de0f97f5f59cef6335c5a22ce9f262da0f1743f70e7ab080286f5fb3bdee/mlx_metal-0.32.5-py3-none-macosx_14_0_arm64.whl",
+        "sha256": "c662c3543b9c5da2cbe121269cdf099d14447a48dac2d4d3e96965df3629c787"
       }
     }
   },
