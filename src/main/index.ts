@@ -184,6 +184,10 @@ async function createWindow(): Promise<void> {
   // The renderer has already loaded and painted by now either way, which is all Playwright drives.
   mainWindow.on('ready-to-show', () => {
     if (windowPresentation.showWindow) mainWindow.show()
+    // Saved data that would not open was kept aside at start-up: say so, and offer it back.
+    void import('./database-recovery-dialog').then(({ showDatabaseRecovery }) =>
+      showDatabaseRecovery(mainWindow)
+    )
   })
 
   const rendererTarget =
