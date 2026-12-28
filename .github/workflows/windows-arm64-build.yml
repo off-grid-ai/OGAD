@@ -85,7 +85,7 @@ jobs:
           pro-token: ${{ secrets.PRO_REPO_TOKEN }}
           branch: ${{ inputs.build_ref || github.ref_name }}
           shared-ref: ${{ inputs.shared_ref }}
-          speech-ref: d005e3509e6f608bb4e70abbe9f089120a08e973
+          speech-ref: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16
           speech-binary: 'false'
           python-version: '3.12'
           save-caches: 'false'

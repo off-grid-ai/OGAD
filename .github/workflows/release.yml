@@ -125,7 +125,7 @@ jobs:
     runs-on: macos-15 # Standard arm64 runner; matches the pinned native payload.
     env:
       MACOSX_DEPLOYMENT_TARGET: '13.0'
-      SPEECH_REF: d005e3509e6f608bb4e70abbe9f089120a08e973 # ExecuTorch 1.5.1; the same commit on every platform
+      SPEECH_REF: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # ExecuTorch 1.5.1 with Phonemis from our fork; the same commit on every platform
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -510,7 +510,7 @@ jobs:
           ui-token: ${{ secrets.OPERATOR_UI_TOKEN }}
           pro-ref: ${{ steps.pro_source.outputs.ref }}
           pro-token: ${{ secrets.PRO_REPO_TOKEN }}
-          speech-ref: d005e3509e6f608bb4e70abbe9f089120a08e973 # ExecuTorch 1.5.1; the same commit on every platform
+          speech-ref: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # ExecuTorch 1.5.1 with Phonemis from our fork; the same commit on every platform
           speech-binary: 'false'
           python-version: '3.12'
           save-caches: 'false'
@@ -686,7 +686,7 @@ jobs:
           ui-token: ${{ secrets.OPERATOR_UI_TOKEN }}
           pro-ref: ${{ steps.pro_source.outputs.ref }}
           pro-token: ${{ secrets.PRO_REPO_TOKEN }}
-          speech-ref: d005e3509e6f608bb4e70abbe9f089120a08e973 # ExecuTorch 1.5.1; the same commit on every platform
+          speech-ref: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # ExecuTorch 1.5.1 with Phonemis from our fork; the same commit on every platform
           speech-binary: 'false'
           python-version: '3.12'
           save-caches: 'false'
