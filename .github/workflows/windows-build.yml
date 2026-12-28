@@ -346,14 +346,18 @@ jobs:
             if grep -q 'not found' "$RUNNER_TEMP/$variant-ldd.txt"; then exit 1; fi
             LD_LIBRARY_PATH="$(dirname "$engine")" "$engine" --version
           done
-          for variant in llama-cuda; do
-            test -x "dist/linux-unpacked/resources/bin/$variant/llama-server"
-            test -f "dist/linux-unpacked/resources/bin/$variant/libggml-cuda.so"
+          # The CUDA engines ship in the NVIDIA performance pack, not the installer
+          # (electron-builder.yml leaves them out). Check the built copies the pack takes.
+          for folder in llama-cuda cuda-runtime whisper-cuda sd-cuda kev-runtime onnx-cuda; do
+            test ! -e "dist/linux-unpacked/resources/bin/$folder"
           done
+          test -x build/linux-bin/llama-cuda/llama-server
+          test -f build/linux-bin/llama-cuda/libggml-cuda.so
           for library in libcudart.so.12 libcublas.so.12 libcublasLt.so.12; do
-            test -f "dist/linux-unpacked/resources/bin/cuda-runtime/$library"
+            test -f "build/linux-bin/cuda-runtime/$library"
           done
-          for helper in whisper-cuda/whisper-cli whisper/whisper-cli whisper-cpu/whisper-cli; do
+          test -x build/linux-bin/whisper-cuda/whisper-cli
+          for helper in whisper/whisper-cli whisper-cpu/whisper-cli; do
             test -x "dist/linux-unpacked/resources/bin/$helper"
           done
           test -n "$(find dist -maxdepth 1 -name '*.AppImage' -print -quit)"
@@ -365,11 +369,11 @@ jobs:
           bash scripts/probe-linux-voice.sh dist/linux-unpacked/resources/bin
           node scripts/probe-linux-tts.mjs
 
-      - name: Verify packaged CUDA dependencies
+      - name: Verify NVIDIA pack dependencies
         shell: bash
         run: |
           set -euo pipefail
-          docker run --rm -v "$PWD/dist/linux-unpacked/resources/bin:/engines:ro" ubuntu:24.04 bash -euo pipefail -c '
+          docker run --rm -v "$PWD/build/linux-bin:/engines:ro" ubuntu:24.04 bash -euo pipefail -c '
             for variant in llama-cuda; do
               export LD_LIBRARY_PATH="/engines/$variant:/engines/cuda-runtime"
               dependencies="$(ldd "/engines/$variant/llama-server"; ldd "/engines/$variant/libggml-cuda.so")"
