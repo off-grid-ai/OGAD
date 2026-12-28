@@ -87,7 +87,7 @@ jobs:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           ENGINE_SIGNING_PRIVATE_KEY: ${{ secrets.ENGINE_SIGNING_PRIVATE_KEY }}
-          DRY_RUN: ${{ inputs.publish && '' || '--dry-run' }}
+          DRY_RUN: ${{ !inputs.publish && '--dry-run' || '' }}
         run: |
           node scripts/publish-engine.mjs --platform '${{ matrix.platform }}' --dir "$RUNNER_TEMP/package" \
             --min-app '${{ matrix.minApp }}' ${DRY_RUN:+"$DRY_RUN"}
