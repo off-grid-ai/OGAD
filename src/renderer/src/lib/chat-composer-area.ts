@@ -21,15 +21,32 @@ function measure(): void {
 
 const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
 
+// A box also moves when what sits above it in its container grows (the queue, the project name,
+// image options) while the box keeps its size, so its container is watched too.
+const watched = new Map<HTMLElement, number>()
+function watch(element: HTMLElement): void {
+  watched.set(element, (watched.get(element) ?? 0) + 1)
+  if (watched.get(element) === 1) observer?.observe(element)
+}
+function unwatch(element: HTMLElement): void {
+  const count = (watched.get(element) ?? 1) - 1
+  if (count > 0) return void watched.set(element, count)
+  watched.delete(element)
+  observer?.unobserve(element)
+}
+
 /** Ref for a message box: tracked while it is on the page. */
 export function trackChatComposer(element: HTMLElement | null): (() => void) | undefined {
   if (!element) return undefined
+  const container = element.parentElement
   composers.add(element)
-  observer?.observe(element)
+  watch(element)
+  if (container) watch(container)
   measure()
   return () => {
     composers.delete(element)
-    observer?.unobserve(element)
+    unwatch(element)
+    if (container) unwatch(container)
     measure()
   }
 }
@@ -37,6 +54,8 @@ export function trackChatComposer(element: HTMLElement | null): (() => void) | u
 function subscribe(listener: () => void): () => void {
   if (listeners.size === 0) window.addEventListener('resize', measure)
   listeners.add(listener)
+  // The window may have changed height while nothing listened: start from where the box is now.
+  measure()
   return () => {
     listeners.delete(listener)
     if (listeners.size === 0) window.removeEventListener('resize', measure)
