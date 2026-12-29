@@ -2,6 +2,7 @@
 // NPU starts it and is told why the GPU answers meanwhile, and a chat model downloaded on a machine whose
 // NPU can run it (driver floor met) is compiled in the background, so its first NPU request is warm.
 import { engineCandidates } from './backend-facts'
+import { npuEngineUsable } from './npu-engine-usable'
 import { pickFreePort } from './free-port'
 import { llm } from './llm'
 import { chatModelFilePath, getActiveModel, onModelDownloaded } from './models-manager'
@@ -11,10 +12,7 @@ import { npuCompiler, npuWaitReason, type NpuCompilePriority } from './npu-compi
 const COMPILE_PORT = 39_871
 
 async function npuUsable(): Promise<boolean> {
-  // The OpenVINO build is the NPU's engine (backend-facts.ts names its folder).
-  return (await engineCandidates('llm')).some(
-    (candidate) => candidate.id === 'llama-openvino' && candidate.usable
-  )
+  return npuEngineUsable(await engineCandidates('llm'))
 }
 
 async function compileFor(
@@ -60,4 +58,3 @@ export function prewarmNpuOnDownload(): void {
 export function cancelNpuCompiles(): void {
   npuCompiler.cancel()
 }
-
