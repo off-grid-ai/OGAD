@@ -438,12 +438,11 @@ async function applyHeadlessSpeedSettings(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
+  // Server-only: run the gateway headless (see below). Read once: the unlock wait needs it too.
+  const serverOnly =
+    process.argv.includes('--server-only') || process.env.OFFGRID_SERVER_ONLY === '1'
   // A locked keychain must never look like an empty app: wait for the key before anything opens the DB.
-  await (
-    await import('./database-recovery-dialog')
-  ).waitForDatabaseUnlock({
-    headless: process.argv.includes('--server-only') || process.env.OFFGRID_SERVER_ONLY === '1'
-  })
+  await (await import('./database-recovery-dialog')).waitForDatabaseUnlock({ headless: serverOnly })
   // Engines a crashed or force-quit run left behind still hold GPU memory (a stale 35B chat
   // engine is 30+ GB); reclaim them before this run starts its own.
   try {
@@ -485,8 +484,6 @@ app.whenReady().then(async () => {
   // own — `<app-binary> --server-only` (or OFFGRID_SERVER_ONLY=1) — while still
   // reusing the Electron-built native binaries. First step toward a standalone
   // gateway CLI (see docs/GATEWAY_SPINE.md "externalize later").
-  const serverOnly =
-    process.argv.includes('--server-only') || process.env.OFFGRID_SERVER_ONLY === '1'
   if (serverOnly) {
     startServerOnlyMode()
     return // skip window, tray, IPC, capture, connectors — gateway only
