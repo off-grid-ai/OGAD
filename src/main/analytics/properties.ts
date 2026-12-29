@@ -131,6 +131,21 @@ export function downloadErrorCode(message: string | undefined): string {
   return 'unknown'
 }
 
+/**
+ * The operating system's own code for a failed system call (EADDRINUSE, EACCES ...), lower-cased,
+ * read through the error's causes; null when there is none. Never the message: it holds the address
+ * or path the call was about.
+ */
+export function systemErrorCode(error: unknown): string | null {
+  let current: unknown = error
+  for (let depth = 0; depth < 5 && current; depth += 1) {
+    const code = (current as { code?: unknown }).code
+    if (typeof code === 'string' && /^E[A-Z0-9]{2,20}$/.test(code)) return code.toLowerCase()
+    current = current instanceof Error ? current.cause : undefined
+  }
+  return null
+}
+
 const MODEL_SERVER_CODES: Record<ModelServerFailureKind, GenerationFailureCode> = {
   unavailable: 'engine_unavailable',
   overflow: 'context_exceeded',
