@@ -58,15 +58,35 @@ try {
   /* notes optional */
 }
 // Slack section text caps at 3000 chars; keep well under and never dump a wall.
+// The cut falls between lines, so a link is never cut in half.
 if (notes.length > 2600) {
-  notes = `${notes.slice(0, 2600)}\n…`
+  const lineEnd = notes.lastIndexOf('\n', 2600)
+  notes = `${notes.slice(0, lineEnd > 0 ? lineEnd : 2600)}\n…`
 }
 
 const tag = label ? `  \`${label}\`` : ''
 const header = `:package:  *${releaseMessage.escapeSlackText(product)}*  \`${version || 'release'}\`${tag}`
 const linkLine = releaseUrl ? `<${releaseUrl}|Download / release page>` : ''
+// Release notes are GitHub markdown; Slack mrkdwn is not. Convert, so the post reads clean:
+// headings and **bold** become *bold*, [words](url) becomes <url|words>, version-bump commits go,
+// commit hashes go.
+const toMrkdwn = (md) =>
+  md
+    .split('\n')
+    .filter((line) => !/^- chore: bump version/i.test(line))
+    .map((line) =>
+      line
+        .replace(/^#{1,6}\s+(.*)$/, '*$1*')
+        .replace(/\*\*(.+?)\*\*/g, '*$1*')
+        .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<$2|$1>')
+        .replace(/\s\([0-9a-f]{7,12}\)$/, '')
+        .replace(/^- /, '• ')
+    )
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
 const body = notes
-  ? releaseMessage.escapeSlackText(notes)
+  ? toMrkdwn(releaseMessage.escapeSlackText(notes))
   : '_No release notes generated for this build._'
 
 const blocks = [
