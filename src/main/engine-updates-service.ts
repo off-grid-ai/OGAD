@@ -17,7 +17,7 @@ export const engineUpdater = createEngineUpdater({
   platform: process.platform,
   dataDir,
   appVersion: () => app.getVersion(),
-  shippedLlama: enginePins.llama.ref,
+  shippedLlama: { llama: enginePins.llama.ref, openvino: enginePins.llamaOpenvino.ref },
   enabled: () =>
     storeAllowsDownloadedEngines(storeDistribution()) &&
     getSetting<boolean>(KEEP_ENGINES_UPDATED, true) !== false,

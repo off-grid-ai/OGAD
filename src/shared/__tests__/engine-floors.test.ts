@@ -136,30 +136,42 @@ describe('a store llama.cpp below the one the app ships', () => {
 
   it('is not installed, so the newer engine the app carries keeps running', () => {
     const ids = (shipped?: string): string[] =>
-      enginesToInstall(index, {}, '0.0.66', { nvidia: false }, shipped).map(({ id }) => id)
+      enginesToInstall(index, {}, '0.0.66', { nvidia: false }, shipped ? { llama: shipped } : undefined).map(
+        ({ id }) => id
+      )
     expect(ids('b13741-ogai1')).toEqual(['llama-prism', 'sd'])
     expect(ids('b13700')).toEqual(['llama', 'llama-cpu', 'llama-prism', 'sd'])
     expect(ids()).toEqual(['llama', 'llama-cpu', 'llama-prism', 'sd'])
   })
 
   it('is an older build, or a stock build over our fork whatever its number', () => {
-    expect(downgradesShippedLlama({ id: 'llama-cuda', version: 'b13729' }, 'b13741-ogai1')).toBe(
+    expect(downgradesShippedLlama({ id: 'llama-cuda', version: 'b13729' }, { llama: 'b13741-ogai1' })).toBe(
       true
     )
-    expect(downgradesShippedLlama({ id: 'llama-cuda', version: 'b13741' }, 'b13741-ogai1')).toBe(
+    expect(downgradesShippedLlama({ id: 'llama-cuda', version: 'b13741' }, { llama: 'b13741-ogai1' })).toBe(
       true
     )
-    expect(downgradesShippedLlama({ id: 'llama', version: 'b13743' }, 'b13741-ogai1')).toBe(true)
-    expect(downgradesShippedLlama({ id: 'llama', version: 'b13750-ogai1' }, 'b13741-ogai1')).toBe(
+    expect(downgradesShippedLlama({ id: 'llama', version: 'b13743' }, { llama: 'b13741-ogai1' })).toBe(true)
+    expect(downgradesShippedLlama({ id: 'llama', version: 'b13750-ogai1' }, { llama: 'b13741-ogai1' })).toBe(
       false
     )
-    expect(downgradesShippedLlama({ id: 'llama', version: 'b13741-ogai2' }, 'b13741-ogai1')).toBe(
+    expect(downgradesShippedLlama({ id: 'llama', version: 'b13741-ogai2' }, { llama: 'b13741-ogai1' })).toBe(
       false
     )
-    expect(downgradesShippedLlama({ id: 'llama', version: 'b13750' }, 'b13741')).toBe(false)
+    expect(downgradesShippedLlama({ id: 'llama', version: 'b13750' }, { llama: 'b13741' })).toBe(false)
     expect(
-      downgradesShippedLlama({ id: 'llama-prism', version: 'prism-b12397-30256a2' }, 'b13741-ogai1')
+      downgradesShippedLlama({ id: 'llama-prism', version: 'prism-b12397-30256a2' }, { llama: 'b13741-ogai1' })
     ).toBe(false)
-    expect(downgradesShippedLlama({ id: 'whisper', version: 'b1' }, 'b13741-ogai1')).toBe(false)
+    expect(downgradesShippedLlama({ id: 'whisper', version: 'b1' }, { llama: 'b13741-ogai1' })).toBe(false)
+  })
+
+  it('compares the Intel NPU engine with its own pin, not the fork build', () => {
+    const pins = { llama: 'b13747-ogai1', openvino: 'b13718' }
+    // A newer stock OpenVINO build is an update for the NPU engine, whatever the fork's number.
+    expect(downgradesShippedLlama({ id: 'llama-openvino', version: 'b13730' }, pins)).toBe(false)
+    // An older one than the app ships for the NPU stays out of the way.
+    expect(downgradesShippedLlama({ id: 'llama-openvino', version: 'b13700' }, pins)).toBe(true)
+    // Every other llama engine is still held to the fork build.
+    expect(downgradesShippedLlama({ id: 'llama-cuda', version: 'b13730' }, pins)).toBe(true)
   })
 })

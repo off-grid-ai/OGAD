@@ -10,7 +10,7 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createEngineUpdater, type EngineUpdater } from '../engine-updates'
 import { binRoots, engineBuild, engineFolderDir } from '../runtime-env'
-import type { EngineRelease } from '../../shared/engine-updates'
+import type { EngineRelease, ShippedLlamaPins } from '../../shared/engine-updates'
 import enginePins from '../../../resources/engine-pins.json'
 
 const sha = (data: string | Buffer): string => createHash('sha256').update(data).digest('hex')
@@ -57,7 +57,7 @@ function publish(
   routes.set('/index.json.sig', Buffer.from(sign(null, index, signWith).toString('base64')))
 }
 
-function updater(fileIdleTimeoutMs?: number, shippedLlama?: string): EngineUpdater {
+function updater(fileIdleTimeoutMs?: number, shippedLlama?: ShippedLlamaPins): EngineUpdater {
   return createEngineUpdater({
     platform: 'linux',
     dataDir: () => dataDir,
@@ -151,7 +151,7 @@ describe('engine updates', () => {
     expect((await updater().check()).installed).toEqual({ 'llama-cuda': 'b11551' })
 
     // The app was updated to one that ships a newer llama.cpp: the store's older one stays out of the way.
-    const newer = updater(undefined, 'b13741-ogai1')
+    const newer = updater(undefined, { llama: 'b13741-ogai1' })
     expect(newer.activeRoots()).toEqual([])
     expect((await newer.check()).phase).toBe('up-to-date')
     expect(newer.activeRoots()).toEqual([])
@@ -159,7 +159,7 @@ describe('engine updates', () => {
 
   it('never puts a stock llama.cpp ahead of the fork build the app ships, even a newer one', async () => {
     publish([{ version: 'b13743', server: engineScript('b13743') }])
-    const fork = updater(undefined, 'b13741-ogai1')
+    const fork = updater(undefined, { llama: 'b13741-ogai1' })
     expect((await fork.check()).installed).toEqual({})
     expect(fork.activeRoots()).toEqual([])
 

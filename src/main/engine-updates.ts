@@ -19,6 +19,7 @@ import {
   engineIndexUrl,
   enginesToInstall,
   downgradesShippedLlama,
+  type ShippedLlamaPins,
   ENGINE_SIGNING_PUBLIC_KEY,
   parseEngineIndex,
   verifyEngineIndexSignature,
@@ -45,8 +46,8 @@ export interface EngineUpdaterDeps {
   /** The folder that holds `engines/`. */
   dataDir: () => string
   appVersion: () => string
-  /** The llama.cpp build this app ships (its pin); a store llama older than it is never installed or run. */
-  shippedLlama?: string
+  /** The llama.cpp builds this app ships (their pins); a store llama older than its own is never installed or run. */
+  shippedLlama?: ShippedLlamaPins
   enabled: () => boolean
   setEnabled: (enabled: boolean) => void
   /** CUDA engines only help machines with an NVIDIA GPU. */

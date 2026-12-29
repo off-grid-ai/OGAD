@@ -262,7 +262,7 @@ export function enginesToInstall(
   installed: Record<string, string>,
   appVersion: string,
   machine: { nvidia: boolean },
-  shippedLlama?: string,
+  shippedLlama?: ShippedLlamaPins,
   asked?: string
 ): EngineRelease[] {
   return index.engines.filter(
@@ -281,19 +281,31 @@ function llamaBuildNumber(version: string): number | undefined {
   return match ? Number(match[1]) : undefined
 }
 
+/** The llama.cpp builds this app ships, by pin: the fork build every llama engine is made from, and
+ *  the OpenVINO (Intel NPU) build, which is a stock build with a pin of its own. */
+export type ShippedLlamaPins = { llama: string; openvino?: string }
+
+/** The shipped pin a store llama.cpp engine would run ahead of: the OpenVINO engine has its own. */
+export function shippedPinFor(engineId: string, pins: ShippedLlamaPins | undefined): string | undefined {
+  if (!pins || !engineId.startsWith('llama')) return undefined
+  return engineId === 'llama-openvino' ? pins.openvino : pins.llama
+}
+
 /** Whether a store llama.cpp would take the place of a lesser-or-equal build than the one this app
- *  ships (its pin). An updated engine is searched first, so installing or keeping it would run it
- *  ahead of the app's own. Two cases: an older build number, or a stock ggml-org build over our fork
- *  (bNNNN-ogaiN), whatever its number: stock llama.cpp reaches users only through a fork release. */
+ *  ships for that engine (its pin). An updated engine is searched first, so installing or keeping it
+ *  would run it ahead of the app's own. Two cases: an older build number, or a stock ggml-org build
+ *  over our fork (bNNNN-ogaiN), whatever its number: stock llama.cpp reaches users only through a fork
+ *  release. Each engine is compared with its own pin. */
 export function downgradesShippedLlama(
   release: Pick<EngineRelease, 'id' | 'version'>,
-  shippedLlama: string | undefined
+  pins: ShippedLlamaPins | undefined
 ): boolean {
-  if (!shippedLlama || !release.id.startsWith('llama')) return false
+  const shipped = shippedPinFor(release.id, pins)
+  if (!shipped) return false
   const store = llamaBuildNumber(release.version)
-  const own = llamaBuildNumber(shippedLlama)
+  const own = llamaBuildNumber(shipped)
   if (store === undefined || own === undefined) return false
-  return store < own || (isForkBuild(shippedLlama) && !isForkBuild(release.version))
+  return store < own || (isForkBuild(shipped) && !isForkBuild(release.version))
 }
 
 /** Whether a llama.cpp release or pin name is one of our fork's builds: b13741-ogai1. */
