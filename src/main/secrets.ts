@@ -9,9 +9,11 @@ import { getDB } from './database'
 
 let ready = false
 let unavailableWarningLogged = false
-// A stored value the OS key no longer opens (its Keychain item was replaced since it was written),
-// kept with its bytes: it is tried and logged once, not on every read, until it is written again.
-const unreadable = new Map<string, Buffer>()
+// Keys whose stored value the OS key does not open right now: a locked keychain, or a Keychain item
+// replaced since the value was written. Each read still tries (a keychain that unlocks reads again),
+// but the failure is logged once per key, not on every read: Sync polls its pairing secrets every
+// second, and a stack trace each time rotated the log away.
+const unreadable = new Set<string>()
 
 function reportUnavailable(): void {
   if (unavailableWarningLogged) return
@@ -66,20 +68,18 @@ export function getSecret(key: string): string | null {
     reportUnavailable()
     return null
   }
-  const known = unreadable.get(key)
-  if (known && Buffer.compare(known, row.blob) === 0) return null
   try {
     const value = safeStorage.decryptString(row.blob)
     unreadable.delete(key)
     return value
   } catch (e) {
-    unreadable.set(key, Buffer.from(row.blob))
-    console.error('[secrets] decrypt failed for', key, e)
+    if (!unreadable.has(key)) console.error('[secrets] decrypt failed for', key, e)
+    unreadable.add(key)
     return null
   }
 }
 
-/** True when the stored value for this key was read and the OS key could not open it. */
+/** True when the stored value for this key was last read and the OS key could not open it. */
 export function isSecretUnreadable(key: string): boolean {
   return unreadable.has(key)
 }
