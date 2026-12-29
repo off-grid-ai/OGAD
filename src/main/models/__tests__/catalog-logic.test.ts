@@ -26,6 +26,7 @@ import {
   type LocalModelLike,
   type DownloadedModelLike
 } from '../catalog-logic'
+import { CATALOG } from '@offgrid/models'
 import { modalityForKind } from '../../active-models'
 
 const local: LocalModelLike = {
@@ -269,6 +270,16 @@ describe('catalogEntryInstalled', () => {
   })
   it('false when a file is missing', () => {
     expect(catalogEntryInstalled(catEntry, presentNone, () => false)).toBe(false)
+  })
+  it("stays installed without a video model's tiny decoder, which its list named later", () => {
+    const lingbot = CATALOG.find(
+      (model) => model.id === 'off-grid-ai/LingBot-Video-Dense-1.3B-GGUF'
+    ) as unknown as CatalogEntry
+    const names = lingbot.files.map((file) => file.name)
+    expect(names).toContain('taew2_1.safetensors')
+    const without = (missing: string) => (name: string) => name !== missing && names.includes(name)
+    expect(catalogEntryInstalled(lingbot, without('taew2_1.safetensors'), () => false)).toBe(true)
+    expect(catalogEntryInstalled(lingbot, without('wan_2.1_vae.safetensors'), () => false)).toBe(false)
   })
   it('false when the entry has zero files (non-mflux)', () => {
     expect(catalogEntryInstalled({ ...catEntry, files: [] }, presentAll, () => false)).toBe(false)
