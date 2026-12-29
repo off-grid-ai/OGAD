@@ -194,7 +194,8 @@ export function mlxLmLacks(folder: string, mlxLm: string | undefined): string | 
   if (fs.existsSync(path.join(mlxLm, 'models', `${type}.py`))) return undefined
   try {
     const utils = fs.readFileSync(path.join(mlxLm, 'utils.py'), 'utf8')
-    if (new RegExp(`["']${type.replace(/[.-]/g, '\\$&')}["']\\s*:`).test(utils)) return undefined
+    if (new RegExp(`["']${type.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')}["']\\s*:`).test(utils))
+      return undefined
   } catch {
     // No utils.py to read: the model file alone decides.
   }
