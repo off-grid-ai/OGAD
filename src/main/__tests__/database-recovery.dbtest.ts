@@ -25,7 +25,15 @@ vi.mock('electron', () => ({
   }
 }))
 
-import { canUnlockDatabase, closeDB, databasePath, getDB, getSetting } from '../database'
+import {
+  canUnlockDatabase,
+  closeDB,
+  databasePath,
+  getDB,
+  getSetting,
+  setAsideOpens,
+  startFreshKeepingLocked
+} from '../database'
 import { pendingRecovery, restoreSetAside } from '../database-recovery'
 import { configureRuntime } from '../runtime-env'
 
@@ -121,5 +129,44 @@ describe('a database that will not open', () => {
     expect(getDB().prepare('SELECT note FROM test_kept').get()).toEqual({ note: 'my old note' })
     expect(pendingRecovery(DB_PATH)).toBeNull()
     expect(setAsideFolders()).toEqual([])
+  })
+})
+
+describe('starting fresh while the key is locked', () => {
+  it('moves the locked data aside whole, only when asked, and opens an empty app', () => {
+    encryptedDb(RIGHT_KEY)
+    const bytes = fs.readFileSync(DB_PATH)
+    keychain.locked = true
+
+    const recovery = startFreshKeepingLocked()
+
+    expect(canUnlockDatabase()).toBe(true)
+    expect(getDB().prepare("SELECT name FROM sqlite_master WHERE name = 'test_kept'").get()).toBeUndefined()
+    expect(fs.readdirSync(recovery.folder).sort()).toEqual(['.dbkey', 'memories.db'])
+    expect(fs.readFileSync(path.join(recovery.folder, 'memories.db'))).toEqual(bytes)
+    expect(fs.readFileSync(path.join(recovery.folder, '.dbkey'), 'utf8')).toBe(RIGHT_KEY)
+    expect(pendingRecovery(DB_PATH)?.folder).toBe(recovery.folder)
+    expect(path.basename(recovery.folder)).toMatch(/^locked-/)
+  })
+
+  it('offers Restore only once the kept key unlocks and opens the data', () => {
+    encryptedDb(RIGHT_KEY)
+    keychain.locked = true
+    const recovery = startFreshKeepingLocked()
+
+    // Still locked: putting this key back would only lock the app again.
+    expect(setAsideOpens(recovery.folder)).toBe(false)
+
+    // Unlocked, but the keychain hands back a key that doesn't fit the file.
+    keychain.locked = false
+    fs.writeFileSync(path.join(recovery.folder, '.dbkey'), 'b'.repeat(64))
+    expect(setAsideOpens(recovery.folder)).toBe(false)
+
+    // The right key, unlocked: Restore brings the old data back.
+    fs.writeFileSync(path.join(recovery.folder, '.dbkey'), RIGHT_KEY)
+    expect(setAsideOpens(recovery.folder)).toBe(true)
+    closeDB()
+    restoreSetAside(DB_PATH, recovery)
+    expect(getDB().prepare('SELECT note FROM test_kept').get()).toEqual({ note: 'my old note' })
   })
 })

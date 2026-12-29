@@ -61,17 +61,25 @@ function freshFolder(dbPath: string, label: string): string {
   return folder
 }
 
-/** Move the unreadable database and its key aside, and remember it so the user is told once. */
-export function setAsideUnreadable(dbPath: string, error: unknown): DatabaseRecovery {
-  const folder = freshFolder(dbPath, 'unreadable')
+function setAside(dbPath: string, label: string, reason: string): DatabaseRecovery {
+  const folder = freshFolder(dbPath, label)
   moveParts(dbPath, folder)
-  const recovery: DatabaseRecovery = {
-    folder,
-    reason: error instanceof Error ? error.message : String(error),
-    at: new Date().toISOString()
-  }
+  const recovery: DatabaseRecovery = { folder, reason, at: new Date().toISOString() }
   fs.writeFileSync(path.join(setAsideRoot(dbPath), RECORD), JSON.stringify(recovery, null, 2))
   return recovery
+}
+
+/** Move the unreadable database and its key aside, and remember it so the user is told once. */
+export function setAsideUnreadable(dbPath: string, error: unknown): DatabaseRecovery {
+  return setAside(dbPath, 'unreadable', error instanceof Error ? error.message : String(error))
+}
+
+/**
+ * The person confirmed they want to start fresh while the keychain can't unlock the key. The database
+ * and its key move aside whole, exactly as they are, and are remembered so they can be put back.
+ */
+export function setAsideLocked(dbPath: string): DatabaseRecovery {
+  return setAside(dbPath, 'locked', "The system keychain couldn't unlock the key, so you chose to start fresh.")
 }
 
 /** The set-aside database the user has not been told about yet, if any. */

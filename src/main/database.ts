@@ -15,7 +15,13 @@ import {
 } from '@offgrid/rag/records'
 import { registerFtsFunctions } from './fts-functions'
 import { dataDir } from './runtime-env'
-import { DatabaseLockedError, isUnreadableDatabase, setAsideUnreadable } from './database-recovery'
+import {
+  DatabaseLockedError,
+  isUnreadableDatabase,
+  setAsideLocked,
+  setAsideUnreadable,
+  type DatabaseRecovery
+} from './database-recovery'
 import fs from 'fs'
 import crypto from 'crypto'
 import { createSettingsStore, initializeSettingsStore } from './settings-store'
@@ -74,6 +80,45 @@ export function canUnlockDatabase(): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * Whether the database set aside in `folder` would open right now: its key unlocks in the keychain and
+ * actually opens the file. Restore checks this first, so it never puts back a key that can't open it.
+ * Opens the file read-only and changes nothing.
+ */
+export function setAsideOpens(folder: string): boolean {
+  const file = path.join(folder, path.basename(databasePath()))
+  if (!fs.existsSync(file)) return false
+  const keyFile = path.join(folder, '.dbkey')
+  let key: string | null = null
+  try {
+    if (fs.existsSync(keyFile)) key = safeStorage.decryptString(fs.readFileSync(keyFile))
+  } catch {
+    return false
+  }
+  let opened: Database.Database | null = null
+  try {
+    opened = new Database(file, { readonly: true, fileMustExist: true })
+    if (key) opened.pragma(`key = '${key}'`)
+    opened.prepare('SELECT count(*) FROM sqlite_master').get()
+    return true
+  } catch {
+    return false
+  } finally {
+    opened?.close()
+  }
+}
+
+/**
+ * The person confirmed, while the key is locked, that they want to start fresh: the database and its
+ * key move aside whole and the next open makes a new, empty one. Nothing is deleted or overwritten.
+ */
+export function startFreshKeepingLocked(): DatabaseRecovery {
+  closeDB()
+  const recovery = setAsideLocked(databasePath())
+  console.error('[db] started fresh at the person\'s request; the locked database is in', recovery.folder)
+  return recovery
 }
 
 function loadOrCreateKey(dbPath: string): string | null {
