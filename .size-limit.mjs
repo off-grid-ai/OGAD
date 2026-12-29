@@ -28,7 +28,8 @@ export default [
   { name: 'main: entry', path: 'out/main/index.js', limit: '2900 kB', ...raw },
   // 5150 → 5300 kB, 9 Dec 2026: files and terminal (sandbox, file operations, command runner) in main.
   // 5450 → 5460 kB, 29 Dec 2026: an MLX copy that cannot run is kept on llama.cpp with its reason (+4 kB).
-  { name: 'main: everything', path: 'out/main/**/*.js', limit: '5460 kB', ...raw },
+  // 5460 → 5480 kB, 29 Dec 2026: in-app guide for the OGAI-E beta (+16 kB guide text).
+  { name: 'main: everything', path: 'out/main/**/*.js', limit: '5480 kB', ...raw },
   // 63 kB: the voice offer bridge (59 kB) plus the files and terminal bridge (window.api.workspace, +4 kB).
   { name: 'preload', path: 'out/preload/*.js', limit: '63 kB', ...raw },
   { name: 'renderer: first load (entry JS)', path: rendererEntry, limit: '17460 kB', ...raw },
