@@ -5,10 +5,13 @@ import { beginProductIdentityBootstrap } from '../product-identity-lifecycle'
 import { repairMissingDefaultKeychainAtBootstrap } from '../secure-storage-bootstrap'
 import { configureRuntime } from '../runtime-env'
 import { readModelStorageChoice } from '../model-storage-choice'
+import { awaitPreviousAppExit } from './updated-app-handoff'
 
 let restoreProductName: (() => void) | null = null
 
 function initializeUserData(): void {
+  // First: wait out the app that installed this update, before anything opens the profile.
+  awaitPreviousAppExit()
   const security = repairMissingDefaultKeychainAtBootstrap(process.platform, app.isPackaged)
   if (security?.status === 'repaired') console.warn(`[secure-storage] ${security.detail}`)
   else if (security && security.status !== 'healthy') {

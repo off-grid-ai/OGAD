@@ -1,5 +1,3 @@
-// First: wait out the app that installed this update, before anything opens the profile.
-import './bootstrap/await-previous-app'
 import { restoreCanonicalProductName } from './bootstrap/user-data'
 import { createWindowAndScheduleModelStorageCleanup } from './bootstrap/model-storage-cleanup'
 import { app, shell, BrowserWindow, Menu, protocol, session, screen, crashReporter } from 'electron'
