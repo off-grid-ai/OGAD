@@ -12,14 +12,15 @@ import {
   type InstalledForms
 } from '../mlx-choice'
 
-const qwen4b = { layers: 36, hidden: 2560, ffn: 9728, heads: 32 }
-const other = { layers: 28, hidden: 1024, ffn: 3072, heads: 16 }
+const sizes4b = { layers: 36, hidden: 2560, ffn: 9728, heads: 32 }
+const qwen4b = { ...sizes4b, name: 'Qwen3 4B' }
+const other = { layers: 28, hidden: 1024, ffn: 3072, heads: 16, name: 'Small 0.6B' }
 const forms: InstalledForms = {
   gguf: [
     { id: 'qwen3-4b', shape: qwen4b },
     { id: 'small', shape: other }
   ],
-  mlx: [{ id: 'Qwen3-4B-4bit', shape: qwen4b }]
+  mlx: [{ id: 'Qwen3-4B-4bit', shape: { ...sizes4b, name: 'Qwen3-4B-4bit' } }]
 }
 
 describe('a model installed as a GGUF and as an MLX folder', () => {
@@ -38,19 +39,40 @@ describe('a model installed as a GGUF and as an MLX folder', () => {
     )
     const header = new Map<string, unknown>([
       ['general.architecture', 'qwen3'],
+      ['general.name', 'Qwen3 4B'],
       ['qwen3.block_count', 36],
       ['qwen3.embedding_length', 2560],
       ['qwen3.feed_forward_length', 9728],
       ['qwen3.attention.head_count', 32]
     ])
-    expect(mlxShape(folder)).toEqual(qwen4b)
+    expect(mlxShape(folder)).toEqual({ ...sizes4b, name: path.basename(folder) })
     expect(ggufShape(header)).toEqual(qwen4b)
+    header.delete('general.name')
+    expect(ggufShape(header, 'Qwen3-4B-Q4_K_M.gguf')).toEqual({
+      ...sizes4b,
+      name: 'Qwen3-4B-Q4_K_M.gguf'
+    })
   })
 
   it('pairs from either side, and not with a model of another size', () => {
     expect(twinOf('qwen3-4b', forms)).toEqual({ gguf: 'qwen3-4b', mlx: 'Qwen3-4B-4bit' })
     expect(twinOf('Qwen3-4B-4bit', forms)).toEqual({ gguf: 'qwen3-4b', mlx: 'Qwen3-4B-4bit' })
     expect(twinOf('small', forms)).toBeUndefined()
+  })
+
+  it('does not pair a base model with a fine-tune of it, which has every size alike', () => {
+    const tuned: InstalledForms = {
+      gguf: [{ id: 'qwen3-4b-abliterated', shape: { ...sizes4b, name: 'Qwen3 4B Abliterated' } }],
+      mlx: [{ id: 'Qwen3-4B-4bit', shape: { ...sizes4b, name: 'Qwen3-4B-4bit' } }]
+    }
+    expect(twinOf('Qwen3-4B-4bit', tuned)).toBeUndefined()
+    expect(twinOf('qwen3-4b-abliterated', tuned)).toBeUndefined()
+    // The same model saved two ways still pairs, whatever its file calls the quantisation.
+    const same: InstalledForms = {
+      gguf: [{ id: 'q', shape: { ...sizes4b, name: 'Qwen3-4B-Instruct-2507-Q4_K_M.gguf' } }],
+      mlx: [{ id: 'm', shape: { ...sizes4b, name: 'Qwen3-4B-Instruct-2507-8bit' } }]
+    }
+    expect(twinOf('m', same)).toEqual({ gguf: 'q', mlx: 'm' })
   })
 })
 

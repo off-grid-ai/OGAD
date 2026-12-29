@@ -43,7 +43,9 @@ async function installedForms(): Promise<InstalledForms> {
     return [
       {
         id: model.id,
-        shape: cachedShape(main.path, () => ggufShape(readGgufHeaderValues(main.path, fs)))
+        shape: cachedShape(main.path, () =>
+          ggufShape(readGgufHeaderValues(main.path, fs), main.name)
+        )
       }
     ]
   })

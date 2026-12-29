@@ -4,12 +4,17 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-/** What makes two files the same model whatever their format: its layers and their sizes. */
+/**
+ * What makes two files the same model whatever their format: its layers and their sizes, and its name. A base
+ * model and its fine-tunes share every size, so the name is what tells them apart.
+ */
 export interface ModelShape {
   layers: number
   hidden: number
   ffn: number
   heads: number
+  /** The model's own name: the MLX folder's, or the GGUF's general.name (its file name when it has none). */
+  name?: string
 }
 
 /** A model saved by MLX: its config.json (a model that also sees keeps the text part under text_config). */
@@ -32,15 +37,21 @@ export function mlxShape(folder: string): ModelShape | null {
       heads: one(text.num_attention_heads)
     }
     return Object.values(shape).every((value) => typeof value === 'number')
-      ? (shape as ModelShape)
+      ? { ...(shape as ModelShape), name: path.basename(folder) }
       : null
   } catch {
     return null
   }
 }
 
-/** The same from a GGUF header's <arch>.block_count, embedding_length, feed_forward_length and head_count. */
-export function ggufShape(values: ReadonlyMap<string, unknown>): ModelShape | null {
+/**
+ * The same from a GGUF header's <arch>.block_count, embedding_length, feed_forward_length and head_count, named by
+ * its general.name, or by its file name when the header has none.
+ */
+export function ggufShape(
+  values: ReadonlyMap<string, unknown>,
+  fileName?: string
+): ModelShape | null {
   const arch = values.get('general.architecture')
   if (typeof arch !== 'string') return null
   const shape = {
@@ -49,13 +60,41 @@ export function ggufShape(values: ReadonlyMap<string, unknown>): ModelShape | nu
     ffn: values.get(`${arch}.feed_forward_length`),
     heads: values.get(`${arch}.attention.head_count`)
   }
+  const named = values.get('general.name')
+  const name = typeof named === 'string' && named.trim() ? named : fileName
   return Object.values(shape).every((value) => typeof value === 'number')
-    ? (shape as ModelShape)
+    ? { ...(shape as ModelShape), ...(name ? { name } : {}) }
     : null
 }
 
+/** Words in a model's name that say how it was saved, not which model it is: quantisation and format. */
+const FORMAT_WORD =
+  /^(q\d+|iq\d+|\d+bit|bf16|f16|f32|fp16|fp8|int\d|mlx|gguf|awq|gptq|dwq|ud|k|m|s|l|xs|xxs|xl|0|1)$/
+
+/** A name's words without how it was saved: "Qwen3 4B" and "Qwen3-4B-4bit" are both {4b, qwen3}. */
+function nameWords(name: string): string {
+  return [
+    ...new Set(
+      name
+        .toLowerCase()
+        .replace(/\.gguf$/, '')
+        .split(/[^a-z0-9]+/)
+        .filter((word) => word && !FORMAT_WORD.test(word))
+    )
+  ]
+    .sort()
+    .join(' ')
+}
+
+/** The same model: every size alike, and the same name once how each was saved is left out. A name not read pairs nothing. */
 export const sameShape = (a: ModelShape, b: ModelShape): boolean =>
-  a.layers === b.layers && a.hidden === b.hidden && a.ffn === b.ffn && a.heads === b.heads
+  a.layers === b.layers &&
+  a.hidden === b.hidden &&
+  a.ffn === b.ffn &&
+  a.heads === b.heads &&
+  !!a.name &&
+  !!b.name &&
+  nameWords(a.name) === nameWords(b.name)
 
 /** Questions with one right answer each: both engines must get the same ones right. */
 export const MLX_CHECKS: readonly { question: string; answer: RegExp }[] = [
