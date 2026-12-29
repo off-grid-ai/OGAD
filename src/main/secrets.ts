@@ -9,6 +9,9 @@ import { getDB } from './database'
 
 let ready = false
 let unavailableWarningLogged = false
+// A stored value the OS key no longer opens (its Keychain item was replaced since it was written),
+// kept with its bytes: it is tried and logged once, not on every read, until it is written again.
+const unreadable = new Map<string, Buffer>()
 
 function reportUnavailable(): void {
   if (unavailableWarningLogged) return
@@ -44,6 +47,7 @@ export function setSecret(key: string, value: string): boolean {
     return false
   }
   const enc = safeStorage.encryptString(value)
+  unreadable.delete(key)
   getDB()
     .prepare(
       `INSERT INTO secrets (key, blob, updated_at) VALUES (?, ?, ?)
@@ -56,29 +60,40 @@ export function setSecret(key: string, value: string): boolean {
 export function getSecret(key: string): string | null {
   ensure()
   const row = getDB().prepare('SELECT blob FROM secrets WHERE key = ?').get(key) as
-    | { blob: Buffer }
-    | undefined
+    { blob: Buffer } | undefined
   if (!row) return null
   if (!secretsAvailable()) {
     reportUnavailable()
     return null
   }
+  const known = unreadable.get(key)
+  if (known && Buffer.compare(known, row.blob) === 0) return null
   try {
-    return safeStorage.decryptString(row.blob)
+    const value = safeStorage.decryptString(row.blob)
+    unreadable.delete(key)
+    return value
   } catch (e) {
+    unreadable.set(key, Buffer.from(row.blob))
     console.error('[secrets] decrypt failed for', key, e)
     return null
   }
 }
 
+/** True when the stored value for this key was read and the OS key could not open it. */
+export function isSecretUnreadable(key: string): boolean {
+  return unreadable.has(key)
+}
+
 export function deleteSecret(key: string): void {
   ensure()
+  unreadable.delete(key)
   getDB().prepare('DELETE FROM secrets WHERE key = ?').run(key)
 }
 
 /** Delete every secret owned by one namespace without exposing or decrypting values. */
 export function deleteSecretsByPrefix(prefix: string): void {
   ensure()
+  for (const key of unreadable.keys()) if (key.startsWith(prefix)) unreadable.delete(key)
   getDB().prepare('DELETE FROM secrets WHERE substr(key, 1, ?) = ?').run(prefix.length, prefix)
 }
 
