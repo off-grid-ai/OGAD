@@ -49,13 +49,13 @@ export function setSecret(key: string, value: string): boolean {
     return false
   }
   const enc = safeStorage.encryptString(value)
-  unreadable.delete(key)
   getDB()
     .prepare(
       `INSERT INTO secrets (key, blob, updated_at) VALUES (?, ?, ?)
        ON CONFLICT(key) DO UPDATE SET blob = excluded.blob, updated_at = excluded.updated_at`
     )
     .run(key, enc, Date.now())
+  unreadable.delete(key)
   return true
 }
 
@@ -86,15 +86,15 @@ export function isSecretUnreadable(key: string): boolean {
 
 export function deleteSecret(key: string): void {
   ensure()
-  unreadable.delete(key)
   getDB().prepare('DELETE FROM secrets WHERE key = ?').run(key)
+  unreadable.delete(key)
 }
 
 /** Delete every secret owned by one namespace without exposing or decrypting values. */
 export function deleteSecretsByPrefix(prefix: string): void {
   ensure()
-  for (const key of unreadable.keys()) if (key.startsWith(prefix)) unreadable.delete(key)
   getDB().prepare('DELETE FROM secrets WHERE substr(key, 1, ?) = ?').run(prefix.length, prefix)
+  for (const key of unreadable.keys()) if (key.startsWith(prefix)) unreadable.delete(key)
 }
 
 /** Key names only (never values) — for showing what's stored without exposing it. */

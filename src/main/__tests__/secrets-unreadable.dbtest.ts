@@ -78,4 +78,23 @@ describe('a secret the OS key does not open', () => {
     expect(secrets.isSecretUnreadable('sync:pairing:gone')).toBe(false)
     expect(secrets.getSecret('sync:pairing:gone')).toBeNull()
   })
+
+  it('stays unreadable when the database refuses the rewrite or the delete', async () => {
+    const secrets = await import('../secrets')
+    const { getDB } = await import('../database')
+    keychain.key = 'fifth-item'
+    secrets.setSecret('sync:pairing:stuck', 'value')
+    keychain.key = 'sixth-item'
+    expect(secrets.getSecret('sync:pairing:stuck')).toBeNull()
+
+    getDB().pragma('query_only = ON')
+    try {
+      expect(() => secrets.setSecret('sync:pairing:stuck', 'new-value')).toThrow()
+      expect(() => secrets.deleteSecret('sync:pairing:stuck')).toThrow()
+      expect(() => secrets.deleteSecretsByPrefix('sync:pairing:')).toThrow()
+      expect(secrets.isSecretUnreadable('sync:pairing:stuck')).toBe(true)
+    } finally {
+      getDB().pragma('query_only = OFF')
+    }
+  })
 })
