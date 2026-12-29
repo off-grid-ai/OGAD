@@ -1,0 +1,63 @@
+--- a/js/node/src/session_options_helper.cc
++++ b/js/node/src/session_options_helper.cc
+@@ -9,6 +9,7 @@
+ #include <filesystem>
+ 
+ #include "common.h"
++#include "ort_singleton_data.h"
+ #include "session_options_helper.h"
+ #include "tensor_helper.h"
+ #ifdef USE_CUDA
+@@ -50,6 +51,7 @@
+ #endif
+ #ifdef USE_QNN
+     std::unordered_map<std::string, std::string> qnn_options;
++    std::string qnn_plugin_path;
+ #endif
+     if (epValue.IsString()) {
+       name = epValue.As<Napi::String>().Utf8Value();
+@@ -129,6 +131,14 @@
+             ORT_NAPI_THROW_TYPEERROR(epList.Env(), "Invalid argument: backendPath must be a string.");
+           }
+         }
++        Napi::Value plugin_path = obj.Get("pluginPath");
++        if (!plugin_path.IsUndefined()) {
++          if (plugin_path.IsString()) {
++            qnn_plugin_path = plugin_path.As<Napi::String>().Utf8Value();
++          } else {
++            ORT_NAPI_THROW_TYPEERROR(epList.Env(), "Invalid argument: pluginPath must be a string.");
++          }
++        }
+         Napi::Value enable_htp_fp16_precision = obj.Get("enableFp16Precision");
+         if (!enable_htp_fp16_precision.IsUndefined()) {
+           if (enable_htp_fp16_precision.IsBoolean()) {
+@@ -174,7 +184,28 @@
+ #endif
+ #ifdef USE_QNN
+     } else if (name == "qnn") {
+-      sessionOptions.AppendExecutionProvider("QNN", qnn_options);
++      if (qnn_plugin_path.empty()) {
++        sessionOptions.AppendExecutionProvider("QNN", qnn_options);
++      } else {
++        // Qualcomm's plugin QNN EP: register its library once per process, then use its NPU device.
++        auto& env = OrtSingletonData::GetOrtObjects()->env;
++        static std::string registered_path;
++        if (registered_path.empty()) {
++          env.RegisterExecutionProviderLibrary("QNNExecutionProvider",
++                                               std::filesystem::u8path(qnn_plugin_path).native());
++          registered_path = qnn_plugin_path;
++        }
++        std::vector<Ort::ConstEpDevice> npu;
++        for (const auto& device : env.GetEpDevices()) {
++          if (std::string(device.EpName()).find("QNN") != std::string::npos &&
++              device.Device().Type() == OrtHardwareDeviceType_NPU) {
++            npu.push_back(device);
++            break;
++          }
++        }
++        ORT_NAPI_THROW_ERROR_IF(npu.empty(), epList.Env(), "No Qualcomm NPU device was found for the QNN plugin.");
++        sessionOptions.AppendExecutionProvider_V2(env, npu, qnn_options);
++      }
+ #endif
+     } else {
+       ORT_NAPI_THROW_ERROR(epList.Env(), "Invalid argument: sessionOptions.executionProviders[", i,

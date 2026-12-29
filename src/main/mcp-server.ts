@@ -422,7 +422,9 @@ function registerActionTools(server: McpServer, authenticatedDeviceId: string | 
                 }
               : {})
           },
-          getToolExtensions()
+          getToolExtensions(),
+          // MCP clients reach only the tools this server lists (specs above), each gated there.
+          'unrestricted'
         )
         return TEXT(result.text)
       }

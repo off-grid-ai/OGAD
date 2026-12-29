@@ -1,17 +1,17 @@
 diff --git a/examples/cli/main.cpp b/examples/cli/main.cpp
-index 98913f8..ea10755 100644
+index 3bf208bd..468a1db2 100644
 --- a/examples/cli/main.cpp
 +++ b/examples/cli/main.cpp
-@@ -49,6 +49,7 @@ struct SDCliParams {
+@@ -52,6 +52,7 @@ struct SDCliParams {
      std::string preview_method = "none";
      int preview_interval       = 1;
-     std::string preview_path   = "preview.png";
+     std::string preview_path;
 +    std::string decode_preview_path;
-     int preview_fps            = 16;
-     bool preview_noisy         = false;
-     bool color                 = false;
-@@ -85,6 +86,11 @@ struct SDCliParams {
-              "path to write preview image to (default: ./preview.png). For image generation, the filename can have %03d placeholder for sequential numbering. Multi-frame previews support .avi, .webm, and animated .webp",
+     int preview_fps     = 16;
+     bool preview_noisy  = false;
+     bool color          = false;
+@@ -88,6 +89,11 @@ struct SDCliParams {
+              "preview output path (default: preview.png for one frame, preview.avi for multiple frames). Image paths can use %03d for sequential numbering. Multi-frame previews support .avi, .webm, animated .webp, and .mp4 (FFmpeg)",
               0,
               &preview_path},
 +            {"",
@@ -22,8 +22,8 @@ index 98913f8..ea10755 100644
              {"",
               "--imat-out",
               "compute the imatrix for this run and save it to the provided path",
-@@ -374,6 +380,28 @@ void step_callback(int step, int frame_count, const sd_tensor_t* const* tensors,
-     }
+@@ -417,6 +423,28 @@ static void preview_progress(const sd_generation_progress_t* progress, void* dat
+     LOG_ERROR("preview failed: %s", error.what());
  }
  
 +static void video_decode_progress(int completed, int total, void*) {
@@ -51,9 +51,9 @@ index 98913f8..ea10755 100644
  static fs::path get_video_audio_sidecar_path(const SDCliParams& cli_params) {
      fs::path out_path     = fs::u8path(cli_params.output_path);
      fs::path base_path    = out_path;
-@@ -599,6 +627,10 @@ int main(int argc, const char* argv[]) {
-         return 1;
-     }
+@@ -617,6 +645,10 @@ int main(int argc, const char* argv[]) {
+     if (gen_params.fps)
+         cli_params.preview_fps = *gen_params.fps;
  
 +    if (cli_params.mode == VID_GEN) {
 +        sd_set_video_decode_callback(video_decode_progress, video_decoded_frame, &cli_params);

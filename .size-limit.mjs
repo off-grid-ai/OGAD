@@ -23,9 +23,13 @@ const raw = { gzip: false, brotli: false }
 const CATALOG = 'out/renderer/assets/desktop-*.js'
 
 export default [
-  { name: 'main: entry', path: 'out/main/index.js', limit: '2770 kB', ...raw },
+  // 2770 → 2900 and 5300 → 5450 kB, 25 Dec 2026: one API for every engine (/v1/run: picking the engine and chip,
+  // starting the engine program, naming what ran). It adds about 90 kB; both limits were nearly used up.
+  { name: 'main: entry', path: 'out/main/index.js', limit: '2900 kB', ...raw },
   // 5150 → 5300 kB, 9 Dec 2026: files and terminal (sandbox, file operations, command runner) in main.
-  { name: 'main: everything', path: 'out/main/**/*.js', limit: '5300 kB', ...raw },
+  // 5450 → 5460 kB, 29 Dec 2026: an MLX copy that cannot run is kept on llama.cpp with its reason (+4 kB).
+  // 5460 → 5480 kB, 29 Dec 2026: in-app guide for the OGAI-E beta (+16 kB guide text).
+  { name: 'main: everything', path: 'out/main/**/*.js', limit: '5480 kB', ...raw },
   // 63 kB: the voice offer bridge (59 kB) plus the files and terminal bridge (window.api.workspace, +4 kB).
   { name: 'preload', path: 'out/preload/*.js', limit: '63 kB', ...raw },
   { name: 'renderer: first load (entry JS)', path: rendererEntry, limit: '17460 kB', ...raw },

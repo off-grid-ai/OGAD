@@ -11,7 +11,6 @@ import { TextShimmer } from '@offgrid/operator-ui/operator/text-shimmer'
 // Engine ids are the bin folders they replace; the CPU and CUDA variants share a name.
 const ENGINE_NAMES: Record<string, string> = {
   llama: 'Chat',
-  'llama-prism': 'Bonsai',
   sd: 'Images',
   whisper: 'Transcription'
 }

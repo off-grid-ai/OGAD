@@ -5,6 +5,7 @@
 // stderr the whole time — e.g. "unknown model architecture: 'gemma4'".
 
 import { deviceNoun, type DevicePlatform } from '../shared/device'
+import { MODEL_UNSUPPORTED_REASON } from '../shared/model-support'
 
 export interface LlamaFailure {
   /** Stable code for UI/branching. */
@@ -16,11 +17,21 @@ export interface LlamaFailure {
     | 'gpu_fault'
     | 'speculation_unsupported'
     | 'missing_library'
+    | 'model_unsupported'
     | 'model_corrupt'
     | 'port_in_use'
     | 'unknown'
   /** One-line, user-facing explanation + what to do. */
   reason: string
+}
+
+export const WINDOWS_DLL_MISSING_REASON =
+  'The model engine could not start: a Windows library it needs is missing (usually the Microsoft Visual C++ runtime). Reinstall Off Grid AI, or install the Microsoft Visual C++ Redistributable.'
+
+/** Windows' exit status for a program whose DLL is missing (STATUS_DLL_NOT_FOUND), as Node reports
+ *  it: unsigned on some versions, signed on others. */
+export function windowsDllMissingExit(code: number | null): boolean {
+  return code === 0xc0000135 || code === 0xc0000135 - 0x1_0000_0000
 }
 
 export const GPU_FAULT_PATTERN =
@@ -129,6 +140,12 @@ export function classifyLlamaError(
     }
   }
 
+  // Windows ends a program whose DLL is missing with 0xC0000135 and prints nothing; without the
+  // Microsoft Visual C++ runtime beside it (or installed), llama-server exits this way at once.
+  if (/0xc0000135|status_dll_not_found/.test(s)) {
+    return { code: 'missing_library', reason: WINDOWS_DLL_MISSING_REASON }
+  }
+
   // A required dylib is missing or unloadable.
   if (
     /library not loaded|image not found|dyld: .*not found|no such file.*\.dylib|symbol not found/.test(
@@ -143,6 +160,19 @@ export function classifyLlamaError(
 
   if (GPU_FAULT_PATTERN.test(stderr)) {
     return { code: 'gpu_fault', reason: 'The GPU stopped responding.' }
+  }
+
+  // A tensor type this engine does not know: the model was made for another engine (the OGAI-E
+  // fork's NVQ2, type 142). MUST stay above `model_corrupt`: the same stderr carries the generic
+  // "failed to load model" line. An unregistered type inside the type range has block size 0
+  // ("…of type 142 ((null)) has 4096 elements per row, not a multiple of block size (0)"); one past
+  // it is "invalid ggml type". A truncated file never prints either.
+  if (
+    /invalid ggml type|unknown ggml type|unsupported tensor type|not a multiple of block size \(0\)/.test(
+      s
+    )
+  ) {
+    return { code: 'model_unsupported', reason: MODEL_UNSUPPORTED_REASON }
   }
 
   // Corrupt / truncated weights.

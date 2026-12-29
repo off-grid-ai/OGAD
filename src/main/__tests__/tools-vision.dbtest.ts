@@ -31,6 +31,8 @@ let imgPath: string
 let largeImgPath: string
 let activeModelFile: string
 let mmprojFile: string
+// The app loads a vision file only when it is complete: the GGUF header and at least the smallest size.
+const COMPLETE_GGUF = Buffer.concat([Buffer.from('GGUF'), Buffer.alloc(2044)])
 
 beforeAll(async () => {
   fake = await startFakeLlamaServer()
@@ -85,7 +87,7 @@ describe('vision guard (D16) — real hasVision() drives image embedding', () =>
 
   it('embeds the image when the active model HAS a vision projector present on disk', async () => {
     // A real mmproj file + active-model.json referencing it -> hasVision() true.
-    fs.writeFileSync(mmprojFile, Buffer.from([0x67, 0x67, 0x75, 0x66])) // GGUF magic
+    fs.writeFileSync(mmprojFile, COMPLETE_GGUF)
     fs.writeFileSync(
       activeModelFile,
       JSON.stringify({ primary: 'vision-model.gguf', mmproj: 'mmproj.gguf' })
@@ -98,7 +100,7 @@ describe('vision guard (D16) — real hasVision() drives image embedding', () =>
   })
 
   it('does not count base64 image bytes as text context', async () => {
-    fs.writeFileSync(mmprojFile, Buffer.from([0x67, 0x67, 0x75, 0x66]))
+    fs.writeFileSync(mmprojFile, COMPLETE_GGUF)
     fs.writeFileSync(
       activeModelFile,
       JSON.stringify({ primary: 'vision-model.gguf', mmproj: 'mmproj.gguf' })

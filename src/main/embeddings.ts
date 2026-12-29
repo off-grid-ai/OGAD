@@ -11,6 +11,8 @@ import { recordAIRequest, type AIRequestHandle } from './ai-request-log'
 import type { EmbeddingRequest, EmbeddingResponse, EmbeddingWorkerInit } from './embeddings-worker'
 import { writeDiagnosticLog } from './diagnostics-log'
 import { onnxLadder } from './backend-facts'
+import { qnnPluginPath } from './onnx-qnn'
+import { mayUseEngineApi, onEngineApi } from './model-server/engine-api'
 
 /**
  * The built worker, when there is one.
@@ -25,7 +27,7 @@ const SERVICE_NAME = 'offgrid-search'
 /** The in-process path loads transformers.js only when there is no helper to run it. */
 const core = (): Promise<typeof import('./embeddings-core')> => import('./embeddings-core')
 
-function builtWorkerEntry(): string | null {
+export function builtWorkerEntry(): string | null {
   const built = path.join(__dirname, 'embeddings-worker.js')
   return existsSync(built) ? built : null
 }
@@ -58,6 +60,8 @@ class EmbeddingService {
   /** When the last interactive request was scheduled or finished (ms epoch). */
   private lastInteractiveAt = 0
   private reportedDevice: string | null = null
+  /** Why the last answer ran on its device and not an earlier one on the ladder (the NPU did not start). */
+  private reportedFallback: string | undefined
   private shuttingDown = false
 
   /** Stop the worker before Electron destroys its Node environment, including a cold model load. */
@@ -94,7 +98,8 @@ class EmbeddingService {
           modelsDir: modelsDir(),
           chosenModelsDir: chosenModelsDir(),
           modelReadDirectories: modelReadDirectories(),
-          devices: onnxLadder('embeddings')
+          devices: onnxLadder('embeddings'),
+          qnnPluginPath: qnnPluginPath() ?? undefined
         } satisfies EmbeddingWorkerInit,
         { serviceName: SERVICE_NAME, label: 'Search' }
       )
@@ -112,6 +117,7 @@ class EmbeddingService {
       if (!pending) return
       this.waiting.delete(response.id)
       backendState.recordRequest(pending.log)
+      if (response.device) this.reportedFallback = response.fallbackReason
       if (response.device && response.device !== this.reportedDevice) {
         this.reportedDevice = response.device
         writeDiagnosticLog('embeddings', 'runtime.ready', {
@@ -177,46 +183,88 @@ class EmbeddingService {
     texts: string[],
     opts: { model?: string; interactive?: boolean; source?: string } = {}
   ): Promise<number[][]> {
+    const vectors = await this.embedOnce(texts, opts)
+    if (texts.length) this.afterEmbedded?.()
+    return vectors
+  }
+
+  /** Runs after each embedding: once one has run, the search model is on disk (see index.ts). */
+  private afterEmbedded: (() => void) | null = null
+
+  onEmbedded(listener: () => void): void {
+    this.afterEmbedded = listener
+  }
+
+  private async embedOnce(
+    texts: string[],
+    opts: { model?: string; interactive?: boolean; source?: string }
+  ): Promise<number[][]> {
     if (!texts.length) return []
     const model = opts.model ?? DEFAULT_EMBEDDER.model
+    // Read here, in the request: a /v1/run plan (device "npu") sets the ladder for this request only.
+    const devices = onnxLadder('embeddings')
     const source =
       opts.source ??
       (texts.length > 1 ? 'Embedding batch' : texts[0] ? 'Embedding' : 'Embedding warm-up')
+    let ran: string | undefined
+    const allowed = mayUseEngineApi() && texts.every((text) => text.trim())
     // A cold worker may download its model while handling its first request.
     return withStorageDownload(() =>
       this.runModel(
         texts.length === 1
           ? { text: texts[0], pooling: 'mean', normalize: true }
           : { passages: texts.length, characters: texts.reduce((sum, t) => sum + t.length, 0) },
-        (entry, log) =>
-          // No built worker means we are running from source. Embed here rather than failing: a
-          // failed embedding silently demotes every search to keyword only, which is a far worse
-          // outcome than briefly holding this thread in a context that has no UI to block.
-          entry
-            ? this.post({ id: this.nextId++, texts, model }, entry, log).then(
-                (r) => r.vectors ?? []
-              )
-            : core().then(({ embedTexts }) =>
-                embedTexts(
-                  texts,
-                  model,
-                  modelsDir(),
-                  (device, reason) => {
-                    this.reportedDevice = device
-                    beginRuntimeBackend('embeddings', model).ready(
-                      providerLabel(device),
-                      undefined,
-                      reason
-                    )
-                  },
-                  onnxLadder('embeddings'),
-                  modelReadDirectories()
+        (entry, log) => {
+          const own = (): Promise<number[][]> =>
+            // No built worker means we are running from source. Embed here rather than failing: a
+            // failed embedding silently demotes every search to keyword only, which is a far worse
+            // outcome than briefly holding this thread in a context that has no UI to block.
+            entry
+              ? this.post({ id: this.nextId++, texts, model, devices }, entry, log).then(
+                  (r) => r.vectors ?? []
                 )
-              ),
+              : core().then(({ embedTexts }) =>
+                  embedTexts(
+                    texts,
+                    model,
+                    modelsDir(),
+                    (device, reason) => {
+                      this.reportedDevice = device
+                      beginRuntimeBackend('embeddings', model).ready(
+                        providerLabel(device),
+                        undefined,
+                        reason
+                      )
+                    },
+                    onnxLadder('embeddings'),
+                    modelReadDirectories()
+                  )
+                )
+          return onEngineApi({
+            type: 'embed',
+            allowed,
+            model: { id: model },
+            body: (id) => ({
+              contentType: 'application/json',
+              body: JSON.stringify({ model: id, input: texts, truncate: true })
+            }),
+            read: ({ body, backend }) => {
+              const { data } = JSON.parse(body.toString('utf8')) as {
+                data: { index: number; embedding: number[] }[]
+              }
+              if (data.length !== texts.length)
+                throw new Error('Some texts came back without a vector.')
+              ran = backend
+              return data.sort((a, b) => a.index - b.index).map(({ embedding }) => embedding)
+            },
+            own
+          })
+        },
         opts.interactive === true,
         model,
         source,
-        (vectors) => ({ dimensions: vectors[0]?.length ?? 0 })
+        (vectors) => ({ dimensions: vectors[0]?.length ?? 0 }),
+        () => ran
       )
     )
   }
@@ -355,35 +403,64 @@ class EmbeddingService {
     return this.embed(texts, {
       ...opts,
       model: DOCUMENT_EMBEDDER,
-      source: opts.source ?? (texts.length === 1 ? 'Document question embedding' : 'Document indexing')
+      source:
+        opts.source ?? (texts.length === 1 ? 'Document question embedding' : 'Document indexing')
     })
   }
 
   /** Cross-encoder relevance of each passage to the query, same order. Someone is waiting on it. */
   async rerank(query: string, passages: string[]): Promise<number[]> {
     if (!passages.length) return []
+    let ran: string | undefined
+    const devices = onnxLadder('embeddings')
+    const allowed = mayUseEngineApi()
     return withStorageDownload(() =>
       this.runModel(
         { query, passages: passages.length },
         (entry, log) =>
-          entry
-            ? this.post(
-                { id: this.nextId++, texts: passages, rerankQuery: query },
-                entry,
-                log
-              ).then((r) => r.scores ?? [])
-            : core().then(({ rerankPassages }) =>
-                rerankPassages(
-                  query,
-                  passages,
-                  modelsDir(),
-                  onnxLadder('embeddings'),
-                  modelReadDirectories()
-                )
-              ),
+          onEngineApi({
+            type: 'embed',
+            allowed,
+            model: { id: DOCUMENT_RERANKER },
+            body: (model) => ({
+              contentType: 'application/json',
+              route: '/api/v1/rerank',
+              body: JSON.stringify({ model, query, documents: passages, truncate: true })
+            }),
+            read: ({ body, backend }) => {
+              const { results } = JSON.parse(body.toString('utf8')) as {
+                results: { index: number; relevance_score: number }[]
+              }
+              if (results.length !== passages.length)
+                throw new Error('Some passages came back without a score.')
+              ran = backend
+              // The engine gives the model's raw score; the app's scores run from 0 to 1.
+              return results
+                .sort((a, b) => a.index - b.index)
+                .map((result) => 1 / (1 + Math.exp(-result.relevance_score)))
+            },
+            own: () =>
+              entry
+                ? this.post(
+                    { id: this.nextId++, texts: passages, rerankQuery: query, devices },
+                    entry,
+                    log
+                  ).then((r) => r.scores ?? [])
+                : core().then(({ rerankPassages }) =>
+                    rerankPassages(
+                      query,
+                      passages,
+                      modelsDir(),
+                      onnxLadder('embeddings'),
+                      modelReadDirectories()
+                    )
+                  )
+          }),
         true,
         DOCUMENT_RERANKER,
-        'Document reranking'
+        'Document reranking',
+        undefined,
+        () => ran
       )
     )
   }
@@ -394,7 +471,9 @@ class EmbeddingService {
     interactive: boolean,
     model: string,
     source: string,
-    metrics?: (result: T) => Record<string, number>
+    metrics?: (result: T) => Record<string, number>,
+    /** The API's backend, when it did the work. */
+    ranOn?: () => string | undefined
   ): Promise<T> {
     if (this.shuttingDown) throw new Error('Embedding runtime is shutting down.')
     return recordAIRequest({ modality: 'embedding', source, model, request }, async (log) => {
@@ -406,9 +485,14 @@ class EmbeddingService {
           }),
         interactive
       )
+      const api = ranOn?.()
+      const takeover = api ? undefined : this.reportedFallback
+      const measured = metrics ? metrics(result) : undefined
       log.update({
-        backend: this.reportedDevice ?? 'Unknown',
-        ...(metrics ? { metrics: metrics(result) } : {})
+        backend: api ?? this.reportedDevice ?? 'Unknown',
+        ...(measured || takeover
+          ? { metrics: { ...measured, ...(takeover ? { takeover } : {}) } }
+          : {})
       })
       return result
     })

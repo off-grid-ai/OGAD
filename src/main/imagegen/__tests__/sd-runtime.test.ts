@@ -19,6 +19,7 @@ describe('sdRuntimeLibraryEnv', () => {
       sdRuntimeLibraryEnv('linux', '/app/bin/sd-cuda/sd-cli', { LD_LIBRARY_PATH: '/host/lib' })
     ).toEqual({
       CUDA_CACHE_MAXSIZE: '4294967296',
+      __GL_SHADER_DISK_CACHE_SIZE: '4294967296',
       LD_LIBRARY_PATH: '/app/bin/sd-cuda:/app/bin/cuda-runtime:/host/lib'
     })
   })

@@ -191,9 +191,9 @@ describe('general vision native tool policy', () => {
   it('uses the Bonsai Qwen3.8 operator profile without changing other general models', () => {
     const bonsai = {
       id: 'prism-ml/Ternary-Bonsai-2-27B-gguf',
-      primaryFile: 'Ternary-Bonsai-2-27B-PQ2_0.gguf',
+      primaryFile: 'Ternary-Bonsai-2-27B-PTQ1_0.gguf',
       projectorFile: 'Ternary-Bonsai-2-27B-mmproj-Q8_0.gguf',
-      availableFiles: ['Ternary-Bonsai-2-27B-PQ2_0.gguf', 'Ternary-Bonsai-2-27B-mmproj-Q8_0.gguf']
+      availableFiles: ['Ternary-Bonsai-2-27B-PTQ1_0.gguf', 'Ternary-Bonsai-2-27B-mmproj-Q8_0.gguf']
     }
     const adapter = resolveVisionModelAdapter(bonsai)
     const request = adapter.buildRequest({

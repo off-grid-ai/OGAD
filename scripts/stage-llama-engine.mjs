@@ -4,7 +4,7 @@
 //   node scripts/stage-llama-engine.mjs --platform linux --ref b11551 --out build/engines/linux
 //   node scripts/stage-llama-engine.mjs --platform win32 --ref b11551 --out build/engines/win32
 //
-// Downloads the ggml-org release asset, checks it against the SHA-256 GitHub publishes for it, and
+// Downloads the llama.cpp release asset (from the repo resources/engine-pins.json names), checks it against the SHA-256 GitHub publishes for it, and
 // lays it out exactly as the app's own builds do (scripts/build-llama-linux.sh and
 // scripts/fetch-win-binaries.ps1): `llama-cuda/` beside `cuda-runtime/`. Then publish the folder with
 // scripts/publish-engine.mjs. Linux staging copies the runner's libgomp, so run it on Linux x64 or
@@ -26,7 +26,7 @@ const { values } = parseArgs({
 })
 const platform = values.platform
 const ref = values.ref
-if (!['linux', 'win32'].includes(platform) || !/^b\d+$/.test(ref ?? '') || !values.out) {
+if (!['linux', 'win32'].includes(platform) || !/^b\d+(-ogai\d+)?$/.test(ref ?? '') || !values.out) {
   console.error(
     'Usage: stage-llama-engine.mjs --platform linux|win32 --ref b<build> --out <dir> [--gomp <libgomp.so.1>]'
   )
@@ -49,7 +49,7 @@ const LINUX_CUDART = {
 
 async function releaseAsset(tag, name) {
   const response = await fetch(
-    `https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/${tag}`,
+    `https://api.github.com/repos/${PINS.llama.repo}/releases/tags/${tag}`,
     {
       headers: {
         Accept: 'application/vnd.github+json',
@@ -146,7 +146,7 @@ if (platform === 'linux') {
   const cudartUnpacked = path.join(work, 'cudart')
   extract(
     await download(
-      `https://github.com/ggml-org/llama.cpp/releases/download/${LINUX_CUDART.ref}/${LINUX_CUDART.name}`,
+      `https://github.com/${PINS.llama.repo}/releases/download/${LINUX_CUDART.ref}/${LINUX_CUDART.name}`,
       LINUX_CUDART.sha256,
       LINUX_CUDART.name
     ),

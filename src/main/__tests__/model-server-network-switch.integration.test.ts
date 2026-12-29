@@ -87,6 +87,10 @@ describe('gateway network switch', () => {
 
   it('turned off, an open connection from the network is dropped and this computer keeps working', async () => {
     const held = lanAddress ? net.connect({ host: lanAddress, port }) : null
+    // The gateway drops the connection; macOS can deliver that drop as a reset. Any other error
+    // on this socket fails the test.
+    const dropErrors: string[] = []
+    held?.on('error', (error: NodeJS.ErrnoException) => dropErrors.push(String(error.code)))
     const dropped = held
       ? new Promise<void>((resolve) => held.once('close', () => resolve()))
       : null
@@ -95,6 +99,7 @@ describe('gateway network switch', () => {
     onNetwork = false
     await rebindModelServer()
     await dropped
+    expect(dropErrors.filter((code) => code !== 'ECONNRESET')).toEqual([])
 
     expect(getGatewayPort()).toBe(port)
     expect(await connects('127.0.0.1')).toBe(true)

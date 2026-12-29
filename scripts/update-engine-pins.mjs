@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Moves resources/engine-pins.json to the newest upstream engines: llama.cpp, the Prism fork,
+// Moves resources/engine-pins.json to the newest upstream engines: llama.cpp,
 // stable-diffusion.cpp, whisper.cpp, sherpa-onnx (Parakeet), MLX (the macOS Kev runtime) and the
 // NVIDIA CUDA libraries the ONNX pack carries. FFmpeg is tracked but not moved: a newer release is
 // reported, because moving it means new mirrored Linux and Windows builds and a rebuilt macOS binary.
@@ -8,7 +8,7 @@
 // upstream layout never produces a half-updated pin.
 //
 //   node scripts/update-engine-pins.mjs [--summary <file.md>] [--dry-run]
-//     [--engines llama,prism,sd,whisper,sherpa,mlx,ffmpeg,nvidia] [--llama-min-builds <n>]
+//     [--engines llama,sd,whisper,sherpa,mlx,ffmpeg,nvidia] [--llama-min-builds <n>]
 //
 // llama.cpp tags several builds a day; --llama-min-builds moves it only once upstream is at least
 // that many builds ahead, so a nightly run does not rebuild every engine every night.
@@ -21,7 +21,7 @@ const { values } = parseArgs({
   options: {
     summary: { type: 'string' },
     'dry-run': { type: 'boolean', default: false },
-    engines: { type: 'string', default: 'llama,prism,sd,whisper,sherpa,mlx,ffmpeg,nvidia' },
+    engines: { type: 'string', default: 'llama,sd,whisper,sherpa,mlx,ffmpeg,nvidia' },
     'llama-min-builds': { type: 'string', default: '1' }
   }
 })
@@ -32,6 +32,8 @@ const engines = new Set(
     .filter(Boolean)
 )
 const llamaMinBuilds = Number(values['llama-min-builds'])
+/** Where our llama.cpp fork takes its updates from. */
+const LLAMA_UPSTREAM = 'ggml-org/llama.cpp'
 const PINS_FILE = new URL('../resources/engine-pins.json', import.meta.url)
 const pins = JSON.parse(fs.readFileSync(PINS_FILE, 'utf8'))
 
@@ -94,9 +96,21 @@ function apply(engine, next, from, to) {
 }
 
 async function updateLlama() {
-  const release = await latestRelease(pins.llama.repo, /^b\d+$/, { prerelease: true })
+  // Upstream tags bNNNNN; our fork (off-grid-ai/llama.cpp, carrying open upstream PRs) tags bNNNNN-ogaiN.
+  const release = await latestRelease(pins.llama.repo, /^b\d+(?:-ogai\d+)?$/, { prerelease: true })
   const ref = release.tag_name
-  const ahead = Number(ref.slice(1)) - Number(pins.llama.ref.slice(1))
+  const ahead = parseInt(ref.slice(1), 10) - parseInt(pins.llama.ref.slice(1), 10)
+  if (pins.llama.repo !== LLAMA_UPSTREAM) {
+    const upstream = (await latestRelease(LLAMA_UPSTREAM, /^b\d+$/, { prerelease: true })).tag_name
+    const behind = parseInt(upstream.slice(1), 10) - parseInt(ref.slice(1), 10)
+    if (behind > 0)
+      skipped.push({
+        engine: 'llama',
+        reason:
+          `our fork's newest release ${ref} is ${behind} builds behind upstream ${upstream}; ` +
+          `run scripts/ogai-upstream.sh in ${pins.llama.repo}`
+      })
+  }
   if (ahead > 0 && ahead < llamaMinBuilds) {
     skipped.push({
       engine: 'llama',
@@ -114,23 +128,8 @@ async function updateLlama() {
     'win-vulkan': `llama-${ref}-bin-win-vulkan-x64.zip`,
     'win-cpu': `llama-${ref}-bin-win-cpu-x64.zip`
   })
-  apply('llama', { ref, sha256, missing }, pins.llama.ref, ref)
-}
-
-async function updatePrism() {
-  const release = await latestRelease(pins.prism.repo, /^prism-b\d+-[0-9a-f]+$/, {
-    prerelease: true
-  })
-  const ref = release.tag_name
-  const { sha256, missing } = digests(release, {
-    'linux-cuda': `llama-${ref}-bin-linux-cuda-12.8-x64.tar.gz`,
-    'linux-vulkan': `llama-${ref}-bin-ubuntu-vulkan-x64.tar.gz`,
-    'linux-cpu': `llama-${ref}-bin-ubuntu-x64.tar.gz`,
-    'win-cuda': `llama-${ref}-bin-win-cuda-12.4-x64.zip`,
-    'win-vulkan': `llama-${ref}-bin-win-vulkan-x64.zip`,
-    'win-cpu': `llama-${ref}-bin-win-cpu-x64.zip`
-  })
-  apply('prism', { ref, sha256, missing }, pins.prism.ref, ref)
+  // The Mac engine is built from source at macRef, which may run ahead of the archives; a new ref moves both.
+  apply('llama', { ref, macRef: ref, sha256, missing }, pins.llama.ref, ref)
 }
 
 async function updateSd() {
@@ -282,7 +281,6 @@ async function updateNvidia() {
 
 const updates = {
   llama: updateLlama,
-  prism: updatePrism,
   sd: updateSd,
   whisper: updateWhisper,
   sherpa: updateSherpa,
@@ -305,7 +303,7 @@ if (changed.length && !values['dry-run']) {
 /** Desktop's llama.cpp build beside the one mobile ships in @ogai/llama.rn, so the two apps
  *  cannot drift apart unnoticed. A gap over 50 builds is flagged. */
 async function llamaDriftLine() {
-  const desktop = Number(pins.llama.ref.slice(1))
+  const desktop = parseInt(pins.llama.ref.slice(1), 10)
   try {
     const { version } = await json('https://registry.npmjs.org/@ogai%2Fllama.rn/latest')
     const mobile = Number(/-b(\d+)/.exec(version)?.[1])
@@ -323,7 +321,9 @@ if (values.summary) {
   const body = [
     changed.length
       ? '| Engine | From | To |\n|---|---|---|\n' + lines.join('\n')
-      : 'Every engine is on its newest release.',
+      : skipped.length
+        ? 'No pin moved.'
+        : 'Every engine is on its newest release.',
     ...(skipped.length
       ? ['', '**Left on the current pin:**', ...skipped.map((s) => `- ${s.engine}: ${s.reason}`)]
       : []),

@@ -1,3 +1,7 @@
+import { execFile } from 'child_process'
+import { promisify } from 'util'
+import { listedSdGpu } from '../llm/gpu-device-probe'
+import { engineSpawnEnv } from '../llm/spawn-env'
 import fs from 'fs'
 import path from 'path'
 import { binRoots, exe } from '../runtime-env'
@@ -13,6 +17,32 @@ export function imageBackendForRuntime(
   if (directory.endsWith('-cuda')) return 'CUDA'
   if (directory.endsWith('-cpu')) return 'CPU'
   return platform === 'darwin' ? 'Metal' : 'Vulkan'
+}
+
+const sdGpus = new Map<string, Promise<string | null>>()
+
+/** Where an sd.cpp run went: `CUDA (NVIDIA RTX ...)` from the engine's own device list, else the build alone. */
+export async function sdRanOnLabel(
+  binaryPath: string,
+  platform: NodeJS.Platform = process.platform
+): Promise<string> {
+  const backend = imageBackendForRuntime(platform, binaryPath)
+  if (backend === 'CPU') return 'SD runtime (CPU only)'
+  let gpu = sdGpus.get(binaryPath)
+  if (!gpu) {
+    const binDir = path.dirname(binaryPath)
+    gpu = execFileAsync(binaryPath, ['--list-devices'], {
+      timeout: 30_000,
+      maxBuffer: 512 * 1024,
+      env: { ...process.env, ...engineSpawnEnv({ platform, binDir, currentEnv: process.env }) }
+    }).then(
+      ({ stdout, stderr }) => listedSdGpu(`${stdout}\n${stderr}`, backend),
+      () => null
+    )
+    sdGpus.set(binaryPath, gpu)
+  }
+  const name = await gpu
+  return name ? `${backend} (${name})` : `SD runtime (${backend} build; device unknown)`
 }
 
 export async function findSdBinaries(name: 'sd-cli' | 'sd-server'): Promise<NativeStep[]> {
@@ -57,3 +87,5 @@ export function sdRuntimeLibraryEnv(
     PATH: `${cudaRuntime}${path.win32.delimiter}${inherited.PATH ?? ''}`
   })
 }
+
+const execFileAsync = promisify(execFile)

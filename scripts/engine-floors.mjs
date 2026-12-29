@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 /** Engines the app downloads as updates; the rest ship only inside an installer. */
-export const UPDATABLE_ENGINES = ['llama', 'prism', 'sd', 'whisper']
+export const UPDATABLE_ENGINES = ['llama', 'sd', 'whisper']
 
 /** Paths whose change means an engine moving in the same diff may need this app version. */
 const APP_CODE = [/^src\//, /^native\//, /^pro$/]

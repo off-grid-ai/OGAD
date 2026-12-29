@@ -7,7 +7,7 @@
 // platform is injected rather than read, so every OS is asserted rather than inferred
 // from the host running the tests.
 
-export type EngineAccelerator = 'Metal' | 'CUDA' | 'Vulkan' | 'CPU'
+export type EngineAccelerator = 'Metal' | 'CUDA' | 'Vulkan' | 'Intel NPU' | 'CPU'
 
 export interface EngineAcceleratorInput {
   /** Target platform. Injected, never read from `process` here. */
@@ -32,7 +32,8 @@ export function acceleratorForEngine(i: EngineAcceleratorInput): EngineAccelerat
   if (i.platform === 'darwin') return 'Metal'
   if (i.platform === 'win32' || i.platform === 'linux') {
     if (engineDir.endsWith('-cuda')) return 'CUDA'
-    if (engineDir === 'llama' || engineDir === 'llama-prism') return 'Vulkan'
+    if (engineDir === 'llama') return 'Vulkan'
+    if (engineDir === 'llama-openvino' && i.platform === 'win32') return 'Intel NPU'
   }
   return null
 }

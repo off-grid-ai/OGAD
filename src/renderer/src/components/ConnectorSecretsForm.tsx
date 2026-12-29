@@ -52,11 +52,9 @@ export function ConnectorSecretsForm({
         masked
         trim={false}
         enablePaste={false}
-        value={secrets.map((secret) => ({
-          id: secret.key,
-          key: secret.label,
-          value: values[secret.key] ?? ''
-        }))}
+        // KeyValue keeps the rows itself. It reports every new `value` array back through
+        // onValueChange, so an array built here on each render would never stop updating.
+        defaultValue={secrets.map((secret) => ({ id: secret.key, key: secret.label, value: '' }))}
         onValueChange={(items) =>
           setValues((p) => ({
             ...p,

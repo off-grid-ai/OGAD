@@ -1,4 +1,4 @@
-import { videoGenerationStatus } from './generated-videos/status'
+import { videoDefaultsHere, videoGenerationStatus } from './generated-videos/status'
 import { dispatchGatewayRoute, proGatewayFeature } from './gateway-routes'
 // Off Grid AI local inference gateway — ONE OpenAI-compatible endpoint for every
 // modality, on :7878. Any local tool (IDE, app, script) points here and gets the
@@ -27,7 +27,8 @@ import http from 'http'
 import {
   AIRequestHandle,
   setGatewayRequestKeyName,
-  withGatewayRequestScope
+  withGatewayRequestScope,
+  withRanOnCapture
 } from './ai-request-log'
 import { observeAIResponse } from './ai-request-log-http'
 import https from 'https'
@@ -37,10 +38,12 @@ import path from 'path'
 import { randomUUID, randomBytes, createHash } from 'crypto'
 import { getSecret, setSecret, listSecretKeys } from './secrets'
 import { getSetting, saveSetting } from './database'
+import { resolveImageDimensions, type ImageDimensionStore } from '../shared/image-dimensions'
 import { authorizeBearer } from './mcp-auth-logic'
 import { GATEWAY_HEALTH_COMPUTER_ID } from '@offgrid/sync'
 import type { GatewayApiKeyContract, GatewayApiKeySettingsContract } from '../shared/ipc-contracts'
 import { getActiveTranscription } from './transcription/select'
+import { NoTranscriptionModelError } from './transcription/types'
 import { transcriptionRequestOptions } from './model-server/transcription-request'
 import * as tts from './tts'
 import {
@@ -48,17 +51,34 @@ import {
   imageGenStatus,
   activeImageModel,
   listImageModels,
+  maybeEnhancePrompt,
+  imageRequestTakesReferences,
   type ImageGenParams
 } from './imagegen'
 import { whisperModel } from './media-text'
 import { getActiveModal } from './active-models'
 import { modalityForKind } from './active-models-logic'
 import { embeddings } from './embeddings'
-import { DEFAULT_EMBEDDER } from './embedding-models'
+import { DEFAULT_EMBEDDER, DOCUMENT_RERANKER } from './embedding-models'
 import { docsText, docsHtml, openApiSpec } from './api-docs'
 import { handleMcpRequest } from './mcp-server'
 import { logActionTokenForDev } from './mcp-auth'
 import { llm, type LlmSettings } from './llm'
+import {
+  handleEngines,
+  handleRun,
+  handleRunVideo,
+  type ChatSteps,
+  type EngineRunDeps
+} from './model-server/engine-run'
+import type { LemonadeHost } from './model-server/lemonade-host'
+import { engineApi, onAppEngines, startEngineApi } from './model-server/engine-api'
+import { backendFacts } from './backend-facts'
+import {
+  getBackendPreference,
+  requestBackendPreference,
+  withRequestBackendPreference
+} from './backend-preferences'
 import { GATEWAY_HOST, GATEWAY_BIND_HOST, GATEWAY_PORT } from '../shared/ports'
 import { isPortFreeOnAll, onIsolatedProfile, pickFreePort, preferredPort } from './free-port'
 import { isPackagedHost } from './runtime-env'
@@ -73,7 +93,7 @@ import {
   extForMime,
   toDataUrl
 } from './model-server/data-url'
-import { errBody, errMeta } from './model-server/errors'
+import { errBody, errBodyFor, errMeta, noModelInstalled } from './model-server/errors'
 import {
   applyKeepLoaded,
   keepLoadedLimiter,
@@ -83,7 +103,12 @@ import {
   keptModelIds,
   shutdownKeepLoaded
 } from './model-server/keep-loaded'
-import { endStreamWithError, openEarlyStream, type EarlyStream } from './model-server/early-stream'
+import {
+  endStreamWithError,
+  FALLBACK_HEADER,
+  openEarlyStream,
+  type EarlyStream
+} from './model-server/early-stream'
 import { handleExtensionBridge, handleExtensionUpgrade } from './extension-bridge/bridge-http'
 import { isAsync, matchPollRoute } from './model-server/async-request'
 import {
@@ -91,7 +116,9 @@ import {
   sanitizeChatMessages,
   parseDecisionChatMessages
 } from './model-server/chat-messages'
-import { applyThinkingPayload, requestedThinking } from './llm/chat-payload'
+import { applyLocalChatThinking, applyThinkingPayload, requestedThinking } from './llm/chat-payload'
+import type { ThinkingDialect } from './llm/thinking-dialect'
+import { readGgufTemplateTraits } from './models/gguf-metadata'
 import { parseMultipart } from './model-server/multipart'
 import {
   tagLlmEntries,
@@ -122,6 +149,7 @@ import {
   REMOTE_TEAM_CONCURRENCY,
   TEAM_DRAIN_TIMEOUT_MS,
   TEAM_KEEP_AWAKE_GRACE_MS,
+  MAX_REFERENCE_IMAGES,
   chatRequestTokens
 } from '@offgrid/models'
 import {
@@ -468,7 +496,7 @@ interface ApiRequest {
   created_at: number
   updated_at: number
   result?: unknown
-  error?: { message: string; type: string }
+  error?: { message: string; type: string; suggested_model?: string }
   progress?: { step: number; total: number }
   controller?: AbortController
 }
@@ -502,12 +530,12 @@ function settle<T>(r: ApiRequest, work: Promise<T>): Promise<T> {
       return result
     },
     (e) => {
-      const { type, message } = errMeta(e)
+      const { type, message, suggested_model } = errMeta(e)
       r.status = 'failed'
       // Image cancellation aborts the controller.
       r.error = r.controller?.signal.aborted
         ? { message: IMAGE_CANCELLED_MESSAGE, type: 'cancelled' }
-        : { message, type }
+        : { message, type, ...(suggested_model ? { suggested_model } : {}) }
       r.updated_at = Date.now()
       throw e
     }
@@ -622,6 +650,38 @@ function proxyToLlama(
           ...(pooled ? { agent: localAgent(targetPort ?? upstreamPort()) } : {})
         },
         (proxyRes) => {
+          // The engine is up but still loading the model: wait for it, as for a reload.
+          if (proxyRes.statusCode === 503 && bodyOverride) {
+            let raw = ''
+            proxyRes.on('error', reject)
+            proxyRes.on('data', (chunk) => (raw += String(chunk)))
+            proxyRes.on('end', () => {
+              if (raw.includes('Loading model') && !res.destroyed) {
+                setTimeout(() => attempt().then(resolve, reject), 500)
+                return
+              }
+              responded = true
+              early?.stop()
+              activity?.finish(undefined, new Error(raw.slice(0, 200)))
+              if (res.headersSent) {
+                let parsed: unknown
+                try {
+                  parsed = JSON.parse(raw)
+                } catch {
+                  parsed = errBody(
+                    raw.slice(0, 500) || 'The model server failed.',
+                    'upstream_error'
+                  )
+                }
+                endStreamWithError(res, parsed)
+              } else {
+                res.writeHead(503, safeProxyResponse(503, proxyRes.headers).headers)
+                res.end(raw)
+              }
+              resolve()
+            })
+            return
+          }
           responded = true
           early?.stop()
           const safeResponse = safeProxyResponse(proxyRes.statusCode, proxyRes.headers)
@@ -1007,6 +1067,63 @@ async function inlineChatImages(body: unknown): Promise<boolean> {
   return changed
 }
 
+/** The thinking switch a chat is written in before it is sent on. This computer's loaded model reads
+ *  its own; a chat for a remote model keeps the client's llama.cpp switch, which the remote leg turns
+ *  into that provider's own control. The loaded model's dialect would drop it when its template
+ *  has no switch, and a remote model asked to stop reasoning would keep reasoning. */
+function chatDialectFor(body: Record<string, unknown>): ThinkingDialect {
+  return typeof body.model === 'string' && parseRemoteVisionModelId(body.model)
+    ? 'enable-thinking'
+    : llm.currentThinkingDialect
+}
+
+/** A client's chat as any local model takes it, on whichever engine runs it. Returns whether it changed. */
+async function prepareChatBody(
+  body: Record<string, unknown>,
+  dialect: () => ThinkingDialect | Promise<ThinkingDialect>
+): Promise<boolean> {
+  let changed = await inlineChatImages(body)
+  // Gemma 4 (and others) reject system messages that aren't at position 0.
+  // Consolidate them before forwarding so any client's ordering works.
+  if (sanitizeChatMessages(body)) changed = true
+  // A client says WHETHER it wants thinking; this server decides HOW, because the second half
+  // of the answer (reasoning_format) is a property of the model server running here, not of the
+  // request. Without this a phone could ask for thinking and get a reply with nothing in it.
+  if (requestedThinking(body) !== undefined && applyThinkingPayload(body, await dialect()))
+    changed = true
+  return changed
+}
+
+/** The catalog model this computer would be offered first, for a client that has none yet. */
+async function suggestedModel(kind: 'chat' | 'image' | 'transcription'): Promise<string | null> {
+  try {
+    if (kind === 'chat')
+      return (await (await import('./chat-recommendation')).recommendChatModel())?.id ?? null
+    const { getCatalog } = await import('./models-manager')
+    if (kind === 'transcription') {
+      const catalog = (await getCatalog()).models as { id: string; kind: string }[]
+      const speech = catalog.filter((model) => model.kind === 'transcription')
+      return (speech.find((model) => /whisper/i.test(model.id)) ?? speech[0])?.id ?? null
+    }
+    const { recommendedImageModelId } = await import('@offgrid/models')
+    const models = (await getCatalog()).models as { id: string; kind: string; tags?: string[] }[]
+    return recommendedImageModelId(
+      models.filter((model) => model.kind === 'image'),
+      os.totalmem() / 1e9
+    )
+  } catch {
+    return null
+  }
+}
+
+/** The thinking control an installed chat model's own template reads. */
+async function modelThinkingDialect(id: string): Promise<ThinkingDialect> {
+  const { getTransferableModel } = await import('./models-manager')
+  const files = (await getTransferableModel(id))?.files ?? []
+  const main = files.find(({ name }) => name.endsWith('.gguf') && !/mmproj/i.test(name))
+  return (main && (await readGgufTemplateTraits(main.path))?.thinking) ?? 'enable-thinking'
+}
+
 // Run a modality op either sync (await + media-specific responder) or async
 // (202 + background work, pollable). `run` returns the canonical JSON result
 // that's both stored for polling and (for JSON modalities) returned inline.
@@ -1040,8 +1157,8 @@ async function serve(
     const result = await settle(r, work(r.controller?.signal ?? gone?.signal))
     syncRespond(result)
   } catch (e) {
-    const { status, type, message } = errMeta(e)
-    json(res, status, errBody(message, type))
+    const failure = errMeta(e)
+    json(res, failure.status, errBodyFor(failure))
   } finally {
     res.off('close', cancelDisconnectedImage)
   }
@@ -1326,10 +1443,129 @@ async function handleSpecialistChat(
     activity.finish(undefined, error)
     if (!res.headersSent && !res.destroyed) {
       const failure = errMeta(error)
-      json(res, failure.status, errBody(failure.message, failure.type))
+      json(res, failure.status, errBodyFor(failure))
     }
   }
   return true
+}
+
+/** What /v1/run needs from the gateway: the engine scan and the existing handler for each type. */
+/** What the engine report needs: the backend scan, plus Lemonade when it runs beside the app. */
+export async function engineReportDeps(): Promise<Pick<EngineRunDeps, 'facts' | 'lemonade'>> {
+  const { facts, lemonade } = await engineRunDeps()
+  return { facts, ...(lemonade ? { lemonade } : {}) }
+}
+
+/** Call a registered gateway route in process and keep its JSON reply (/v1/run's video jobs). */
+async function gatewayJson(
+  method: 'GET' | 'POST',
+  url: string,
+  body?: Record<string, unknown>
+): Promise<{ status: number; body: unknown } | null> {
+  let reply: { status: number; body: unknown } | null = null
+  const req = Readable.from([]) as unknown as http.IncomingMessage
+  Object.assign(req, { method, url, headers: { 'content-type': 'application/json' } })
+  const res = { setHeader: () => res, headersSent: false } as unknown as http.ServerResponse
+  const answered = await dispatchGatewayRoute({
+    req,
+    res,
+    url,
+    method,
+    rid: randomUUID(),
+    query: new URLSearchParams(),
+    readJson: async () => body ?? {},
+    readForm: async () => ({ fields: {}, files: {} }),
+    json: (status, payload) => {
+      reply = { status, body: payload }
+    }
+  })
+  return answered ? reply : null
+}
+
+/** Lemonade: one already running at an address given by hand, else the app's own. */
+async function lemonadeHost(): Promise<LemonadeHost | undefined> {
+  const url = process.env.OFFGRID_LEMONADE_URL
+  return url ? { url, key: process.env.OFFGRID_LEMONADE_KEY } : engineApi.ensure()
+}
+
+/** Run a /v1/run route once the engines are known; a failure to find them is answered, not left hanging. */
+async function withEngines(
+  res: http.ServerResponse,
+  route: (deps: EngineRunDeps) => Promise<void> | void
+): Promise<void> {
+  let deps: EngineRunDeps
+  try {
+    deps = await engineRunDeps()
+  } catch (error) {
+    json(res, 500, errBody(`Could not list the engines: ${(error as Error).message}`))
+    return
+  }
+  await route(deps)
+}
+
+/** Our build of the chat engine counts the steps each chip does; an engine that keeps no count says nothing. */
+async function chatSteps(): Promise<ChatSteps | undefined> {
+  if (!llm.isReady()) return undefined
+  try {
+    const answer = await fetch(`http://${UPSTREAM_HOST}:${upstreamPort()}/ran_on`)
+    if (!answer.ok) return undefined
+    const chips = (await answer.json()) as Record<string, { ops?: number }>
+    const steps = Object.entries(chips).map(([chip, { ops }]) => [chip, ops ?? 0] as const)
+    return { engine: llm.enginePid(), steps: Object.fromEntries(steps) }
+  } catch {
+    return undefined
+  }
+}
+
+async function engineRunDeps(): Promise<EngineRunDeps> {
+  return {
+    facts: () => backendFacts(),
+    handlers: {
+      chat: handleChat,
+      embed: (req, res, rid) => handleEmbeddings(req, res, rid, true),
+      rerank: handleRerank,
+      image: handleImagesUnified,
+      stt: handleTranscription,
+      tts: handleSpeech
+    },
+    gatewayJson,
+    chatSteps,
+    chatBackend: () => (llm.isReady() ? (llm.gpuBackend() ?? 'cpu') : undefined),
+    readJson,
+    // The app's own handlers here are the engines /v1/run chose instead of the API.
+    captureRanOn: (sink, fn) => withRanOnCapture(sink, () => onAppEngines(fn)),
+    userPreference: getBackendPreference,
+    withPreference: withRequestBackendPreference,
+    npuWait: async (model) => (await import('./npu-warm')).npuWait(model),
+    lemonade: await lemonadeHost(),
+    lemonadeDown: engineApi.down,
+    // MLX is only on Apple chips: elsewhere no model has an MLX form to choose.
+    ...(process.platform === 'darwin' && process.arch === 'arm64'
+      ? await (
+          await import('./model-server/mlx-twins')
+        ).mlxChoiceFor(lemonadeHost, () => engineApi.mlxLm())
+      : {}),
+    speechInput: tts.kokoroCoreInput,
+    prepareChat: async (chat, model) => {
+      await prepareChatBody(chat, () => modelThinkingDialect(model))
+      applyLocalChatThinking(chat, await modelThinkingDialect(model))
+    },
+    fetchImage,
+    // The chat model looks at the starting picture too, from a file, as in our own picture engine.
+    enhanceImagePrompt: async (prompt, start) => {
+      if (!start) return maybeEnhancePrompt(prompt)
+      const file = path.join(os.tmpdir(), `offgrid-imgref-${randomUUID()}.png`)
+      await fs.promises.writeFile(file, start)
+      try {
+        return await maybeEnhancePrompt(prompt, undefined, undefined, [file])
+      } finally {
+        await fs.promises.rm(file, { force: true })
+      }
+    },
+    imageDefaults: (model) =>
+      resolveImageDimensions({ id: model }, getSetting<ImageDimensionStore>('imageParams', {})),
+    videoDefaults: videoDefaultsHere
+  }
 }
 
 async function handleChat(
@@ -1362,7 +1598,7 @@ async function handleChat(
     if (await handleSpecialistChat(req, res, rid, body)) return
   } catch (error) {
     const failure = errMeta(error)
-    json(res, failure.status, errBody(failure.message, failure.type))
+    json(res, failure.status, errBodyFor(failure))
     return
   }
   if (typeof body.model === 'string' && keepLoadedServes(body.model))
@@ -1375,132 +1611,168 @@ async function handleChat(
     body.stream === true && !parseRemoteVisionModelId(requestedModel) && !isAsync(req, body)
       ? openEarlyStream(res, rid)
       : null
-  res.once('close', () => early?.stop())
-  const job = early
-    ? {
-        ...CHAT_JOB,
-        onWait: (ahead: number) => {
-          if (ahead > 0) early.status('queued', { ahead })
-        }
-      }
-    : CHAT_JOB
-  await modalityQueue
-    .run(job, async () => {
-      const requested = requestedModel
-      if (!parseRemoteVisionModelId(requested)) {
-        const { getCatalog, listInstalled, loadLocalChatModelForRequest, displayModelName } =
-          await import('./models-manager')
-        const installed = await listInstalled()
-        const catalog = (await getCatalog()).models as {
-          id: string
-          kind: string
-          remoteServerId?: string
-        }[]
-        const selected =
-          !!requested &&
-          catalog.some(
-            (model) =>
-              model.id === requested &&
-              !model.remoteServerId &&
-              (model.kind === 'text' || model.kind === 'vision') &&
-              installed.includes(model.id)
-          )
-        // A name the catalog does not know ("active", or whatever an OpenAI client sends) is answered by
-        // this Mac's chat model, as llama-server ignores it. It must load that model as an unnamed request
-        // does: after an image job evicted it, forwarding to the stopped server retried for 45s and failed.
-        const unknownName = !!requested && !catalog.some((model) => model.id === requested)
-        if (selected && llm.activeModelInfo()?.id !== requested) {
-          early?.status('loading', { model: displayModelName(requested) ?? requested })
-          const result = await loadLocalChatModelForRequest(requested)
-          if (!result.success) {
-            json(res, 400, errBody(result.error ?? 'Model could not be selected.'))
-            return
+  // A client that leaves gives up its place: while it waits it leaves the queue, and once its
+  // turn comes (or a model switch for it ends) the job returns at once and frees the slot. The
+  // proxy below waited for this response's 'close', which had already fired for a client gone
+  // before its turn, so the slot was never released and every later request waited (4.1.1).
+  const gone = new AbortController()
+  res.once('close', () => {
+    early?.stop()
+    if (!res.writableEnded) gone.abort(new Error('The client disconnected.'))
+  })
+  const job = {
+    ...CHAT_JOB,
+    ...(early
+      ? {
+          onWait: (ahead: number) => {
+            if (ahead > 0) early.status('queued', { ahead })
           }
         }
-        // A request that names no model takes this Mac's chat model, loaded if it is not yet.
-        if ((selected || !requested || unknownName) && llm.modelsExist()) {
-          const active = llm.activeModelInfo()?.id
-          if (!llm.isReady() && active)
-            early?.status('loading', { model: displayModelName(active) ?? active })
-          await llm.init()
+      : {}),
+    abandoned: () => gone.signal.aborted
+  }
+  await modalityQueue
+    .run(
+      job,
+      async () => {
+        const requested = requestedModel
+        if (!parseRemoteVisionModelId(requested)) {
+          const { getCatalog, listInstalled, loadLocalChatModelForRequest, displayModelName } =
+            await import('./models-manager')
+          const installed = await listInstalled()
+          const catalog = (await getCatalog()).models as {
+            id: string
+            kind: string
+            remoteServerId?: string
+          }[]
+          const selected =
+            !!requested &&
+            catalog.some(
+              (model) =>
+                model.id === requested &&
+                !model.remoteServerId &&
+                (model.kind === 'text' || model.kind === 'vision') &&
+                installed.includes(model.id)
+            )
+          // A name the catalog does not know ("active", or whatever an OpenAI client sends) is answered by
+          // this Mac's chat model, as llama-server ignores it. It must load that model as an unnamed request
+          // does: after an image job evicted it, forwarding to the stopped server retried for 45s and failed.
+          const unknownName = !!requested && !catalog.some((model) => model.id === requested)
+          if (selected && llm.activeModelInfo()?.id !== requested) {
+            early?.status('loading', { model: displayModelName(requested) ?? requested })
+            const result = await loadLocalChatModelForRequest(requested)
+            if (!result.success) {
+              json(res, 400, errBody(result.error ?? 'Model could not be selected.'))
+              return
+            }
+          }
+          const remoteChosen = catalog.some(
+            (model) => model.id === requested && !!model.remoteServerId
+          )
+          if (!llm.modelsExist() && !remoteChosen && !getActiveRemoteVisionServer()) {
+            const missing = noModelInstalled('chat', await suggestedModel('chat'))
+            json(res, missing.status, missing.body)
+            return
+          }
+          // A request that names no model takes this Mac's chat model, loaded if it is not yet.
+          if ((selected || !requested || unknownName) && llm.modelsExist()) {
+            const active = llm.activeModelInfo()?.id
+            // A /v1/run plan for another device than the one the server runs on starts it there.
+            const move = await llm.offRequestedBackend()
+            if ((!llm.isReady() || move) && active) {
+              const device = requestBackendPreference('llm')
+              early?.status('loading', {
+                model: displayModelName(active) ?? active,
+                ...(move && device ? { device } : {})
+              })
+            }
+            if (move) await llm.restart()
+            else await llm.init()
+          }
+          if (gone.signal.aborted) return
+          reportFallbackModel(res, early, requested)
         }
-      }
-      try {
-        let changed = await inlineChatImages(body)
-        // Gemma 4 (and others) reject system messages that aren't at position 0.
-        // Consolidate them before forwarding so any client's ordering works.
-        if (sanitizeChatMessages(body)) changed = true
-        // A client says WHETHER it wants thinking; this server decides HOW, because the second half
-        // of the answer (reasoning_format) is a property of the model server running here, not of the
-        // request. Without this a phone could ask for thinking and get a reply with nothing in it.
-        if (applyThinkingPayload(body, llm.currentThinkingDialect)) changed = true
-        if (changed) forward = Buffer.from(JSON.stringify(body))
-      } catch {
-        // Image fetch failed — forward the original valid request unchanged so the
-        // model process can return its own stable input error.
-      }
+        try {
+          if (await prepareChatBody(body, () => chatDialectFor(body)))
+            forward = Buffer.from(JSON.stringify(body))
+        } catch {
+          // Image fetch failed — forward the original valid request unchanged so the
+          // model process can return its own stable input error.
+        }
 
-      // A paired Mobile sends the stable remote inventory id advertised by Desktop.
-      // Route that id through the configured remote server instead of llama-server.
-      if (!res.headersSent) res.setHeader('X-Request-Id', rid)
-      const activity = new AIRequestHandle({
-        modality: 'text',
-        source: 'API chat',
-        model: typeof body.model === 'string' ? body.model : undefined,
-        request: body
-      })
-      activity.update({ effectiveRequest: body, backend: llm.activeAccelerator() ?? 'Unknown' })
-      if (proxyToSelectedRemote(res, body, activity)) return
+        // A paired Mobile sends the stable remote inventory id advertised by Desktop.
+        // Route that id through the configured remote server instead of llama-server.
+        if (!res.headersSent) res.setHeader('X-Request-Id', rid)
+        const activity = new AIRequestHandle({
+          modality: 'text',
+          source: 'API chat',
+          model: typeof body.model === 'string' ? body.model : undefined,
+          request: body
+        })
+        activity.update({ effectiveRequest: body, backend: llm.activeAccelerator() ?? 'Unknown' })
+        if (proxyToSelectedRemote(res, body, activity)) return
+        // This computer's model answers: as the app's chat does, thinking only when asked.
+        applyLocalChatThinking(body, llm.currentThinkingDialect)
+        forward = Buffer.from(JSON.stringify(body))
+        activity.update({ effectiveRequest: body })
+        const takeover = llm.takeover()
+        const build = llm.build()
+        activity.update({
+          metrics: { ...(takeover ? { takeover } : {}), ...(build ? { build } : {}) }
+        })
 
-      // Async chat: run a non-streaming completion in the background and poll for it.
-      if (isAsync(req, body)) {
-        const inlined = body
-        let completion: Promise<unknown> | undefined
-        await serve(
-          res,
-          rid,
-          'chat',
-          '/v1/chat/completions',
-          true,
-          () =>
-            (completion = (async () => {
-              try {
-                const result = await callLlamaJson(inlined, Date.now() + 45_000)
-                activity.finish(result)
-                return result
-              } catch (error) {
-                activity.finish(undefined, error)
-                throw error
-              }
-            })()),
-          () => {}
-        )
-        await completion?.catch(() => {})
-        return
-      }
+        // Async chat: run a non-streaming completion in the background and poll for it.
+        if (isAsync(req, body)) {
+          const inlined = body
+          let completion: Promise<unknown> | undefined
+          await serve(
+            res,
+            rid,
+            'chat',
+            '/v1/chat/completions',
+            true,
+            () =>
+              (completion = (async () => {
+                try {
+                  const result = await callLlamaJson(inlined, Date.now() + 45_000)
+                  activity.finish(result)
+                  return result
+                } catch (error) {
+                  activity.finish(undefined, error)
+                  throw error
+                }
+              })()),
+            () => {}
+          )
+          await completion?.catch(() => {})
+          return
+        }
 
-      // Sync: stream straight through. Retry for up to 45s if llama-server is mid-reload
-      // (e.g. just after an image generation freed and is respawning it, ~16s).
-      await new Promise<void>((resolve) => {
-        res.once('close', resolve)
-        res.once('finish', resolve)
-        proxyToLlama(
-          req,
-          res,
-          forward,
-          Date.now() + 45_000,
-          activity,
-          undefined,
-          false,
-          undefined,
-          early
-        )
-      })
-    })
+        // Sync: stream straight through. Retry for up to 45s if llama-server is mid-reload
+        // (e.g. just after an image generation freed and is respawning it, ~16s).
+        if (gone.signal.aborted) return
+        await new Promise<void>((resolve) => {
+          gone.signal.addEventListener('abort', () => resolve(), { once: true })
+          res.once('finish', resolve)
+          proxyToLlama(
+            req,
+            res,
+            forward,
+            Date.now() + 45_000,
+            activity,
+            undefined,
+            false,
+            undefined,
+            early
+          )
+        })
+      },
+      gone.signal
+    )
     .catch((error) => {
       if (!res.writableEnded && !res.destroyed) {
         const failure = errMeta(error)
-        json(res, failure.status, errBody(failure.message, failure.type))
+        json(res, failure.status, errBodyFor(failure))
       }
     })
 }
@@ -1610,19 +1882,25 @@ async function localChatModelIds(): Promise<Set<string>> {
  *  send, or null when the model is ready to take the request. */
 async function prepareTeamChatModel(
   requested: string,
-  onLoading?: (model: string) => void
+  onLoading?: (model: string, device?: string) => void
 ): Promise<string | null> {
   const active = llm.activeModelInfo()?.id
-  if (llm.isReady() && (!requested || requested === active)) return null
+  const move = await llm.offRequestedBackend()
+  if (llm.isReady() && !move && (!requested || requested === active)) return null
   const selected = !!requested && (await localChatModelIds()).has(requested)
   const swap = selected && requested !== active
-  if (!swap && (llm.isReady() || !(selected || llm.modelsExist()))) return null
+  if (!swap && !move && (llm.isReady() || !(selected || llm.modelsExist()))) return null
   let failure: string | null = null
-  await modalityQueue.run(CHAT_JOB, () =>
-    chatLimiter().exclusive(async () => {
+  await modalityQueue.run(CHAT_JOB, async () => {
+    // A request that queued while the engine was down finds it up once an earlier one started it:
+    // it streams beside that one. Taking the engine to itself here would wait for every stream in
+    // flight, and a team server would serve one chat at a time after each eviction.
+    if (!swap && llm.isReady() && !(await llm.offRequestedBackend())) return
+    await chatLimiter().exclusive(async () => {
       const { loadLocalChatModelForRequest, displayModelName } = await import('./models-manager')
       const loading = swap ? requested : llm.activeModelInfo()?.id
-      if (loading && (swap || !llm.isReady())) onLoading?.(displayModelName(loading) ?? loading)
+      if (loading && (swap || move || !llm.isReady()))
+        onLoading?.(displayModelName(loading) ?? loading, requestBackendPreference('llm'))
       if (swap && llm.activeModelInfo()?.id !== requested) {
         const result = await loadLocalChatModelForRequest(requested)
         if (!result.success) {
@@ -1630,9 +1908,11 @@ async function prepareTeamChatModel(
           return
         }
       }
-      await llm.init()
+      // The request planned another device than the one the server runs on: start it there.
+      if (move && !swap && (await llm.offRequestedBackend())) await llm.restart()
+      else await llm.init()
     })
-  )
+  })
   return failure
 }
 
@@ -1739,12 +2019,25 @@ async function admitTeamRequest(
     if (error instanceof LimiterFullError) sendLimiterFull(res, error)
     else {
       const failure = errMeta(error)
-      json(res, failure.status, errBody(failure.message, failure.type))
+      json(res, failure.status, errBodyFor(failure))
     }
     return null
   } finally {
     res.off('close', onClose)
   }
+}
+
+/** Whatever the reason, a named model that is not the one answering is said out loud: a header on
+ *  a plain response, a status frame on a stream that is already open. */
+function reportFallbackModel(
+  res: http.ServerResponse,
+  early: EarlyStream | null,
+  requested: string
+): void {
+  const answering = llm.activeModelInfo()?.id
+  if (!requested || requested === 'active' || !answering || answering === requested) return
+  early?.fallback(requested, answering)
+  if (!res.headersSent) res.setHeader(FALLBACK_HEADER, encodeURI(answering))
 }
 
 async function handleTeamChat(
@@ -1765,8 +2058,8 @@ async function handleTeamChat(
   res.once('close', () => early?.stop())
   if (!remote) {
     try {
-      const failure = await prepareTeamChatModel(requested, (model) =>
-        waitingStream()?.status('loading', { model })
+      const failure = await prepareTeamChatModel(requested, (model, device) =>
+        waitingStream()?.status('loading', { model, ...(device ? { device } : {}) })
       )
       if (failure) {
         json(res, 400, errBody(failure))
@@ -1774,21 +2067,24 @@ async function handleTeamChat(
       }
     } catch (error) {
       const failure = errMeta(error)
-      json(res, failure.status, errBody(failure.message, failure.type))
+      json(res, failure.status, errBodyFor(failure))
       return
     }
+    reportFallbackModel(res, early, requested)
     teamLimiter('chat')
   }
 
   let forward: Buffer = buf
   try {
-    let changed = await inlineChatImages(body)
-    if (sanitizeChatMessages(body)) changed = true
-    if (applyThinkingPayload(body, llm.currentThinkingDialect)) changed = true
-    if (changed) forward = Buffer.from(JSON.stringify(body))
+    if (await prepareChatBody(body, () => chatDialectFor(body)))
+      forward = Buffer.from(JSON.stringify(body))
   } catch {
     // Image fetch failed — forward the original request so the model returns its own error.
   }
+  // This computer's model answers: as the app's chat does, thinking only when asked. A remote model
+  // gets the client's own switch, as single mode leaves it (proxyToSelectedRemote below).
+  if (!remote) applyLocalChatThinking(body, llm.currentThinkingDialect)
+  forward = Buffer.from(JSON.stringify(body))
   if (!res.headersSent) res.setHeader('X-Request-Id', rid)
   // What this request may take from the shared KV pool: its prompt (images by their token cost,
   // not their encoded size) and its reply cap, which thinking makes longer when none is set.
@@ -1874,14 +2170,25 @@ async function handleTeamCompletion(
   proxyToLlama(req, res, bytes, Date.now() + 45_000, activity, undefined, true, release)
 }
 
-// ─── Embeddings (local MiniLM) ───────────────────────────────────────────────
-// Served by the in-app embedder (DEFAULT_EMBEDDER, all-MiniLM-L6-v2) rather than
-// proxied to llama-server, which isn't started with --embeddings. Same path every
-// in-app embedding takes (embeddings.embed).
+// ─── Embeddings ──────────────────────────────────────────────────────────────
+// Served by the in-app embedder rather than proxied to llama-server, which isn't
+// started with --embeddings. Same path every in-app embedding takes (embeddings.embed).
+// A search model on this computer answers when it is named. For any other name /v1/embeddings
+// keeps answering with the default (DEFAULT_EMBEDDER, all-MiniLM-L6-v2) and says so in the reply's
+// `model`, for apps written for a cloud model's name; /v1/run refuses, as it never swaps unasked.
+async function embedderFor(named: unknown): Promise<string | undefined> {
+  if (typeof named !== 'string' || !named) return DEFAULT_EMBEDDER.model
+  const { installedEmbeddingModels } = await import('./embedding-setup-download')
+  return [DEFAULT_EMBEDDER.model, ...installedEmbeddingModels().map(({ id }) => id)].find(
+    (id) => id === named || id.replace(/^Xenova\//, '') === named
+  )
+}
+
 async function handleEmbeddings(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  rid: string
+  rid: string,
+  onlyNamed = false
 ): Promise<void> {
   let payload: Record<string, unknown>
   try {
@@ -1896,29 +2203,64 @@ async function handleEmbeddings(
     json(res, 400, errBody('Field "input" (string or array of strings) is required.'))
     return
   }
+  const named = await embedderFor(payload.model)
+  if (!named && onlyNamed) {
+    json(res, 404, errBody(`The search model ${String(payload.model)} is not on this computer.`))
+    return
+  }
+  const model = named ?? DEFAULT_EMBEDDER.model
   const run = async (): Promise<unknown> => {
     const vectors: number[][] = []
-    if (teamMode()) {
+    if (teamMode() && model === DEFAULT_EMBEDDER.model) {
       // Team mode: the whole input in one forward pass, ahead of background indexing.
       vectors.push(...(await embedCoalesced(inputs)))
     } else {
       // One forward pass per batch: padding to the longest input stays bounded.
       for (let i = 0; i < inputs.length; i += 32) {
-        vectors.push(
-          ...(await embeddings.embed(inputs.slice(i, i + 32), { model: DEFAULT_EMBEDDER.model }))
-        )
+        vectors.push(...(await embeddings.embed(inputs.slice(i, i + 32), { model })))
       }
     }
     return {
       object: 'list',
       data: vectors.map((embedding, index) => ({ object: 'embedding', index, embedding })),
-      model: DEFAULT_EMBEDDER.model.replace(/^Xenova\//, ''),
+      model: model.replace(/^Xenova\//, ''),
       usage: { prompt_tokens: 0, total_tokens: 0 }
     }
   }
   await serve(res, rid, 'embedding', '/v1/embeddings', isAsync(req, payload), run, (result) =>
     jsonWithId(res, rid, result)
   )
+}
+
+/** Re-ranking for /v1/run: how well each document answers the query, best first, scored as the API scores. */
+async function handleRerank(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  rid: string
+): Promise<void> {
+  const { query, documents, model } = await readJson(req)
+  if (typeof query !== 'string' || !Array.isArray(documents) || !documents.length) {
+    json(
+      res,
+      400,
+      errBody('Re-ranking needs input.query (text) and input.documents (a list of texts).')
+    )
+    return
+  }
+  if (model && model !== DOCUMENT_RERANKER) {
+    json(res, 404, errBody(`The re-ranking model ${String(model)} is not on this computer.`))
+    return
+  }
+  try {
+    const scores = await embeddings.rerank(query, documents.map(String))
+    // The app's scores run from 0 to 1; the API gives the model's own.
+    const results = scores
+      .map((score, index) => ({ index, relevance_score: Math.log(score / (1 - score)) }))
+      .sort((a, b) => b.relevance_score - a.relevance_score)
+    jsonWithId(res, rid, { object: 'list', model: DOCUMENT_RERANKER, results })
+  } catch (error) {
+    json(res, 500, errBody((error as Error).message))
+  }
 }
 
 // ─── Models list (all modalities) ────────────────────────────────────────────
@@ -1930,6 +2272,9 @@ async function handleEmbeddings(
 // that and fold in the image, speech (TTS), and transcription (STT) models.
 // Each entry carries a non-standard `kind` (chat/vision/image/speech/transcription).
 function fetchUpstreamModels(route = '/v1/models'): Promise<Record<string, unknown>> {
+  // Only this app's own running engine. Until it starts, the port may be another app's (an installed
+  // app beside a copy on a throwaway profile both prefer 8439), and its models are not ours to list.
+  if (!llm.isReady()) return Promise.resolve({})
   return new Promise((resolve) => {
     const r = http.request(
       { hostname: UPSTREAM_HOST, port: upstreamPort(), path: route, method: 'GET' },
@@ -2066,9 +2411,12 @@ async function handleModelsList(
           })
         ]
       : []
-  const { desktopCatalog, listInstalled, getCatalog, getActiveModel } =
+  const { desktopCatalog, listInstalled, getCatalog, getActiveModel, runnableChatModelIds } =
     await import('./models-manager')
   const installed = await listInstalled()
+  // A model made for another engine is installed but can't run here: never offered as ready.
+  const runnable = new Set(await runnableChatModelIds(installed))
+  const cannotRun = new Set(installed.filter((id) => !runnable.has(id)))
   const catalog = (await getCatalog()).models as {
     id: string
     name: string
@@ -2100,6 +2448,12 @@ async function handleModelsList(
         : null
     )
   }
+  // Chat models only another engine runs (an ANEMLL, MLX or LiteRT folder): listed so a request can name one.
+  const { extraEngineModels } = await import('./model-server/lemonade-process')
+  const listed = new Set(text.map((entry) => entry.id))
+  for (const { id, recipe } of extraEngineModels(llm.getModelsDir()))
+    if (!listed.has(id)) text.push(modelEntry(id, 'chat', now, { engine: recipe }))
+  text = text.filter((entry) => typeof entry.id !== 'string' || !cannotRun.has(entry.id))
   // A kept model runs with the window its router plan gave it, not this Mac's engine setting.
   text = text.map((entry) => {
     const kept = typeof entry.id === 'string' ? keepLoadedContextLength(entry.id) : null
@@ -2190,6 +2544,15 @@ async function handleTranscription(
         onLane ?? (await getActiveTranscription().transcribe({ path: tmp }, options))
       ).text.trim()
       return { text }
+    } catch (error) {
+      // Like chat and image: no model is a 409 that names the one to download, not a 500.
+      if (!(error instanceof NoTranscriptionModelError)) throw error
+      const missing = noModelInstalled('transcription', await suggestedModel('transcription'))
+      throw Object.assign(new Error(missing.body.error.message), {
+        status: missing.status,
+        type: missing.body.error.type,
+        suggested_model: missing.body.error.suggested_model
+      })
     } finally {
       fs.promises.unlink(tmp).catch(() => {})
     }
@@ -2264,9 +2627,10 @@ async function handleSpeech(
     const { dataUrl } = teamMode()
       ? await tts.synthesize(input, voice, undefined, {
           parallel: { workers: teamConcurrency().speech },
-          signal
+          signal,
+          answerWhileDownloading: true
         })
-      : await tts.synthesize(input, voice)
+      : await tts.synthesize(input, voice, undefined, { answerWhileDownloading: true })
     return { audio: dataUrl, format: 'wav' }
   }
   // Team mode, `stream: true`: audio goes out sentence by sentence, so the first sound arrives
@@ -2337,7 +2701,7 @@ async function streamTeamSpeech(
   } catch (error) {
     if (!stream.started && !res.destroyed) {
       const failure = errMeta(error)
-      json(res, failure.status, errBody(failure.message, failure.type))
+      json(res, failure.status, errBodyFor(failure))
     } else res.destroy()
   } finally {
     res.off('close', leave)
@@ -2358,6 +2722,14 @@ async function executeImage(
   try {
     const status = imageGenStatus()
     if (!status.available) {
+      if (status.reason === 'no image model installed') {
+        const missing = noModelInstalled('image', await suggestedModel('image'))
+        throw Object.assign(new Error(missing.body.error.message), {
+          status: missing.status,
+          type: missing.body.error.type,
+          suggested_model: missing.body.error.suggested_model
+        })
+      }
       const err = new Error(`Image generation unavailable: ${status.reason}.`) as Error & {
         status?: number
       }
@@ -2484,24 +2856,47 @@ async function handleImagesUnified(
     allowUnsafeMemoryOverride: payload.allow_unsafe_memory_override === true
   }
 
-  // image-to-image: first input_reference becomes the init image.
-  let tmp: string | null = null
-  const refs = payload.input_references
-  const firstRef = Array.isArray(refs) ? refs[0] : undefined
-  const refUrl =
-    typeof firstRef === 'string'
-      ? firstRef
-      : (firstRef as { image_url?: { url?: string } } | undefined)?.image_url?.url
+  // image-to-image: every input_reference, in order. The first is the init image; a model that
+  // reads reference images (Qwen-Image 2.1, FLUX klein) gets each as its own reference.
+  const refs = Array.isArray(payload.input_references) ? payload.input_references : []
+  const refUrls = refs
+    .map((ref) =>
+      typeof ref === 'string'
+        ? ref
+        : (ref as { image_url?: { url?: string } } | null)?.image_url?.url
+    )
+    .filter((url): url is string => typeof url === 'string' && url.length > 0)
+  if (refUrls.length > MAX_REFERENCE_IMAGES) {
+    json(res, 400, errBody(`Send at most ${MAX_REFERENCE_IMAGES} input_references.`))
+    return
+  }
+  if (refUrls.length > 1 && !imageRequestTakesReferences(params.model)) {
+    json(
+      res,
+      400,
+      errBody(
+        'This image model uses one reference image. Send one, or pick a model that takes several (Qwen-Image 2.1, FLUX.2 klein, FLUX 3 Image Klein).'
+      )
+    )
+    return
+  }
+  const tmps: string[] = []
+  const cleanup = (): void => {
+    for (const tmp of tmps) fs.promises.unlink(tmp).catch(() => {})
+  }
   try {
-    if (refUrl) {
+    for (const [index, refUrl] of refUrls.entries()) {
       const { data, mime } = await fetchImage(refUrl)
-      const ext = extForMime(mime)
-      // Named by the request: two references of the same size must not share a file.
-      tmp = path.join(os.tmpdir(), `offgrid-imgref-${process.pid}-${rid}${ext}`)
+      // Named by the request and position: two references must not share a file.
+      const tmp = path.join(
+        os.tmpdir(),
+        `offgrid-imgref-${process.pid}-${rid}-${index}${extForMime(mime)}`
+      )
+      tmps.push(tmp)
       await fs.promises.writeFile(tmp, data)
-      params.initImage = tmp
     }
   } catch (e) {
+    cleanup()
     json(
       res,
       500,
@@ -2509,9 +2904,8 @@ async function handleImagesUnified(
     )
     return
   }
-  const cleanup = (): void => {
-    if (tmp) fs.promises.unlink(tmp).catch(() => {})
-  }
+  if (tmps.length) params.initImage = tmps[0]
+  if (tmps.length > 1) params.referenceImages = tmps
   const fmt = String(payload.response_format ?? 'b64_json')
   await selectRequestedModal('image', params.model)
   await serve(
@@ -2668,6 +3062,7 @@ export async function startModelServer(
   )
 ): Promise<void> {
   await startGateway(port, false)
+  startEngineApi()
 }
 
 /** Start the gateway on `port`, or on the next free port above it unless `exactPort` holds it to
@@ -2687,10 +3082,13 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
   startingGateway = true
   try {
     // Free on every interface and on loopback: a port another app holds on 127.0.0.1 only would
-    // let local clients reach that app instead of this gateway.
+    // let local clients reach that app instead of this gateway. Open to the network, it must also
+    // be free on each of this computer's network addresses: macOS lets 0.0.0.0 bind a port another
+    // app holds on one address, and devices on that network would reach that app instead.
+    const hosts = [GATEWAY_BIND_HOST, GATEWAY_HOST, ...(onNetworkSource() ? networkIPv4s() : [])]
     const availablePort = await pickFreePort(
       port,
-      (candidate) => isPortFreeOnAll(candidate, [GATEWAY_BIND_HOST, GATEWAY_HOST]),
+      (candidate) => isPortFreeOnAll(candidate, hosts),
       exactPort ? 1 : undefined
     )
     if (availablePort === null) {
@@ -2991,6 +3389,14 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
           )
         }
 
+        // OGAI-E: one request shape for every type, routed by the shared engine router.
+        if (url === '/v1/run' && method === 'POST')
+          return void withEngines(res, (deps) => handleRun(req, res, rid, deps))
+        const clip = /^\/v1\/run\/videos\/([\w-]+)\/content$/.exec(url)
+        if (clip && method === 'GET')
+          return void withEngines(res, (deps) => handleRunVideo(clip[1]!, res, deps))
+        if (url === '/v1/engines' && method === 'GET')
+          return void withEngines(res, (deps) => handleEngines(res, deps))
         if (url === '/v1/embeddings' && method === 'POST')
           return void handleEmbeddings(req, res, rid)
         if (url === '/v1/audio/transcriptions' && method === 'POST')
@@ -3069,7 +3475,17 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
                   return json(res, 400, { error: 'fileName must be a non-empty string' })
                 // The model manager resolves the selected weights and their companion files.
                 // Kick off async; clients poll /v1/models/pull/status?id=.
-                void mm.downloadModel(String(id), undefined, fileName)
+                // A finished pull is usable at once when it is the first model of its kind.
+                void mm
+                  .downloadModel(String(id), undefined, fileName)
+                  .then(async (result) => {
+                    if (!result.success) return
+                    const { activateIfFirstOfItsKind } = await import('./model-activation-request')
+                    await activateIfFirstOfItsKind(String(id))
+                  })
+                  .catch((error: unknown) => {
+                    console.warn('[gateway] activating the pulled model failed', error)
+                  })
                 return json(res, 202, {
                   status: 'started',
                   id,
@@ -3245,6 +3661,15 @@ export function setGatewayNetworkSource(source: () => boolean): void {
   onNetworkSource = source
 }
 
+/** Every IPv4 address of this computer's network interfaces, link-local included: the addresses
+ *  a 0.0.0.0 bind serves besides loopback. */
+function networkIPv4s(): string[] {
+  return Object.values(os.networkInterfaces())
+    .flatMap((addresses) => addresses ?? [])
+    .filter((address) => address.family === 'IPv4' && !address.internal)
+    .map((address) => address.address)
+}
+
 /** Where the gateway listens: every interface while other devices may use it, else this computer
  *  only. Read at each start, so binding again applies a changed switch. */
 export function gatewayBindHost(): string {
@@ -3280,6 +3705,7 @@ export async function rebindModelServer(): Promise<void> {
 export function stopModelServer(): void {
   rebindPort = null
   shutdownKeepLoaded()
+  void engineApi.stop()
   server?.close()
   server = null
   keepAwake?.release()

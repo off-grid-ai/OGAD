@@ -28,7 +28,12 @@ vi.mock('electron', () => ({
 
 import * as store from '../rag/store'
 import { knowledgeBase } from '../rag'
-import { addRagMessage, createRagConversation, getDB, searchProjectConversations } from '../database'
+import {
+  addRagMessage,
+  createRagConversation,
+  getDB,
+  searchProjectConversations
+} from '../database'
 import { documentStore, documentTurns } from '../documents'
 import { DesktopBackupDataPort } from '../backup/data-port'
 import { configureRuntime } from '../runtime-env'
@@ -111,7 +116,8 @@ describe('rag/store.ts - projects CRUD', () => {
       'search_knowledge_base',
       { query: 'Quartz budget' },
       { projectId: 'p-chat-search', conversationId: 'chat-current' },
-      []
+      [],
+      ['search_knowledge_base']
     )
     expect(result.text).toContain('Quartz budget is 300')
     expect(result.text).not.toContain('Quartz budget is 200')
@@ -164,7 +170,11 @@ describe('rag/store.ts - projects CRUD', () => {
 
   it('deleteProject removes the project and its knowledge-base files', async () => {
     store.createProject({ id: 'p-del', name: 'Doomed' })
-    await addFile('p-del', 'doomed-notes.txt', 'Doomed project notes about the Basalt migration plan.')
+    await addFile(
+      'p-del',
+      'doomed-notes.txt',
+      'Doomed project notes about the Basalt migration plan.'
+    )
 
     store.deleteProject('p-del')
     expect(store.listProjects().find((x) => x.id === 'p-del')).toBeUndefined()
@@ -316,7 +326,10 @@ describe('knowledge base over the document engine', () => {
 
   it('indexes a file added before files had document ids when its project is next used', async () => {
     store.createProject({ id: 'p-legacy-row', name: 'Legacy row' })
-    const filePath = writeFile('legacy-brief.txt', 'Legacy brief: the Granite audit closes in March.')
+    const filePath = writeFile(
+      'legacy-brief.txt',
+      'Legacy brief: the Granite audit closes in March.'
+    )
     const docId = store.insertRagDocument({
       projectId: 'p-legacy-row',
       name: 'legacy-brief.txt',

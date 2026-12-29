@@ -15,6 +15,13 @@ import {
 } from '@offgrid/rag/records'
 import { registerFtsFunctions } from './fts-functions'
 import { dataDir } from './runtime-env'
+import {
+  DatabaseLockedError,
+  isUnreadableDatabase,
+  setAsideLocked,
+  setAsideUnreadable,
+  type DatabaseRecovery
+} from './database-recovery'
 import fs from 'fs'
 import crypto from 'crypto'
 import { createSettingsStore, initializeSettingsStore } from './settings-store'
@@ -52,17 +59,71 @@ let db: Database.Database | null = null
 //   • neither                   → fresh install → generate a key + create encrypted
 // If the OS can't provide real encryption (no Keychain), we fall back to plaintext
 // so the app still works rather than refusing to open.
+// A key that exists but can't be decrypted right now (the keychain is locked or unavailable) is not
+// a broken database: it throws DatabaseLockedError, so nothing is moved aside and no new DB is made.
+function readKey(keyFile: string): string {
+  try {
+    return safeStorage.decryptString(fs.readFileSync(keyFile))
+  } catch (e) {
+    console.error('[db] the DB key cannot be unlocked yet; leaving the database untouched', e)
+    throw new DatabaseLockedError(e)
+  }
+}
+
+/** False while the database's key exists but the OS keychain can't decrypt it. */
+export function canUnlockDatabase(): boolean {
+  const keyFile = path.join(path.dirname(databasePath()), '.dbkey')
+  if (!fs.existsSync(keyFile)) return true
+  try {
+    readKey(keyFile)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Whether the database set aside in `folder` would open right now: its key unlocks in the keychain and
+ * actually opens the file. Restore checks this first, so it never puts back a key that can't open it.
+ * Opens the file read-only and changes nothing.
+ */
+export function setAsideOpens(folder: string): boolean {
+  const file = path.join(folder, path.basename(databasePath()))
+  if (!fs.existsSync(file)) return false
+  const keyFile = path.join(folder, '.dbkey')
+  let key: string | null = null
+  try {
+    if (fs.existsSync(keyFile)) key = safeStorage.decryptString(fs.readFileSync(keyFile))
+  } catch {
+    return false
+  }
+  let opened: Database.Database | null = null
+  try {
+    opened = new Database(file, { readonly: true, fileMustExist: true })
+    if (key) opened.pragma(`key = '${key}'`)
+    opened.prepare('SELECT count(*) FROM sqlite_master').get()
+    return true
+  } catch {
+    return false
+  } finally {
+    opened?.close()
+  }
+}
+
+/**
+ * The person confirmed, while the key is locked, that they want to start fresh: the database and its
+ * key move aside whole and the next open makes a new, empty one. Nothing is deleted or overwritten.
+ */
+export function startFreshKeepingLocked(): DatabaseRecovery {
+  closeDB()
+  const recovery = setAsideLocked(databasePath())
+  console.error('[db] started fresh at the person\'s request; the locked database is in', recovery.folder)
+  return recovery
+}
+
 function loadOrCreateKey(dbPath: string): string | null {
   const keyFile = path.join(path.dirname(dbPath), '.dbkey')
-  try {
-    if (fs.existsSync(keyFile)) {
-      const blob = fs.readFileSync(keyFile)
-      return safeStorage.decryptString(blob)
-    }
-  } catch (e) {
-    console.error('[db] failed to read DB key — opening without encryption', e)
-    return null
-  }
+  if (fs.existsSync(keyFile)) return readKey(keyFile)
   // No key yet. Only create one (→ encrypted DB) if there's no existing DB to
   // migrate and the OS gives us real encryption.
   if (fs.existsSync(dbPath)) return null // legacy plaintext DB — leave it
@@ -195,8 +256,7 @@ export function ftsIndexIsCurrent(database: Database.Database, name: string): bo
     'CREATE TABLE IF NOT EXISTS fts_schema (name TEXT PRIMARY KEY, version INTEGER NOT NULL)'
   )
   const row = database.prepare('SELECT version FROM fts_schema WHERE name = ?').get(name) as
-    | { version: number }
-    | undefined
+    { version: number } | undefined
   return !!row && row.version >= FTS_SCHEMA_VERSION && tableExists(database, name)
 }
 
@@ -591,8 +651,7 @@ function rebuildState(database: Database.Database): void {
 export function rebuildCursor(database: Database.Database, name: string): number | null {
   rebuildState(database)
   const row = database.prepare('SELECT cursor FROM fts_rebuild WHERE name = ?').get(name) as
-    | { cursor: number }
-    | undefined
+    { cursor: number } | undefined
   return row ? row.cursor : null
 }
 
@@ -699,6 +758,35 @@ function ftsRebuildStep(spec: FtsIndexSpec): () => boolean {
   }
 }
 
+/** Where the profile's database lives. */
+export function databasePath(): string {
+  return path.join(dataDir(), 'memories.db')
+}
+
+/** Close the shared connection (the next getDB() opens it again). */
+export function closeDB(): void {
+  if (db?.open) db.close()
+  db = null
+}
+
+/** Open the file with its key and read it once, so a wrong key or a broken file fails here. */
+function openReadable(dbPath: string): Database.Database {
+  const key = loadOrCreateKey(dbPath)
+  const opened = new Database(dbPath)
+  try {
+    // PRAGMA key MUST run before any other access (it unlocks the file).
+    if (key) {
+      opened.pragma(`key = '${key}'`)
+      console.log('[db] opened with encryption at rest')
+    }
+    opened.prepare('SELECT count(*) FROM sqlite_master').get()
+    return opened
+  } catch (error) {
+    opened.close()
+    throw error
+  }
+}
+
 export function getDB(): Database.Database {
   if (db?.open) return db
 
@@ -708,16 +796,20 @@ export function getDB(): Database.Database {
   // handle, so a closed cached instance must be treated as absent.
   db = null
 
-  const dbPath = path.join(dataDir(), 'memories.db')
+  const dbPath = databasePath()
   fs.mkdirSync(path.dirname(dbPath), { recursive: true })
   console.log('Opening database at:', dbPath)
 
-  const key = loadOrCreateKey(dbPath)
-  db = new Database(dbPath)
-  // PRAGMA key MUST run before any other access (it unlocks the file).
-  if (key) {
-    db.pragma(`key = '${key}'`)
-    console.log('[db] opened with encryption at rest')
+  try {
+    db = openReadable(dbPath)
+  } catch (error) {
+    if (!isUnreadableDatabase(error)) throw error
+    // A wrong key or a broken file: keep it aside whole, start fresh, and tell the user once the
+    // window is up (database-recovery.ts). Never a crash loop, never a deleted file.
+    console.error('[db] database will not open; moving it aside and starting fresh', error)
+    const recovery = setAsideUnreadable(dbPath, error)
+    console.error('[db] the old database is in', recovery.folder)
+    db = openReadable(dbPath)
   }
   db.pragma('journal_mode = WAL')
   // Connection tuning only; durability (synchronous) and mmap stay at their defaults.

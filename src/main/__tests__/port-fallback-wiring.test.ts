@@ -55,8 +55,12 @@ describe('model-server.ts — the gateway itself falls back off a held port', ()
   const src = read('model-server.ts')
 
   it('scans for a free gateway port with pickFreePort before listening', () => {
+    // Free on every interface and on loopback, and on each network address when open to the network.
     expect(src).toMatch(
-      /pickFreePort\(\s*port,\s*\(candidate\) =>\s*isPortFreeOnAll\(candidate, \[GATEWAY_BIND_HOST, GATEWAY_HOST\]\),\s*exactPort \? 1 : undefined\s*\)/
+      /const hosts = \[GATEWAY_BIND_HOST, GATEWAY_HOST, \.\.\.\(onNetworkSource\(\) \? networkIPv4s\(\) : \[\]\)\]/
+    )
+    expect(src).toMatch(
+      /pickFreePort\(\s*port,\s*\(candidate\) =>\s*isPortFreeOnAll\(candidate, hosts\),\s*exactPort \? 1 : undefined\s*\)/
     )
     expect(src).toMatch(/boundGatewayPort = availablePort/)
     // It binds the LIVE chosen port, not the fixed GATEWAY_PORT constant.

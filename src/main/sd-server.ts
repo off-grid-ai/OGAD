@@ -1,3 +1,4 @@
+import { GenerationFailure } from './generation-failure'
 import { beginRuntimeBackend } from './runtime-backends'
 // Persistent stable-diffusion.cpp server (the bundled `sd-server`).
 //
@@ -22,9 +23,9 @@ import { spawn, type ChildProcess, execSync } from 'child_process'
 import path from 'path'
 import fs from 'fs'
 import { usableCpuCount } from './cpu-cores'
-import { isPackaged } from './runtime-env'
+import { engineBuild, isPackaged } from './runtime-env'
 import { killOrphansOnPort as reapOrphansOnPort } from './kill-orphan-port'
-import { isPortFree, pickFreePort } from './free-port'
+import { engineCanListen, pickFreePort } from './free-port'
 import { findSdBinaries, sdRuntimeLibraryEnv } from './imagegen/sd-runtime'
 import { getResidencyMode } from './runtime-residency'
 import { filesMB } from './model-footprint'
@@ -50,6 +51,8 @@ export interface SdServerContext {
   threads?: number
   /** Flash attention in the diffusion model — faster, lower memory. */
   diffusionFa?: boolean
+  /** Direct convolutions. On a Mac a 1024x1024 picture takes 135 s instead of 245 s, same picture. */
+  convDirect?: boolean
   /** Optional TAESD decoder path — swaps the slow full VAE decode for the tiny
    *  autoencoder (sub-second decode). A launch-time arg, so toggling it restarts
    *  the resident server (it's part of the context key). */
@@ -90,6 +93,7 @@ export function buildSdServerContextArgs(ctx: SdServerContext): string[] {
   if (ctx.llmVisionPath) args.push('--llm_vision', ctx.llmVisionPath)
   if (ctx.vaePath) args.push('--vae', ctx.vaePath)
   if (ctx.diffusionFa) args.push('--diffusion-fa')
+  if (ctx.convDirect) args.push('--diffusion-conv-direct', '--vae-conv-direct')
   if (ctx.taesdPath) args.push('--taesd', ctx.taesdPath)
   args.push('-t', String(ctx.threads ?? Math.max(1, usableCpuCount() - 2)))
   return args
@@ -105,6 +109,7 @@ export function contextKey(ctx: SdServerContext): string {
     ctx.llmVisionPath ?? null,
     ctx.vaePath ?? null,
     ctx.diffusionFa ?? false,
+    ctx.convDirect ?? false,
     ctx.taesdPath ?? null,
     ctx.threads ?? null,
     ctx.port ?? SD_SERVER_PORT
@@ -168,7 +173,10 @@ export function parseJobResult(job: unknown): JobOutcome {
   const progress = typeof j.progress === 'number' ? j.progress : undefined
   const p = (j.preview ?? null) as Record<string, unknown> | null
   const preview =
-    p && typeof p.b64_json === 'string' && typeof p.step === 'number' && typeof p.total_steps === 'number'
+    p &&
+    typeof p.b64_json === 'string' &&
+    typeof p.step === 'number' &&
+    typeof p.total_steps === 'number'
       ? { pngBase64: p.b64_json, step: p.step, total: p.total_steps }
       : undefined
   if (terminalOk) {
@@ -187,9 +195,7 @@ export function parseJobResult(job: unknown): JobOutcome {
   if (terminalFail) {
     // Newer servers send { code, message }; older ones a string.
     const message =
-      typeof j.error === 'string'
-        ? j.error
-        : (j.error as { message?: unknown } | null)?.message
+      typeof j.error === 'string' ? j.error : (j.error as { message?: unknown } | null)?.message
     const err = typeof message === 'string' && message ? message : `job ${status}`
     return { done: true, ok: false, error: err }
   }
@@ -201,15 +207,23 @@ export function parseJobResult(job: unknown): JobOutcome {
  *  allocation that failed because graphics memory is full (seen with two large chat engines
  *  resident). Say that, and what to do; keep the engine's words for anything else. Pure. */
 export function describeSdJobFailure(error: string | undefined): string {
+  return sdJobFailure(error).message
+}
+
+/** The engine's own job failure as a typed error: out of graphics memory, or the engine's message. */
+export function sdJobFailure(error: string | undefined): GenerationFailure {
   const message = (error ?? '').replace(/^line \d+, column \d+:\s*/i, '').trim()
   if (
     /prompt encoding failed|diffusion output shape|out of (?:device )?memory|OutOfDeviceMemory|failed to allocate/i.test(
       message
     )
   ) {
-    return 'The image engine ran out of graphics memory. Unload other models and try again.'
+    return new GenerationFailure(
+      'out_of_memory',
+      'The image engine ran out of graphics memory. Unload other models and try again.'
+    )
   }
-  return message || 'Image generation failed.'
+  return new GenerationFailure('engine_crashed', message || 'Image generation failed.')
 }
 
 /** Turn a REJECTED fetch to the resident sd-server into an ACTIONABLE message. A bare
@@ -307,7 +321,7 @@ class SdServerService {
     try {
       return await fetch(url, init)
     } catch (e) {
-      throw new Error(describeSdFetchFailure(this.server !== null, this.stderrTail, e))
+      throw new GenerationFailure('engine_crashed', describeSdFetchFailure(this.server !== null, this.stderrTail, e))
     }
   }
 
@@ -324,45 +338,43 @@ class SdServerService {
     if (this.server && this.activeKey === key) return // already the right model
     if (this.server && this.activeKey !== key) this.stopProcess() // swap → restart
     if (this.startPromise !== null) return this.startPromise
-    this.startPromise = this.startWithFallback(ctx, key, this.startEpoch).finally(() => {
+    this.startPromise = this.startWithFallback(ctx, this.startEpoch).finally(() => {
       this.startPromise = null
     })
     return this.startPromise
   }
 
-  private async startWithFallback(ctx: SdServerContext, key: string, epoch: number): Promise<void> {
+  private async startWithFallback(ctx: SdServerContext, epoch: number): Promise<void> {
     const binaries = await findSdBinaries('sd-server')
-    if (!binaries.length) throw new Error('No image engine is installed for this choice.')
+    if (!binaries.length) throw new GenerationFailure('engine_missing', 'No image engine is installed for this choice.')
     const failures: string[] = []
     for (const [index, step] of binaries.entries()) {
-      if (epoch !== this.startEpoch) throw new Error('Image server startup canceled.')
+      if (epoch !== this.startEpoch) throw new GenerationFailure('cancelled', 'Image server startup canceled.')
       try {
         await this.spawn(
           ctx,
-          key,
           step.path,
           step.cpuOnly && step.backend !== 'cpu',
           failures.length ? `Earlier engines did not start: ${failures.join('; ')}` : undefined
         )
-        if (epoch !== this.startEpoch) throw new Error('Image server startup canceled.')
+        if (epoch !== this.startEpoch) throw new GenerationFailure('cancelled', 'Image server startup canceled.')
         return
       } catch (error) {
         this.stopProcess()
         failures.push(error instanceof Error ? error.message : String(error))
         if (epoch !== this.startEpoch || index === binaries.length - 1) throw error
-        console.warn(`[sd-server] Runtime failed; retrying ${binaries[index + 1]}`, error)
+        console.warn(`[sd-server] Runtime failed; retrying ${binaries[index + 1]?.path}`, error)
       }
     }
   }
 
   private async spawn(
     ctx: SdServerContext,
-    key: string,
     bin: string,
     cpuOnly: boolean,
     fallbackReason?: string
   ): Promise<void> {
-    if (!fs.existsSync(ctx.modelPath)) throw new Error(`Image model not found: ${ctx.modelPath}`)
+    if (!fs.existsSync(ctx.modelPath)) throw new GenerationFailure('model_missing', `Image model not found: ${ctx.modelPath}`)
     const binDir = path.dirname(bin)
     const epoch = this.startEpoch
 
@@ -380,13 +392,13 @@ class SdServerService {
     // but never a foreign process that merely happened to bind it.
     await this.killOrphanOnPort()
     // A port another app holds (another Off Grid AI, say) is not ours to free: take the next one.
-    if (!(await isPortFree(this.port))) {
-      const free = await pickFreePort(this.port + 1, (port) => isPortFree(port))
-      if (free === null) throw new Error(`No free port for the image engine near ${this.port}.`)
+    if (!(await engineCanListen(this.port))) {
+      const free = await pickFreePort(this.port + 1, engineCanListen)
+      if (free === null) throw new GenerationFailure('engine_start_failed', `No free port for the image engine near ${this.port}.`)
       this.port = free
     }
     // A Stop during the port work above cancels this start: no engine starts after it.
-    if (epoch !== this.startEpoch) throw new Error('Image server startup canceled.')
+    if (epoch !== this.startEpoch) throw new GenerationFailure('cancelled', 'Image server startup canceled.')
 
     const args = buildSdServerContextArgs({ ...ctx, port: this.port })
     if (cpuOnly) args.push('--backend', 'cpu')
@@ -418,9 +430,10 @@ class SdServerService {
       this.activeKey = null
       this.activeBinary = null
     })
-    proc.on('close', () => {
+    proc.on('close', (code, signal) => {
       backendState.stop()
       if (this.server !== proc) return // an already-replaced instance
+      this.stderrTail.push(signal ? `stopped by ${signal}` : `exit code ${code}`)
       this.server = null
       this.activeKey = null
       this.activeBinary = null
@@ -428,12 +441,19 @@ class SdServerService {
 
     try {
       await this.waitForReady()
-      backendState.ready(cpuOnly ? 'CPU' : undefined, undefined, fallbackReason)
+      backendState.ready(
+        cpuOnly ? 'CPU' : undefined,
+        undefined,
+        fallbackReason,
+        fallbackReason,
+        engineBuild(bin)
+      )
     } catch (error) {
       backendState.fail(error)
       throw error
     }
-    this.activeKey = key
+    // The port may have changed while starting: remember the model under the port it really has.
+    this.activeKey = contextKey({ ...ctx, port: this.port })
     this.activeContext = ctx
     this.activeBinary = bin
   }
@@ -442,7 +462,7 @@ class SdServerService {
     const start = Date.now()
     while (Date.now() - start < timeoutMs) {
       if (!this.server)
-        throw new Error(`sd-server exited during startup: ${this.stderrTail.slice(-6).join(' | ')}`)
+        throw new GenerationFailure('engine_start_failed', `sd-server exited during startup: ${this.stderrTail.slice(-6).join(' | ')}`)
       try {
         const res = await fetch(`${this.base()}/sdcpp/v1/capabilities`)
         if (res.ok) return
@@ -451,7 +471,7 @@ class SdServerService {
       }
       await new Promise((r) => setTimeout(r, 500))
     }
-    throw new Error('sd-server failed to become ready in time.')
+    throw new GenerationFailure('timeout', 'sd-server failed to become ready in time.')
   }
 
   /** Generate one image on the resident server. Assumes ensureUp() already ran
@@ -469,10 +489,10 @@ class SdServerService {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(buildImgGenRequest(req, Boolean(onProgress)))
       })
-      if (!submit.ok) throw new Error(`sd-server rejected the request (HTTP ${submit.status}).`)
+      if (!submit.ok) throw new GenerationFailure('rejected', `sd-server rejected the request (HTTP ${submit.status}).`)
       const job = (await submit.json()) as { id?: string; poll_url?: string }
       const pollUrl = job.poll_url ?? (job.id ? `/sdcpp/v1/jobs/${job.id}` : null)
-      if (!pollUrl) throw new Error('sd-server did not return a job to poll.')
+      if (!pollUrl) throw new GenerationFailure('engine_unavailable', 'sd-server did not return a job to poll.')
       this.currentJobId = job.id ?? null
       // Every progress event carries the latest frame: a consumer replaces its progress with each
       // event, so a step without a new frame must not drop the picture from the screen.
@@ -482,7 +502,7 @@ class SdServerService {
       for (;;) {
         await new Promise((r) => setTimeout(r, 150))
         const res = await this.sdFetch(`${this.base()}${pollUrl}`)
-        if (!res.ok) throw new Error(`job poll failed (HTTP ${res.status}).`)
+        if (!res.ok) throw new GenerationFailure('engine_unavailable', `job poll failed (HTTP ${res.status}).`)
         const status = await res.json()
         const outcome = parseJobResult(status)
         if (outcome.preview && outcome.preview.pngBase64 !== lastPreview) {
@@ -492,7 +512,7 @@ class SdServerService {
         const progress = onProgress ? stepProgress(outcome, total, lastPreviewUrl) : null
         if (progress) onProgress?.(progress)
         if (!outcome.done) continue
-        if (!outcome.ok) throw new Error(describeSdJobFailure(outcome.error))
+        if (!outcome.ok) throw sdJobFailure(outcome.error)
         const png = Buffer.from(outcome.pngBase64!, 'base64')
         // Prefer the server-reported seed (for a reproducible -1 request); fall
         // back to the requested seed.

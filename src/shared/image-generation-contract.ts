@@ -12,6 +12,9 @@ export interface ImageGenerationRequestContract {
   /** Model filename in the models directory, or a virtual MLX model id. */
   model?: string
   initImage?: string
+  /** Every reference image, in order, for a model that takes several (Qwen-Image 2.1, FLUX
+   *  klein). The first is also `initImage`. */
+  referenceImages?: string[]
   strength?: number
   loras?: { name: string; weight: number }[]
   fastVae?: boolean

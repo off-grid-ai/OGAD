@@ -1,6 +1,6 @@
 name: Update engines
 
-# Nightly: moves resources/engine-pins.json to the newest upstream engines (llama.cpp, Prism,
+# Nightly: moves resources/engine-pins.json to the newest upstream engines (llama.cpp,
 # stable-diffusion.cpp, whisper.cpp, sherpa-onnx, MLX, NVIDIA CUDA libraries; FFmpeg is reported), rebuilds and smoke-tests the macOS and
 # Linux engine archives, and publishes new CUDA packs for Windows and Linux to R2. Then, by
 # ENGINE_UPDATE_CHANNEL:
@@ -12,7 +12,7 @@ name: Update engines
 #
 # Settings (repository variables; Settings > Secrets and variables > Actions > Variables):
 #   ENGINE_UPDATE_ENABLED           'false' turns the nightly run off (manual runs still work)
-#   ENGINE_UPDATE_ENGINES           engines to track, default 'llama,prism,sd,whisper,sherpa,mlx,ffmpeg,nvidia'
+#   ENGINE_UPDATE_ENGINES           engines to track, default 'llama,sd,whisper,sherpa,mlx,ffmpeg,nvidia'
 #   ENGINE_UPDATE_LLAMA_MIN_BUILDS  move llama.cpp only when upstream is this many builds ahead,
 #                                   default 1 (any newer build)
 #   ENGINE_UPDATE_BASE              branch to update and open the PR against, default main
@@ -77,7 +77,7 @@ jobs:
         name: Move the pins to the newest upstream engines
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          ENGINES: ${{ inputs.engines || vars.ENGINE_UPDATE_ENGINES || 'llama,prism,sd,whisper,sherpa,mlx,ffmpeg,nvidia' }}
+          ENGINES: ${{ inputs.engines || vars.ENGINE_UPDATE_ENGINES || 'llama,sd,whisper,sherpa,mlx,ffmpeg,nvidia' }}
           LLAMA_MIN_BUILDS: ${{ inputs.llama_min_builds || vars.ENGINE_UPDATE_LLAMA_MIN_BUILDS || '1' }}
         run: |
           result=$(node scripts/update-engine-pins.mjs --summary "$RUNNER_TEMP/summary.md" \
@@ -226,8 +226,8 @@ jobs:
             cat "$RUNNER_TEMP/artifacts/engine-update-summary/summary.md"
             echo
             echo '**Built and checked by CI**'
-            echo '- macOS archive: llama.cpp, Prism, stable-diffusion.cpp, whisper.cpp from source (universal, macOS 13+); chat and transcription smoke tests'
-            echo '- Linux archive: llama.cpp and Prism (Vulkan, CPU), stable-diffusion.cpp (Vulkan); chat and transcription smoke tests'
+            echo '- macOS archive: llama.cpp, stable-diffusion.cpp, whisper.cpp from source (universal, macOS 13+); chat and transcription smoke tests'
+            echo '- Linux archive: llama.cpp (Vulkan, CPU), stable-diffusion.cpp (Vulkan); chat and transcription smoke tests'
             echo "- CUDA packs \`${{ needs.check.outputs.version }}\` on R2 for Windows and Linux, pinned in \`resources/performance-packs.json\`"
             echo '- Windows installers fetch the pinned upstream zips (hash-checked) at release time'
             echo '- Every release job fetches the pinned sherpa-onnx build (hash-checked) and starts it once'

@@ -229,6 +229,8 @@ const BACKEND_LABELS: Record<BackendPreference, string> = {
   cuda: 'CUDA',
   vulkan: 'Vulkan',
   metal: 'Metal',
+  'intel-npu': 'Intel NPU',
+  hexagon: 'Snapdragon NPU',
   webgpu: 'WebGPU',
   directml: 'DirectML',
   cpu: 'CPU'
@@ -253,7 +255,7 @@ const BACKEND_ROW_LABELS: Record<BackendModality, string> = {
   tts: 'Voice',
   grounding: 'Grounding',
   decision: 'Decider',
-  embeddings: 'Search embeddings'
+  embeddings: 'Search index'
 }
 
 export function BackendPreferencesSection({

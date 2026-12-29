@@ -11,24 +11,15 @@ set -euo pipefail
 # official llama.cpp release binaries are now minos 26. The only reliable fix is
 # to build it ourselves with the target pinned. Run in CI before packaging.
 #
-#   LLAMA_REF=<tag> MACOS_DEPLOYMENT_TARGET=13.0 scripts/build-llama.sh   (override; default is resources/engine-pins.json llama.ref)
+#   LLAMA_REF=<tag> MACOS_DEPLOYMENT_TARGET=13.0 scripts/build-llama.sh   (override; default is resources/engine-pins.json llama.macRef, else llama.ref)
 
 # ONE owner for every engine version: resources/engine-pins.json, shared with the Windows and Linux
 # fetch scripts and rewritten by scripts/update-engine-pins.mjs.
-# Bonsai 2 needs an additional PrismML fork, pinned separately.
 PINS="$(cd "$(dirname "$0")/.." && pwd)/resources/engine-pins.json"
-LLAMA_REF="${LLAMA_REF:-$(node -p "require('$PINS').llama.ref")}"
-LLAMA_VARIANT="${LLAMA_VARIANT:-standard}"
-if [ "$LLAMA_VARIANT" = prism ]; then
-  LLAMA_REF="${PRISM_LLAMA_REF:-$(node -p "require('$PINS').prism.ref")}"
-  LLAMA_REPO=https://github.com/PrismML-Eng/llama.cpp
-  LLAMA_DIR=llama-prism
-elif [ "$LLAMA_VARIANT" = standard ]; then
-  LLAMA_REPO=https://github.com/ggml-org/llama.cpp
-  LLAMA_DIR=llama
-else
-  echo "[build-llama] unknown variant: $LLAMA_VARIANT" >&2; exit 1
-fi
+LLAMA_REF="${LLAMA_REF:-$(node -p "const l = require('$PINS').llama; l.macRef ?? l.ref")}"
+LLAMA_VARIANT=standard
+LLAMA_REPO="https://github.com/$(node -p "require('$PINS').llama.repo")"
+LLAMA_DIR=llama
 TARGET="${MACOS_DEPLOYMENT_TARGET:-13.0}"             # runs on macOS 13+
 # Universal (arm64 + x86_64) by default, like build-sd-macos.sh: one engine for Apple Silicon and
 # Intel Macs. LLAMA_ARCH=arm64 (or x86_64) builds a single slice. GGML_NATIVE stays OFF so the CPU

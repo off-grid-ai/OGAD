@@ -6,7 +6,7 @@
  * code-signing problem for days. This maps the real stderr to a clear reason.
  */
 import { describe, it, expect } from 'vitest'
-import { classifyLlamaError } from '../llama-error'
+import { classifyLlamaError, windowsDllMissingExit } from '../llama-error'
 
 describe('classifyLlamaError', () => {
   it('flags an engine too old for the model architecture (the reported bug)', () => {
@@ -48,10 +48,45 @@ main: exiting due to model loading error`
     )
   })
 
+  it('names the Visual C++ runtime when Windows ends the engine for a missing DLL', () => {
+    // Windows prints nothing for 0xC0000135; llm.ts adds this line when the exit status says so.
+    const failure = classifyLlamaError('STATUS_DLL_NOT_FOUND (0xC0000135)', 'win32')
+    expect(failure?.code).toBe('missing_library')
+    expect(failure?.reason).toContain('Microsoft Visual C++')
+    expect(windowsDllMissingExit(3221225781)).toBe(true)
+    expect(windowsDllMissingExit(-1073741515)).toBe(true)
+    expect(windowsDllMissingExit(1)).toBe(false)
+    expect(windowsDllMissingExit(null)).toBe(false)
+  })
+
   it('flags a corrupt model file', () => {
     expect(classifyLlamaError('gguf_init_from_file: invalid magic characters')?.code).toBe(
       'model_corrupt'
     )
+  })
+
+  it('says a model made for another engine cannot run here, not that it is corrupt', () => {
+    // The OGAI-E fork's NVQ2 (type 142) is inside the bundled engine's type range but unregistered.
+    const nvq2 = [
+      "gguf_init_from_file_impl: tensor 'blk.0.attn_q.weight' of type 142 ((null)) has 4096 elements per row, not a multiple of block size (0)",
+      'gguf_init_from_file_impl: failed to read tensor info',
+      'llama_model_load: error loading model: llama_model_loader: failed to load model from /m/x.gguf'
+    ].join('\n')
+    expect(classifyLlamaError(nvq2)).toEqual({
+      code: 'model_unsupported',
+      reason: "This model was made for a different engine and can't run on this computer. Delete it, or choose another model."
+    })
+    expect(
+      classifyLlamaError(
+        "gguf_init_from_file_impl: tensor 'w' has invalid ggml type 200. should be in [0, 144)\nfailed to load model"
+      )?.code
+    ).toBe('model_unsupported')
+    // A truncated download stays the corrupt case.
+    expect(
+      classifyLlamaError(
+        'gguf_init_from_file_impl: failed to read tensor data\nllama_model_load: error loading model: failed to load model'
+      )?.code
+    ).toBe('model_corrupt')
   })
 
   it('classifies native port contention as another live app, not model corruption (#146)', () => {

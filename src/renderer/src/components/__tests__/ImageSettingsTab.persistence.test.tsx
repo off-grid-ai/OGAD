@@ -6,6 +6,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { IMAGE_SETTINGS_CHANGED_EVENT } from '@renderer/lib/image-settings-events'
 import { ImageSettingsTab } from '../ImageSettingsTab'
 
 const MODEL = 'qwen-image-2.1-turbo-Q4_K_M.gguf'
@@ -83,7 +84,10 @@ describe('<ImageSettingsTab/> custom size', () => {
     expect(screen.getByRole('combobox', { name: 'Image size' }).textContent).toContain('Custom')
   })
 
-  it('clamps an out-of-range size on blur', async () => {
+  it('clamps an out-of-range size on blur, then tells the rest of the app', async () => {
+    const announced = new Promise((resolve) =>
+      window.addEventListener(IMAGE_SETTINGS_CHANGED_EVENT, resolve, { once: true })
+    )
     render(<ImageSettingsTab />)
     await chooseCustomSize()
     const width = screen.getByLabelText('Image width')
@@ -91,5 +95,6 @@ describe('<ImageSettingsTab/> custom size', () => {
     fireEvent.blur(width)
     expect((width as HTMLInputElement).value).toBe('2048')
     expect(settings.imageParams).toMatchObject({ [MODEL]: { width: 2048 } })
+    await announced
   })
 })

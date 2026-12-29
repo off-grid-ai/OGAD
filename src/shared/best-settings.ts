@@ -111,7 +111,7 @@ function bestChatSettings(machine: MachineProfile, model: ChatModelProfile): Bes
       ? Math.min(DEFAULT_CTX_SIZE, model.modelMaxCtx)
       : DEFAULT_CTX_SIZE
   // The rules live in the shared table (@offgrid/models planFastestSettings): Auto GPU placement,
-  // MTP only when the whole model fits in GPU memory, n-gram when the model has no MTP head. The
+  // MTP only when the whole model fits in GPU memory, otherwise no speculation. The
   // person's own draft-model or DFlash choice is kept.
   const own = model.ownSpeculation
   const plan = planFastestSettings({

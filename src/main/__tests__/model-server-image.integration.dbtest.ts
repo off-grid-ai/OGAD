@@ -38,6 +38,8 @@ vi.mock('electron', () => ({
 }))
 
 const MODEL_NAME = 'gateway-image-fixture.safetensors'
+const KLEIN_NAME = 'flux-2-klein-4b-fixture-Q4_K_M.gguf'
+const REFS_LOG = path.join(fixture.root, 'refs.json')
 const CLI_PATH = path.join(fixture.binDir, 'sd', 'sd-cli')
 
 let gatewayPort: number
@@ -52,6 +54,12 @@ function installNativeRuntimeBoundary(): void {
 const fs = require('node:fs')
 const args = process.argv.slice(2)
 const value = (flag) => args[args.indexOf(flag) + 1]
+if (value('-p') === 'Both references in one picture') {
+  const refs = args.flatMap((arg, i) => (arg === '-r' ? [args[i + 1]] : []))
+  fs.writeFileSync(${JSON.stringify(REFS_LOG)}, JSON.stringify({ refs, present: refs.map((ref) => fs.existsSync(ref)) }))
+  fs.writeFileSync(value('-o'), Buffer.from('${PNG_BASE64}', 'base64'))
+  process.exit(0)
+}
 const slow = value('-p') === 'A slow green cabin under stars'
 const blank = value('-p') === 'A blank green cabin under stars'
 const valid =
@@ -98,6 +106,9 @@ beforeAll(async () => {
   process.env.OFFGRID_BIN_DIR = fixture.binDir
   fs.mkdirSync(path.join(fixture.dataDir, 'models'), { recursive: true })
   fs.writeFileSync(path.join(fixture.dataDir, 'models', MODEL_NAME), 'fixture checkpoint')
+  // A FLUX.2 klein pack: weight, text encoder and VAE, which reads several reference images.
+  for (const name of [KLEIN_NAME, 'qwen3-4b-fixture-Q4_K_M.gguf', 'flux2_vae.safetensors'])
+    fs.writeFileSync(path.join(fixture.dataDir, 'models', name), 'fixture weight')
   installNativeRuntimeBoundary()
 
   const modelServer = await import('../model-server')
@@ -120,6 +131,56 @@ afterAll(() => {
 })
 
 describe('model gateway image generation', () => {
+  const pictureUrl = `data:image/png;base64,${PNG_BASE64}`
+  const unified = (body: Record<string, unknown>): Promise<Response> =>
+    fetch(`http://127.0.0.1:${String(gatewayPort)}/v1/images`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    })
+  const leftoverRefs = (): string[] =>
+    fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith(`offgrid-imgref-${process.pid}-`))
+
+  it('passes every input_reference, in order, to a model that reads several', async () => {
+    fs.rmSync(REFS_LOG, { force: true })
+    const imagesDir = path.join(fixture.dataDir, 'generated-images')
+    const before = new Set(fs.existsSync(imagesDir) ? fs.readdirSync(imagesDir) : [])
+    const response = await unified({
+      prompt: 'Both references in one picture',
+      width: 640,
+      height: 384,
+      model: KLEIN_NAME,
+      input_references: [pictureUrl, { image_url: { url: pictureUrl } }]
+    })
+    expect(response.status).toBe(200)
+    expect((await response.json()).data[0].b64_json).toBeTruthy()
+    const seen = JSON.parse(fs.readFileSync(REFS_LOG, 'utf8')) as {
+      refs: string[]
+      present: boolean[]
+    }
+    expect(seen.refs).toHaveLength(2)
+    expect(seen.refs[0]).toMatch(/-0\.png$/)
+    expect(seen.refs[1]).toMatch(/-1\.png$/)
+    expect(seen.present).toEqual([true, true])
+    // Every temp file is gone once the picture is back.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(leftoverRefs()).toEqual([])
+    // Leave the gallery as the later tests expect it.
+    for (const name of fs.readdirSync(imagesDir))
+      if (!before.has(name)) fs.rmSync(path.join(imagesDir, name), { force: true })
+  })
+
+  it('refuses several references for a model that uses one, saying so', async () => {
+    const response = await unified({
+      prompt: 'A green cabin under stars',
+      model: MODEL_NAME,
+      input_references: [pictureUrl, pictureUrl]
+    })
+    expect(response.status).toBe(400)
+    expect((await response.json()).error.message).toContain('uses one reference image')
+    expect(leftoverRefs()).toEqual([])
+  })
+
   it('routes an image request through production orchestration and returns OpenAI data', async () => {
     const response = await fetch(`http://127.0.0.1:${String(gatewayPort)}/v1/images`, {
       method: 'POST',

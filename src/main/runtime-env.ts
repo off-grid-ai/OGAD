@@ -10,6 +10,7 @@
 import path from 'path'
 import fs from 'fs'
 import { createRequire } from 'module'
+import enginePins from '../../resources/engine-pins.json'
 
 const loadOptionalModule = createRequire(import.meta.url)
 
@@ -121,16 +122,65 @@ export function requireModelStorage(directory?: string): void {
   if (error) throw new Error(error)
 }
 
-/** Dirs to search for bundled binaries (binary lives under one of these). */
+/** Our one-core engines (`engine.json` names their chip and models): installed from the engine store as an
+ *  `engine/` folder, or carried by this build. */
+export function engineFolderDir(): string | null {
+  const installed = (process.env.OFFGRID_ENGINE_ROOTS ?? '')
+    .split(path.delimiter)
+    .filter(Boolean)
+    .map((root) => path.join(root, 'engine'))
+    .find((folder) => fs.existsSync(path.join(folder, 'engine.json')))
+  const dir = process.env.OFFGRID_ENGINE_FOLDER ?? installed ?? resourceFile('engine')
+  return dir && fs.existsSync(path.join(dir, 'engine.json')) ? dir : null
+}
+
+/** The pin each engine the app ships with was fetched or built at (resources/engine-pins.json), by its folder. */
+function shippedRef(folder: string): string | undefined {
+  if (folder === 'llama-openvino') return enginePins.llamaOpenvino.ref
+  if (folder.startsWith('llama')) return enginePins.llama.ref
+  if (folder.startsWith('sd')) return enginePins.sd.ref
+  if (folder.startsWith('whisper')) return enginePins.whisper.ref
+  return undefined
+}
+
+/** Which engine a program belongs to, as `<folder>-<version>`: an updated engine's from its store folder, one the
+ *  app shipped with from its pin; 'app' for a shipped program whose engine has no pin. */
+export function engineBuild(program: string): string {
+  const root = (process.env.OFFGRID_ENGINE_ROOTS ?? '')
+    .split(path.delimiter)
+    .filter(Boolean)
+    .find((dir) => program.startsWith(dir + path.sep))
+  // The folder is named for the platform the engine was published for (engineFolderName).
+  if (root) return path.basename(root).replace(/^(darwin|linux|win32)-/, '')
+  const folder = path.basename(path.dirname(program))
+  const ref = shippedRef(folder)
+  return ref ? `${folder}-${ref}` : 'app'
+}
+
+/** Which engine our API runs from. */
+export function apiBuild(): string | undefined {
+  const dir = engineFolderDir()
+  return dir ? engineBuild(dir) : undefined
+}
+
+/** Dirs to search for bundled binaries (binary lives under one of these). Our one-core engines lead; the
+ *  app's other engines stay behind them as the fallback. */
 export function binRoots(): string[] {
   if (cfg.binRoots?.length) return cfg.binRoots
+  const own = engineFolderDir()
+  return [...(own ? [path.join(own, 'bin')] : []), ...appBinRoots()]
+}
+
+function appBinRoots(): string[] {
   if (process.env.OFFGRID_BIN_DIR) return [process.env.OFFGRID_BIN_DIR]
   const e = electron()
   const bundledRoots = e?.binRoots ?? developmentBinRoots(process.cwd())
   const performancePack = process.env.OFFGRID_PERFORMANCE_PACK_BIN
   // Engines updated from the runtime store come first; the pack's own engines stay behind them
   // as the fallback (see engine-updates.ts).
-  const updatedEngines = (process.env.OFFGRID_ENGINE_ROOTS ?? '').split(path.delimiter).filter(Boolean)
+  const updatedEngines = (process.env.OFFGRID_ENGINE_ROOTS ?? '')
+    .split(path.delimiter)
+    .filter(Boolean)
   return [...updatedEngines, ...(performancePack ? [performancePack] : []), ...bundledRoots]
 }
 

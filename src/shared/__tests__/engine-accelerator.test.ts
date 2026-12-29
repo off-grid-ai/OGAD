@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { acceleratorForEngine, gpuLayersHint } from '../engine-accelerator'
 
 describe('Linux engine accelerator', () => {
-  it('labels CUDA, Vulkan, and CPU fallback binaries for both model families', () => {
-    for (const variant of ['llama', 'llama-prism']) {
+  it('labels CUDA, Vulkan, and CPU fallback binaries', () => {
+    for (const variant of ['llama']) {
       expect(
         acceleratorForEngine({
           platform: 'linux',
@@ -41,7 +41,7 @@ describe('Linux engine accelerator', () => {
     expect(
       acceleratorForEngine({
         platform: 'win32',
-        serverPath: 'C:\\OffGrid\\bin\\llama-prism-cuda\\llama-server.exe'
+        serverPath: 'C:\\OffGrid\\bin\\llama-cuda\\llama-server.exe'
       })
     ).toBe('CUDA')
     expect(

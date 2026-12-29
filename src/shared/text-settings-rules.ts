@@ -62,17 +62,28 @@ export function thinkingBudgetOptions(s: TextRuleSettings): number[] {
 
 export function speculativeOptions(
   s: TextRuleSettings
-): { value: SpeculativeMode; label: string; disabled: boolean }[] {
+): { value: SpeculativeMode; label: string; disabled: boolean; hint?: string }[] {
+  // The reason a choice is off goes in `hint`, under its name, so the menu opens wide enough to read it.
+  const unavailable = (off: boolean, hint: string): { disabled: boolean; hint?: string } =>
+    off ? { disabled: true, hint } : { disabled: false }
   return [
     { value: 'off', label: 'Off', disabled: false },
     { value: 'ngram', label: 'N-gram', disabled: false },
     {
       value: 'mtp',
-      label: s.supportsMtp === false ? 'MTP · Not supported by this model' : 'MTP',
-      disabled: s.supportsMtp === false
+      label: 'MTP',
+      ...unavailable(s.supportsMtp === false, 'Not supported by this model')
     },
-    { value: 'draft', label: 'Draft model', disabled: !s.compatibleDraftModels?.length },
-    { value: 'dflash', label: 'DFlash', disabled: !s.compatibleDflashModels?.length }
+    {
+      value: 'draft',
+      label: 'Draft model',
+      ...unavailable(!s.compatibleDraftModels?.length, 'None fits this model')
+    },
+    {
+      value: 'dflash',
+      label: 'Draft head',
+      ...unavailable(!s.compatibleDflashModels?.length, 'None fits this model')
+    }
   ]
 }
 
@@ -80,7 +91,11 @@ export function speculativePatch<T extends TextRuleSettings>(s: TextRuleSettings
   const next = { ...s, ...patch }
   const mode = next.speculativeDecoding ?? 'off'
   if (speculativeOptions(s).find((option) => option.value === mode)?.disabled) {
-    return { ...patch, speculativeDecoding: 'off' }
+    // Only a choice made now is refused. Saving another setting leaves an earlier choice alone:
+    // this model skips it, and the next model that supports it uses it.
+    return patch.speculativeDecoding === undefined
+      ? patch
+      : { ...patch, speculativeDecoding: 'off' }
   }
   const drafts =
     mode === 'draft'
@@ -138,5 +153,21 @@ export function installedDraftModels(
       draft.set(primary, { value: primary, label: model.name })
     }
   }
+  // A compatible file not found above (added by hand into a models folder) takes the name of the
+  // catalog model that ships that file, and only a file no catalog model lists goes by its file name.
+  const catalogName = new Map<string, string>()
+  for (const model of models)
+    for (const file of model.files ?? [])
+      if (!catalogName.has(file.name)) catalogName.set(file.name, model.name)
+  for (const [files, options] of [
+    [draftFiles, draft],
+    [dflashFiles, dflashOptions]
+  ] as const)
+    for (const file of files)
+      if (!options.has(file))
+        options.set(file, {
+          value: file,
+          label: catalogName.get(file) ?? file.replace(/\.gguf$/i, '')
+        })
   return { draft: [...draft.values()], dflash: [...dflashOptions.values()] }
 }

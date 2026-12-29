@@ -174,9 +174,35 @@ describe('MTP installation and persisted launch contract', () => {
     }
   )
 
-  it('does not offer the Qwen MTP companion to Bonsai Prism', async () => {
+  it('keeps the MTP choice through a restart and a setting change on a model without MTP', async () => {
+    await load(primary, true)
+    const { getActiveModel, importLocalModel, setActiveModel } =
+      await import('../../models-manager')
+    const { LLMService } = await import('../../llm')
+    const withMtp = getActiveModel()!
+    const plain = path.join(profile, 'models', 'plain.gguf')
+    gguf(plain, false)
+    const imported = await importLocalModel(plain)
+    await setActiveModel(imported.id!)
+
+    const restarted = new LLMService()
+    expect(restarted.getSettings()).toMatchObject({
+      supportsMtp: false,
+      speculativeDecoding: 'mtp'
+    })
+    expect(restarted.launchArgs()).not.toContain('--spec-type')
+    await restarted.pause()
+    await restarted.setSettings({ temperature: 0.4 }, { emitSync: false })
+
+    await setActiveModel(withMtp)
+    const again = new LLMService()
+    expect(again.getSettings()).toMatchObject({ supportsMtp: true, speculativeDecoding: 'mtp' })
+    expect(again.launchArgs()).toContain('draft-mtp')
+  })
+
+  it('does not offer the Qwen MTP companion to Bonsai', async () => {
     gguf(path.join(profile, 'models', companion.name), true, companion.sizeBytes)
-    const service = await load('Ternary-Bonsai-2-27B-PQ2_0.gguf')
+    const service = await load('Ternary-Bonsai-2-27B-PTQ1_0.gguf')
     expect(service.getSettings()).toMatchObject({ supportsMtp: false, speculativeDecoding: 'off' })
     expect(service.launchArgs()).not.toContain('--spec-type')
     expect(service.launchArgs()).not.toContain('--spec-draft-model')
@@ -224,14 +250,17 @@ describe('MTP installation and persisted launch contract', () => {
       })
 
       fs.unlinkSync(sidecar)
-      expect(new LLMService().getSettings()).toMatchObject({
+      // The choice stays saved for when the file is back; the engine starts without it.
+      const without = new LLMService()
+      expect(without.getSettings()).toMatchObject({
         supportsMtp: false,
-        speculativeDecoding: 'off'
+        speculativeDecoding: 'mtp'
       })
+      expect(without.launchArgs()).not.toContain('draft-mtp')
     }
   )
 
-  it.each([primary, 'Ternary-Bonsai-2-27B-PQ2_0.gguf'])(
+  it.each([primary, 'Ternary-Bonsai-2-27B-PTQ1_0.gguf'])(
     'preserves N-gram decoding for %s without adding an MTP companion',
     async (selected) => {
       gguf(path.join(profile, 'models', companion.name), true, companion.sizeBytes)

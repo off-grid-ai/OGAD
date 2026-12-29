@@ -136,6 +136,8 @@ export interface LaunchArgsInput {
   speculativeDecoding?: SpeculativeDecodingMode
   speculativeDraftMax?: number
   draftModelPath?: string
+  /** The engine's type for the chosen draft head file; the DFlash family when not given. */
+  draftHeadType?: 'draft-dflash' | 'draft-eagle3'
   // Floor on image tokens. GUI-grounding (Qwen-VL / UI-TARS) models need >=1024
   // or they ground inaccurately (llama.cpp warns); undefined = engine default.
   imageMinTokens?: number
@@ -275,7 +277,7 @@ export function buildLaunchArgs(i: LaunchArgsInput): string[] {
   ) {
     args.push(
       '--spec-type',
-      i.speculativeDecoding === 'dflash' ? 'draft-dflash' : 'draft-simple',
+      i.speculativeDecoding === 'dflash' ? (i.draftHeadType ?? 'draft-dflash') : 'draft-simple',
       '--spec-draft-model',
       i.draftModelPath
     )

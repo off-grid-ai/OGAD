@@ -1,3 +1,4 @@
+import { whisperOnEngineApi } from './engine-api-whisper'
 import { nativeBinaryInstalled } from '../backend-facts'
 import { randomUUID } from 'crypto'
 import fs from 'fs'
@@ -8,6 +9,7 @@ import { decodeToWavArgs, DECODE_TIMEOUT_MS } from './ffmpeg-decode'
 import { wavHasSpeech } from './silence-gate'
 import { runNativeTranscriptionProcess } from './native-process'
 import type { TranscriptionService, Transcript, TranscribeOptions } from './types'
+import { NoTranscriptionModelError } from './types'
 import { ffmpegBin, whisperModel } from './whisper-cli'
 import { whisperServer, type WhisperServerService } from './whisper-server'
 
@@ -36,8 +38,7 @@ export class WhisperServerTranscription implements TranscriptionService {
             ? opts.model
             : whisperModel()
         log.update({ model: model ?? undefined, backend: 'Unknown' })
-        if (!model)
-          throw new Error('No transcription model found - download Whisper from Models first.')
+        if (!model) throw new NoTranscriptionModelError()
 
         let wav = input.path
         let tmp: string | null = null
@@ -66,15 +67,21 @@ export class WhisperServerTranscription implements TranscriptionService {
             const lang = opts.language && opts.language !== 'auto' ? opts.language : undefined
             return { text: '', language: lang }
           }
-          return await this.svc.transcribe(
-            { modelPath: model },
-            {
-              wavPath: wav,
-              language: opts.language,
-              prompt: opts.prompt,
-              signal: opts.signal
+          const { language, prompt, signal } = opts
+          const text = await whisperOnEngineApi({
+            modelPath: model,
+            wavPath: wav,
+            language,
+            prompt,
+            signal,
+            suppress: opts.suppressNonSpeech !== false,
+            onBackend: (backend) => log.update({ backend, metrics: { engine: 'lemonade' } }),
+            own: async () => {
+              const work = { wavPath: wav, language, prompt, signal }
+              return (await this.svc.transcribe({ modelPath: model }, work)).text
             }
-          )
+          })
+          return { text, language: language && language !== 'auto' ? language : undefined }
         } finally {
           if (tmp) fs.promises.unlink(tmp).catch(() => {})
         }

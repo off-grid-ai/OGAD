@@ -23,6 +23,9 @@ describe('hasMlmodelc', () => {
   it('does not match a substring that is not the suffix', () => {
     expect(hasMlmodelc(['notes.mlmodelc.txt'])).toBe(false)
   })
+  it('false for an ANEMLL chat model, whose meta.yaml sits beside its Core ML parts', () => {
+    expect(hasMlmodelc(['meta.yaml', 'qwen_embeddings.mlmodelc', 'qwen_lm_head_lut6.mlmodelc'])).toBe(false)
+  })
 })
 
 describe('isZImageModel', () => {

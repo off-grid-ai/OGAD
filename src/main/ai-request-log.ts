@@ -21,12 +21,27 @@ type Update = Partial<
   Pick<AIRequestRecord, 'model' | 'effectiveRequest' | 'metrics' | 'response' | 'source'>
 > & { backend?: string | null }
 type Sink = (record: AIRequestRecord) => void
+/** Where one request ran: its backend, model and engine, and why an earlier engine did not take it. */
+type RanOn = {
+  backend?: string
+  model?: string
+  engine?: string
+  takeover?: string
+  build?: string
+}
 let sink: Sink | undefined
 let epoch = 0
 const context = new AsyncLocalStorage<AIRequestHandle>()
 const unrecorded = new AsyncLocalStorage<true>()
 /** Counts a caller attaches to the requests it starts, such as a prompt breakdown. */
 const extraMetrics = new AsyncLocalStorage<Record<string, unknown>>()
+/** Where a /v1/run request ran: the request log appends each finished top-level record here. */
+const ranOnSink = new AsyncLocalStorage<RanOn[]>()
+
+/** Run `fn` so every top-level request it starts reports its backend, model and engine to `records` when it ends. */
+export function withRanOnCapture<T>(records: RanOn[], fn: () => T): T {
+  return ranOnSink.run(records, fn)
+}
 /** Who asked for this work: the browser extension, or (by default) the app or the gateway API. */
 const requestOrigin = new AsyncLocalStorage<'extension'>()
 
@@ -163,7 +178,7 @@ export function snapshotAIValue(value: unknown): unknown {
       }
       const result = v.slice(0, budget)
       budget -= result.length
-      return result.length < v.length ? result + '\n[Truncated: log size limit]' : result
+      return result.length < v.length ? `${result}\n[Truncated: log size limit]` : result
     }
     if (v === null || typeof v === 'number' || typeof v === 'boolean') {
       budget -= 16
@@ -256,6 +271,7 @@ export class AIRequestHandle {
     }
   }
   update(update: Update): void {
+    this.keepRanOn(update)
     if (!this.enabled) return
     try {
       Object.assign(this.record, snapshotAIValue(update))
@@ -265,6 +281,10 @@ export class AIRequestHandle {
   }
   /** Keep request evidence separate from the live state, which is cleared on unload. */
   useRuntime(runtime: RuntimeBackend): void {
+    // Kept even when the engine does not name its chip, which is all the check below looks at.
+    if (runtime.takeover && !this.done) this.keepTakeover(runtime.takeover)
+    if (runtime.state === 'loaded' && runtime.backend) this.keepRanOn({ backend: runtime.backend })
+    if (runtime.state === 'loaded' && runtime.build) this.ranOn.build = runtime.build
     if (
       (!this.enabled && !this.observed) ||
       this.done ||
@@ -370,8 +390,9 @@ export class AIRequestHandle {
     this.observe(result, error)
   }
   private observe(result: unknown, error: unknown): void {
-    if (!this.observed || this.record.status === 'running' || this.record.status === 'interrupted')
-      return
+    if (this.record.status === 'running' || this.record.status === 'interrupted') return
+    if (!this.parent) this.reportRanOn(result)
+    if (!this.observed) return
     try {
       const output = result && typeof result === 'object' ? (result as Record<string, unknown>) : {}
       const metrics =
@@ -401,9 +422,54 @@ export class AIRequestHandle {
       /* Statistics must never change the inference result. */
     }
   }
+  /** Where it ran, kept even with the request log off: a /v1/run caller is told either way. */
+  private ranOn: RanOn = {}
+  private keepTakeover(reason: string): void {
+    this.ranOn.takeover = reason
+    // A picture's prompt is rewritten by the chat model: its takeover is not the picture engine's.
+    if (this.parent?.record.modality === this.record.modality) this.parent.keepTakeover(reason)
+  }
+  private keepRanOn(update: Update): void {
+    if (!ranOnSink.getStore()) return
+    const engine = update.metrics?.engine
+    if (typeof update.backend === 'string') this.ranOn.backend = update.backend
+    if (typeof update.model === 'string') this.ranOn.model = update.model
+    if (typeof engine === 'string') this.ranOn.engine = engine
+    const takeover = update.metrics?.takeover
+    if (typeof takeover === 'string') this.ranOn.takeover = takeover
+    const build = update.metrics?.build
+    if (typeof build === 'string') this.ranOn.build = build
+  }
+  /** Tell a /v1/run caller where this request ran (withRanOnCapture). */
+  private reportRanOn(result: unknown): void {
+    const records = ranOnSink.getStore()
+    if (!records) return
+    const output = result && typeof result === 'object' ? (result as Record<string, unknown>) : {}
+    const backend =
+      this.runtime?.backend ??
+      (typeof output.computeBackend === 'string' ? output.computeBackend : undefined) ??
+      this.record.backend ??
+      this.ranOn.backend
+    const model =
+      typeof output.model === 'string' ? output.model : (this.record.model ?? this.ranOn.model)
+    const engine = this.record.metrics?.engine ?? this.ranOn.engine
+    const takeover = this.runtime?.takeover ?? this.ranOn.takeover
+    records.push({
+      ...(backend ? { backend } : {}),
+      ...(model ? { model } : {}),
+      ...(typeof engine === 'string' ? { engine } : {}),
+      ...(takeover ? { takeover } : {}),
+      ...(this.ranOn.build ? { build: this.ranOn.build } : {})
+    })
+  }
   run<T>(fn: () => T): T {
     return context.run(this, fn)
   }
+}
+
+/** An engine's failure in one short line, for the reply that names the takeover. */
+export function errorText(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).trim().slice(0, 300)
 }
 
 export async function recordAIRequest<T>(

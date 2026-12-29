@@ -1,4 +1,4 @@
-// Keeps the inference engines (llama.cpp, Prism, stable-diffusion.cpp, whisper.cpp) current between
+// Keeps the inference engines (llama.cpp, stable-diffusion.cpp, whisper.cpp) current between
 // app releases, on macOS, Linux and Windows.
 //
 // The runtime store publishes a signed engine index per platform (see src/shared/engine-updates.ts).
@@ -18,6 +18,8 @@ import {
   engineFolderName,
   engineIndexUrl,
   enginesToInstall,
+  downgradesShippedLlama,
+  type ShippedLlamaPins,
   ENGINE_SIGNING_PUBLIC_KEY,
   parseEngineIndex,
   verifyEngineIndexSignature,
@@ -29,6 +31,7 @@ import {
 } from '../shared/engine-updates'
 import type { PerformancePackAsset } from '../shared/performance-pack'
 import { engineSpawnEnv } from './llm/spawn-env'
+import { WINDOWS_DLL_MISSING_REASON, windowsDllMissingExit } from './llama-error'
 
 const execFileAsync = promisify(execFile)
 const FIRST_CHECK_DELAY_MS = 60_000
@@ -43,6 +46,8 @@ export interface EngineUpdaterDeps {
   /** The folder that holds `engines/`. */
   dataDir: () => string
   appVersion: () => string
+  /** The llama.cpp builds this app ships (their pins); a store llama older than its own is never installed or run. */
+  shippedLlama?: ShippedLlamaPins
   enabled: () => boolean
   setEnabled: (enabled: boolean) => void
   /** CUDA engines only help machines with an NVIDIA GPU. */
@@ -56,6 +61,41 @@ export interface EngineUpdaterDeps {
   fileUrl?: (sha256: string) => string
   publicKey?: string
   fileIdleTimeoutMs?: number
+  /** Windows: a folder holding the Microsoft Visual C++ runtime DLLs this app ships beside its own
+   *  engines, for a downloaded engine that came without them. */
+  vcRuntimeDir?: () => string | null
+}
+
+/** The Microsoft Visual C++ runtime DLLs a Windows engine loads (the set the build copies). */
+const VC_RUNTIME_DLL = /^(msvcp140(_\w+)?|vcruntime140(_1)?|concrt140|vcomp140)\.dll$/i
+
+/**
+ * Windows: give each folder of a staged engine that holds a program, but not the Microsoft Visual
+ * C++ runtime, the runtime DLLs from `vcRuntimeDir`. Without them Windows stops the program at once
+ * (0xC0000135) unless the redistributable happens to be installed. Returns the folders supplied.
+ */
+export function supplyVcRuntime(
+  staging: string,
+  files: readonly { path: string }[],
+  vcRuntimeDir: string | null
+): string[] {
+  if (!vcRuntimeDir || !fs.existsSync(vcRuntimeDir)) return []
+  const runtime = fs.readdirSync(vcRuntimeDir).filter((name) => VC_RUNTIME_DLL.test(name))
+  if (!runtime.length) return []
+  const folders = new Set(
+    files.filter((file) => /\.exe$/i.test(file.path)).map((file) => path.posix.dirname(file.path))
+  )
+  const supplied: string[] = []
+  for (const folder of folders) {
+    const dir = path.join(staging, ...folder.split('/'))
+    const present = new Set(fs.readdirSync(dir).map((name) => name.toLowerCase()))
+    if (present.has('vcruntime140.dll')) continue
+    for (const name of runtime)
+      if (!present.has(name.toLowerCase()))
+        fs.copyFileSync(path.join(vcRuntimeDir, name), path.join(dir, name))
+    supplied.push(folder)
+  }
+  return supplied
 }
 
 interface InstalledEngines {
@@ -69,6 +109,8 @@ export interface EngineUpdater {
   /** Folders to search for engine binaries, before the CUDA pack. */
   activeRoots(): string[]
   check(): Promise<EngineUpdateStatus>
+  /** Installs one on-demand engine a person asked for, even with updates off; `percent` hears the download. */
+  add(id: string, percent?: (done: number) => void, waiting?: () => void): Promise<void>
   setEnabled(enabled: boolean): Promise<EngineUpdateStatus>
   onChanged(callback: (status: EngineUpdateStatus) => void): void
   start(): void
@@ -149,8 +191,15 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
   function activeRoots(): string[] {
     const record = readRecord()
     if (!record) return []
-    return Object.values(record.engines)
-      .map((engine) => path.join(root(), engine.folder))
+    // A machine that gained the CUDA pack keeps its earlier engine beside the CUDA one, which leads.
+    const cudaFirst = ([id]: [string, unknown]): number => (id.endsWith('-cuda') ? 0 : 1)
+    return Object.entries(record.engines)
+      .filter(
+        ([id, engine]) =>
+          !downgradesShippedLlama({ id, version: engine.version }, deps.shippedLlama)
+      )
+      .sort((a, b) => cudaFirst(a) - cudaFirst(b))
+      .map(([, engine]) => path.join(root(), engine.folder))
       .filter((folder) => fs.existsSync(folder))
   }
 
@@ -197,9 +246,13 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
     fs.mkdirSync(filesDir(), { recursive: true })
     const partial = `${target}.partial`
     const currentFolder = readRecord()?.engines[release.id]?.folder
-    const localCopies = [deps.packBin(), currentFolder ? path.join(root(), currentFolder) : null]
-      .filter((folder): folder is string => Boolean(folder))
-      .map((folder) => path.join(folder, ...file.path.split('/')))
+    const packFolder = deps.packBin()
+    // Our one-core engines keep their engines under `engine/bin/`; the pack's own bin folder is the same level.
+    const packPath = file.path.replace(/^engine\/bin\//, '')
+    const localCopies = [
+      ...(packFolder ? [path.join(packFolder, ...packPath.split('/'))] : []),
+      ...(currentFolder ? [path.join(root(), currentFolder, ...file.path.split('/'))] : [])
+    ]
     for (const copy of localCopies) {
       if (!fs.existsSync(copy) || fs.statSync(copy).size !== file.size) continue
       if ((await sha256Of(copy)) !== file.sha256) continue
@@ -222,20 +275,27 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
       if (!response.ok || !response.body) {
         throw new Error(`Downloading ${file.path} failed with HTTP ${response.status}.`)
       }
-      out = fs.createWriteStream(partial)
+      const output = fs.createWriteStream(partial)
+      out = output
+      // A write that fails (a full disk) fails this download; without a listener it would end the app.
+      const writeFailed = new Promise<never>((_resolve, reject) => output.once('error', reject))
+      writeFailed.catch(() => {})
       for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
         clearTimeout(idle)
         idle = setTimeout(() => controller.abort(), idleTimeout)
         received += chunk.byteLength
         if (received > file.size) throw new Error(`${file.path} is larger than published.`)
         hash.update(chunk)
-        if (!out.write(chunk))
-          await new Promise<void>((resolve) => out!.once('drain', () => resolve()))
+        if (!output.write(chunk))
+          await Promise.race([
+            new Promise<void>((resolve) => output.once('drain', () => resolve())),
+            writeFailed
+          ])
         downloadedBytes += chunk.byteLength
         publish()
       }
       await new Promise<void>((resolve, reject) =>
-        out!.end((err?: Error | null) => (err ? reject(err) : resolve()))
+        output.end((err?: Error | null) => (err ? reject(err) : resolve()))
       )
     } catch (err) {
       out?.destroy()
@@ -263,9 +323,18 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
       })
     }
     try {
-      await execFileAsync(executable, ['--version'], { env, timeout: SMOKE_TEST_TIMEOUT_MS })
+      await execFileAsync(executable, ['--version'], {
+        env,
+        timeout: SMOKE_TEST_TIMEOUT_MS,
+        windowsHide: true
+      })
     } catch (err) {
-      const detail = err instanceof Error ? err.message.split('\n')[0] : String(err)
+      const code = (err as { code?: unknown } | null)?.code
+      const detail = windowsDllMissingExit(typeof code === 'number' ? code : null)
+        ? WINDOWS_DLL_MISSING_REASON
+        : err instanceof Error
+          ? err.message.split('\n')[0]
+          : String(err)
       throw new Error(`The new ${release.id} engine did not start: ${detail}`)
     }
   }
@@ -279,7 +348,10 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
       const cached = await ensureFile(file, release)
       const destination = path.join(staging, ...file.path.split('/'))
       await fs.promises.mkdir(path.dirname(destination), { recursive: true })
-      await fs.promises.copyFile(cached, destination)
+      // The same file under both names, so an install needs room for one copy; some drives have no links.
+      await fs.promises
+        .link(cached, destination)
+        .catch(() => fs.promises.copyFile(cached, destination))
       if (platform !== 'win32') await fs.promises.chmod(destination, file.mode ?? 0o644)
     }
     phase = 'installing'
@@ -291,6 +363,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
         await fs.promises.symlink(link.target, destination)
       }
     }
+    if (platform === 'win32') supplyVcRuntime(staging, release.files, deps.vcRuntimeDir?.() ?? null)
     try {
       await smokeTest(staging, release)
     } catch (err) {
@@ -312,7 +385,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
     prune(record)
   }
 
-  /** Remove releases and cached files that neither the active nor the previous release uses. */
+  /** Remove releases, half-made installs and cached files that neither the active nor the previous release uses. */
   function prune(record: InstalledEngines): void {
     const keep = new Set(
       Object.values(record.engines).flatMap((engine) =>
@@ -321,7 +394,8 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
     )
     for (const entry of fs.readdirSync(root())) {
       if (entry === 'files' || entry === 'installed.json' || keep.has(entry)) continue
-      if (entry.startsWith(`${platform}-`))
+      // Installs run one at a time, so a staging folder still here is from an app closed mid-install.
+      if (entry.startsWith(`${platform}-`) || entry.startsWith('.staging-'))
         fs.rmSync(path.join(root(), entry), { recursive: true, force: true })
     }
   }
@@ -343,7 +417,13 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
       }
       const nvidia = deps.hasNvidiaGpu() && Boolean(deps.packBin())
       const pending = index
-        ? enginesToInstall(index, installedVersions(), deps.appVersion(), { nvidia })
+        ? enginesToInstall(
+            index,
+            installedVersions(),
+            deps.appVersion(),
+            { nvidia },
+            deps.shippedLlama
+          )
         : []
       if (pending.length) {
         downloadedBytes = 0
@@ -352,7 +432,11 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
           .reduce((sum, file) => sum + file.size, 0)
         phase = 'downloading'
         publish()
-        for (const release of pending) await install(release)
+        for (const release of pending) {
+          await install(release)
+          // A smoke-tested engine serves the next request now, not after the rest of the batch.
+          process.env.OFFGRID_ENGINE_ROOTS = activeRoots().join(path.delimiter)
+        }
       }
       // Every file now lives in an installed engine folder, which the next update reuses, so the
       // download cache is only worth keeping while an install is unfinished.
@@ -378,6 +462,64 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
     return running
   }
 
+  async function add(
+    id: string,
+    percent: (done: number) => void = () => {},
+    /** Told when this engine waits for another engine download to finish first. */
+    waiting: () => void = () => {}
+  ): Promise<void> {
+    if (!platform) throw new Error('This computer gets no engines from the engine store.')
+    // One install at a time: a background check already running finishes first.
+    if (running) waiting()
+    await running?.catch(() => undefined)
+    const job = (async () => {
+      const index = await fetchIndex()
+      const nvidia = deps.hasNvidiaGpu() && Boolean(deps.packBin())
+      const release = index
+        ? enginesToInstall(
+            index,
+            installedVersions(),
+            deps.appVersion(),
+            { nvidia },
+            deps.shippedLlama,
+            id
+          ).find((engine) => engine.id === id)
+        : undefined
+      if (!release) {
+        if (id in installedVersions()) return status()
+        throw new Error('The engine store has no such engine for this app.')
+      }
+      downloadedBytes = 0
+      totalBytes = release.files.reduce((sum, file) => sum + file.size, 0)
+      const before = phase
+      phase = 'downloading'
+      const reportedTo = notify
+      notify = (now) => {
+        reportedTo?.(now)
+        if (now.totalBytes) percent((100 * now.downloadedBytes) / now.totalBytes)
+      }
+      try {
+        await install(release)
+      } finally {
+        notify = reportedTo
+        downloadedBytes = 0
+        totalBytes = 0
+        phase = before
+      }
+      process.env.OFFGRID_ENGINE_ROOTS = activeRoots().join(path.delimiter)
+      percent(100)
+      publish()
+      return status()
+    })()
+    // A check waiting on this one carries on whether it worked or not; the person hears why it failed.
+    running = job
+      .catch(() => status())
+      .finally(() => {
+        running = null
+      })
+    await job
+  }
+
   function schedule(delay: number): void {
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => {
@@ -390,6 +532,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
     status,
     activeRoots,
     check,
+    add,
     async setEnabled(enabled) {
       deps.setEnabled(enabled)
       if (enabled) return check()

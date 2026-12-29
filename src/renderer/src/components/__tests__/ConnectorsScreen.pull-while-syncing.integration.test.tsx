@@ -20,6 +20,7 @@ function installConnectorService(): { pulls: Array<string | undefined>; finishPu
   const pulls: Array<string | undefined> = []
   let finish: (() => void) | undefined
   ;(window as unknown as { api: unknown }).api = {
+    isPro: true,
     mcpList: async () => [
       {
         id: 7,

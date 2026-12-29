@@ -7,7 +7,7 @@ import {
   type ZoomStep
 } from '../shared/window-zoom'
 import type { PerformancePackStatus } from '../shared/performance-pack'
-import type { EngineUpdateStatus } from '../shared/engine-updates'
+import type { EngineUpdateStatus, MlxEngineStatus } from '../shared/engine-updates'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import {
   CACHE_CLEANUP_CHANNEL,
@@ -620,6 +620,8 @@ const offGridApi = {
   backendChoices: (): Promise<
     Record<import('@offgrid/models').BackendModality, import('@offgrid/models').BackendChoice[]>
   > => ipcRenderer.invoke('runtime:backend:choices'),
+  engines: (): Promise<import('../shared/engines-report').EnginesReport> =>
+    ipcRenderer.invoke('runtime:engines'),
   backendRetry: (modality: string): Promise<void> =>
     ipcRenderer.invoke('runtime:backend:retry', modality),
   backendPreferencesGet: () => ipcRenderer.invoke('runtime:backend:get'),
@@ -837,6 +839,16 @@ const offGridApi = {
       const subscription = (_event: unknown, status: EngineUpdateStatus): void => callback(status)
       ipcRenderer.on('engine-updates:changed', subscription)
       return unsubscribe('engine-updates:changed', subscription)
+    }
+  },
+  mlxEngine: {
+    status: (): Promise<MlxEngineStatus | undefined> => ipcRenderer.invoke('mlx-engine:status'),
+    install: (): Promise<MlxEngineStatus | undefined> => ipcRenderer.invoke('mlx-engine:install'),
+    onChanged: (callback: (status: MlxEngineStatus | undefined) => void): (() => void) => {
+      const subscription = (_event: unknown, status: MlxEngineStatus | undefined): void =>
+        callback(status)
+      ipcRenderer.on('mlx-engine:changed', subscription)
+      return unsubscribe('mlx-engine:changed', subscription)
     }
   },
   systemHealth: (): Promise<SystemHealthContract> => ipcRenderer.invoke('system:health'),
@@ -1235,6 +1247,17 @@ const offGridApi = {
       models: string[]
       active: string | null
       reason?: string
+      defaults?: Record<
+        string,
+        {
+          width: number
+          height: number
+          frames: number
+          fps: number
+          steps: number
+          guidance: number
+        }
+      >
     }>,
   listGeneratedVideos: (scope?: { conversationId?: string; projectId?: string | null }) =>
     ipcRenderer.invoke('videogen:list', scope) as Promise<
@@ -1409,10 +1432,12 @@ const offGridApi = {
   approvalsApprove: (id: number) => ipcRenderer.invoke('approvals:approve', id),
   approvalsReject: (id: number, reason?: string) =>
     ipcRenderer.invoke('approvals:reject', id, reason),
-  // A notice, not a request: Pro registers the handler only while Pro runs, so a free build has
-  // none and the rejection must not surface as an unhandled renderer error.
+  // A notice, not a request, and Pro's alone: Pro registers the handler only while Pro runs. Without
+  // Pro it is not sent at all, so main never logs "No handler registered for 'capture:self-view'".
   reportSelfView: (view: string) =>
-    ipcRenderer.invoke('capture:self-view', view).catch(() => undefined),
+    liveProEntitled
+      ? ipcRenderer.invoke('capture:self-view', view).catch(() => undefined)
+      : Promise.resolve(undefined),
   secretaryPrefsGet: () => ipcRenderer.invoke('secretary:prefs:get'),
   secretaryPrefsSet: (doc: string) => ipcRenderer.invoke('secretary:prefs:set', doc),
   secretaryPrefsDistill: () => ipcRenderer.invoke('secretary:prefs:distill'),

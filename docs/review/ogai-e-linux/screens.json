@@ -1,0 +1,216 @@
+[
+ {
+  "id": "engines",
+  "name": "Settings > Engines",
+  "group": "Engines",
+  "what": "Engines card: a new table of which engine does each job on which chip, and a \"Not used here\" list with the reason.",
+  "file": "screens/v/engines-3.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "origin/main",
+    "at": "2026-12-28T13:50:00Z",
+    "file": "screens/v/engines-1.jpg",
+    "what": "Before: only the NVIDIA download and engine updates"
+   },
+   {
+    "v": 2,
+    "label": "feature/ogai-e",
+    "at": "2026-12-28T13:55:00Z",
+    "file": "screens/v/engines-2.jpg",
+    "what": "Table added: engine, job, chips; and why the rest are not used. Engines card: a new table of which engine does each job on which chip, and a \"Not used here\" list with the reason."
+   },
+   {
+    "v": 3,
+    "label": "Review fixes",
+    "at": "2026-12-28T14:07:52Z",
+    "file": "screens/v/engines-3.jpg",
+    "what": "Search ranking is named, and \"Not used here\" says each chip and reason once (here two lines). The llama.cpp row is missing only because this dev checkout carries a Mac llama binary, so its Linux probe fails.",
+    "android": "screens/v/engines-mac.jpg"
+   }
+  ]
+ },
+ {
+  "id": "engines-why-not",
+  "name": "Engines: why the rest are not used",
+  "group": "Engines",
+  "what": "The \"Not used here\" detail under the table, plus the engine versions line, on Linux without the NVIDIA download.",
+  "file": "screens/v/engines-why-not-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "origin/main",
+    "at": "2026-12-28T13:50:00Z",
+    "file": "screens/v/engines-why-not-1.jpg",
+    "what": "Before: no reasons shown"
+   },
+   {
+    "v": 2,
+    "label": "feature/ogai-e",
+    "at": "2026-12-28T13:55:00Z",
+    "file": "screens/v/engines-why-not-2.jpg",
+    "what": "Each unused chip names its reason; Metal, Neural Engine and DirectML stay hidden on Linux; no MLX section on Linux. The \"Not used here\" detail under the table, plus the engine versions line, on Linux without the NVIDIA download."
+   }
+  ]
+ },
+ {
+  "id": "speculation-menu",
+  "name": "Speculative decoding menu",
+  "group": "Speculation",
+  "what": "Settings > Model settings > Text > Performance. Qwen 3.5 2B active, Qwen 3.5 0.8B installed.",
+  "file": "screens/v/speculation-menu-4.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "origin/main",
+    "at": "2026-12-28T13:50:00Z",
+    "file": "screens/v/speculation-menu-1.jpg",
+    "what": "Before: Draft model and DFlash greyed with no reason"
+   },
+   {
+    "v": 2,
+    "label": "feature/ogai-e",
+    "at": "2026-12-28T13:55:00Z",
+    "file": "screens/v/speculation-menu-2.jpg",
+    "what": "Draft model enabled; DFlash renamed Draft head, with the reason it is off. Settings > Model settings > Text > Performance. Qwen 3.5 2B active, Qwen 3.5 0.8B installed."
+   },
+   {
+    "v": 3,
+    "label": "Review fixes",
+    "at": "2026-12-28T14:07:52Z",
+    "file": "screens/v/speculation-menu-3.jpg",
+    "what": "Menu still the trigger's width: the reasons here sit in the option label, not hint, so 531c1930a's min-w-80 does not apply to this menu."
+   },
+   {
+    "v": 4,
+    "label": "Wider menu, clearer reason",
+    "at": "2026-12-28T14:14:19Z",
+    "file": "screens/v/speculation-menu-4.jpg",
+    "what": "The menu opens wider and each reason sits on its own muted line under the choice (\"Not supported by this model\", \"None fits this model\"). Draft model is the current choice.",
+    "android": "screens/v/speculation-menu-mac.jpg"
+   }
+  ]
+ },
+ {
+  "id": "speculation-draft",
+  "name": "Draft model picker",
+  "group": "Speculation",
+  "what": "Speculative decoding set to Draft model: the picker lists every installed model that shares the active model's vocabulary.",
+  "file": "screens/v/speculation-draft-3.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "origin/main",
+    "at": "2026-12-28T13:50:00Z",
+    "file": "screens/v/speculation-draft-1.jpg",
+    "what": "Before: Draft model could not be chosen"
+   },
+   {
+    "v": 2,
+    "label": "feature/ogai-e",
+    "at": "2026-12-28T13:55:00Z",
+    "file": "screens/v/speculation-draft-2.jpg",
+    "what": "Lists Qwen 3.5 0.8B as a draft for Qwen 3.5 2B. Speculative decoding set to Draft model: the picker lists every installed model that shares the active model's vocabulary."
+   },
+   {
+    "v": 3,
+    "label": "Review fixes",
+    "at": "2026-12-28T14:07:52Z",
+    "file": "screens/v/speculation-draft-3.jpg",
+    "what": "The draft goes by its model name: Qwen 3.5 0.8B."
+   }
+  ]
+ },
+ {
+  "id": "models-cant-run",
+  "name": "Models: made for a different engine",
+  "group": "Models",
+  "what": "A test GGUF with a tensor type the bundled engine does not know (type 144), in an added folder.",
+  "file": "screens/v/models-cant-run-4.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "origin/main",
+    "at": "2026-12-28T13:50:00Z",
+    "file": "screens/v/models-cant-run-1.jpg",
+    "what": "Before: listed as a normal model"
+   },
+   {
+    "v": 2,
+    "label": "feature/ogai-e",
+    "at": "2026-12-28T13:55:00Z",
+    "file": "screens/v/models-cant-run-2.jpg",
+    "what": "\"Can't run here\" chip; reason on hover. A test GGUF with a tensor type the bundled engine does not know (type 144), in an added folder."
+   },
+   {
+    "v": 3,
+    "label": "Review fixes",
+    "at": "2026-12-28T14:07:52Z",
+    "file": "screens/v/models-cant-run-3.jpg",
+    "what": "The reason is on the card in amber, with the next step, and the card offers no Use."
+   },
+   {
+    "v": 4,
+    "label": "Wider menu, clearer reason",
+    "at": "2026-12-28T14:14:19Z",
+    "file": "screens/v/models-cant-run-4.jpg",
+    "what": "The reason on the card is now amber-700 in light mode, readable on white; still no Use, delete only.",
+    "android": "screens/v/models-cant-run-mac.jpg"
+   }
+  ]
+ },
+ {
+  "id": "models-cant-run-use",
+  "name": "Models: choosing a model that can't run",
+  "group": "Models",
+  "what": "Pressing Use on the test model.",
+  "file": "screens/v/models-cant-run-use-2.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "origin/main",
+    "at": "2026-12-28T13:50:00Z",
+    "file": "screens/v/models-cant-run-use-1.jpg",
+    "what": "Before: it became Active with no warning"
+   },
+   {
+    "v": 2,
+    "label": "feature/ogai-e",
+    "at": "2026-12-28T13:55:00Z",
+    "file": "screens/v/models-cant-run-use-2.jpg",
+    "what": "Switch refused, with the reason; the old model stays active. Pressing Use on the test model."
+   }
+  ]
+ },
+ {
+  "id": "search-backends",
+  "name": "Search embeddings backend",
+  "group": "Search",
+  "what": "Settings > Model settings > Tools, bottom: the search backend picker on Linux. The new Snapdragon NPU label shows only on Windows on Snapdragon, so Linux is unchanged.",
+  "file": "screens/v/search-backends-3.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "origin/main",
+    "at": "2026-12-28T13:50:00Z",
+    "file": "screens/v/search-backends-1.jpg",
+    "what": "origin/main"
+   },
+   {
+    "v": 2,
+    "label": "feature/ogai-e",
+    "at": "2026-12-28T13:55:00Z",
+    "file": "screens/v/search-backends-2.jpg",
+    "what": "Same choices on Linux (Auto, CUDA, WebGPU, CPU); Snapdragon NPU is Windows-only. Settings > Model settings > Tools, bottom: the search backend picker on Linux. The new Snapdragon NPU label shows only on Windows on Snapdragon, so Linux is unchanged."
+   },
+   {
+    "v": 3,
+    "label": "Review fixes",
+    "at": "2026-12-28T14:07:52Z",
+    "file": "screens/v/search-backends-3.jpg",
+    "what": "The row reads \"Search index backend\", and the menu widens so \"Needs the NVIDIA speed-up download\" fits on one line.",
+    "android": "screens/v/search-backends-mac.jpg"
+   }
+  ]
+ }
+]

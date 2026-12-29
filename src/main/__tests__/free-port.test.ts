@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import net from 'node:net'
 import {
+  engineCanListen,
   portCandidates,
   isPortFree,
   isPortFreeOnAll,
@@ -107,7 +108,7 @@ describe('preferredPort — an env override moves a dev or test build, never an 
   })
 })
 
-describe('preferredPort — a throwaway profile never takes the person\'s own port', () => {
+describe("preferredPort — a throwaway profile never takes the person's own port", () => {
   it('moves an unpackaged run on a throwaway profile off the fixed gateway port', () => {
     expect(preferredPort(GATEWAY_PORT, undefined, false, true)).toBe(ISOLATED_GATEWAY_PORT)
     expect(ISOLATED_GATEWAY_PORT).not.toBe(GATEWAY_PORT)
@@ -126,4 +127,28 @@ describe('preferredPort — a throwaway profile never takes the person\'s own po
     expect(onIsolatedProfile({ OFFGRID_USER_DATA: '' })).toBe(false)
     expect(onIsolatedProfile({})).toBe(false)
   })
+})
+
+describe('engineCanListen', () => {
+  it('says yes to a free port and no to one in use', async () => {
+    const server = net.createServer()
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const { port } = server.address() as net.AddressInfo
+    expect(await engineCanListen(port)).toBe(false)
+    await new Promise((resolve) => server.close(resolve))
+    expect(await engineCanListen(port)).toBe(true)
+  })
+
+  it.runIf(process.platform === 'linux')(
+    'says no to a port whose last connection closed a moment ago',
+    async () => {
+      const server = net.createServer((socket) => socket.end())
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+      const { port } = server.address() as net.AddressInfo
+      await new Promise((resolve) => net.connect(port, '127.0.0.1').resume().on('close', resolve))
+      await new Promise((resolve) => server.close(resolve))
+      expect(await isPortFree(port)).toBe(true)
+      expect(await engineCanListen(port)).toBe(false)
+    }
+  )
 })

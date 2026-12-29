@@ -14,7 +14,7 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import type { AddressInfo } from 'net'
-import { LLAMA_SERVER_PORT } from '../../shared/ports'
+import { appChatEngineThrough } from './harness/fake-llama-engine'
 
 const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-gateway-team-'))
 
@@ -46,13 +46,20 @@ let peak = 0
 const started: string[] = []
 const disconnected: string[] = []
 const previousDataDir = process.env.OFFGRID_DATA_DIR
+const previousEngineEnv = {
+  OFFGRID_BIN_DIR: process.env.OFFGRID_BIN_DIR,
+  OFFGRID_LLAMA_PORT: process.env.OFFGRID_LLAMA_PORT
+}
 let llm: typeof import('../llm').llm
 let stopModelServer: typeof import('../model-server').stopModelServer
 
 async function waitFor(check: () => boolean, what: string, ms = 3_000): Promise<void> {
   const deadline = Date.now() + ms
   while (!check()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`)
+    if (Date.now() > deadline)
+      throw new Error(
+        `timed out waiting for ${what} (started: ${JSON.stringify(started)}, running ${running})`
+      )
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
 }
@@ -94,9 +101,6 @@ function finishNext(): void {
 
 beforeAll(async () => {
   process.env.OFFGRID_DATA_DIR = TMP_DIR
-  ;({ llm } = await import('../llm'))
-  const gateway = await import('../model-server')
-  stopModelServer = gateway.stopModelServer
   upstream = http.createServer((req, res) => {
     if (req.method !== 'POST' || req.url !== '/v1/chat/completions') {
       res.writeHead(404)
@@ -142,8 +146,22 @@ beforeAll(async () => {
   })
   await new Promise<void>((resolve, reject) => {
     upstream.once('error', reject)
-    upstream.listen(LLAMA_SERVER_PORT, '127.0.0.1', () => resolve())
+    upstream.listen(0, '127.0.0.1', () => resolve())
   })
+  // The app starts its own chat engine, as on the first chat; the model above answers through it.
+  await appChatEngineThrough(
+    TMP_DIR,
+    `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`
+  )
+  // A thinking model, as the shipped chat models are: its template has llama.cpp's thinking switch.
+  fs.writeFileSync(
+    path.join(TMP_DIR, 'engine-bin', 'chat-template'),
+    "{%- if enable_thinking is defined and enable_thinking is false %}<think>\n\n</think>{%- endif %}"
+  )
+  ;({ llm } = await import('../llm'))
+  const gateway = await import('../model-server')
+  stopModelServer = gateway.stopModelServer
+  await llm.init()
   gatewayPort = await unusedPort()
   await gateway.startModelServer(gatewayPort)
 })
@@ -159,10 +177,15 @@ afterEach(async () => {
 
 afterAll(async () => {
   stopModelServer()
+  llm.stop()
   await new Promise<void>((resolve) => upstream.close(() => resolve()))
   fs.rmSync(TMP_DIR, { recursive: true, force: true })
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir
+  for (const [name, value] of Object.entries(previousEngineEnv)) {
+    if (value === undefined) delete process.env[name]
+    else process.env[name] = value
+  }
 })
 
 describe('single mode (Just me)', () => {
@@ -356,6 +379,46 @@ describe('team mode', () => {
     }
   })
 
+  it("passes a remote model the client's own thinking switch, as single mode does", async () => {
+    const remote = await import('../vision/remote-vision-server')
+    const codec = await import('../../shared/remote-vision-server')
+    const received: Record<string, unknown>[] = []
+    const provider = http.createServer((request, response) => {
+      let raw = ''
+      request.on('data', (chunk) => (raw += chunk))
+      request.on('end', () => {
+        // The gateway also asks the provider for its models; only the chats are recorded.
+        if (request.method === 'POST') received.push(JSON.parse(raw) as Record<string, unknown>)
+        response.writeHead(200, { 'Content-Type': 'application/json' })
+        response.end(JSON.stringify({ choices: [{ message: { content: 'remote answer' } }] }))
+      })
+    })
+    await new Promise<void>((resolve) => provider.listen(0, '127.0.0.1', resolve))
+    const serverId = 'team-remote-thinking'
+    try {
+      remote.setRemoteVisionServerSettings({
+        provider: 'custom',
+        endpoint: `http://127.0.0.1:${(provider.address() as AddressInfo).port}/v1`,
+        model: 'remote-model',
+        serverId,
+        name: 'Remote'
+      })
+      const model = codec.remoteVisionModelId(serverId, 'remote-model')
+      for (const gatewayMode of ['single', 'team'] as const) {
+        await llm.setSettings({ gatewayMode })
+        const answer = await chat(`remote ${gatewayMode}`, { model })
+        expect(answer.status).toBe(200)
+      }
+      const [single, team] = received
+      // The client asked nothing about thinking, so neither mode tells the provider to stop thinking.
+      expect(team!.chat_template_kwargs).toBeUndefined()
+      expect({ ...team, messages: undefined }).toEqual({ ...single, messages: undefined })
+    } finally {
+      remote.removeRemoteVisionServer(serverId)
+      await new Promise<void>((resolve) => provider.close(() => resolve()))
+    }
+  })
+
   it('launches with the cache type the person chose, as single mode does', async () => {
     await llm.setSettings({ kvCacheType: 'q4_0' })
     try {
@@ -380,7 +443,10 @@ describe('team mode', () => {
       request.on('end', () => {
         providerStarted = true
         response.writeHead(200, { 'Content-Type': 'text/event-stream' })
-        const tick = setInterval(() => response.write('data: {"choices":[{"delta":{"content":"."}}]}\n\n'), 25)
+        const tick = setInterval(
+          () => response.write('data: {"choices":[{"delta":{"content":"."}}]}\n\n'),
+          25
+        )
         response.on('close', () => {
           clearInterval(tick)
           providerClosed = true
@@ -489,11 +555,24 @@ describe('team mode', () => {
 })
 
 describe('GET /v1/gateway/status', () => {
-  type Line = { capacity: number | null; running: number | null; waiting: number | null; refused: number }
-  async function status(): Promise<{ mode: string; slots: number; runtimes: Record<string, Line> }> {
+  type Line = {
+    capacity: number | null
+    running: number | null
+    waiting: number | null
+    refused: number
+  }
+  async function status(): Promise<{
+    mode: string
+    slots: number
+    runtimes: Record<string, Line>
+  }> {
     const response = await fetch(`http://127.0.0.1:${gatewayPort}/v1/gateway/status`)
     expect(response.status).toBe(200)
-    return (await response.json()) as { mode: string; slots: number; runtimes: Record<string, Line> }
+    return (await response.json()) as {
+      mode: string
+      slots: number
+      runtimes: Record<string, Line>
+    }
   }
 
   it('in team mode, counts running, waiting and refused requests, and returns to zero after they drain', async () => {
@@ -506,9 +585,22 @@ describe('GET /v1/gateway/status', () => {
     await new Promise((resolve) => setTimeout(resolve, 200))
     const busy = await status()
     expect(busy).toMatchObject({ mode: 'team', slots })
-    expect(busy.runtimes.chat).toMatchObject({ capacity: slots, running: slots, waiting: slots * 4 })
+    expect(busy.runtimes.chat).toMatchObject({
+      capacity: slots,
+      running: slots,
+      waiting: slots * 4
+    })
     // Every runtime has a line.
-    for (const runtime of ['remote', 'grounder', 'decision', 'kev', 'image', 'transcription', 'speech', 'embeddings'])
+    for (const runtime of [
+      'remote',
+      'grounder',
+      'decision',
+      'kev',
+      'image',
+      'transcription',
+      'speech',
+      'embeddings'
+    ])
       expect(busy.runtimes[runtime]).toBeDefined()
     expect((await chat('one too many')).status).toBe(429)
     expect((await status()).runtimes.chat!.refused).toBe(before + 1)
@@ -519,7 +611,11 @@ describe('GET /v1/gateway/status', () => {
     await Promise.all(admitted)
     await waitFor(() => running === 0, 'the engine to be idle')
     await new Promise((resolve) => setTimeout(resolve, 50))
-    expect((await status()).runtimes.chat).toMatchObject({ running: 0, waiting: 0, refused: before + 1 })
+    expect((await status()).runtimes.chat).toMatchObject({
+      running: 0,
+      waiting: 0,
+      refused: before + 1
+    })
   })
 
   it('in single mode, shows chat taking its one turn at a time', async () => {
@@ -541,7 +637,7 @@ describe('GET /v1/gateway/status', () => {
 })
 
 describe('the request log names the API key that sent each request', () => {
-  it('records the key\'s name with a key, and nothing without one', async () => {
+  it("records the key's name with a key, and nothing without one", async () => {
     await llm.setSettings({ gatewayMode: 'single' })
     const store = await import('../ai-request-log-store')
     const gateway = await import('../model-server')
@@ -563,7 +659,9 @@ describe('the request log names the API key that sent each request', () => {
     }
     const logged = async (label: string): Promise<{ keyName?: string }> => {
       await store.flushAIRequestLogs()
-      const row = store.listAIRequestLogs({ search: label }).rows.find((r) => r.preview.includes(label))
+      const row = store
+        .listAIRequestLogs({ search: label })
+        .rows.find((r) => r.preview.includes(label))
       expect(row).toBeDefined()
       return row!
     }

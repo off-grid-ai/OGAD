@@ -141,6 +141,17 @@ describe('copied video variants', () => {
     expect(reconcileDownloadedModelRegistry(dir, [WAN22])).toHaveLength(1)
   })
 
+  it('adopts a pack sent from a phone, which holds the smaller text encoder', () => {
+    gguf('Wan2.2-TI2V-5B-Q4_K_M.gguf')
+    gguf('umt5-xxl-encoder-Q3_K_S.gguf')
+    writeFiles(['wan2.2_vae.safetensors'])
+
+    expect(reconcileDownloadedModelRegistry(dir, [WAN22])[0]).toMatchObject({
+      familyId: WAN22.id,
+      files: ['Wan2.2-TI2V-5B-Q4_K_M.gguf', 'wan2.2_vae.safetensors', 'umt5-xxl-encoder-Q3_K_S.gguf']
+    })
+  })
+
   it('leaves the catalog default, incomplete packs, and broken weights alone', () => {
     // The exact default pack already has catalog controls.
     gguf('Wan2.2-TI2V-5B-Q4_K_M.gguf')

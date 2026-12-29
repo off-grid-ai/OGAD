@@ -2,7 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
   BACKEND_MODALITIES,
+  INTEL_NPU_DRIVER_FLOOR,
   NVIDIA_DRIVER_FLOORS,
+  compareDriverVersions,
   backendChoicesFor,
   backendLadder,
   nvidiaDriverMeets,
@@ -15,7 +17,7 @@ import {
   type OnnxDevice
 } from '@offgrid/models'
 import { binRoots, exe } from './runtime-env'
-import { gpuDeviceAvailable } from './llm/gpu-device-probe'
+import { gpuDeviceAvailable, sdDeviceAvailable } from './llm/gpu-device-probe'
 import { performancePackStatus, installedPerformancePackBin } from './performance-pack'
 import { getBackendPreference } from './backend-preferences'
 import { cachedProbe, demoted } from './backend-facts-cache'
@@ -25,6 +27,8 @@ import {
   hasWindowsNvidiaDriver
 } from './nvidia-driver'
 import { onnxCudaVerified } from './onnx-host/onnx-cuda-verified'
+import { cachedIntelNpuDriverVersion } from './intel-npu-driver'
+import { onnxQnnFact } from './onnx-qnn'
 
 /** The installed NVIDIA driver version, as last read (nvidia-driver.ts). */
 export function nvidiaDriverVersion(): string | null {
@@ -41,21 +45,17 @@ function hasLinuxGpuDevice(): boolean {
 }
 
 /** Scan paths here; ordering and fallback belong to the shared policy. */
-function scanEngineCandidates(
-  modality: BackendModality,
-  binaryName?: string,
-  prism = false
-): EngineCandidate[] {
+function scanEngineCandidates(modality: BackendModality, binaryName?: string): EngineCandidate[] {
   if (modality === 'tts' || modality === 'embeddings') return []
   const platform = process.platform
   const native = platform === 'darwin' ? 'metal' : 'vulkan'
   const llama = ['llm', 'grounding', 'decision'].includes(modality)
-  const prefix = prism ? 'llama-prism' : 'llama'
   const folders: [string, NativeBackend][] = []
   if (llama) {
-    if (platform === 'win32' || platform === 'linux') folders.push([`${prefix}-cuda`, 'cuda'])
-    folders.push([prefix, native], [`${prefix}-cpu`, 'cpu'])
-    if (!prism) folders.push(['', native])
+    if (platform === 'win32' || platform === 'linux') folders.push(['llama-cuda', 'cuda'])
+    // The OpenVINO build of llama.cpp, run on the Intel NPU. The router keeps the GPU first (DEVICE_ORDER).
+    if (platform === 'win32') folders.push(['llama-openvino', 'intel-npu'])
+    folders.push(['llama', native], ['llama-cpu', 'cpu'], ['', native])
   } else if (modality === 'image' || modality === 'video') {
     // Video runs on the image engine (stable-diffusion.cpp's sd-cli).
     folders.push(['sd-cuda', 'cuda'], ['sd', native], ['sd-cpu', 'cpu'])
@@ -97,6 +97,17 @@ function scanEngineCandidates(
           else if (driver && floor && !nvidiaDriverMeets(driver, floor))
             reason = { code: 'driver-too-old', have: driver, need: floor }
         }
+        if (backend === 'intel-npu') {
+          const npuDriver = cachedIntelNpuDriverVersion()
+          if (!npuDriver) reason = { code: 'no-device' }
+          else if (compareDriverVersions(npuDriver, INTEL_NPU_DRIVER_FLOOR) < 0)
+            reason = {
+              code: 'driver-too-old',
+              have: npuDriver,
+              need: INTEL_NPU_DRIVER_FLOOR,
+              driver: 'Intel NPU'
+            }
+        }
         if (
           (modality === 'image' || modality === 'video') &&
           backend === 'vulkan' &&
@@ -121,34 +132,42 @@ function scanEngineCandidates(
 
 export async function engineCandidates(
   modality: BackendModality,
-  binaryName?: string,
-  prism = false
+  binaryName?: string
 ): Promise<EngineCandidate[]> {
-  return probeCandidates(modality, scanEngineCandidates(modality, binaryName, prism))
+  return probeCandidates(modality, scanEngineCandidates(modality, binaryName))
+}
+
+function hasNvidiaDriver(platform: NodeJS.Platform): boolean {
+  return platform === 'win32'
+    ? hasWindowsNvidiaDriver()
+    : platform === 'linux' && hasLinuxNvidiaDriver()
 }
 
 async function probeCandidates(
   modality: BackendModality,
   candidates: EngineCandidate[]
 ): Promise<EngineCandidate[]> {
-  if (
-    !['llm', 'grounding', 'decision'].includes(modality) ||
-    !['win32', 'linux'].includes(process.platform)
-  )
-    return candidates
+  if (!['win32', 'linux'].includes(process.platform)) return candidates
+  const usesSd = modality === 'image' || modality === 'video'
+  if (!usesSd && !['llm', 'grounding', 'decision'].includes(modality)) return candidates
+  const probe = usesSd ? sdDeviceAvailable : gpuDeviceAvailable
   return Promise.all(
     candidates.map(async (candidate) => {
-      if (!candidate.usable || candidate.backend === 'cpu') return candidate
+      // The NPU build is checked by its driver (scanEngineCandidates), not by a Vulkan or CUDA probe.
+      if (!candidate.usable || candidate.backend === 'cpu' || candidate.backend === 'intel-npu')
+        return candidate
       const available = await cachedProbe(candidate.id, () =>
-        gpuDeviceAvailable(
-          candidate.id,
-          candidate.backend === 'cuda' ? 'CUDA' : 'Vulkan',
-          process.platform
-        )
+        probe(candidate.id, candidate.backend === 'cuda' ? 'CUDA' : 'Vulkan', process.platform)
       )
+      // With the NVIDIA driver present, a CUDA build that will not list a device failed itself: say so.
+      const driverPresent = candidate.backend === 'cuda' && hasNvidiaDriver(process.platform)
       return available
         ? candidate
-        : { ...candidate, usable: false, reason: { code: 'no-device' as const } }
+        : {
+            ...candidate,
+            usable: false,
+            reason: { code: driverPresent ? ('probe-failed' as const) : ('no-device' as const) }
+          }
     })
   )
 }
@@ -185,6 +204,7 @@ function runtimeFacts(): BackendFacts {
     nvidiaDriver: driver,
     pack: { offered: status.phase !== 'unavailable' && status.phase !== 'not-needed', installed },
     onnxCuda,
+    ...(process.platform === 'win32' && process.arch === 'arm64' ? { onnxQnn: onnxQnnFact() } : {}),
     demoted
   }
 }
@@ -209,17 +229,36 @@ export interface NativeStep {
   reason?: BackendReason
 }
 
+/** The running backend is not the first step of the ladder a request planned. */
+export function runsOffLadder(running: NativeBackend | undefined, ladder: NativeStep[]): boolean {
+  const first = ladder[0]
+  if (!running || !first) return false
+  return (first.cpuOnly ? 'cpu' : first.backend) !== running
+}
+
 export async function nativeLadder(
   modality: BackendModality,
   binaryName?: string,
   preference = getBackendPreference(modality),
-  prism = false
+  /** false: the ladder as planned before any build failed: neither this session's demotions nor a build that failed
+   * its start probe with its driver present count, so a CUDA build that will not start reports as "planned CUDA". */
+  withDemotion = true
 ): Promise<NativeStep[]> {
   const facts = runtimeFacts()
-  facts.engines[modality] =
+  if (!withDemotion) facts.demoted = {}
+  const candidates =
     preference === 'cpu'
-      ? scanEngineCandidates(modality, binaryName, prism)
-      : await engineCandidates(modality, binaryName, prism)
+      ? scanEngineCandidates(modality, binaryName)
+      : await engineCandidates(modality, binaryName)
+  // The planned view counts a build that failed its own start probe with its driver present (probe-failed) as
+  // planned; a chip the probe found missing (no Vulkan device) stays out, so a CPU-only box never reads "planned Vulkan".
+  facts.engines[modality] = withDemotion
+    ? candidates
+    : candidates.map((candidate) =>
+        candidate.reason?.code === 'probe-failed'
+          ? { id: candidate.id, backend: candidate.backend, usable: true }
+          : candidate
+      )
   return backendLadder(modality, preference, facts).map((step) => ({
     path: step.engine,
     backend: step.backend as NativeBackend,

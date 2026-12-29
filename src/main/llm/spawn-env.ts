@@ -4,6 +4,7 @@
 // being inferred from the host the tests happen to run on.
 
 import path from 'path'
+import { nvidiaShaderCacheEnv } from '../native-library-env'
 
 /**
  * ggml-vulkan's opt-out for `VK_KHR_shader_bfloat16`. Set on Windows ONLY.
@@ -46,6 +47,8 @@ export interface EngineSpawnEnvInput {
   binDir: string
   /** The inherited environment the overrides are layered onto. */
   currentEnv?: Record<string, string | undefined>
+  /** The app's own folder for compiled engine graphs (OpenVINO), kept across starts. */
+  compiledCacheDir?: string
 }
 
 /**
@@ -70,6 +73,7 @@ export function engineSpawnEnv(i: EngineSpawnEnvInput): Record<string, string> {
     if (inherited.LD_LIBRARY_PATH) libraryDirs.push(inherited.LD_LIBRARY_PATH)
     return {
       ...cudaEnv,
+      ...nvidiaShaderCacheEnv(inherited),
       LD_LIBRARY_PATH: libraryDirs.join(path.posix.delimiter)
     }
   }
@@ -88,6 +92,19 @@ export function engineSpawnEnv(i: EngineSpawnEnvInput): Record<string, string> {
   // the only override that works - see the TRAP note above).
   if (inherited[VULKAN_DISABLE_BFLOAT16] === undefined) {
     env[VULKAN_DISABLE_BFLOAT16] = '1'
+  }
+  // The OpenVINO build lists the CPU, the GPU and the NPU; the app runs it for the NPU (the GPU has the Vulkan build).
+  if (folder === 'llama-openvino' && inherited.GGML_OPENVINO_DEVICE === undefined) {
+    env.GGML_OPENVINO_DEVICE = 'NPU'
+  }
+  // The NPU compiles a model for minutes on its first start. OpenVINO's compiled model cache keeps that work, so
+  // later starts of the same model load it (the variable upstream recommends: docs/backend/OPENVINO.md).
+  if (
+    folder === 'llama-openvino' &&
+    i.compiledCacheDir &&
+    inherited.GGML_OPENVINO_COMPILED_MODEL_CACHE_DIR === undefined
+  ) {
+    env.GGML_OPENVINO_COMPILED_MODEL_CACHE_DIR = i.compiledCacheDir
   }
   return env
 }

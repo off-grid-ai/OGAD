@@ -1,4 +1,6 @@
 import os from 'node:os'
+import { GenerationFailure } from '../../generation-failure'
+import { ModelServerError } from '../../llm/http-post'
 import { describe, expect, it } from 'vitest'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -122,21 +124,41 @@ describe('shared value rules', () => {
     ])
     expect(
       [
-        new Error('CUDA out of memory'),
-        new Error('request timed out'),
-        new Error('Models not downloaded'),
-        new Error('LLM Service not ready'),
-        new Error('prompt exceeds the context'),
+        new GenerationFailure('out_of_memory', 'The image engine ran out of graphics memory.'),
+        new ModelServerError('overflow', 'request (22825 tokens) exceeds the context'),
+        new ModelServerError('aborted', 'stopped'),
+        Object.assign(new Error('read /Users/someone/models/x.gguf'), { code: 'ENOENT' }),
+        new Error('wrapped', { cause: Object.assign(new Error('spawn'), { code: 'ENOMEM' }) }),
+        new DOMException('The operation was aborted.', 'AbortError'),
         'something else'
       ].map(generationErrorCode)
     ).toEqual([
       'out_of_memory',
-      'timeout',
-      'model_missing',
-      'engine_unavailable',
       'context_exceeded',
+      'cancelled',
+      'model_missing',
+      'out_of_memory',
+      'cancelled',
       'generation_failed'
     ])
+  })
+
+  it('never reads a reason from the message, which can hold a prompt or a path', () => {
+    expect(
+      [
+        new Error('CUDA out of memory'),
+        new Error('request timed out'),
+        new Error('Model not found: /Users/someone/Private/secret.gguf')
+      ].map(generationErrorCode)
+    ).toEqual(['generation_failed', 'generation_failed', 'generation_failed'])
+  })
+
+  it('reports the reason the chat and image engines give, by its code', async () => {
+    const { sdJobFailure } = await import('../../sd-server')
+    expect(generationErrorCode(sdJobFailure('ggml_vulkan: Device memory allocation failed to allocate 4096 MB'))).toBe(
+      'out_of_memory'
+    )
+    expect(generationErrorCode(sdJobFailure('line 3, column 1: sampler stopped'))).toBe('engine_crashed')
   })
 
   it('knows its own settings keys', () => {

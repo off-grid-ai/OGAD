@@ -227,7 +227,7 @@ describe('bestSettingsFingerprint', () => {
     const base = bestSettingsFingerprint(appleM5, 'Qwen3.5-9B-Q4_K_M.gguf')
 
     expect(bestSettingsFingerprint(appleM5, 'Qwen3.5-9B-Q4_K_M.gguf')).toBe(base)
-    expect(bestSettingsFingerprint(appleM5, 'Ternary-Bonsai-2-27B-PQ2_0.gguf')).not.toBe(base)
+    expect(bestSettingsFingerprint(appleM5, 'Ternary-Bonsai-2-27B-PTQ1_0.gguf')).not.toBe(base)
     expect(bestSettingsFingerprint({ ...appleM5, gpu: null }, 'Qwen3.5-9B-Q4_K_M.gguf')).not.toBe(
       base
     )

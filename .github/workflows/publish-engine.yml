@@ -1,6 +1,6 @@
 name: Publish engine update
 
-# Publishes every inference engine pinned in resources/engine-pins.json (llama.cpp, Prism,
+# Publishes every inference engine pinned in resources/engine-pins.json (llama.cpp,
 # stable-diffusion.cpp, whisper.cpp; CPU, Vulkan, Metal and CUDA builds) to the runtime store's
 # signed engine indexes for macOS, Linux and Windows, and names the CUDA pack pinned in
 # resources/performance-packs.json in the Linux and Windows indexes. Apps with "Keep engines up to date" on (the
@@ -21,6 +21,13 @@ name: Publish engine update
 on:
   workflow_dispatch:
     inputs:
+      mac_runner:
+        # self-hosted = the team's own Mac (label ogai-release-mac), used when GitHub's hosted
+        # macOS arm64 pool has no capacity; github = the hosted macos-15 runner.
+        description: 'Where the macOS engines are signed and published: self-hosted (our Mac) or github (macos-15)'
+        type: choice
+        options: [self-hosted, github]
+        default: self-hosted
       min_app_version:
         description: 'Oldest app version that may install these engines (optional; overrides each pin''s minApp)'
         required: false
@@ -30,6 +37,10 @@ on:
       ref:
         type: string
         required: true
+      mac_runner:
+        type: string
+        required: false
+        default: self-hosted
     secrets:
       R2_ACCESS_KEY_ID:
         required: true
@@ -67,7 +78,9 @@ jobs:
 
   darwin:
     needs: gate
-    runs-on: macos-15
+    # Our own Mac by default (the hosted macOS pool can leave this queued for hours); macos-15 when asked.
+    # A push to main has no inputs, so it takes our Mac too.
+    runs-on: ${{ inputs.mac_runner == 'github' && 'macos-15' || 'ogai-release-mac' }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -81,29 +94,14 @@ jobs:
             "https://github.com/off-grid-ai/OGAD/releases/download/$(pin archives.release)/$(pin "archives['mac-native'].name")"
           echo "$(pin "archives['mac-native'].sha256")  $RUNNER_TEMP/mac.tar.gz" | shasum -a 256 -c -
           mkdir -p "$RUNNER_TEMP/bin"
-          tar -xzf "$RUNNER_TEMP/mac.tar.gz" -C "$RUNNER_TEMP/bin" llama llama-prism sd whisper
+          tar -xzf "$RUNNER_TEMP/mac.tar.gz" -C "$RUNNER_TEMP/bin" llama sd whisper
       - name: Sign with the Developer ID
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
         run: |
-          test -n "$CSC_LINK" || { echo 'Add the CSC_LINK secret; macOS engines are never published unsigned.' >&2; exit 1; }
-          keychain="$RUNNER_TEMP/engines.keychain-db"
-          security create-keychain -p ci "$keychain"
-          security set-keychain-settings -lut 21600 "$keychain"
-          security unlock-keychain -p ci "$keychain"
-          printf '%s' "$CSC_LINK" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$CSC_KEY_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k ci "$keychain" >/dev/null
-          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-          identity=$(security find-identity -v -p codesigning "$keychain" | awk -F'"' '/Developer ID Application/ {print $2; exit}')
-          test -n "$identity"
-          find "$RUNNER_TEMP/bin" -type f | while read -r file; do
-            if file "$file" | grep -q Mach-O; then
-              codesign --force --timestamp --options runtime --sign "$identity" --keychain "$keychain" "$file"
-            fi
-          done
-          for engine in llama llama-prism; do
+          scripts/sign-mac-engines.sh "$RUNNER_TEMP/bin"
+          for engine in llama; do
             codesign --verify --strict "$RUNNER_TEMP/bin/$engine/llama-server"
             DYLD_LIBRARY_PATH="$RUNNER_TEMP/bin/$engine" "$RUNNER_TEMP/bin/$engine/llama-server" --version
           done
@@ -141,11 +139,13 @@ jobs:
           echo "$(pin "archives['linux-native'].sha256")  $RUNNER_TEMP/linux.tar.gz" | sha256sum -c -
           mkdir -p build/linux-bin
           tar -xzf "$RUNNER_TEMP/linux.tar.gz" -C build/linux-bin --no-same-owner
-          LLAMA_VARIANT=prism LLAMA_ACCELERATOR=cuda bash scripts/build-llama-linux.sh
+          node scripts/stage-llama-engine.mjs --platform linux --ref "$(pin llama.ref)" --out "$RUNNER_TEMP/llama-cuda"
+          # The native archive no longer carries the CUDA runtime (it ships in the pack); the CUDA
+          # image and voice engines are checked against the same pinned runtime the chat engine stages.
+          cp -a "$RUNNER_TEMP/llama-cuda/cuda-runtime" build/linux-bin/cuda-runtime
           bash scripts/build-image-cuda-linux.sh
           bash scripts/build-voice-linux.sh
-          node scripts/stage-llama-engine.mjs --platform linux --ref "$(pin llama.ref)" --out "$RUNNER_TEMP/llama-cuda"
-          for engine in llama-cuda llama-prism-cuda; do
+          for engine in llama-cuda; do
             dir="build/linux-bin"; [ "$engine" = llama-cuda ] && dir="$RUNNER_TEMP/llama-cuda"
             deps="$(LD_LIBRARY_PATH="$dir/$engine:$dir/cuda-runtime:build/linux-bin/cuda-runtime" ldd "$dir/$engine/llama-server")"
             if printf '%s\n' "$deps" | grep 'not found' | grep -v 'libcuda.so.1'; then exit 1; fi
@@ -177,7 +177,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           # The checkout holds macOS LFS pointers in these folders; publish only what the fetch stages.
-          foreach ($name in 'llama', 'llama-cpu', 'llama-prism', 'llama-prism-cpu', 'sd', 'sd-cpu', 'whisper', 'whisper-cpu') {
+          foreach ($name in 'llama', 'llama-cpu', 'sd', 'sd-cpu', 'whisper', 'whisper-cpu') {
             Remove-Item -Recurse -Force (Join-Path 'resources/bin' $name) -ErrorAction SilentlyContinue
           }
           ./scripts/fetch-win-binaries.ps1 -EnginesOnly

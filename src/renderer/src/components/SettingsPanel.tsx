@@ -1120,7 +1120,7 @@ export function SettingsPanel({
                 inline
                 label="Speculative decoding"
                 controlId="speculative-decoding"
-                hint="N-gram needs no second model. MTP uses prediction heads in the main model or its matching installed MTP file. Draft and DFlash need a compatible installed draft GGUF."
+                hint="N-gram needs no second model. MTP uses prediction heads in the main model or its matching installed MTP file. Draft model uses a smaller installed model with the same vocabulary. Draft head uses an installed DFlash, DSpark or EAGLE-3 file made for this model."
               >
                 <SettingsSelect
                   id="speculative-decoding"
@@ -1137,7 +1137,7 @@ export function SettingsPanel({
                   inline
                   label="Draft token limit"
                   controlId="speculative-draft-max"
-                  hint="Maximum tokens proposed per step. More is not always faster. Auto uses two for MTP and the engine default for Draft and DFlash."
+                  hint="Maximum tokens proposed per step. More is not always faster. Auto uses the engine default."
                 >
                   <div id="speculative-draft-max" className="flex items-center gap-3">
                     <SettingStepper
@@ -1173,7 +1173,7 @@ export function SettingsPanel({
                 <Row
                   label="Draft model"
                   controlId="speculative-draft-model"
-                  hint="Use a smaller GGUF that is tokenizer-compatible with the active model."
+                  hint="Only installed files that match the active model are listed."
                 >
                   <SettingsSelect
                     id="speculative-draft-model"
@@ -1467,9 +1467,7 @@ export function SettingsPanel({
                                   >
                                     {tool.name}
                                   </div>
-                                  <div className="text-xs text-neutral-500">
-                                    {tool.description}
-                                  </div>
+                                  <div className="text-xs text-neutral-500">{tool.description}</div>
                                 </div>
                                 <Switch
                                   aria-label={`Enable ${tool.name}`}

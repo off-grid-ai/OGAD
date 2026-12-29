@@ -11,10 +11,13 @@ import path from 'path'
 import { llm } from './llm'
 import { isValidGgufFile } from './models/gguf'
 import { readGgufMtpSupport, readGgufTemplateTraits } from './models/gguf-metadata'
+import { unsupportedGgufTensorType } from './models/gguf-tensor-types'
+import { MODEL_UNSUPPORTED_REASON } from '../shared/model-support'
 import { pumpToFile } from './models/download-pump'
 import { downloadIntegrityError, sha256IntegrityError } from './models/download-verify'
 import {
   DOWNLOAD_RETRY_BUDGET_MS,
+  DOWNLOAD_STALL_MS,
   downloadFailureMessage,
   downloadRetryDelayMs,
   isStorageCapacityError,
@@ -104,35 +107,40 @@ import {
   resolveModelReference
 } from './model-paths'
 import { readModelScanFolders } from './model-storage-choice'
+import type {
+  TransferableModel,
+  TransferableModelFile,
+  TransferableModelSource
+} from './models/transferable-model'
+import { setInstalledModelSource } from './model-server/engine-api'
 
-// Desktop ships the Prism llama.cpp engine required by these packed weights.
-// Keep this entry here: the shared catalog also feeds Mobile, whose llama.rn
-// runtime cannot load Bonsai 2 yet.
+// Bonsai's PTQ1_0 packs run on the bundled llama.cpp. Keep this entry here: the shared catalog
+// also feeds Mobile, whose llama.rn runtime cannot load PTQ1_0 yet.
 export const BONSAI_2: ModelEntry = {
   id: 'prism-ml/Ternary-Bonsai-2-27B-gguf',
   name: 'Bonsai 2 27B',
   kind: 'vision',
   org: 'Prism ML',
-  description: 'Compact 27B reasoning model with optional vision; uses the bundled Prism engine.',
+  description: 'Compact 27B reasoning model with optional vision.',
   params: 27,
   // Qwen 3.8 27B in ternary weights: below the full model (34), above every 9B.
   quality: 24,
   minRamGb: 16,
-  quant: 'PQ2_0',
+  quant: 'PTQ1_0',
   tags: [],
   isNew: true,
   releaseDate: '2026-09-17',
   files: [
     {
-      name: 'Ternary-Bonsai-2-27B-PQ2_0.gguf',
-      url: 'https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf/resolve/6ed5e12bf84b7a63069882c91dd9e9218647d17b/Ternary-Bonsai-2-27B-PQ2_0.gguf',
-      sizeBytes: 7206168928,
-      sha256: '3907dc1658db1f78a9826bf8d5bcb8dc65db0d466388937af57f2294fae62ec1',
+      name: 'Ternary-Bonsai-2-27B-PTQ1_0.gguf',
+      url: 'https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf/resolve/839bd57023c1558945afea70a74fa83c054f35f9/Ternary-Bonsai-2-27B-PTQ1_0.gguf',
+      sizeBytes: 5946648928,
+      sha256: '53107f530aa52eb00912263ab1ee29bd199261c87cd7b4ad4ca1318c1fe33ee3',
       role: 'primary'
     },
     {
       name: 'Ternary-Bonsai-2-27B-mmproj-Q8_0.gguf',
-      url: 'https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf/resolve/6ed5e12bf84b7a63069882c91dd9e9218647d17b/Ternary-Bonsai-2-27B-mmproj-Q8_0.gguf',
+      url: 'https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf/resolve/839bd57023c1558945afea70a74fa83c054f35f9/Ternary-Bonsai-2-27B-mmproj-Q8_0.gguf',
       sizeBytes: 629246976,
       sha256: '6807ede61d570bb86ba34b756a0fa109edc33668604de867c6ea6d8f1d631903',
       role: 'mmproj'
@@ -142,14 +150,13 @@ export const BONSAI_2: ModelEntry = {
 
 // Bonsai 2.5 27B: the agentic release of Bonsai 2 27B (same Qwen 3.8 hybrid architecture), tuned for
 // tool calling and long agent runs. PTQ1_0 is the smallest pack (1.76 bits per weight) and carries the MTP
-// draft head; it needs the bundled Prism engine on every backend.
+// draft head.
 export const BONSAI_2_5: ModelEntry = {
   id: 'prism-ml/Ternary-Bonsai-2.5-27B-GGUF',
   name: 'Bonsai 2.5 27B',
   kind: 'vision',
   org: 'Prism ML',
-  description:
-    'Compact 27B agent model with tool calling and optional vision; uses the bundled Prism engine.',
+  description: 'Compact 27B agent model with tool calling and optional vision.',
   params: 27,
   quality: 25,
   minRamGb: 16,
@@ -175,32 +182,32 @@ export const BONSAI_2_5: ModelEntry = {
   ]
 }
 
-// Bonsai 2 9B: Qwen 3.5 9B in packed ternary weights, 2.4GB, from the same Prism engine as the 27B.
-// The strongest model for an 8GB Mac. Desktop only: phones do not ship PrismML's llama.cpp fork.
+// Bonsai 2 9B: Qwen 3.5 9B in packed ternary weights, 2.0GB. The strongest model for an 8GB Mac.
+// Desktop only: phones' llama.rn cannot load PTQ1_0 yet.
 export const BONSAI_2_9B: ModelEntry = {
   id: 'prism-ml/Ternary-Bonsai-2-9B-gguf',
   name: 'Bonsai 2 9B',
   kind: 'vision',
   org: 'Prism ML',
-  description: 'A 9B model in 2.4 GB; reads images; uses the bundled Prism engine.',
+  description: 'A 9B model in 2 GB; reads images.',
   params: 9,
   quality: 15,
   minRamGb: 8,
-  quant: 'PQ2_0',
+  quant: 'PTQ1_0',
   tags: [],
   isNew: true,
   releaseDate: '2026-09-23',
   files: [
     {
-      name: 'Ternary-Bonsai-2-9B-PQ2_0.gguf',
-      url: 'https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf/resolve/5b2abb02362efbed46bbe204014b02837778b2c2/Ternary-Bonsai-2-9B-PQ2_0.gguf',
-      sizeBytes: 2416851840,
-      sha256: '7a89ab48f5038c704480f60781f9b8d4035351f5f6beb7d11fad80001fde23f9',
+      name: 'Ternary-Bonsai-2-9B-PTQ1_0.gguf',
+      url: 'https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf/resolve/82265ccc78ddaac4700286a35e9badcc32376dd9/Ternary-Bonsai-2-9B-PTQ1_0.gguf',
+      sizeBytes: 1997486976,
+      sha256: '3561df7ac7d26a71ffa991ac2db740b10841c3a350aa2676ccd3ff5d428b4e8b',
       role: 'primary'
     },
     {
       name: 'Ternary-Bonsai-2-9B-mmproj-Q8_0.gguf',
-      url: 'https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf/resolve/5b2abb02362efbed46bbe204014b02837778b2c2/Ternary-Bonsai-2-9B-mmproj-Q8_0.gguf',
+      url: 'https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf/resolve/82265ccc78ddaac4700286a35e9badcc32376dd9/Ternary-Bonsai-2-9B-mmproj-Q8_0.gguf',
       sizeBytes: 624229664,
       sha256: 'e0cb6f6988cea323ef798cd77d019bbb819af75582f034eaab0e7232314953db',
       role: 'mmproj'
@@ -862,7 +869,10 @@ export async function getCatalog(): Promise<{
     const name = primaryFileName(model)
     if (!name || fileSizeOf(dir, name) <= 0) continue
     const traits = await readGgufTemplateTraits(modelFilePath(dir, name))
-    if (traits) traitsById.set(model.id, traits)
+    if (traits) {
+      const { tools, reasoning } = traits
+      traitsById.set(model.id, { tools, reasoning })
+    }
   }
   return {
     kinds: [...MODEL_KINDS, 'embedding'],
@@ -973,7 +983,8 @@ export async function getVisionStatuses(): Promise<Record<string, VisionStatus>>
       st.supportsMtp = true
       st.mtpInstalled = true
     }
-    if (st.supportsVision || st.supportsDflash || st.supportsMtp) {
+    if (weightsUnsupported(primary)) st.unsupported = true
+    if (st.supportsVision || st.supportsDflash || st.supportsMtp || st.unsupported) {
       out[m.id] = st
     }
   }
@@ -1424,6 +1435,20 @@ async function downloadModelInner(
           let gotBytes = false
           let lastProgressAt = Date.now()
           for (;;) {
+            // One connection: dropped when no byte arrives for DOWNLOAD_STALL_MS, then resumed.
+            const connection = new AbortController()
+            const quit = (): void => connection.abort()
+            signal.addEventListener('abort', quit, { once: true })
+            let stalled = false
+            let idle: NodeJS.Timeout | undefined
+            const stillAlive = (): void => {
+              clearTimeout(idle)
+              idle = setTimeout(() => {
+                stalled = true
+                connection.abort()
+              }, DOWNLOAD_STALL_MS)
+            }
+            stillAlive()
             try {
               // Resume from a partial .part if one exists (e.g. download interrupted by a
               // quit/crash) via an HTTP Range request, so we don't re-fetch GBs.
@@ -1445,7 +1470,7 @@ async function downloadModelInner(
                 resumeBytes: resumeFrom
               })
               const res = await fetch(file.url, {
-                signal,
+                signal: connection.signal,
                 headers: resumeFrom > 0 ? { Range: `bytes=${resumeFrom}-` } : undefined
               })
               if (!res.ok || !res.body) throw new Error(`HTTP ${res.status} for ${file.name}`)
@@ -1476,13 +1501,16 @@ async function downloadModelInner(
               await pumpToFile(reader, out, (n) => {
                 written += n
                 gotBytes = true
+                stillAlive()
                 // The retry budget runs from the last byte that arrived, not from the failure.
                 lastProgressAt = Date.now()
                 reportTransfer(file.name, fileIndex, written, total)
               })
               break
             } catch (err) {
-              if (signal.aborted || !isTransientDownloadError(err)) throw err
+              // The idle timer sets stalled; TypeScript cannot see that mutation.
+              // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+              if (signal.aborted || !(stalled || isTransientDownloadError(err))) throw err
               // pumpToFile's byte callback sets gotBytes; TypeScript cannot see that mutation.
               // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
               if (gotBytes) {
@@ -1494,12 +1522,18 @@ async function downloadModelInner(
               writeDiagnosticLog('models.download', 'file.retrying', {
                 modelId,
                 file: file.name,
-                error: downloadFailureMessage(err),
+                // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+                error: stalled
+                  ? `no bytes for ${DOWNLOAD_STALL_MS / 1000} s`
+                  : downloadFailureMessage(err),
                 attempt: retries,
                 delayMs: delay
               })
               send({ status: 'downloading', bytesPerSecond: 0 })
               await waitUnlessAborted(delay, signal)
+            } finally {
+              clearTimeout(idle)
+              signal.removeEventListener('abort', quit)
             }
           }
           if (signal.aborted) {
@@ -1583,6 +1617,13 @@ async function downloadModelInner(
         // vision on now (main-side, so it works even when no Models screen is open).
         await reconcileActiveModelProjector().catch(() => false)
         settingsChanged()
+        for (const listener of downloadListeners) {
+          try {
+            listener(installedId)
+          } catch (error) {
+            console.error('[models] a download listener failed:', error)
+          }
+        }
         send({ percent: 100, status: 'completed', installedId })
         return { success: true }
       } catch (err) {
@@ -1738,9 +1779,10 @@ async function installedVideoFileNames(excludeWeight?: string): Promise<Set<stri
   const { installedVideoPacks } = await import('./generated-videos/status')
   const { videoPackFiles } = await import('@offgrid/models')
   const names = new Set<string>()
+  const present = fs.readdirSync(llm.getModelsDir())
   for (const { name: weight } of installedVideoPacks()) {
     if (weight === excludeWeight) continue
-    const pack = videoPackFiles(weight)
+    const pack = videoPackFiles(weight, present)
     if (pack) Object.values(pack).forEach((name) => names.add(name))
   }
   return names
@@ -1936,6 +1978,48 @@ export function resolveChatModelFiles(
   return resolveLlamaModelFiles(modelId, isChatLoadable, 'the chat LLM')
 }
 
+/** The weights file an installed chat model loads, or null when it is not installed. */
+export async function chatModelFilePath(modelId: string): Promise<string | null> {
+  const resolved = await resolveChatModelFiles(modelId).catch(() => null)
+  return resolved && 'files' in resolved ? modelFilePath(llm.getModelsDir(), resolved.files.primary) : null
+}
+
+type DownloadListener = (modelId: string) => void
+const downloadListeners: DownloadListener[] = []
+
+/** Called with each model id whose download just finished. */
+export function onModelDownloaded(listener: DownloadListener): void {
+  downloadListeners.push(listener)
+}
+
+/** Whether a GGUF on disk uses a tensor type the bundled engine cannot load (a model made for
+ *  another engine). Read from its header once and cached; a missing or truncated file is not. */
+function weightsUnsupported(file: string): boolean {
+  return (
+    /\.gguf$/i.test(file) && fs.existsSync(file) && unsupportedGgufTensorType(file, fs) !== null
+  )
+}
+
+/** The installed chat models this computer can run: models made for another engine are left out,
+ *  so the gateway never offers one as ready. */
+export async function runnableChatModelIds(ids: string[]): Promise<string[]> {
+  const dir = llm.getModelsDir()
+  const runnable: string[] = []
+  for (const id of ids) {
+    const resolved = await resolveLlamaModelFiles(id, isChatLoadable, 'the chat LLM').catch(
+      () => null
+    )
+    if (
+      resolved &&
+      'files' in resolved &&
+      weightsUnsupported(modelFilePath(dir, resolved.files.primary))
+    )
+      continue
+    runnable.push(id)
+  }
+  return runnable
+}
+
 async function setActiveLlamaModel(
   modelId: string,
   acceptsKind: LlamaModelKindGate,
@@ -1944,6 +2028,8 @@ async function setActiveLlamaModel(
 ): Promise<{ success: boolean; error?: string }> {
   const resolved = await resolveLlamaModelFiles(modelId, acceptsKind, expectedKind)
   if ('error' in resolved) return { success: false, error: resolved.error }
+  if (weightsUnsupported(modelFilePath(llm.getModelsDir(), resolved.files.primary)))
+    return { success: false, error: MODEL_UNSUPPORTED_REASON }
   if (runtimeOnly) {
     llm.useRuntimeModel(resolved.files)
   } else {
@@ -2199,9 +2285,24 @@ export async function activateModel(
       return { success: true }
     }
   }
+  const incomplete = await incompleteModelError(modelId)
+  if (incomplete) return { success: false, error: incomplete }
   const modal = requestedModal ?? modalityForModel(kind)
   const result = modal ? await setActiveModalChoice(modal, modelId) : await setActiveModel(modelId)
   return result
+}
+
+/** Why a catalog model cannot be used yet: some of its files are still missing (a download that
+ *  stopped partway). Its finished files alone run nothing, so it is never made the active model. */
+async function incompleteModelError(modelId: string): Promise<string | undefined> {
+  if (modelId.startsWith('local:') || modelId.startsWith('external:')) return undefined
+  if ((await listInstalled()).includes(modelId)) return undefined
+  const entry = (await desktopCatalog()).find((model) => model.id === modelId)
+  if (!entry || entry.runtime === 'mflux') return undefined
+  const dir = llm.getModelsDir()
+  const here = entry.files.filter((file) => fileSizeOf(dir, file.name) > 0).length
+  if (here === 0) return undefined
+  return `${entry.name} is incomplete: ${here} of ${entry.files.length} files are downloaded. Download it again to resume where it stopped.`
 }
 
 /** The file an image or video engine loads for a catalog or package id, or undefined. */
@@ -2313,23 +2414,11 @@ export interface LocalModel {
   sizeBytes: number
 }
 
-export type TransferableModelSource = 'catalog' | 'downloaded' | 'local'
-
-export interface TransferableModelFile {
-  name: string
-  sizeBytes: number
-  path: string
-}
-
-export interface TransferableModel {
-  id: string
-  familyId: string
-  packageIdentity?: string
-  name: string
-  kind: string
-  source: TransferableModelSource
-  files: TransferableModelFile[]
-}
+export type {
+  TransferableModel,
+  TransferableModelFile,
+  TransferableModelSource
+} from './models/transferable-model'
 
 function localRegistryFile(dir = llm.getModelsDir()): string {
   return path.join(dir, 'local-models.json')
@@ -2484,6 +2573,11 @@ export async function getTransferableModel(
     files
   }
 }
+
+// The engine API lists what is installed, without importing this module (it sits below it).
+setInstalledModelSource(async () =>
+  Promise.all((await listInstalled()).map((id) => getTransferableModel(id)))
+)
 
 /**
  * Register model files only after the transfer owner has checksum-verified and atomically promoted

@@ -24,6 +24,10 @@ function holdDuringIngest(): void {
   releaseTimer.unref()
 }
 
+// No `answersFrom` here, on purpose: this model's scores do not tell a reworded question from an unrelated
+// one. Measured 27 Dec 2026 on 32 reworded questions in five languages and 38 unrelated ones: a sentence
+// cut-off of 0.78 kept 23 and let in 13; 0.81 kept 9 and let in 1. The re-ranker kept 11 of the 20 English
+// ones at 0.01 (4 let in) and none in other languages. The phone's cut-offs are for MiniLM, on another scale.
 export const documentEmbedder: EmbedPort = {
   embedder: DOCUMENT_EMBEDDER,
   async embedPassages(texts) {

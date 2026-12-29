@@ -521,7 +521,9 @@ const data: BridgeData = {
         acting: false,
         ...(tabId === undefined ? {} : { startTab: { browserId: browser.id, tabId } })
       },
-      getToolExtensions()
+      getToolExtensions(),
+      // The browser's tools are gated by origin inside runTool (tools/tool-origin.ts).
+      'unrestricted'
     )
     const ok = result.status !== 'failed'
     // The accepted task's own id (web_use and computer_use), from the moment it is accepted.

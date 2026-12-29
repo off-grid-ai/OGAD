@@ -47,6 +47,16 @@ describe('Desktop settings rules', () => {
     }
   )
 
+  it('gives each speculative mode that is off its reason, so the menu can show it under the name', () => {
+    const options = speculativeOptions({ supportsMtp: false, compatibleDraftModels: [] })
+    expect(options.filter((o) => o.disabled).map((o) => [o.value, o.label, o.hint])).toEqual([
+      ['mtp', 'MTP', 'Not supported by this model'],
+      ['draft', 'Draft model', 'None fits this model'],
+      ['dflash', 'Draft head', 'None fits this model']
+    ])
+    expect(options.filter((o) => !o.disabled).every((o) => o.hint === undefined)).toBe(true)
+  })
+
   it('reports capabilities of the active model and planner admission', () => {
     expect(activeTextAvailability({ vision: true }, null, true)).toEqual({
       vision: true,

@@ -1,3 +1,4 @@
+import { whisperOnEngineApi } from './engine-api-whisper'
 import { nativeBinaryInstalled } from '../backend-facts'
 // WhisperCliTranscription — the only TranscriptionService implementation today.
 // Wraps the bundled whisper-cli + ffmpeg. The binary/model resolvers live here
@@ -7,21 +8,25 @@ import { nativeBinaryInstalled } from '../backend-facts'
 
 import { randomUUID } from 'crypto'
 import fs from 'fs'
-import { recordAIRequest } from '../ai-request-log'
+import { errorText, recordAIRequest } from '../ai-request-log'
 import os from 'os'
 import path from 'path'
 import { getActiveModal } from '../active-models'
-import { binRoots, modelsDir, exe } from '../runtime-env'
+import { modelsDir } from '../runtime-env'
 import { modelEntryNames, resolveModelAsset } from '../model-paths'
 import { catalogModelsByKind } from '../models/remote-catalog'
-import { existing } from './bin-resolution'
+import { ffmpegBin } from './bin-resolution'
 import { catalogEngine } from './classify'
 import { decodeToWavArgs, DECODE_TIMEOUT_MS } from './ffmpeg-decode'
 import { wavHasSpeech } from './silence-gate'
 import type { TranscriptionService, Transcript, TranscribeOptions, Seg } from './types'
+import { NoTranscriptionModelError } from './types'
 import { runNativeTranscriptionProcess } from './native-process'
 import { HINDI_SCRIPT_RECOVERY_MESSAGE } from '../../shared/transcription-recovery'
 import { findWhisperBinary, findWhisperBinaries, whisperRuntimeLibraryEnv } from './whisper-runtime'
+import { WHISPER_GREEDY } from './whisper-server'
+
+export { ffmpegBin }
 
 const HINDI_DEVANAGARI_PROMPT = 'यह ऑडियो हिंदी में है। हिंदी को केवल देवनागरी लिपि में लिखें।'
 
@@ -30,16 +35,6 @@ const HINDI_DEVANAGARI_PROMPT = 'यह ऑडियो हिंदी मे�
  * the executable the transcription service will actually launch. */
 export function whisperBin(): Promise<string | null> {
   return findWhisperBinary('whisper-cli')
-}
-
-/** Resolve ffmpeg: bundled first, then common system locations. */
-export function ffmpegBin(): string | null {
-  return existing([
-    ...binRoots().map((r) => path.join(r, exe('ffmpeg'))),
-    '/opt/homebrew/bin/ffmpeg',
-    '/usr/local/bin/ffmpeg',
-    '/usr/bin/ffmpeg'
-  ])
 }
 
 /** List downloaded whisper ggml models (filenames) in the user's models dir. */
@@ -207,13 +202,13 @@ class WhisperCliTranscription implements TranscriptionService {
       },
       async (log) => {
         await log.inputFile(input.path)
+        // No model first: downloading one is the step that fixes it, whatever else is missing.
+        const model = resolveModel(opts.model)
+        log.update({ model: model ?? undefined, backend: 'Unknown' })
+        if (!model) throw new NoTranscriptionModelError()
         const binaries = await findWhisperBinaries('whisper-cli')
         if (binaries.length === 0)
           throw new Error('Transcription runtime (whisper) is not installed.')
-        const model = resolveModel(opts.model)
-        log.update({ model: model ?? undefined, backend: 'Unknown' })
-        if (!model)
-          throw new Error('No transcription model found — download Whisper from Models first.')
 
         const language = opts.language ?? 'auto'
         const suppress = opts.suppressNonSpeech !== false
@@ -251,7 +246,7 @@ class WhisperCliTranscription implements TranscriptionService {
           }
           // -nt strips timestamps (plain text). Keep them when the caller wants
           // per-utterance segments (meetings interleave two speakers by time).
-          const args = ['-m', model, '-f', wav, '-l', language]
+          const args = ['-m', model, '-f', wav, '-l', language, ...WHISPER_GREEDY]
           if (!opts.timestamps) args.push('-nt')
           // -mc 0 + -sns: kill the repetition/hallucination loop + non-speech tokens.
           if (suppress) args.push('-mc', '0', '-sns')
@@ -268,45 +263,63 @@ class WhisperCliTranscription implements TranscriptionService {
             modelFiles: whisperModelFiles(),
             modelDir: modelsDir(),
             run: async (modelPath) => {
-              const runArgs = [...args]
-              runArgs[1] = modelPath
-              let lastError: unknown
-              for (const [index, step] of binaries.entries()) {
-                const binary = step.path
-                const attemptArgs =
-                  step.cpuOnly && step.backend !== 'cpu' ? [...runArgs, '-ng'] : runArgs
-                try {
-                  const result = await recordAIRequest(
-                    {
-                      modality: 'stt',
-                      source: 'Whisper attempt',
-                      model: modelPath,
-                      request: { args: attemptArgs, binary },
-                      signal: opts.signal
-                    },
-                    async () =>
-                      runNativeTranscriptionProcess(binary, attemptArgs, {
-                        runtimeModel: modelPath,
-                        maxBuffer: 64 * 1024 * 1024,
-                        timeout: 30 * 60_000,
-                        signal: opts.signal,
-                        env: {
-                          ...process.env,
-                          ...whisperRuntimeLibraryEnv(process.platform, binary, process.env)
-                        }
-                      })
-                  )
-                  return result.stdout
-                } catch (error) {
-                  lastError = error
-                  if (opts.signal?.aborted || index === binaries.length - 1) throw error
-                  console.warn(
-                    `[transcription] Whisper runtime failed; retrying ${binaries[index + 1]}`,
-                    error
-                  )
+              const own = async (): Promise<string> => {
+                const runArgs = [...args]
+                runArgs[1] = modelPath
+                let lastError: unknown
+                for (const [index, step] of binaries.entries()) {
+                  const binary = step.path
+                  const attemptArgs =
+                    step.cpuOnly && step.backend !== 'cpu' ? [...runArgs, '-ng'] : runArgs
+                  try {
+                    const result = await recordAIRequest(
+                      {
+                        modality: 'stt',
+                        source: 'Whisper attempt',
+                        model: modelPath,
+                        request: { args: attemptArgs, binary },
+                        signal: opts.signal
+                      },
+                      async () =>
+                        runNativeTranscriptionProcess(binary, attemptArgs, {
+                          runtimeModel: modelPath,
+                          maxBuffer: 64 * 1024 * 1024,
+                          timeout: 30 * 60_000,
+                          signal: opts.signal,
+                          env: {
+                            ...process.env,
+                            ...whisperRuntimeLibraryEnv(process.platform, binary, process.env)
+                          }
+                        })
+                    )
+                    return result.stdout
+                  } catch (error) {
+                    lastError = error
+                    if (opts.signal?.aborted || index === binaries.length - 1) throw error
+                    log.update({
+                      metrics: {
+                        takeover: `An earlier engine failed: ${errorText(error)}`
+                      }
+                    })
+                    console.warn(
+                      `[transcription] Whisper runtime failed; retrying ${binaries[index + 1]?.path}`,
+                      error
+                    )
+                  }
                 }
+                throw lastError
               }
-              throw lastError
+              if (opts.timestamps) return own()
+              return whisperOnEngineApi({
+                modelPath,
+                wavPath: wav,
+                language,
+                prompt,
+                signal: opts.signal,
+                suppress,
+                onBackend: (backend) => log.update({ backend, metrics: { engine: 'lemonade' } }),
+                own
+              })
             }
           })
           const lang = language === 'auto' ? undefined : language

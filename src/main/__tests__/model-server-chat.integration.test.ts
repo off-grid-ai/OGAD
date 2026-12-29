@@ -12,7 +12,7 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import type { AddressInfo } from 'net'
-import { LLAMA_SERVER_PORT } from '../../shared/ports'
+import { appChatEngineThrough } from './harness/fake-llama-engine'
 
 const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-gateway-chat-'))
 const hostFetch = globalThis.fetch.bind(globalThis)
@@ -37,10 +37,15 @@ let releaseUpstream: (() => void) | undefined
 let upstreamRequest: Record<string, unknown> | undefined
 let upstreamHealthOk = true
 let directChatReply: string | null = null
+let suiteModel = ''
 let startModelServer: typeof import('../model-server').startModelServer
 let stopModelServer: typeof import('../model-server').stopModelServer
 const previousDataDir = process.env.OFFGRID_DATA_DIR
 const previousCatalogUrl = process.env.OFFGRID_MODEL_CATALOG_URL
+const previousEngineEnv = {
+  OFFGRID_BIN_DIR: process.env.OFFGRID_BIN_DIR,
+  OFFGRID_LLAMA_PORT: process.env.OFFGRID_LLAMA_PORT
+}
 
 function installLlamaBoundary(source: string): string {
   const binRoot = path.join(TMP_DIR, 'test-bin')
@@ -129,7 +134,6 @@ async function waitForGateway(): Promise<void> {
 
 beforeAll(async () => {
   process.env.OFFGRID_DATA_DIR = TMP_DIR
-  ;({ startModelServer, stopModelServer } = await import('../model-server'))
   upstream = http.createServer((req, res) => {
     if (req.method === 'GET' && req.url === '/health') {
       res.writeHead(upstreamHealthOk ? 200 : 503, { 'Content-Type': 'application/json' })
@@ -184,8 +188,16 @@ beforeAll(async () => {
   })
   await new Promise<void>((resolve, reject) => {
     upstream.once('error', reject)
-    upstream.listen(LLAMA_SERVER_PORT, '127.0.0.1', () => resolve())
+    upstream.listen(0, '127.0.0.1', () => resolve())
   })
+  // The app starts its own chat engine on the first chat; the suite's model above answers through it.
+  ;({ model: suiteModel } = await appChatEngineThrough(
+    TMP_DIR,
+    `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`
+  ))
+  ;({ startModelServer, stopModelServer } = await import('../model-server'))
+  // The chat engine is up before the first test, as it is once the app has answered a chat.
+  await (await import('../llm')).llm.init()
 
   gatewayPort = await unusedPort()
   startModelServer(gatewayPort)
@@ -195,12 +207,17 @@ beforeAll(async () => {
 afterAll(async () => {
   releaseUpstream?.()
   stopModelServer()
+  ;(await import('../llm')).llm.stop()
   await new Promise<void>((resolve) => upstream.close(() => resolve()))
   fs.rmSync(TMP_DIR, { recursive: true, force: true })
   if (previousDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = previousDataDir
   if (previousCatalogUrl === undefined) delete process.env.OFFGRID_MODEL_CATALOG_URL
   else process.env.OFFGRID_MODEL_CATALOG_URL = previousCatalogUrl
+  for (const [name, value] of Object.entries(previousEngineEnv)) {
+    if (value === undefined) delete process.env[name]
+    else process.env[name] = value
+  }
 })
 
 describe('model gateway chat streaming', () => {
@@ -488,7 +505,10 @@ describe('model gateway chat streaming', () => {
     expect(response.headers.get('x-request-id')).toBeTruthy()
 
     const reader = response.body!.getReader()
-    const first = new TextDecoder().decode((await reader.read()).value)
+    // The early stream may first say the model is loading; the first token still comes before the end.
+    let first = ''
+    while (!first.includes('"content"'))
+      first += new TextDecoder().decode((await reader.read()).value)
     expect(first).toContain('"content":"first"')
     expect(first).not.toContain('[DONE]')
     expect(upstreamRequest).toMatchObject({
@@ -506,6 +526,51 @@ describe('model gateway chat streaming', () => {
     }
     expect(rest).toContain('"content":" second"')
     expect(rest).toContain('data: [DONE]')
+  })
+
+  it('lets the next request run when a waiting client disconnects (4.1.1 wedge)', async () => {
+    const chat = (content: string, stream: boolean, signal?: AbortSignal): Promise<Response> =>
+      fetch(`http://127.0.0.1:${gatewayPort}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'active', stream, messages: [{ role: 'user', content }] }),
+        signal
+      })
+    const askedFor = (content: string): boolean =>
+      JSON.stringify(upstreamRequest?.messages ?? '').includes(content)
+    const until = async (done: () => boolean): Promise<void> => {
+      const deadline = Date.now() + 5_000
+      while (!done()) {
+        if (Date.now() > deadline) throw new Error('timed out')
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      }
+    }
+    const drain = async (response: Response): Promise<string> => {
+      const reader = response.body!.getReader()
+      let text = ''
+      for (;;) {
+        const chunk = await reader.read()
+        if (chunk.done) return text
+        text += new TextDecoder().decode(chunk.value)
+      }
+    }
+
+    const running = await chat('running one', true)
+    await until(() => askedFor('running one'))
+    // The first waiter leaves before its turn: one non-streaming, as the field client sent.
+    const leaving = new AbortController()
+    const left = chat('waiting one that leaves', false, leaving.signal).catch(() => null)
+    const next = chat('waiting one that stays', true)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    leaving.abort()
+    await left
+
+    releaseUpstream?.()
+    expect(await drain(running)).toContain('data: [DONE]')
+    await until(() => askedFor('waiting one that stays'))
+    expect(askedFor('waiting one that leaves')).toBe(false)
+    releaseUpstream?.()
+    expect(await drain(await next)).toContain('"content":" second"')
   })
 
   it('does not forward redirects or arbitrary headers from the model process', async () => {
@@ -557,7 +622,10 @@ process.on('SIGTERM', () => server.close(() => process.exit(0)))`
       expect(chosen).not.toBeNull()
 
       expect(await manager.downloadModel(chosen!.id)).toEqual({ success: true })
-      expect(await manager.listInstalled()).toEqual([chosen!.id])
+      // Beside the suite's own chat model, only the chosen one was downloaded.
+      expect((await manager.listInstalled()).filter((id) => id !== suiteModel)).toEqual([
+        chosen!.id
+      ])
       expect(await manager.activateModel(chosen!.id)).toEqual({ success: true })
       await llm.restart()
 

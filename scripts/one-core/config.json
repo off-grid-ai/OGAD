@@ -1,0 +1,30 @@
+{
+  "config_version": 2,
+  "host": "127.0.0.1",
+  "port": 13505,
+  "broadcast": false,
+  "telemetry": false,
+  "offline": true,
+  "no_fetch_executables": true,
+  "auto_check_model_updates": false,
+  "auto_update_models": false,
+  "extra_models_dir": "/data/home/ogai-e-models",
+  "llamacpp": {
+    "backend": "vulkan",
+    "prefer_system": false,
+    "vulkan_bin": "/data/home/ogai-e-src/one-core/llama/bin/llama-server",
+    "cpu_bin": "/data/home/ogai-e-src/one-core/llama/bin/llama-server"
+  },
+  "sdcpp": {
+    "backend": "vulkan",
+    "vulkan_bin": "/data/home/ogai-e-src/one-core/sd/bin/sd-server",
+    "cpu_bin": "/data/home/ogai-e-src/one-core/sd/bin/sd-server"
+  },
+  "whispercpp": {
+    "backend": "vulkan",
+    "vulkan_bin": "/data/home/ogai-e-src/one-core/whisper/bin/whisper-server",
+    "cpu_bin": "/data/home/ogai-e-src/one-core/whisper/bin/whisper-server"
+  },
+  "ctx_size": 8192,
+  "websocket_port": 13506
+}

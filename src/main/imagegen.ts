@@ -1,3 +1,4 @@
+import { GenerationFailure } from './generation-failure'
 import { nativeBinaryInstalled } from './backend-facts'
 import { recordManagedStorageFile } from './managed-storage-files'
 import { withStorageDownload } from './model-storage-guard'
@@ -10,7 +11,7 @@ import { beginRuntimeBackend } from './runtime-backends'
 import { spawn, type ChildProcess } from 'child_process'
 import path from 'path'
 import fs from 'fs'
-import { recordAIRequest } from './ai-request-log'
+import { currentAIRequest, errorText, recordAIRequest } from './ai-request-log'
 import os from 'os'
 import { usableCpuCount } from './cpu-cores'
 import { randomUUID } from 'node:crypto'
@@ -20,6 +21,7 @@ import { llm } from './llm'
 import { getSetting } from './database'
 import {
   imageEngineSettings,
+  imageModelTakesReferences,
   QWEN_IMAGE_21_COMPANIONS,
   sdImagePackFor,
   type SDImagePack
@@ -45,7 +47,14 @@ import { getActiveModal } from './active-models'
 import { getActiveRemoteVisionServerForModality } from './vision/remote-vision-server'
 import { generateRemoteImage } from './remote-media-runtime'
 import { remoteVisionModelId } from '../shared/remote-vision-server'
-import { binRoots, dataDir, modelsDir, requireModelStorage, resourceDirs } from './runtime-env'
+import {
+  binRoots,
+  dataDir,
+  engineBuild,
+  modelsDir,
+  requireModelStorage,
+  resourceDirs
+} from './runtime-env'
 import { modelEntryNames, resolveModelAsset } from './model-paths'
 import { readDownloaded } from './downloaded-models'
 import { sdServer, type SdServerContext } from './sd-server'
@@ -54,6 +63,7 @@ import {
   findSdBinaries,
   findSdBinary,
   imageBackendForRuntime,
+  sdRanOnLabel,
   sdRuntimeLibraryEnv
 } from './imagegen/sd-runtime'
 import { standardModelDefaults, taesdFilename } from '../shared/image-defaults'
@@ -80,13 +90,13 @@ import {
 import {
   buildCoreMLArgs,
   buildQwenImage21Args,
-  qwenImageArgsForBackend,
   buildZImageArgs,
   buildFluxKleinArgs,
   buildStandardArgs,
   DEFAULT_NEGATIVE
 } from './imagegen/args'
 import { initialProgressState, reduceProgress, type ProgressEvent } from './imagegen/progress'
+import { videoFitsGpu } from './video-memory'
 import {
   resolveExistingOwnedEntry,
   resolveExistingOwnedPath,
@@ -418,6 +428,25 @@ export function activeImageModel(): string | null {
   return m ? path.basename(m) : null
 }
 
+/** A request with several reference images needs a model that reads them all; any other model
+ *  would use only the first, so it is refused instead (status 400 for the gateway). */
+function assertTakesReferences(base: string, references: string[] | undefined): void {
+  if ((references?.length ?? 0) <= 1 || imageModelTakesReferences(base)) return
+  throw Object.assign(
+    new Error(
+      `${stripCheckpointExt(base)} uses one reference image. Send one, or pick a model that takes several (Qwen-Image 2.1, FLUX.2 klein, FLUX 3 Image Klein).`
+    ),
+    { status: 400 }
+  )
+}
+
+/** Whether the image model a request names (or the active one) takes several reference images.
+ *  True when no local model resolves: the job then says what is wrong itself. */
+export function imageRequestTakesReferences(model?: string): boolean {
+  const resolved = resolveModel(model)
+  return !resolved || imageModelTakesReferences(path.basename(resolved))
+}
+
 function resolveModel(preferred?: string): string | null {
   const dir = modelsDir()
   if (preferred) {
@@ -630,12 +659,8 @@ function imageMemoryGuard(model: string, coreml: boolean, totalGb: number): Memo
     zVaeGb: zImageStack ? safeSizeGb(findInModels(/^ae\.(safetensors|sft)$|^ae.*\.gguf$/i)) : 0,
     qwenImageStack,
     qwenEncoderGb: qwenImageStack ? safeSizeGb(findInModels(QWEN_IMAGE_21_COMPANIONS.llm)) : 0,
-    qwenVisionGb: qwenImageStack
-      ? safeSizeGb(findInModels(QWEN_IMAGE_21_COMPANIONS.llmVision))
-      : 0,
-    qwenVaeGb: qwenImageStack
-      ? safeSizeGb(findInModels(QWEN_IMAGE_21_COMPANIONS.vae))
-      : 0
+    qwenVisionGb: qwenImageStack ? safeSizeGb(findInModels(QWEN_IMAGE_21_COMPANIONS.llmVision)) : 0,
+    qwenVaeGb: qwenImageStack ? safeSizeGb(findInModels(QWEN_IMAGE_21_COMPANIONS.vae)) : 0
   })
 }
 
@@ -677,7 +702,7 @@ export async function generateImage(
       isCancelled: (error) => error instanceof Error && error.message === IMAGE_CANCELLED_MESSAGE
     },
     async (log) => {
-      if (signal?.aborted) throw new Error(IMAGE_CANCELLED_MESSAGE)
+      if (signal?.aborted) throw new GenerationFailure('cancelled', IMAGE_CANCELLED_MESSAGE)
       // Prompt enhancement runs FIRST, while the chat model is still resident — the
       // image job below evicts the LLM, so the text pass must precede it. Gated by a
       // setting; failure/timeout silently keeps the original prompt.
@@ -685,9 +710,9 @@ export async function generateImage(
         params.prompt,
         onUpdate,
         params.enhancePrompt,
-        params.initImage ? [params.initImage] : []
+        params.referenceImages ?? (params.initImage ? [params.initImage] : [])
       )
-      if (signal?.aborted) throw new Error(IMAGE_CANCELLED_MESSAGE)
+      if (signal?.aborted) throw new GenerationFailure('cancelled', IMAGE_CANCELLED_MESSAGE)
       const remote = getActiveRemoteVisionServerForModality('image')
       const remoteId = remote ? remoteVisionModelId(remote.id, remote.selectedModel) : null
       if (
@@ -695,7 +720,12 @@ export async function generateImage(
         (!params.model || params.model === remote.selectedModel || params.model === remoteId)
       ) {
         if (remoteAbort)
-          throw new Error('An image is already generating — please wait for it to finish.')
+          throw new GenerationFailure('busy', 'An image is already generating — please wait for it to finish.')
+        if ((params.referenceImages?.length ?? 0) > 1)
+          throw Object.assign(
+            new Error('The remote image model uses one reference image. Send one.'),
+            { status: 400 }
+          )
         const stored = getSetting<ImageDimensionStore>('imageParams', {})
         const remoteParameters = resolveImageDimensions(
           { id: remoteId!, name: remote.selectedModel },
@@ -725,7 +755,7 @@ export async function generateImage(
             params.initImage,
             effectiveRemote
           )
-          if (signal?.aborted) throw new Error(IMAGE_CANCELLED_MESSAGE)
+          if (signal?.aborted) throw new GenerationFailure('cancelled', IMAGE_CANCELLED_MESSAGE)
           const extension =
             result.mime === 'image/jpeg' ? 'jpg' : result.mime === 'image/webp' ? 'webp' : 'png'
           const directory = path.join(dataDir(), 'generated-images')
@@ -800,7 +830,7 @@ export async function generateImage(
  *  model, when `enhanceImagePrompts` is on. Runs through the queue as a foreground
  *  text job (tier 2, evicts a resident image server) so it's serialized with chat.
  *  Any failure returns the original prompt unchanged — enhancement is best-effort. */
-async function maybeEnhancePrompt(
+export async function maybeEnhancePrompt(
   prompt: string,
   onUpdate?: (update: ImageGenerationPipelineUpdateContract) => void,
   requestOverride?: boolean,
@@ -844,9 +874,9 @@ async function runImageGen(
   onProgress?: (p: ImageGenProgress & { preview?: string }) => void,
   signal?: AbortSignal
 ): Promise<NativeImageGenOutput> {
-  if (signal?.aborted) throw new Error(IMAGE_CANCELLED_MESSAGE)
+  if (signal?.aborted) throw new GenerationFailure('cancelled', IMAGE_CANCELLED_MESSAGE)
   if (generationLifecycle.isRunning()) {
-    throw new Error('An image is already generating — please wait for it to finish.')
+    throw new GenerationFailure('busy', 'An image is already generating — please wait for it to finish.')
   }
   if (!params.prompt.trim()) throw new Error('A prompt is required.')
   const cancelRuntime = (): void => {
@@ -928,6 +958,7 @@ async function runImageGen(
 
   const model = resolveModel(params.model)
   if (!model) throw new Error('No image model installed. Download one from Models.')
+  assertTakesReferences(path.basename(model), params.referenceImages)
   // Core ML models are directories of .mlmodelc resources → routed to the ANE
   // Swift helper; everything else (GGUF) runs on sd-cli.
   const coreml = isCoreMLModelDir(model)
@@ -990,6 +1021,11 @@ async function runImageGen(
   const isZImage = isZImageModel(base)
   const isQwenImage21 = isQwenImage21Model(base)
   const fluxPack = fluxKleinPack(base)
+  const references = params.referenceImages?.length
+    ? params.referenceImages
+    : params.initImage
+      ? [params.initImage]
+      : []
   const previewPath = path.join(outDir, `preview-${stamp}.png`)
 
   // Reuse the existing server for resident checkpoints and Qwen's companion stack.
@@ -1007,6 +1043,7 @@ async function runImageGen(
     const context: SdServerContext = {
       modelPath: model,
       diffusionFa: true,
+      convDirect: process.platform === 'darwin',
       taesdPath: !isQwenImage21 && params.fastVae ? (resolveTaesd(base) ?? undefined) : undefined
     }
     if (isQwenImage21) {
@@ -1037,8 +1074,10 @@ async function runImageGen(
           sampleMethod: engineSettings.sampler,
           scheduler: engineSettings.scheduler,
           seed,
-          refImages: params.initImage
-            ? [(await fs.promises.readFile(params.initImage)).toString('base64')]
+          refImages: references.length
+            ? await Promise.all(
+                references.map(async (ref) => (await fs.promises.readFile(ref)).toString('base64'))
+              )
             : undefined
         },
         onProgress ? (progress) => onProgress({ ...progress, secPerStep: 0 }) : undefined
@@ -1052,7 +1091,7 @@ async function runImageGen(
           path: outPath,
           seed: usedSeed,
           model: base,
-          computeBackend: `SD runtime (${imageBackendForRuntime(process.platform, residentBinary)} build; device unknown)`
+          computeBackend: await sdRanOnLabel(residentBinary)
         }
       }
       console.warn(
@@ -1080,6 +1119,8 @@ async function runImageGen(
   ]
 
   let args: string[]
+  // The weight files of a model whose arguments offload to the CPU; the GPU keeps them when it clearly can.
+  let offloadWeights: string[] = []
   if (coreml) {
     // Core ML (ANE) helper — directory model, prompt to PNG. No preview file.
     args = buildCoreMLArgs({
@@ -1101,6 +1142,7 @@ async function runImageGen(
         'Z-Image text encoder (Qwen3-4B-Instruct) not found — download it from Models.'
       )
     if (!vae) throw new Error('Z-Image VAE (ae.safetensors) not found — download it from Models.')
+    offloadWeights = [model, llm, vae]
     args = buildZImageArgs({
       model,
       llm,
@@ -1123,6 +1165,7 @@ async function runImageGen(
       throw new Error(
         `The ${fluxPack.family === 'flux3-klein' ? 'FLUX 3 Image Klein' : 'FLUX.2 klein'} ${llm ? 'VAE' : 'text encoder'} is missing. Download the complete model from Models.`
       )
+    offloadWeights = [model, llm, vae]
     args = buildFluxKleinArgs({
       model,
       llm,
@@ -1136,7 +1179,8 @@ async function runImageGen(
       seed,
       threads,
       previewArgs,
-      initImage: params.initImage
+      initImage: params.initImage,
+      refImages: references
     })
   } else if (isQwenImage21) {
     const llm = findInModels(QWEN_IMAGE_21_COMPANIONS.llm)
@@ -1152,6 +1196,7 @@ async function runImageGen(
       )
     if (!vae)
       throw new Error('Qwen-Image 2.1 VAE not found — download the complete model from Models.')
+    offloadWeights = [model, llm, vae, ...(llmVision ? [llmVision] : [])]
     args = buildQwenImage21Args({
       model,
       llm,
@@ -1166,7 +1211,8 @@ async function runImageGen(
       seed,
       threads,
       previewArgs,
-      initImage: params.initImage
+      initImage: params.initImage,
+      refImages: references
     })
   } else {
     // Full checkpoint → load with -m. UNET-only SDXL quant → load the diffusion
@@ -1227,6 +1273,9 @@ async function runImageGen(
     })
   }
 
+  if (!coreml && process.platform === 'darwin')
+    args.push('--diffusion-conv-direct', '--vae-conv-direct')
+
   // Point sd-cli at the LoRA folder so the <lora:NAME:weight> tags resolve.
   if (!coreml && loras.length) {
     args.push('--lora-model-dir', loraDir())
@@ -1242,17 +1291,17 @@ async function runImageGen(
   // model's load spike — otherwise the brief overlap causes a short stutter.
   try {
     await generationLifecycle.waitForMemoryReclaim()
-    const runNativeCli = (runtime: string, cpuOnly = false, backend = 'cpu'): Promise<void> =>
+    const runNativeCli = (
+      runtime: string,
+      cpuOnly = false,
+      backend = 'cpu',
+      lean = false
+    ): Promise<void> =>
       new Promise<void>((resolve, reject) => {
         // cwd at the binary dir so @executable_path rpath resolves libstable-diffusion.dylib.
         const binDir = path.dirname(runtime)
-        // Qwen keeps CPU offload unless the GPU is known to hold it (see qwenImageArgsForBackend).
-        const runtimeArgs = isQwenImage21
-          ? qwenImageArgsForBackend(
-              [...args],
-              cpuOnly ? 'CPU' : imageBackendForRuntime(process.platform, runtime)
-            )
-          : [...args]
+        // A lean run keeps every weight on the GPU; the others offload idle weights to the CPU.
+        const runtimeArgs = lean ? args.filter((arg) => arg !== '--offload-to-cpu') : [...args]
         if (cpuOnly && backend !== 'cpu') runtimeArgs.push('--backend', 'cpu')
         const child = spawn(runtime, runtimeArgs, {
           cwd: binDir,
@@ -1338,9 +1387,25 @@ async function runImageGen(
         })
       })
 
-    const runtimes = coreml
+    const ladder = coreml
       ? [{ path: cli, backend: 'metal', cpuOnly: false }]
       : await findSdBinaries('sd-cli')
+    // The video rule (video-memory.ts): an NVIDIA GPU with clearly enough free memory first runs
+    // without CPU offload, then the same GPU with it, then the next engine.
+    const neededMB =
+      offloadWeights.reduce(
+        (sum, file) => sum + (fs.existsSync(file) ? fs.statSync(file).size : 0),
+        0
+      ) /
+      (1024 * 1024)
+    const runtimes = ladder.flatMap((step) =>
+      offloadWeights.length && videoFitsGpu(step.backend, step.cpuOnly, neededMB)
+        ? [
+            { ...step, lean: true },
+            { ...step, lean: false }
+          ]
+        : [{ ...step, lean: false }]
+    )
     let completedRuntime: string | undefined
     let completedCpuOnly = false
     let lastError: unknown
@@ -1355,7 +1420,7 @@ async function runImageGen(
             backend: step.cpuOnly ? 'CPU' : imageBackendForRuntime(process.platform, runtime),
             request: params
           },
-          async () => runNativeCli(runtime, step.cpuOnly, step.backend)
+          async () => runNativeCli(runtime, step.cpuOnly, step.backend, step.lean)
         )
         // A blank frame is a failed run, so the next engine (down to CPU) gets the prompt.
         // The blank file is removed first: outPath is in the gallery folder, and a run that failed
@@ -1371,12 +1436,17 @@ async function runImageGen(
         lastError = error
         const next = runtimes[index + 1]
         if (!next || generationLifecycle.isCancelled()) throw error
+        currentAIRequest()?.update({
+          metrics: { takeover: `An earlier engine failed: ${errorText(error)}` }
+        })
         console.warn(
           `[imagegen] ${imageBackendForRuntime(process.platform, runtime)} runtime failed; retrying with ${imageBackendForRuntime(process.platform, next.path)}`,
           error
         )
       }
     }
+    if (completedRuntime)
+      currentAIRequest()?.update({ metrics: { build: engineBuild(completedRuntime) } })
     if (!completedRuntime)
       throw lastError ?? new Error('No image engine is installed for this choice.')
 
@@ -1392,7 +1462,7 @@ async function runImageGen(
         ? 'Core ML runtime (device unknown)'
         : completedCpuOnly
           ? 'SD runtime (CPU only)'
-          : `SD runtime (${imageBackendForRuntime(process.platform, completedRuntime)} build; device unknown)`
+          : await sdRanOnLabel(completedRuntime)
     }
   } finally {
     generationLifecycle.finish()

@@ -183,11 +183,12 @@ export const PRO_FEATURES: ProFeature[] = [
     card: 'Meetings, written up',
     group: 'meetings',
     description:
-      'Capture Zoom, Meet, and Teams calls with system audio + mic and get a private transcript and summary — no cloud meeting bot, and your recordings never leave your device.',
+      'Capture Zoom, Meet, and Teams calls with system audio + mic and get a private transcript and summary — no cloud meeting bot, and your recordings stay on your device until you share one as a private link that opens in any browser.',
     highlights: [
       'Auto-detects calls',
       'On-device transcription',
-      'Searchable transcripts & summaries'
+      'Searchable transcripts & summaries',
+      'Share as a private, encrypted link'
     ],
     platforms: ['darwin', 'win32', 'linux']
   },

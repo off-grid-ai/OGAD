@@ -37,16 +37,12 @@ const exe = (name) => (platform === 'win32' ? `${name}.exe` : name)
 const ENGINES = {
   darwin: {
     llama: ['llama', 'llama-server', false],
-    'llama-prism': ['prism', 'llama-server', false],
     sd: ['sd', 'sd-cli', false],
     whisper: ['whisper', 'whisper-cli', false]
   },
   linux: {
     llama: ['llama', 'llama-server', false],
     'llama-cpu': ['llama', 'llama-server', false],
-    'llama-prism': ['prism', 'llama-server', false],
-    'llama-prism-cpu': ['prism', 'llama-server', false],
-    'llama-prism-cuda': ['prism', 'llama-server', true],
     sd: ['sd', 'sd-cli', false],
     'sd-cuda': ['sd', 'sd-cli', true],
     whisper: ['whisper', 'whisper-cli', false],
@@ -56,9 +52,6 @@ const ENGINES = {
   win32: {
     llama: ['llama', 'llama-server', false],
     'llama-cpu': ['llama', 'llama-server', false],
-    'llama-prism': ['prism', 'llama-server', false],
-    'llama-prism-cpu': ['prism', 'llama-server', false],
-    'llama-prism-cuda': ['prism', 'llama-server', true],
     sd: ['sd', 'sd-cli', false],
     'sd-cpu': ['sd', 'sd-cli', false],
     'sd-cuda': ['sd', 'sd-cli', true],
@@ -91,7 +84,8 @@ for (const [id, [engine, executable, nvidia]] of Object.entries(ENGINES)) {
   }
   const release = {
     id,
-    version: pins[engine].ref,
+    // The Mac engine is built from source at macRef when the pin names one (scripts/build-llama.sh).
+    version: (platform === 'darwin' && pins[engine].macRef) || pins[engine].ref,
     // The oldest app that can run this version (scripts/engine-floors.mjs); publish signs it into the index.
     ...(pins[engine].minApp ? { minApp: pins[engine].minApp } : {}),
     smokeTest: `${id}/${exe(executable)}`,

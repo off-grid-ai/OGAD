@@ -33,7 +33,7 @@ export default async function verifyElectronBuilderArtifact(event) {
     assertAsarArchiveInventory(path.join(appOutDir, 'resources', 'app.asar'))
     const executable = artifact.endsWith('.exe') ? 'llama-server.exe' : 'llama-server'
     const required = [
-      ...['llama', 'llama-cpu', 'llama-prism', 'llama-prism-cpu'].map((variant) =>
+      ...['llama', 'llama-cpu'].map((variant) =>
         path.join('bin', variant, executable)
       )
     ]
@@ -55,7 +55,7 @@ export default async function verifyElectronBuilderArtifact(event) {
         path.join('bin', 'whisper', 'whisper-cli'),
         path.join('bin', 'whisper-cpu', 'whisper-cli'),
         path.join('bin', 'whisper', 'LICENSE'),
-        ...['llama', 'llama-prism', 'whisper'].map((folder) =>
+        ...['llama', 'whisper'].map((folder) =>
           path.join('bin', folder, 'libvulkan.so.1')
         ),
         path.join('bin', 'ffmpeg'),
@@ -64,7 +64,6 @@ export default async function verifyElectronBuilderArtifact(event) {
         path.join('bin', 'licenses', 'c2patool.txt'),
         path.join('bin', 'sd', 'sd-cli'),
         path.join('bin', 'sd', 'sd-server'),
-        path.join('bin', 'sd', 'libggml-vulkan.so'),
         path.join('bin', 'sd', 'libgomp.so.1'),
         path.join('bin', 'sd', 'libvulkan.so.1'),
         path.join('bin', 'licenses', 'libgomp1.txt'),
@@ -80,9 +79,18 @@ export default async function verifyElectronBuilderArtifact(event) {
         throw new Error(`installer input is missing required runtime: ${relative}`)
       }
     }
+    // sd-cli and sd-server are built static (fetch-image-linux.sh), so the Vulkan backend lives
+    // inside each binary rather than in a libggml-vulkan.so beside them.
+    if (artifact.endsWith('.appimage') || artifact.endsWith('.deb')) {
+      for (const binary of ['sd-cli', 'sd-server']) {
+        const relative = path.join('bin', 'sd', binary)
+        if (!fs.readFileSync(path.join(appOutDir, 'resources', relative)).includes('ggml_backend_vk_reg')) {
+          throw new Error(`installer input has no Vulkan backend in ${relative}`)
+        }
+      }
+    }
     const optionalGpuFolders = [
       'llama-cuda',
-      'llama-prism-cuda',
       'cuda-runtime',
       'sd-cuda',
       'kev-runtime',

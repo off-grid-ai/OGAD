@@ -231,6 +231,7 @@ setInterval(() => {}, 1000)
 }, 25_000)
 
 afterAll(async () => {
+  if (gateway) (await import('../model-server')).stopModelServer()
   if (liveOwner) {
     liveOwner.kill('SIGTERM')
     await waitFor(() => !processIsAlive(enginePid), 'first model engine to exit')
@@ -244,7 +245,29 @@ afterAll(async () => {
   fs.rmSync(fixture.root, { recursive: true, force: true })
 })
 
+/** The ids the app's own gateway lists, as phones, the extension and other apps read them. */
+async function gatewayModelIds(port: number): Promise<string[]> {
+  const response = await fetch(`http://127.0.0.1:${String(port)}/v1/models`)
+  const body = (await response.json()) as { data?: { id?: string }[] }
+  return (body.data ?? []).map((model) => String(model.id))
+}
+
+let gateway = 0
+
 describe('model port ownership', () => {
+  it("lists none of another app's models while its own engine is not running, though that app answers on the port", async () => {
+    const [{ llm }, { startModelServer }] = await Promise.all([
+      import('../llm'),
+      import('../model-server')
+    ])
+    gateway = await takeFreePort()
+    await startModelServer(gateway)
+    // The other app's engine is up on the port this app prefers, and it answers.
+    expect(await engineIsReady()).toBe(true)
+    expect(llm.isReady()).toBe(false)
+    expect(await gatewayModelIds(gateway)).not.toContain(EXPECTED_MODEL_ID)
+  })
+
   it('preserves the first live engine and falls back to a free port for the second (#146)', async () => {
     const [{ llm }, { getSystemHealth }, { modelPortConflictReason }] = await Promise.all([
       import('../llm'),
@@ -283,6 +306,8 @@ describe('model port ownership', () => {
     )
     expect(chatHealth).toMatchObject({ status: 'ready', port: llm.getPort() })
     expect(chatHealth?.detail).not.toBe(conflict)
+    // Its own engine is running now, on its own port: the gateway lists what that engine serves.
+    expect(await gatewayModelIds(gateway)).toContain(EXPECTED_MODEL_ID)
 
     // Tear down the second engine this test started (the first owner is cleaned up in afterAll).
     await llm.unload()

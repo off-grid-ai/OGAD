@@ -41,6 +41,7 @@ import {
   roundMs,
   roundRate,
   sizeBucket,
+  systemErrorCode,
   type AnalyticsProperties,
   type Engine
 } from './properties'
@@ -553,6 +554,14 @@ export function reportModelSelected(
 }
 
 /** A usage event from a main-process seam. Never throws. */
+/**
+ * Sync could not start on this device: one event with the system's code (eaddrinuse, eacces ...),
+ * or start_failed when there is none. Nothing else of the error is sent. Never throws.
+ */
+export function trackSyncStartFailed(error: unknown): void {
+  track('sync_start_failed', { error_code: systemErrorCode(error) ?? 'start_failed' })
+}
+
 export function track(event: string, properties: AnalyticsProperties = {}): void {
   try {
     maybeAnalytics()?.capture(event, properties)

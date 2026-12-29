@@ -23,11 +23,11 @@ TEXT -> SPEECH (TTS)  POST ${b}/v1/audio/speech        {input, voice?}  -> audio
   voices              GET  ${b}/v1/audio/voices
 TEXT -> VIDEO (Pro)   POST ${b}/v1/videos             OpenAI video API: {model?, prompt, seconds?, size?, input_reference?} (+ Off Grid: negative_prompt, steps, guidance, seed, fps, frames, consent, client_job_id) -> Video object
   models + limits     GET ${b}/v1/videos/models
-  status              GET ${b}/v1/videos/:id
+  status              GET ${b}/v1/videos/:id       (completed: ran_on = {runtime, device, fallback_from = [{runtime, device, reason}]} for each engine step that failed first)
   download            GET ${b}/v1/videos/:id/content -> video/mp4 (?variant=thumbnail -> image/png)
   stop                DELETE ${b}/v1/videos/:id
 STORY -> FILM (Pro)   POST ${b}/v1/stories            {story, characters?, photos?, init_images?, quality?, schedule?} -> 202 job
-  status              GET ${b}/v1/stories/:id
+  status              GET ${b}/v1/stories/:id      (done: content_url, model, fallback_from = [{model, reason}] when another model made it, ran_on as for videos)
   download            GET ${b}/v1/stories/:id/content -> video/mp4 (captions: /captions -> text/vtt)
   stop                POST ${b}/v1/stories/:id/cancel
   Without Pro both answer 402 pro_required; an unsafe request answers 422 safety_refused.
@@ -256,6 +256,8 @@ On-device models behind the API (all local; none are cloud-hosted):
 ## Async & polling
 
 Every response carries an \`X-Request-Id\`. Any POST can run async — \`?async=true\`, body \`"async": true\`, or header \`X-Async: true\` → \`202\` with a \`request_id\` and \`poll_url\`. Poll RESTfully with \`GET /v1/requests/{request_id}\` (canonical) or the per-collection resource (e.g. \`GET /v1/images/{id}\`). There is no \`/poll\` verb — you read the resource.
+
+A chat that names a model this computer cannot serve is answered by its active chat model, and says so: the response carries \`X-Offgrid-Fallback-Model\` with the model that answered. A stream sends it as an \`offgrid_status\` frame with \`phase: "fallback"\`, \`requested\` and \`model\`.
 
 Cancel an image request with \`DELETE /v1/requests/{request_id}\`. The response carries \`request_id\`, \`status\`, and \`cancelled\`. A stopped request polls as \`failed\` with \`error.type: cancelled\`. Repeating cancellation is safe. Completed work stays completed; unknown IDs return 404; other modalities return 409. Closing an async response does not cancel its work.
 
@@ -569,7 +571,7 @@ Models swap in/out (Apple Silicon unified memory): image generation pauses the L
       '/v1/videos': {
         post: {
           tags: ['Videos'],
-          summary: 'Generate a silent video (OpenAI video API)',
+          summary: 'Generate a video (OpenAI video API)',
           description:
             "OpenAI's POST /v1/videos: answers with a Video object at once; poll GET /v1/videos/{id}. Off Grid fields are optional extras. seconds becomes the nearest valid frame count at the model's own frame rate, up to its longest clip; frames wins over seconds. Reuse client_job_id with the same body to recover a lost response without generating another clip.",
           requestBody: {
@@ -671,7 +673,13 @@ Models swap in/out (Apple Silicon unified memory): image generation pauses the L
           tags: ['Videos'],
           summary: 'Story status, per-shot progress and estimate',
           parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
-          responses: { '200': { description: 'Story with status and progress' }, default: errorResponse }
+          responses: {
+            '200': {
+              description:
+                'Story with status and progress; when done, the model that made the film and fallback_from ([{model, reason}]) if it was not the model in use, and ran_on: where the engine made the clips and each engine step that failed first'
+            },
+            default: errorResponse
+          }
         }
       },
       '/v1/stories/{id}/content': {

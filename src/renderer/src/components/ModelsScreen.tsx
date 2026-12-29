@@ -1,4 +1,5 @@
 import { modelShowsOnTab } from '../../../shared/model-settings-rules'
+import { MODEL_UNSUPPORTED_REASON } from '../../../shared/model-support'
 import {
   useCallback,
   useContext,
@@ -484,6 +485,7 @@ export function ModelsScreen({
         supportsMtp?: boolean
         mtpInstalled?: boolean
         dflashInstalled?: boolean
+        unsupported?: boolean
       }
     >
   >({})
@@ -1349,6 +1351,9 @@ export function ModelsScreen({
     const newer = m.newer ?? m.supersededBy
     const otherUploads = m.variants?.length ?? 0
     const facts: Array<{ label: string; title: string; tone: 'good' | 'muted' | 'warn' }> = [
+      ...(isInstalled && vs?.unsupported
+        ? [{ label: "Can't run here", title: MODEL_UNSUPPORTED_REASON, tone: 'warn' as const }]
+        : []),
       ...(m.activeParams
         ? [
             {
@@ -1501,6 +1506,10 @@ export function ModelsScreen({
         {comingSoon && m.availabilityNote && (
           <p className="text-xs leading-relaxed text-neutral-600">{m.availabilityNote}</p>
         )}
+        {/* Said on the card, not only on hover: the person sees why it can't be picked. */}
+        {isInstalled && vs?.unsupported && (
+          <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-400">{MODEL_UNSUPPORTED_REASON}</p>
+        )}
       </>
     )
     // The status half of the action row: what is happening to this model right now (coming soon,
@@ -1515,7 +1524,7 @@ export function ModelsScreen({
             {/* A task model says the role it plays, and where: several are active at once. */}
             {(m.kind === 'computer_use' && taskRoles?.badges[m.id]) || 'Active'}
           </span>
-        ) : isInstalled ? (
+        ) : isInstalled && vs?.unsupported ? null : isInstalled ? (
           // Every installed model is activatable for its type — no kind branch.
           // Includes a downloaded HF model (registered as installed), so its search
           // card flips from Download to Use instead of resetting.

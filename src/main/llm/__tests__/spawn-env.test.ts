@@ -4,6 +4,39 @@ import { engineSpawnEnv, VULKAN_DISABLE_BFLOAT16 } from '../spawn-env'
 const BIN = '/opt/off-grid/bin/llama'
 
 describe('engineSpawnEnv', () => {
+  it('runs the OpenVINO build on the Intel NPU, unless the environment already chose', () => {
+    const binDir = 'C:\\Program Files\\Off Grid AI\\resources\\bin\\llama-openvino'
+    // The variable name is the OpenVINO backend's own (llama.cpp docs/backend/OPENVINO.md).
+    expect(engineSpawnEnv({ platform: 'win32', binDir }).GGML_OPENVINO_DEVICE).toBe('NPU')
+    expect(
+      engineSpawnEnv({ platform: 'win32', binDir, currentEnv: { GGML_OPENVINO_DEVICE: 'GPU' } })
+        .GGML_OPENVINO_DEVICE
+    ).toBeUndefined()
+    expect(
+      engineSpawnEnv({ platform: 'win32', binDir: 'C:\\app\\bin\\llama' }).GGML_OPENVINO_DEVICE
+    ).toBeUndefined()
+  })
+
+  it('keeps the NPU compiled model in the app folder, unless the environment already chose', () => {
+    const binDir = 'C:\\app\\resources\\bin\\llama-openvino'
+    const compiledCacheDir = 'C:\\Users\\me\\AppData\\Roaming\\Off Grid AI\\engine-cache\\openvino'
+    expect(
+      engineSpawnEnv({ platform: 'win32', binDir, compiledCacheDir }).GGML_OPENVINO_COMPILED_MODEL_CACHE_DIR
+    ).toBe(compiledCacheDir)
+    expect(
+      engineSpawnEnv({
+        platform: 'win32',
+        binDir,
+        compiledCacheDir,
+        currentEnv: { GGML_OPENVINO_COMPILED_MODEL_CACHE_DIR: 'D:\\cache' }
+      }).GGML_OPENVINO_COMPILED_MODEL_CACHE_DIR
+    ).toBeUndefined()
+    expect(
+      engineSpawnEnv({ platform: 'win32', binDir: 'C:\\app\\bin\\llama-vulkan', compiledCacheDir })
+        .GGML_OPENVINO_COMPILED_MODEL_CACHE_DIR
+    ).toBeUndefined()
+  })
+
   it('exports the exact variable name ggml-vulkan reads', () => {
     // Hardcoded ON PURPOSE. This is a contract with a THIRD-PARTY binary, not one of
     // our own values, so the test must fail if the constant is ever mistyped. Importing
@@ -67,7 +100,9 @@ describe('engineSpawnEnv', () => {
         binDir: 'C:\\OffGrid\\bin\\llama-cuda',
         currentEnv: { PATH: 'C:\\Windows\\System32' }
       })
-      expect(env.PATH).toBe('C:\\OffGrid\\bin\\llama-cuda;C:\\OffGrid\\bin\\cuda-runtime;C:\\Windows\\System32')
+      expect(env.PATH).toBe(
+        'C:\\OffGrid\\bin\\llama-cuda;C:\\OffGrid\\bin\\cuda-runtime;C:\\Windows\\System32'
+      )
     })
 
     it('omits the override so an explicit inherited value survives', () => {
@@ -87,10 +122,12 @@ describe('engineSpawnEnv', () => {
     it('adds the shared CUDA runtime for a CUDA server', () => {
       const env = engineSpawnEnv({
         platform: 'linux',
-        binDir: '/opt/off-grid/bin/llama-prism-cuda',
+        binDir: '/opt/off-grid/bin/llama-cuda',
         currentEnv: { LD_LIBRARY_PATH: '/usr/local/lib' }
       })
-      expect(env.LD_LIBRARY_PATH).toBe('/opt/off-grid/bin/llama-prism-cuda:/opt/off-grid/bin/cuda-runtime:/usr/local/lib')
+      expect(env.LD_LIBRARY_PATH).toBe(
+        '/opt/off-grid/bin/llama-cuda:/opt/off-grid/bin/cuda-runtime:/usr/local/lib'
+      )
     })
     it('finds co-located shared libraries without changing macOS or Windows settings', () => {
       const env = engineSpawnEnv({
@@ -101,6 +138,20 @@ describe('engineSpawnEnv', () => {
       expect(env.LD_LIBRARY_PATH).toBe(`${BIN}:/usr/local/lib`)
       expect(env[VULKAN_DISABLE_BFLOAT16]).toBeUndefined()
       expect(env.DYLD_LIBRARY_PATH).toBeUndefined()
+    })
+
+    it('gives the NVIDIA driver room to keep compiled GPU programs, unless the user chose a size', () => {
+      expect(
+        engineSpawnEnv({ platform: 'linux', binDir: BIN, currentEnv: {} })
+          .__GL_SHADER_DISK_CACHE_SIZE
+      ).toBe('4294967296')
+      expect(
+        engineSpawnEnv({
+          platform: 'linux',
+          binDir: BIN,
+          currentEnv: { __GL_SHADER_DISK_CACHE_SIZE: '1000' }
+        }).__GL_SHADER_DISK_CACHE_SIZE
+      ).toBeUndefined()
     })
 
     it('does not add the current directory when no library path is inherited', () => {

@@ -40,6 +40,7 @@ import {
   elideStaleToolResults,
   normalizeConversationSummary,
   normalizeMaxToolCalls,
+  offeredToolDecision,
   parseToolArguments,
   promptBreakdown,
   repeatedToolCallDecision,
@@ -661,11 +662,20 @@ export async function runTool(
   args: Record<string, unknown>,
   ctx: ToolContext,
   exts: ToolExtension[],
-  available: readonly string[] = TOOLS.map((t) => t.name)
+  available: readonly string[] | 'unrestricted'
 ): Promise<ToolResult> {
   try {
-    const origin = toolOriginOf(ctx)
     const ext = exts.find((e) => e.canHandle(name))
+    // A chat runs only the tools switched on for it, whatever name the model writes. Every
+    // registered extension counts, switched on or off (a connector with Connectors off is still a
+    // real tool, refused here); a name no tool has gets the unknown-tool answer below.
+    const known =
+      ext || TOOLS.some((t) => t.name === name) || getToolExtensions().some((e) => e.canHandle(name))
+    if (available !== 'unrestricted' && known) {
+      const offered = offeredToolDecision(name, available)
+      if (offered.action === 'refuse') return { text: offered.message, status: 'failed' }
+    }
+    const origin = toolOriginOf(ctx)
     if (!isToolAllowedForOrigin(name, origin.origin, { ...origin, extension: ext })) {
       return {
         text: toolOriginRefusal(name),
@@ -678,7 +688,14 @@ export async function runTool(
       return asToolResult(await ext.execute(name, args, ctx))
     }
     const tool = TOOLS.find((t) => t.name === name)
-    if (!tool) return { text: unknownToolMessage(name, available), status: 'failed' }
+    if (!tool)
+      return {
+        text: unknownToolMessage(
+          name,
+          available === 'unrestricted' ? TOOLS.map((t) => t.name) : available
+        ),
+        status: 'failed'
+      }
     track('feature_used', { feature: toolFeature(name) })
     return asToolResult(await tool.run(args, ctx))
   } catch (e) {
@@ -762,6 +779,8 @@ export async function selectChatTools(
   history: { role: string; content: string }[] = []
 ): Promise<{
   tools: unknown[]
+  /** Every tool switched on for this chat, before routing narrows them to the question. */
+  switchedOn: string[]
   protectedToolCount: number
   hints: string[]
   /** Where each hint came from, in the same order: an extension id or a fixed name. */
@@ -893,7 +912,13 @@ export async function selectChatTools(
     )
     hintSources.push('connectorsOmitted')
   }
-  return { tools: relevantTools, protectedToolCount, hints, hintSources, exts }
+  // Every tool switched on for this chat, before routing narrows it to the question: a call to one
+  // routing left out still runs; a call to one switched off does not.
+  const switchedOn = rawTools.flatMap((schema) => {
+    const name = (schema as { function?: { name?: unknown } }).function?.name
+    return typeof name === 'string' ? [name] : []
+  })
+  return { tools: relevantTools, switchedOn, protectedToolCount, hints, hintSources, exts }
 }
 
 /**
@@ -1064,7 +1089,7 @@ export async function toolChat(
     }
   }
 
-  const { tools, protectedToolCount, hints, hintSources, exts } = await selectChatTools(
+  const { tools, switchedOn, protectedToolCount, hints, hintSources, exts } = await selectChatTools(
     query,
     { ...opts, imageAvailable },
     history
@@ -1651,7 +1676,11 @@ export async function toolChat(
         // Uniform dispatch — every tool owns its own result. Merge any structured
         // side channels: sources are deduped into `unified` across rounds; image requests retain
         // call order for deferred generation after the turn.
-        const rawResult = await runTool(c.name, c.args, toolContext, exts, roundToolNames)
+        // Allowed: every tool switched on for the chat, and anything offered this round (such as the
+        // tools for attached documents, added after the switched-on list was made).
+        const rawResult = await runTool(c.name, c.args, toolContext, exts, [
+          ...new Set([...switchedOn, ...roundToolNames])
+        ])
         const resultBudget = toolResultCharBudget({
           contextLength: ctx,
           promptChars: toolPromptChars(messages, roundTools),

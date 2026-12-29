@@ -7,7 +7,7 @@
 // app runs, so the index must carry a valid signature from the publishing key before any file is
 // trusted.
 //
-// `index-v2.json` lists every engine (llama.cpp, Prism, stable-diffusion.cpp, whisper.cpp) for
+// `index-v2.json` lists every engine (llama.cpp, stable-diffusion.cpp, whisper.cpp) for
 // macOS, Linux and Windows. Apps before it read `index.json`, which only ever lists the CUDA chat
 // engine, because they install whatever their index lists on an NVIDIA machine.
 //
@@ -54,6 +54,10 @@ export interface EngineRelease {
   minAppVersion?: string
   /** Hardware the engine needs; machines without it skip the engine. */
   requires?: EngineRequirement
+  /** Hardware with a better engine of its own in this index; machines that run that one skip this. */
+  skipOn?: EngineRequirement
+  /** Installed only when a person asks for what it runs (MLX on a Mac); once installed, it updates like the rest. */
+  onDemand?: boolean
   /** The executable used to check the engine starts, relative to the bin root. */
   smokeTest: string
   files: EngineFile[]
@@ -86,6 +90,22 @@ export interface EngineUpdateStatus {
   downloadedBytes: number
   totalBytes: number
   lastCheckedAt?: number
+  error?: string
+}
+
+/** The engine store's id for a Mac's MLX engine folder (lemond, serving MLX only). */
+export const MLX_ENGINE_ID = 'ogai-metal'
+
+/** MLX, which runs models saved in Apple's MLX format and is added on request. */
+export interface MlxEngineStatus {
+  state: 'missing' | 'installing' | 'installed'
+  /** While installing: the engine folder downloading first (when there is none), then MLX itself. */
+  step?: 'engine' | 'mlx'
+  /** How far that step is, 0 to 100. */
+  percent?: number
+  /** The engine folder waits for other engine downloads to finish before its own starts. */
+  waiting?: boolean
+  /** Why the last install failed. */
   error?: string
 }
 
@@ -170,6 +190,8 @@ function parseRelease(value: unknown): EngineRelease | null {
   if (typeof release.version !== 'string' || !SAFE_VERSION.test(release.version)) return null
   if (release.minAppVersion !== undefined && typeof release.minAppVersion !== 'string') return null
   if (release.requires !== undefined && release.requires !== 'nvidia') return null
+  if (release.skipOn !== undefined && release.skipOn !== 'nvidia') return null
+  if (release.onDemand !== undefined && typeof release.onDemand !== 'boolean') return null
   if (!safeEnginePath(release.smokeTest)) return null
   if (!Array.isArray(release.files) || release.files.length === 0) return null
   const files = release.files.map(parseFile)
@@ -184,6 +206,8 @@ function parseRelease(value: unknown): EngineRelease | null {
     version: release.version,
     ...(release.minAppVersion ? { minAppVersion: release.minAppVersion } : {}),
     ...(release.requires ? { requires: release.requires } : {}),
+    ...(release.skipOn ? { skipOn: release.skipOn } : {}),
+    ...(release.onDemand ? { onDemand: true } : {}),
     smokeTest: release.smokeTest,
     files: files as EngineFile[],
     ...(links.length ? { links: links as EngineLink[] } : {})
@@ -231,19 +255,62 @@ function appVersionAtLeast(appVersion: string, minimum: string): boolean {
 
 /** The engines this app should install: compatible, runnable on this machine, and not already
  *  installed at that version. A CUDA engine is only worth its download with an NVIDIA GPU and the
- *  CUDA pack it runs beside. */
+ *  CUDA pack it runs beside. An on-demand engine is only updated here once a person has added it;
+ *  `asked` names one they are adding now. */
 export function enginesToInstall(
   index: EngineIndex,
   installed: Record<string, string>,
   appVersion: string,
-  machine: { nvidia: boolean }
+  machine: { nvidia: boolean },
+  shippedLlama?: ShippedLlamaPins,
+  asked?: string
 ): EngineRelease[] {
   return index.engines.filter(
     (engine) =>
       installed[engine.id] !== engine.version &&
+      (!engine.onDemand || engine.id in installed || engine.id === asked) &&
+      !downgradesShippedLlama(engine, shippedLlama) &&
       (!engine.minAppVersion || appVersionAtLeast(appVersion, engine.minAppVersion)) &&
-      (machine.nvidia || !engineNeedsNvidia(engine))
+      (machine.nvidia ? engine.skipOn !== 'nvidia' : !engineNeedsNvidia(engine))
   )
+}
+
+/** The llama.cpp build number in a release or pin name: b13741-ogai1 is 13741. */
+function llamaBuildNumber(version: string): number | undefined {
+  const match = /^b(\d+)(?:-|$)/.exec(version)
+  return match ? Number(match[1]) : undefined
+}
+
+/** The llama.cpp builds this app ships, by pin: the fork build every llama engine is made from, and
+ *  the OpenVINO (Intel NPU) build, which is a stock build with a pin of its own. */
+export type ShippedLlamaPins = { llama: string; openvino?: string }
+
+/** The shipped pin a store llama.cpp engine would run ahead of: the OpenVINO engine has its own. */
+export function shippedPinFor(engineId: string, pins: ShippedLlamaPins | undefined): string | undefined {
+  if (!pins || !engineId.startsWith('llama')) return undefined
+  return engineId === 'llama-openvino' ? pins.openvino : pins.llama
+}
+
+/** Whether a store llama.cpp would take the place of a lesser-or-equal build than the one this app
+ *  ships for that engine (its pin). An updated engine is searched first, so installing or keeping it
+ *  would run it ahead of the app's own. Two cases: an older build number, or a stock ggml-org build
+ *  over our fork (bNNNN-ogaiN), whatever its number: stock llama.cpp reaches users only through a fork
+ *  release. Each engine is compared with its own pin. */
+export function downgradesShippedLlama(
+  release: Pick<EngineRelease, 'id' | 'version'>,
+  pins: ShippedLlamaPins | undefined
+): boolean {
+  const shipped = shippedPinFor(release.id, pins)
+  if (!shipped) return false
+  const store = llamaBuildNumber(release.version)
+  const own = llamaBuildNumber(shipped)
+  if (store === undefined || own === undefined) return false
+  return store < own || (isForkBuild(shipped) && !isForkBuild(release.version))
+}
+
+/** Whether a llama.cpp release or pin name is one of our fork's builds: b13741-ogai1. */
+function isForkBuild(version: string): boolean {
+  return /-ogai\d+$/.test(version)
 }
 
 /** Folder name for one installed engine release. */

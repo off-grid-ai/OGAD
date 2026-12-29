@@ -6,6 +6,7 @@
 // The one impure step - reading image bytes off disk - stays in llm.ts; this module
 // takes ALREADY-decoded image data (base64 + mime) so it is fully pure.
 
+import { thinkingBudgetLeavingAnswerRoom } from '@offgrid/models'
 import { mimeForExt } from '../mime'
 import { toWellFormedText } from './well-formed-text'
 import {
@@ -15,8 +16,7 @@ import {
 } from './thinking-dialect'
 
 export type ContentPart =
-  | { type: 'text'; text: string }
-  | { type: 'image_url'; image_url: { url: string } }
+  { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
 
 export interface DecodedImage {
   base64: string
@@ -83,6 +83,52 @@ export function requestedThinking(body: Record<string, unknown>): boolean | unde
   if (typeof kwargs !== 'object' || kwargs === null) return undefined
   const asked = (kwargs as Record<string, unknown>).enable_thinking
   return typeof asked === 'boolean' ? asked : undefined
+}
+
+/**
+ * Whether a client asked for thinking, in any dialect an OpenAI-style client sends: llama.cpp's
+ * `chat_template_kwargs.enable_thinking`, Ollama's `think`, OpenAI's `reasoning_effort` and
+ * OpenRouter's `reasoning`. Undefined when it said nothing.
+ */
+export function clientThinking(body: Record<string, unknown>): boolean | undefined {
+  const asked = requestedThinking(body)
+  if (asked !== undefined) return asked
+  if (typeof body.think === 'boolean') return body.think
+  if (typeof body.reasoning_effort === 'string') return body.reasoning_effort !== 'none'
+  const reasoning = body.reasoning
+  if (typeof reasoning !== 'object' || reasoning === null) return undefined
+  const { enabled, effort } = reasoning as Record<string, unknown>
+  if (typeof enabled === 'boolean') return enabled
+  return typeof effort === 'string' ? effort !== 'none' : undefined
+}
+
+/**
+ * A chat sent to this computer's own model, made to answer the way the app's chat does.
+ *
+ * Thinking is off unless the client asks for it, as in the chat window. A reasoning model left at
+ * its own default spent a whole reply on reasoning and sent back an empty answer to a plain
+ * question. When thinking is on and the reply is capped, the reasoning gets a budget that leaves
+ * room for the answer (the same rule the app's chat uses), unless the client set its own budget.
+ */
+export function applyLocalChatThinking(
+  body: Record<string, unknown>,
+  dialect: ThinkingDialect = 'enable-thinking'
+): void {
+  const thinking = clientThinking(body) ?? false
+  const resolved = thinkingPayload(thinking, dialect)
+  // A template with no thinking switch gets nothing it cannot read.
+  if (!resolved.chat_template_kwargs) return
+  const kwargs =
+    typeof body.chat_template_kwargs === 'object' && body.chat_template_kwargs !== null
+      ? { ...(body.chat_template_kwargs as Record<string, unknown>) }
+      : {}
+  delete kwargs.enable_thinking
+  body.chat_template_kwargs = { ...kwargs, ...resolved.chat_template_kwargs }
+  if (resolved.reasoning_format !== undefined) body.reasoning_format = resolved.reasoning_format
+  else delete body.reasoning_format
+  const cap = body.max_completion_tokens ?? body.max_tokens
+  if (thinking && typeof cap === 'number' && cap > 0 && body.reasoning_budget_tokens === undefined)
+    body.reasoning_budget_tokens = thinkingBudgetLeavingAnswerRoom(0, cap)
 }
 
 /**

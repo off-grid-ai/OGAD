@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { installedPerformancePackBin } from '../performance-pack'
 import { onnxCudaVerified } from './onnx-cuda-verified'
+import { onnxBindingDir } from '../onnx-qnn'
 
 /** The pack's ONNX CUDA library folder, when the pack is installed and has one. */
 export function installedOnnxCudaDir(): string | null {
@@ -37,7 +38,10 @@ export function onnxHelperEnv(cuda: 'auto' | 'force' = 'auto'): Record<string, s
     // (scripts/patch-windows-onnx-cuda.mjs); without it the stock addon keeps DirectML and WebGPU.
     env.OFFGRID_ONNX_CUDA_VERIFIED = '1'
     env.OFFGRID_PERFORMANCE_PACK_BIN = path.dirname(libraries)
-    env.PATH = `${libraries}${path.win32.delimiter}${env.PATH ?? ''}`
+    // The pack's addon needs the Visual C++ runtime, which a Windows PC without the Redistributable lacks;
+    // the stock binding's folder carries those DLLs, so it follows the pack's (whose onnxruntime.dll wins).
+    const runtime = onnxBindingDir('x64')
+    env.PATH = [libraries, ...(runtime ? [runtime] : []), env.PATH ?? ''].join(path.win32.delimiter)
   }
   return env
 }

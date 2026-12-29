@@ -9,6 +9,9 @@ import {
   readGgufTemplateTraits,
   readGgufContextLength,
   readGgufKvShape,
+  parseGgufDraftIdentity,
+  draftCompatibility,
+  draftHeadType,
   GGUF_METADATA_PREFIX_BYTES
 } from '../gguf-metadata'
 
@@ -194,14 +197,22 @@ describe('readGgufTemplateTraits (real temp file, real fs)', () => {
     const template =
       '{% if enable_thinking %}<think>{% endif %}{% for t in tools %}{{ t.name }}{% endfor %}'
     await withFile(buildGguf([kvString('tokenizer.chat_template', template)]), async (p) => {
-      expect(await readGgufTemplateTraits(p)).toEqual({ tools: true, reasoning: true })
+      expect(await readGgufTemplateTraits(p)).toEqual({
+        tools: true,
+        reasoning: true,
+        thinking: 'enable-thinking'
+      })
     })
   })
 
   it('reports neither trait for a plain chat template', async () => {
     const template = '{% for m in messages %}{{ m.role }}: {{ m.content }}{% endfor %}'
     await withFile(buildGguf([kvString('tokenizer.chat_template', template)]), async (p) => {
-      expect(await readGgufTemplateTraits(p)).toEqual({ tools: false, reasoning: false })
+      expect(await readGgufTemplateTraits(p)).toEqual({
+        tools: false,
+        reasoning: false,
+        thinking: 'none'
+      })
     })
   })
 
@@ -217,13 +228,21 @@ describe('readGgufTemplateTraits (real temp file, real fs)', () => {
     const p = path.join(dir, 'model.gguf')
     try {
       fs.writeFileSync(p, buildGguf([kvString('tokenizer.chat_template', '{{ m.content }}')]))
-      expect(await readGgufTemplateTraits(p)).toEqual({ tools: false, reasoning: false })
+      expect(await readGgufTemplateTraits(p)).toEqual({
+        tools: false,
+        reasoning: false,
+        thinking: 'none'
+      })
       fs.writeFileSync(
         p,
         buildGguf([kvString('tokenizer.chat_template', '{% for t in tools %}{% endfor %}x')])
       )
       fs.utimesSync(p, new Date(), new Date(Date.now() + 5_000))
-      expect(await readGgufTemplateTraits(p)).toEqual({ tools: true, reasoning: false })
+      expect(await readGgufTemplateTraits(p)).toEqual({
+        tools: true,
+        reasoning: false,
+        thinking: 'none'
+      })
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
@@ -307,5 +326,58 @@ describe('readGgufKvShape', () => {
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gguf-kv-')), 'x.gguf')
     fs.writeFileSync(file, 'not a model')
     expect(readGgufKvShape(file, fs)).toBeNull()
+  })
+})
+
+describe('draft files', () => {
+  const kvTokens = (tokens: string[]): Buffer =>
+    Buffer.concat([
+      gstr('tokenizer.ggml.tokens'),
+      u32(9 /* ARRAY */),
+      u32(8 /* STRING elem */),
+      u64(tokens.length),
+      ...tokens.map(gstr)
+    ])
+  const identity = (
+    arch: string,
+    tokens: string[],
+    hidden: Buffer[]
+  ): ReturnType<typeof parseGgufDraftIdentity> =>
+    parseGgufDraftIdentity(
+      buildGguf([kvString('general.architecture', arch), ...hidden, kvTokens(tokens)])
+    )
+  const words = ['a', 'b', 'c']
+  const target = identity('qwen35', words, [kvU32('qwen35.embedding_length', 4096)])
+
+  it('pairs a smaller model only when its vocabulary is identical', () => {
+    const small = [kvU32('qwen35.embedding_length', 1024)]
+    expect(draftCompatibility(target, identity('qwen35', words, small))).toBe('model')
+    expect(draftCompatibility(target, identity('qwen35', ['a', 'b', 'x'], small))).toBeNull()
+  })
+
+  it('pairs DFlash and EAGLE-3 heads by the hidden size of the model they were made for', () => {
+    const dflash = identity('dflash', words, [kvU32('dflash.embedding_length', 4096)])
+    const eagle = identity('eagle3', words, [
+      kvU32('eagle3.embedding_length', 2048),
+      kvU32('eagle3.target_hidden_size', 4096)
+    ])
+    const other = identity('dflash', words, [kvU32('dflash.embedding_length', 2560)])
+    expect(draftCompatibility(target, dflash)).toBe('head')
+    expect(draftCompatibility(target, eagle)).toBe('head')
+    expect(draftCompatibility(target, other)).toBeNull()
+    expect([draftHeadType('dflash'), draftHeadType('eagle3'), draftHeadType('qwen35')]).toEqual([
+      'draft-dflash',
+      'draft-eagle3',
+      undefined
+    ])
+  })
+
+  it('is unknown when the header ends before the vocabulary', () => {
+    const buf = buildGguf([
+      kvString('general.architecture', 'llama'),
+      kvOversizedStringArray('tokenizer.ggml.tokens')
+    ])
+    expect(parseGgufDraftIdentity(buf)).toBeNull()
+    expect(draftCompatibility(target, null)).toBeNull()
   })
 })

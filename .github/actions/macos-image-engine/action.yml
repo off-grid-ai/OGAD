@@ -32,7 +32,7 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: resources/bin/sd
-        key: sd-macos-13.0-${{ steps.sd_pin.outputs.commit }}-${{ hashFiles('scripts/build-sd-macos.sh', 'scripts/prepare-image-runtime.mjs', 'scripts/check-macos-minos.mjs', 'scripts/patches/**') }}
+        key: sd-macos-13.0-${{ steps.sd_pin.outputs.commit }}-${{ hashFiles('scripts/build-sd-macos.sh', 'scripts/prepare-image-runtime.mjs', 'scripts/check-macos-minos.mjs', 'scripts/patches/video-decode-*.patch') }}
         lookup-only: ${{ inputs.lookup-only }}
     - name: Build macOS image engine for macOS 13
       if: ${{ steps.sd_cache.outputs.cache-hit != 'true' }}

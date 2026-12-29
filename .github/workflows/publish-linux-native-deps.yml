@@ -30,8 +30,6 @@ jobs:
           dpkg-deb --fsys-tarfile "$deb" | tar -x -C extracted --wildcards --no-anchored \
             '*/resources/bin/llama/*' \
             '*/resources/bin/llama-cpu/*' \
-            '*/resources/bin/llama-prism/*' \
-            '*/resources/bin/llama-prism-cpu/*' \
             '*/resources/bin/whisper/*' \
             '*/resources/bin/whisper-cpu/*' \
             '*/resources/bin/sd/*' \
@@ -40,8 +38,8 @@ jobs:
             '*/resources/bin/executorch-speech'
           bin_root="$(find extracted -type d -path '*/resources/bin' -print -quit)"
           test -n "$bin_root"
-          for file in llama/llama-server llama-cpu/llama-server llama-prism/llama-server \
-            llama-prism-cpu/llama-server whisper/whisper-cli whisper-cpu/whisper-cli \
+          for file in llama/llama-server llama-cpu/llama-server \
+            whisper/whisper-cli whisper-cpu/whisper-cli \
             sd/sd-cli ffmpeg executorch-speech; do
             test -x "$bin_root/$file"
           done

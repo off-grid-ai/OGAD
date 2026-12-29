@@ -78,6 +78,8 @@ import {
   startPerformancePack
 } from './performance-pack'
 import { engineUpdater } from './engine-updates-service'
+import { MLX_ENGINE_ID, type MlxEngineStatus } from '../shared/engine-updates'
+import { storeAllowsDownloadedEngines, storeDistribution } from './store-distribution'
 import { notifyRagConversationChanged } from './rag-conversation-events'
 import { keepTaskResultsLast } from './tasks/task-result-chat'
 // import { llm } from './llm'; // Moved to dynamic import to support ESM
@@ -290,6 +292,22 @@ export function setupIPC(): void {
   ipcMain.handle('engine-updates:set-enabled', (_event, enabled: unknown) =>
     engineUpdater.setEnabled(enabled !== false)
   )
+  const mlx = async (add: boolean): Promise<MlxEngineStatus | undefined> => {
+    if (!storeAllowsDownloadedEngines(storeDistribution())) return undefined
+    const { engineApi } = await import('./model-server/engine-api')
+    if (!add) return engineApi.mlx
+    // The Mac's MLX engine folder is on demand: adding MLX downloads it from the engine store first.
+    const changed = (): void =>
+      BrowserWindow.getAllWindows().forEach((window) =>
+        window.webContents.send('mlx-engine:changed', engineApi.mlx)
+      )
+    return engineApi.addMlx(
+      (percent, waiting) => engineUpdater.add(MLX_ENGINE_ID, percent, waiting),
+      changed
+    )
+  }
+  ipcMain.handle('mlx-engine:status', () => mlx(false))
+  ipcMain.handle('mlx-engine:install', () => mlx(true))
   engineUpdater.start()
   // Logged models are named with the desktop catalog and registries once models-manager is loaded.
   let nameModel: ((ref: string) => string | null) | null = null
@@ -325,7 +343,7 @@ export function setupIPC(): void {
       console.error('LLM Extraction failed:', e)
       // Fallback
       return {
-        summary: text.slice(0, 50) + '...',
+        summary: `${text.slice(0, 50)}...`,
         topic: 'General (Fallback)',
         entities: []
       }
@@ -711,6 +729,14 @@ export function setupIPC(): void {
     return setResidencyMode(modality, mode)
   })
   ipcMain.handle('runtime:backend:choices', () => backendChoicesForUi())
+  // OGAI-E: the same engine report as GET /v1/engines, for Settings.
+  ipcMain.handle('runtime:engines', async () => {
+    const [{ enginesReport }, { engineReportDeps }] = await Promise.all([
+      import('./model-server/engine-run'),
+      import('./model-server')
+    ])
+    return enginesReport(await engineReportDeps())
+  })
   // "Try the GPU again": forget this session's demotion and restart the engine on its ladder.
   ipcMain.handle('runtime:backend:retry', async (_e, modality: BackendModality) => {
     const { clearDemotions, invalidateBackendFacts } = await import('./backend-facts')

@@ -55,10 +55,14 @@
 
 Off Grid AI is a **local-first AI runtime** for your desktop. Download open models from the
 built-in catalog (or any GGUF from Hugging Face) and use them across every modality — all
-inference runs on your hardware via bundled `llama.cpp`, `stable-diffusion.cpp`,
+inference runs on your hardware via [**OGAI-E**](https://github.com/off-grid-ai/ogai-e), our open-source
+engine, which brings together `llama.cpp`, `stable-diffusion.cpp`,
 `whisper.cpp`, [`sherpa-onnx`](https://github.com/k2-fsa/sherpa-onnx), and Kokoro. Nothing routes through a server we own; your conversations,
 files, and models never leave your device. Anonymous usage data and crash reports are sent
 only if you turn them on.
+
+OGAI-E picks the best chip you have for each job. **Settings › Engines** shows what runs where, and why a
+chip isn't used. It's MIT, so you can put the same engine in your own app with `npx ogai-e`.
 
 Three things in one app:
 
@@ -144,6 +148,9 @@ client = OpenAI(base_url="http://127.0.0.1:7878/v1", api_key="not-needed")
 print(client.chat.completions.create(model="local",
       messages=[{"role":"user","content":"Hello!"}]).choices[0].message.content)
 ```
+
+The gateway also answers OGAI-E's own `POST /v1/run`, one call for every kind of model. See the
+[OGAI-E API](https://github.com/off-grid-ai/ogai-e/blob/main/docs/API.md).
 
 Interactive API reference + an OpenAPI spec are served at `/docs` and `/openapi.json`.
 
@@ -304,6 +311,7 @@ with `npm run typecheck` before declaring done.
 
 ## Architecture — open core
 
+The engine is its own MIT project, [OGAI-E](https://github.com/off-grid-ai/ogai-e).
 This repository is the **open, AGPL core**: the model runner, gateway, studio (chat,
 image, voice, artifacts), projects, connectors, and the model catalog. Pro features live in
 a separate **private** package loaded as a git submodule (`pro/`). The core **never imports

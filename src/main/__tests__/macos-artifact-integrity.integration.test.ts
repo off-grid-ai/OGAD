@@ -306,7 +306,7 @@ describe('macOS artifact integrity', () => {
     const appOutDir = path.join(root, 'linux-unpacked')
     const resources = path.join(appOutDir, 'resources')
     writeAsarArchive(path.join(resources, 'app.asar'), ['out/main/index.js'])
-    for (const variant of ['llama', 'llama-cpu', 'llama-prism', 'llama-prism-cpu']) {
+    for (const variant of ['llama', 'llama-cpu']) {
       const server = path.join(resources, 'bin', variant, 'llama-server')
       fs.mkdirSync(path.dirname(server), { recursive: true })
       fs.writeFileSync(server, 'fixture')
@@ -338,7 +338,7 @@ describe('macOS artifact integrity', () => {
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
       'installer input is missing required runtime: bin/llama/libvulkan.so.1'
     )
-    for (const folder of ['llama', 'llama-prism', 'whisper']) {
+    for (const folder of ['llama', 'whisper']) {
       fs.writeFileSync(path.join(resources, 'bin', folder, 'libvulkan.so.1'), 'fixture')
     }
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
@@ -372,7 +372,11 @@ describe('macOS artifact integrity', () => {
     ]) {
       const destination = path.join(resources, relative)
       fs.mkdirSync(path.dirname(destination), { recursive: true })
-      fs.writeFileSync(destination, 'fixture')
+      // The static image engine carries its Vulkan backend inside the binary.
+      fs.writeFileSync(
+        destination,
+        /sd-(cli|server)$/.test(relative) ? 'fixture ggml_backend_vk_reg' : 'fixture'
+      )
     }
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
       'installer input is missing required runtime: bin/executorch-speech'

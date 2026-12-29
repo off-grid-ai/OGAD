@@ -1,3 +1,4 @@
+import { KOKORO_ON_EXECUTORCH, mayUseEngineApi, onEngineApi } from './model-server/engine-api'
 import { withStorageDownload } from './model-storage-guard'
 import { beginRuntimeBackend } from './runtime-backends'
 // Local text-to-speech through the pinned React Native ExecuTorch Kokoro runtime.
@@ -30,7 +31,12 @@ import { getActiveModal } from './active-models'
 import { getActiveRemoteVisionServerForModality } from './vision/remote-vision-server'
 import { listRemoteVoices, synthesizeRemoteVoice } from './remote-media-runtime'
 import { writeDiagnosticLog } from './diagnostics-log'
-import { modelsDir, requireModelStorage, resourceDirs } from './runtime-env'
+import { modelsDir, requireModelStorage } from './runtime-env'
+import {
+  bundledCacheDirectory,
+  downloadedVoices,
+  executorchVoiceFolders
+} from './executorch-voice-folders'
 import { modelReadDirectories, resolveIndexedModelPackage } from './model-paths'
 import type { ManagedRuntime } from './runtime-manager'
 import { modalityQueue, SPEECH_JOB } from './modality-queue/queue'
@@ -64,6 +70,29 @@ function espeakVoiceFor(voice: string): string | undefined {
   const language = speechCapabilities.voices.find(({ id }) => id === voice)?.language
   return language ? kokoroEspeakVoice(language) : undefined
 }
+/** Why the first request is spoken by the processor voice: a reported fallback, never a silent one. */
+const VOICE_DOWNLOADING =
+  'downloading: the voice for this chip is not on disk yet, so the processor voice spoke this request'
+/** Kokoro's id in the engine folder. */
+const KOKORO_ON_CORE = 'kokoro-82m'
+
+const isKokoroVoice = (voice: string): boolean =>
+  speechCapabilities.voices.some(({ id, language }) => id === voice && onnxSpeaksLanguage(language))
+
+/** Text as Kokoro on our own core reads it: English as written, another language as phonemes. */
+export async function kokoroCoreInput(
+  text: string,
+  voice: string
+): Promise<{ input: string; raw_prompt?: true }> {
+  const language = speechCapabilities.voices.find(({ id }) => id === voice)?.language
+  if (!language || !onnxSpeaksLanguage(language))
+    throw new Error(`The voice ${voice} is not available on this engine yet.`)
+  const espeakVoice = kokoroEspeakVoice(language)
+  if (!espeakVoice) return { input: text }
+  const { espeakKokoroPhonemes } = await import('./tts-espeak')
+  return { input: await espeakKokoroPhonemes(text, espeakVoice), raw_prompt: true }
+}
+
 /** The Kokoro voice helper process; index.ts restarts it on wake and after a CUDA check. */
 export const ttsOnnxRuntime = new OnnxSpeechRuntime()
 const onnxSpeech = ttsOnnxRuntime
@@ -124,15 +153,28 @@ function executablePath(): string {
   return executable
 }
 
-function cacheDirectory(voice: string): string {
-  const assets = Object.entries(
-    speechCapabilities.voices.find((entry) => entry.id === voice)?.assets ?? {}
-  )
+/** The files a voice needs, under the names the voice downloader gives them. */
+function voiceFiles(voice: string): { name: string; url: string }[] {
+  return Object.entries(speechCapabilities.voices.find((entry) => entry.id === voice)?.assets ?? {})
     .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
     .map(([asset, url]) => ({
       name: `${asset}-${createHash('sha256').update(url).digest('hex').slice(0, 12)}-${path.basename(new URL(url).pathname)}`,
       url
     }))
+}
+
+/** Whether the API's engine finds this voice complete; the app's own engine downloads one that is not. */
+function voiceOnDisk(voice: string): boolean {
+  const folders = Object.values(executorchVoiceFolders() ?? {})
+  const files = voiceFiles(voice)
+  return (
+    files.length > 0 &&
+    files.every(({ name }) => folders.some((folder) => fs.existsSync(path.join(folder, name))))
+  )
+}
+
+function cacheDirectory(voice: string): string {
+  const assets = voiceFiles(voice)
   const bundled = bundledCacheDirectory()
   const cached =
     assets.length &&
@@ -142,17 +184,7 @@ function cacheDirectory(voice: string): string {
     ])
   if (cached) return cached
   requireModelStorage()
-  return path.join(modelsDir(), '.cache', 'executorch-speech')
-}
-
-function bundledCacheDirectory(): string | undefined {
-  return [
-    ...modelReadDirectories()
-      .filter((root) => root !== modelsDir())
-      .map((root) => path.join(root, '.cache', 'executorch-speech')),
-    ...resourceDirs().map((root) => path.join(root, 'speech-assets')),
-    path.resolve(process.cwd(), '../executorch-speech/generated/default-assets')
-  ].find((candidate) => fs.existsSync(path.join(candidate, 'index.json')))
+  return downloadedVoices()
 }
 
 function runtime(voice: string): ExecutorchSpeechRuntime {
@@ -163,9 +195,42 @@ function runtime(voice: string): ExecutorchSpeechRuntime {
   )
 }
 
+/** ExecuTorch through the API, which keeps the voice loaded; else the app's own copy of the program. */
 async function synthesizeExecutorch(
   input: Parameters<ExecutorchSpeechRuntime['synthesize']>[0],
-  keepOnnx = false
+  { keepOnnx = false, allowed = false, signal }: ExecutorchOptions = {}
+): Promise<void> {
+  await onEngineApi<void>({
+    type: 'tts',
+    allowed: allowed && voiceOnDisk(input.voiceId),
+    sameEngine: true,
+    model: { id: KOKORO_ON_EXECUTORCH },
+    body: (model) => ({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        model,
+        input: input.text,
+        voice: input.voiceId,
+        response_format: 'wav'
+      })
+    }),
+    read: ({ body }) => fs.promises.writeFile(input.outputPath, body),
+    own: () => synthesizeOwnExecutorch(input, keepOnnx),
+    signal
+  })
+}
+
+interface ExecutorchOptions {
+  /** Another request may be using the ONNX voice. */
+  keepOnnx?: boolean
+  /** Whether the engine API may speak it (mayUseEngineApi where the request began). */
+  allowed?: boolean
+  signal?: AbortSignal
+}
+
+async function synthesizeOwnExecutorch(
+  input: Parameters<ExecutorchSpeechRuntime['synthesize']>[0],
+  keepOnnx: boolean
 ): Promise<void> {
   // Team mode runs syntheses side by side: another request may be using the ONNX worker.
   if (!keepOnnx) await onnxSpeech.close()
@@ -329,6 +394,9 @@ interface SynthesizeOptions {
   readonly parallel?: { readonly workers: number }
   /** Stops before the next sentence (team mode: the client left). */
   readonly signal?: AbortSignal
+  /** API callers: while the faster voice is still to download, answer now with the voice this
+   *  build ships (a reported fallback) and download it behind the answer. */
+  readonly answerWhileDownloading?: boolean
 }
 
 /** Synthesize speech for `text`; returns a WAV data URL. */
@@ -339,13 +407,18 @@ export async function synthesize(
   options: SynthesizeOptions = {}
 ): Promise<{ dataUrl: string }> {
   const requestedAt = Date.now()
+  const allowed = mayUseEngineApi()
   // Team mode: the gateway's speech limiter already bounds how many run at once.
   if (options.parallel)
-    return withStorageDownload(() => synthesizeInner(text, voice, onProgress, options, requestedAt))
+    return withStorageDownload(() =>
+      synthesizeInner(text, voice, onProgress, options, requestedAt, allowed)
+    )
   // First synthesis can download assets even without an explicit Prepare request. A queue job, so
   // no background model pass starts while the listener waits for this voice.
   return modalityQueue.run(SPEECH_JOB, () =>
-    withStorageDownload(() => synthesizeInner(text, voice, onProgress, options, requestedAt))
+    withStorageDownload(() =>
+      synthesizeInner(text, voice, onProgress, options, requestedAt, allowed)
+    )
   )
 }
 
@@ -366,26 +439,54 @@ async function synthesizeOnnxPasses(input: {
   readonly onPass?: (pass: SpeechPass) => void
   readonly engine?: OnnxSpeechRuntime
   readonly signal?: AbortSignal
-}): Promise<{ device: string; passes: number; firstPassAt: number }> {
+  /** Whether the engine API may speak it (mayUseEngineApi where the request began). */
+  readonly allowed: boolean
+}): Promise<{ device: string; engine: string; passes: number; firstPassAt: number }> {
   const passes = speechChunks(input.text)
   if (passes.length === 0) throw new Error('Nothing to speak.')
   const wavs: Uint8Array[] = []
   let device = 'cpu'
+  let spokenBy = 'onnxruntime'
   let firstPassAt = 0
+  const onnxPass = async (text: string, passPath: string): Promise<Uint8Array> => {
+    const engine = input.engine ?? onnxSpeech
+    teamWorkerUsedAt.set(engine, Date.now())
+    spokenBy = 'onnxruntime'
+    device = await engine.synthesize({
+      text,
+      voice: input.voice,
+      espeakVoice: espeakVoiceFor(input.voice),
+      outputPath: passPath,
+      onProgress: input.onProgress
+    })
+    return fs.promises.readFile(passPath)
+  }
   try {
     for (const [index, text] of passes.entries()) {
       input.signal?.throwIfAborted()
       const passPath = `${input.outputPath}.${index}.wav`
-      const engine = input.engine ?? onnxSpeech
-      teamWorkerUsedAt.set(engine, Date.now())
-      device = await engine.synthesize({
-        text,
-        voice: input.voice,
-        espeakVoice: espeakVoiceFor(input.voice),
-        outputPath: passPath,
-        onProgress: input.onProgress
+      const wav = await onEngineApi<Uint8Array>({
+        type: 'tts',
+        allowed: input.allowed && isKokoroVoice(input.voice),
+        model: { id: KOKORO_ON_CORE },
+        body: async (model) => ({
+          contentType: 'application/json',
+          body: JSON.stringify({
+            model,
+            voice: input.voice,
+            response_format: 'wav',
+            ...(await kokoroCoreInput(text, input.voice))
+          })
+        }),
+        read: ({ body, backend }) => {
+          if (!body.subarray(44).some(Boolean)) throw new Error('The voice came back silent.')
+          device = backend
+          spokenBy = 'lemonade'
+          return body
+        },
+        own: () => onnxPass(text, passPath),
+        signal: input.signal
       })
-      const wav = await fs.promises.readFile(passPath)
       wavs.push(wav)
       if (index === 0) firstPassAt = Date.now()
       if (passes.length > 1)
@@ -401,7 +502,7 @@ async function synthesizeOnnxPasses(input: {
   const joined = wavs.length === 1 ? wavs[0] : joinPcmWavs(wavs)
   if (!joined) throw new Error('Speech passes could not be joined into one clip.')
   await fs.promises.writeFile(input.outputPath, joined)
-  return { device, passes: passes.length, firstPassAt }
+  return { device, engine: spokenBy, passes: passes.length, firstPassAt }
 }
 
 async function synthesizeInner(
@@ -409,7 +510,8 @@ async function synthesizeInner(
   voice: string | undefined,
   onProgress: ((progress: DownloadProgress) => void) | undefined,
   options: SynthesizeOptions,
-  requestedAt: number
+  requestedAt: number,
+  allowed: boolean
 ): Promise<{ dataUrl: string }> {
   return recordAIRequest(
     { modality: 'tts', source: 'Speech synthesis', request: { text, voice } },
@@ -459,7 +561,45 @@ async function synthesizeInner(
         let device = 'cpu'
         let passes = 1
         let firstPassAt = 0
-        if (ONNX_VOICES.has(chosenVoice)) {
+        // First run of an API request: the faster voice is still to download. The voice this
+        // build ships speaks now, the download runs behind it, and the next request uses the
+        // faster voice. If the shipped voice fails, the request waits for the download as before.
+        let answered = false
+        if (
+          options.answerWhileDownloading &&
+          isKokoroVoice(chosenVoice) &&
+          executorchSpeechInstalled() &&
+          onnxSpeech.needsDownload()
+        ) {
+          writeDiagnosticLog('tts', 'onnx.downloading', { requestId })
+          void prepareVoiceAssets(chosenVoice).catch((error) =>
+            writeDiagnosticLog('tts', 'onnx.prepare.failed', { error: messageOf(error) }, 'warn')
+          )
+          try {
+            await synthesizeExecutorch(
+              {
+                text: input.slice(0, 2000),
+                voiceId: chosenVoice,
+                outputPath,
+                onDownloadProgress: onProgress
+              },
+              { keepOnnx: true, allowed, signal: options.signal }
+            )
+            log.update({ metrics: { takeover: VOICE_DOWNLOADING } })
+            answered = true
+          } catch (error) {
+            options.signal?.throwIfAborted()
+            writeDiagnosticLog(
+              'tts',
+              'executorch.first-run.failed',
+              { requestId, error: messageOf(error) },
+              'warn'
+            )
+          }
+        }
+        if (answered) {
+          // Answered by the shipped voice while the faster one downloads.
+        } else if (ONNX_VOICES.has(chosenVoice)) {
           try {
             const result = await recordAIRequest(
               {
@@ -476,16 +616,17 @@ async function synthesizeInner(
                   onProgress,
                   onPass: options.onPass,
                   signal: options.signal,
+                  allowed,
                   ...(parallel ? { engine: onnxWorker(parallel.workers) } : {})
                 })
-                attempt.update({ backend: done.device })
+                attempt.update({ backend: done.device, metrics: { engine: done.engine } })
                 return done
               }
             )
             device = result.device
             passes = result.passes
             firstPassAt = result.firstPassAt
-            engine = 'onnxruntime'
+            engine = result.engine
           } catch (error) {
             // A request whose client left is over: it does not fall back to another engine.
             options.signal?.throwIfAborted()
@@ -502,7 +643,7 @@ async function synthesizeInner(
                 outputPath,
                 onDownloadProgress: onProgress
               },
-              !!parallel
+              { keepOnnx: !!parallel, allowed, signal: options.signal }
             )
           }
         } else {
@@ -513,7 +654,7 @@ async function synthesizeInner(
               outputPath,
               onDownloadProgress: onProgress
             },
-            !!parallel
+            { keepOnnx: !!parallel, allowed, signal: options.signal }
           )
         }
         const wav = await fs.promises.readFile(outputPath)

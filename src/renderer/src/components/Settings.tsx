@@ -1,3 +1,4 @@
+import { EnginesSection } from './EnginesSection'
 import { useEffect, useRef, useState } from 'react'
 import { translate } from '@offgrid/i18n'
 import { Button } from './ui/button'
@@ -15,6 +16,7 @@ import { SetupPanel } from './setup/SetupPanel'
 import { FeaturesSettings } from './onboarding/FeaturesSettings'
 import { PerformancePackPanel } from './setup/PerformancePackPanel'
 import { EngineUpdatesSection } from './setup/EngineUpdatesSection'
+import { MlxEngineSection } from './setup/MlxEngineSection'
 import { StoragePanel } from './setup/StoragePanel'
 import { DataPrivacyPanel } from './setup/DataPrivacyPanel'
 import { AnalyticsPanel } from './analytics/AnalyticsPanel'
@@ -240,11 +242,13 @@ export function Settings({
 
             <SettingsCard
               title="Engines"
-              summary="Keep chat, image, video and transcription engines current, and manage GPU components."
+              summary="Which engine does each job on which chip, keeping them current, and GPU components."
               delay={0.135}
             >
+              <EnginesSection />
               <PerformancePackPanel showUnavailable />
               <EngineUpdatesSection />
+              <MlxEngineSection />
             </SettingsCard>
 
             <SettingsCard

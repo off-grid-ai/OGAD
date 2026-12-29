@@ -107,6 +107,7 @@ import { registerCoreAnalyticsSources } from './analytics-sources'
 import { nativeSteps } from './native-step-guard'
 import { startLocalCrashEvidence } from './bootstrap/crash-evidence'
 import { withUtm } from '../shared/utm'
+import { databaseUnlockWaitDone } from './database-recovery-dialog'
 
 // Before anything logs: a broken stdout/stderr pipe (parent/e2e-harness exited, closed pipe)
 // must never crash main via an uncaught EPIPE. See stream-guards.ts.
@@ -184,6 +185,10 @@ async function createWindow(): Promise<void> {
   // The renderer has already loaded and painted by now either way, which is all Playwright drives.
   mainWindow.on('ready-to-show', () => {
     if (windowPresentation.showWindow) mainWindow.show()
+    // Saved data that would not open was kept aside at start-up: say so, and offer it back.
+    void import('./database-recovery-dialog').then(({ showDatabaseRecovery }) =>
+      showDatabaseRecovery(mainWindow)
+    )
   })
 
   const rendererTarget =
@@ -335,7 +340,9 @@ if (!isolatedEvidenceInstance && !app.requestSingleInstanceLock()) {
   const focusExistingWindow = (): void => {
     const win = getMainWindow()
     if (!win) {
-      if (app.isReady()) void createWindow()
+      // A second launch during the unlock wait must not open the database before its key is back:
+      // startup opens the window itself once the wait ends.
+      if (app.isReady() && databaseUnlockWaitDone()) void createWindow()
       return
     }
     if (win.isMinimized()) win.restore()
@@ -431,6 +438,11 @@ async function applyHeadlessSpeedSettings(): Promise<void> {
 }
 
 app.whenReady().then(async () => {
+  // Server-only: run the gateway headless (see below). Read once: the unlock wait needs it too.
+  const serverOnly =
+    process.argv.includes('--server-only') || process.env.OFFGRID_SERVER_ONLY === '1'
+  // A locked keychain must never look like an empty app: wait for the key before anything opens the DB.
+  await (await import('./database-recovery-dialog')).waitForDatabaseUnlock({ headless: serverOnly })
   // Engines a crashed or force-quit run left behind still hold GPU memory (a stale 35B chat
   // engine is 30+ GB); reclaim them before this run starts its own.
   try {
@@ -444,13 +456,16 @@ app.whenReady().then(async () => {
   setGatewayPowerBlocker(powerSaveBlocker)
   // The gateway listens on the network or on this computer only, as the Gateway screen's switch says.
   ;(await import('./gateway-network')).connectGatewayNetworkSetting()
-  // The NVIDIA driver version decides which CUDA engines may run; read it off the startup path.
-  void import('./nvidia-driver')
-    .then(async ({ refreshNvidiaDriverVersion }) => {
-      await refreshNvidiaDriverVersion()
+  // The NVIDIA and Intel NPU driver versions decide which CUDA and NPU engines may run; read them off the
+  // startup path.
+  void Promise.all([import('./nvidia-driver'), import('./intel-npu-driver')])
+    .then(async ([{ refreshNvidiaDriverVersion }, { refreshIntelNpuDriverVersion }]) => {
+      await Promise.all([refreshNvidiaDriverVersion(), refreshIntelNpuDriverVersion()])
       ;(await import('./backend-facts')).invalidateBackendFacts()
     })
-    .catch((error: unknown) => console.warn('[nvidia-driver] read failed', error))
+    .catch((error: unknown) => console.warn('[gpu-drivers] read failed', error))
+  // A chat model downloaded on a machine whose Intel NPU can run it is compiled for the NPU in the background.
+  if (process.platform === 'win32') (await import('./npu-warm')).prewarmNpuOnDownload()
   const { cleanupMovedModelStorage } = await import('./model-storage-move')
   const { modelsDir } = await import('./runtime-env')
   restoreCanonicalProductName()
@@ -469,8 +484,6 @@ app.whenReady().then(async () => {
   // own — `<app-binary> --server-only` (or OFFGRID_SERVER_ONLY=1) — while still
   // reusing the Electron-built native binaries. First step toward a standalone
   // gateway CLI (see docs/GATEWAY_SPINE.md "externalize later").
-  const serverOnly =
-    process.argv.includes('--server-only') || process.env.OFFGRID_SERVER_ONLY === '1'
   if (serverOnly) {
     startServerOnlyMode()
     return // skip window, tray, IPC, capture, connectors — gateway only
@@ -883,6 +896,15 @@ app.whenReady().then(async () => {
             await Promise.all([embeddings.restart(), ttsOnnxRuntime.restart()])
           })
           .catch((error: unknown) => console.warn('[ONNX] CUDA check failed to run', error))
+        // The check at launch waits for the search model; once an embedding has run, the model is on
+        // disk, so a check still owed runs now and moves voice and search onto CUDA when it passes.
+        if (process.platform === 'win32') {
+          embeddings.onEmbedded(() => {
+            void import('./onnx-host/onnx-cuda-probe')
+              .then((probe) => (probe.probeOwed() ? probe.probeOnnxCudaAndRestart() : false))
+              .catch((error: unknown) => console.warn('[ONNX] CUDA check failed to run', error))
+          })
+        }
         app.once('will-quit', disposeResumeHealth)
         applyQueueConfig(modalityQueue, readQueueConfig(getSetting))
         // Models stay loaded while they fit live memory; the queue frees only what it must.
@@ -1000,6 +1022,13 @@ app.on('before-quit', (event) => {
   }
   event.preventDefault()
   void (async () => {
+    if (process.platform === 'win32') {
+      try {
+        ;(await import('./npu-warm')).cancelNpuCompiles()
+      } catch {
+        /* best-effort — never block quit */
+      }
+    }
     // Stop the agent browser first so a playing video's audio dies immediately,
     // not whenever the process finally exits.
     try {

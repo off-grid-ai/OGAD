@@ -228,7 +228,7 @@ export function reconcileDownloadedModelRegistry(
   for (const weight of entries) {
     const architecture = videoArchitecture(weight)
     if (!architecture || migrated.some((model) => model.kind === 'video' && model.files.includes(weight))) continue
-    const names = Object.values(videoPackFiles(weight)!)
+    const names = Object.values(videoPackFiles(weight, entries)!)
     // The catalog already provides controls when this is any entry's exact default pack.
     if (catalogVideoPack(names)) continue
     const family = catalog.find((entry) => entry.kind === 'video' &&

@@ -6,7 +6,8 @@
 // The test steers it through files beside the binary, the way a real engine is steered by its
 // model: `hold` keeps /health at 503 "Loading model" (a slow load), `<folder>.oom` makes that engine
 // fail its load the way llama.cpp does when memory runs out, `reply.json` is the body of every
-// POST, and `launches.log` records every start as `<engine folder> <pid> <args>`. With `brain`
+// POST, `chat-template` is the model's chat template that /props reports (a thinking model's
+// template mentions `enable_thinking`), and `launches.log` records every start as `<engine folder> <pid> <args>`. With `brain`
 // (a URL), every generation request is answered by the test's in-process model (useModelBrain):
 // the process stays real, the tokens come from the test, and a client that hangs up aborts it.
 import fs from 'node:fs'
@@ -38,6 +39,13 @@ if (fs.existsSync(oom) && args.join(' ').includes(fs.readFileSync(oom, 'utf8')))
   process.stderr.write('ggml_backend_cuda_buffer_type_alloc_buffer: allocating 4096.00 MiB on device 0: cudaMalloc failed: out of memory\\n')
   process.exit(1)
 }
+// The OpenVINO build writes the compiled model into its cache folder while it loads; \`no-cache-write\`
+// makes that write fail, as a full or read-only disk does.
+const ovCache = process.env.GGML_OPENVINO_COMPILED_MODEL_CACHE_DIR
+if (ovCache && !fs.existsSync(path.join(root, 'no-cache-write'))) {
+  fs.mkdirSync(ovCache, { recursive: true })
+  fs.writeFileSync(path.join(ovCache, model + '.blob'), 'compiled')
+}
 const held = () => fs.existsSync(path.join(root, 'hold'))
 // llama-server prints while it loads; the owner treats a silent engine as stalled.
 const progress = setInterval(() => process.stderr.write('.'), 100)
@@ -48,7 +56,10 @@ const json = (res, status, body) => {
 const server = http.createServer((req, res) => {
   if (req.url === '/health') return held() ? json(res, 503, { error: { message: 'Loading model' } }) : json(res, 200, { status: 'ok' })
   if (held()) return json(res, 503, { error: { message: 'Loading model' } })
-  if (req.url === '/props') return json(res, 200, { modalities: { vision: args.includes('--mmproj') }, chat_template_caps: { supports_tools: true } })
+  if (req.url === '/props') {
+    const template = path.join(root, 'chat-template')
+    return json(res, 200, { modalities: { vision: args.includes('--mmproj') }, chat_template_caps: { supports_tools: true }, ...(fs.existsSync(template) ? { chat_template: fs.readFileSync(template, 'utf8') } : {}) })
+  }
   if (req.url === '/v1/models') return json(res, 200, { data: [{ id: model }] })
   const brain = path.join(root, 'brain')
   if (fs.existsSync(brain)) {
@@ -92,6 +103,8 @@ export interface FakeLlamaEngine {
   outOfMemory(folder: string, whenArgsInclude?: string): void
   /** The JSON body the engine answers every POST with. */
   reply(body: unknown): void
+  /** Make the OpenVINO build's compiled model cache write fail. */
+  noCacheWrite(): void
   /** Every server start so far, oldest first; device probes are in probes(). */
   launches(): { folder: string; pid: number; args: string[] }[]
   /** Every `--list-devices` probe so far, oldest first (Linux and Windows run one before a start). */
@@ -131,6 +144,7 @@ export function installFakeLlamaEngine(
     outOfMemory: (folder, whenArgsInclude = '') =>
       fs.writeFileSync(path.join(binDir, `${folder}.oom`), whenArgsInclude),
     reply: (body) => fs.writeFileSync(path.join(binDir, 'reply.json'), JSON.stringify(body)),
+    noCacheWrite: () => fs.writeFileSync(path.join(binDir, 'no-cache-write'), ''),
     launches: () => read('launches.log').map(launchOf),
     probes: () => read('probes.log').map(launchOf),
     requests: () => read('requests.log')
@@ -325,4 +339,28 @@ export function processAlive(pid: number): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * The app's own chat engine for a gateway suite: a chat model on disk, made active the way the
+ * app's import does, and the llama-server stand-in installed where the app looks for its engine,
+ * on a free port of its own (never the installed app's 8439). The app starts it itself on the
+ * first chat. Every generation request is passed to `upstream` (the suite's own model, with its
+ * own timing), so the suite drives the reply while the engine start stays the app's real one.
+ * Call before the suite imports the app's modules: the engine port is read when they load.
+ */
+export async function appChatEngineThrough(
+  root: string,
+  upstream: string
+): Promise<{ engine: FakeLlamaEngine; model: string }> {
+  const binDir = path.join(root, 'engine-bin')
+  process.env.OFFGRID_BIN_DIR = binDir
+  process.env.OFFGRID_LLAMA_PORT = String(await unusedPort())
+  const engine = installFakeLlamaEngine(binDir)
+  fs.writeFileSync(path.join(binDir, 'brain'), upstream)
+  const manager = await import('../../models-manager')
+  const model = await manager.importLocalModel(writeGguf(path.join(root, 'fixtures'), 'chat.gguf'))
+  if (!model.id || !(await manager.setActiveModel(model.id)).success)
+    throw new Error('The suite chat model could not be made active.')
+  return { engine, model: model.id }
 }

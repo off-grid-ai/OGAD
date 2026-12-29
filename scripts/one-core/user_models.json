@@ -1,0 +1,60 @@
+{
+  "dreamshaper-xl-turbo": {
+    "checkpoint": "/data/home/ogai-e-models/dreamshaper-xl-v2-turbo-Q8_0.gguf",
+    "labels": [
+      "custom",
+      "image"
+    ],
+    "recipe": "sd-cpp",
+    "source": "local_path",
+    "suggested": true
+  },
+  "whisper-small-en": {
+    "checkpoint": "/data/home/ogai-e-models/ggml-small.en.bin",
+    "labels": [
+      "custom",
+      "realtime-transcription",
+      "transcription"
+    ],
+    "recipe": "whispercpp",
+    "source": "local_path",
+    "suggested": true
+  },
+  "lingbot-video": {
+    "checkpoints": {
+      "main": "/data/home/ogai-e-models/LingBot-Video-Dense-1.3B-Q4_K_S.gguf",
+      "text_encoder": "/data/home/ogai-e-models/Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+      "vae": "/data/home/ogai-e-models/wan_2.1_vae.safetensors"
+    },
+    "labels": [
+      "custom",
+      "video"
+    ],
+    "recipe": "sd-cpp",
+    "source": "local_path",
+    "suggested": true
+  },
+  "qwen3.5-9b-vision": {
+    "checkpoints": {
+      "main": "/data/home/ogai-e-models/Qwen3.5-9B-Q4_K_M.gguf",
+      "mmproj": "/data/home/ogai-e-models/mmproj-Qwen3.5-9B-BF16.gguf"
+    },
+    "labels": [
+      "custom",
+      "vision"
+    ],
+    "recipe": "llamacpp",
+    "source": "local_path",
+    "suggested": true
+  },
+  "search-minilm": {
+    "checkpoint": "/data/home/ogai-e-src/one-core/embed/MiniLM-L6-v2-f32.gguf",
+    "labels": [
+      "custom",
+      "embeddings"
+    ],
+    "recipe": "llamacpp",
+    "source": "local_path",
+    "suggested": true
+  }
+}

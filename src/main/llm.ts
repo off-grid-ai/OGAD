@@ -18,16 +18,24 @@ import { modelMetadataFile, resolveModelReference } from './model-paths'
 import {
   modelsDir as getModelsDir,
   binRoots,
+  exe,
   isPackaged,
   isPackagedHost,
-  requireModelStorage
+  requireModelStorage,
+  engineBuild
 } from './runtime-env'
 import { reapOrphanProcessesOnPort, type PortReapResult } from './kill-orphan-port'
 import { loadAttempts, type KvCacheType, type PerformanceMode } from './model-sizing'
 import { resolveMaxTokens, maxTokensForWire, MAX_TOKENS_AUTO } from './llm/gen-params'
-import { classifyLlamaError, modelPortConflictReason, GPU_FAULT_PATTERN } from './llama-error'
+import {
+  classifyLlamaError,
+  modelPortConflictReason,
+  GPU_FAULT_PATTERN,
+  windowsDllMissingExit
+} from './llama-error'
 import type { ManagedRuntime } from './runtime-manager'
 import { LLAMA_SERVER_PORT } from '../shared/ports'
+import { GenerationFailure } from './generation-failure'
 import {
   DEFAULT_CTX_SIZE,
   DEFAULT_MAX_TOOL_CALLS,
@@ -56,6 +64,7 @@ import {
   type ThinkingSupport
 } from '@offgrid/models'
 import { liveMemory } from './runtime-manager'
+import { ranOnLabel } from './llm/ran-on-label'
 import { filesMB } from './model-footprint'
 import { cudaVramMB } from './llm/vram-probe'
 import { slotInput } from './llm/settings-math'
@@ -78,19 +87,30 @@ import {
   readGgufContextLength,
   readGgufExpertCount,
   readGgufKvShape,
-  readGgufMtpSupport
+  readGgufMtpSupport,
+  readGgufDraftIdentity,
+  draftCompatibility,
+  draftHeadType
 } from './models/gguf-metadata'
-import { dflashFileName, primaryFileName, type CatalogEntry } from './models/catalog-logic'
+import {
+  dflashFileName,
+  isMtpFileName,
+  isProjectorFileName,
+  primaryFileName,
+  type CatalogEntry
+} from './models/catalog-logic'
 import { pickFreePort, isPortFree, preferredPort, onIsolatedProfile } from './free-port'
 import { ModelServerError, postCompletionOnce } from './llm/http-post'
 import { modalityQueue } from './modality-queue/queue'
 import { engineSpawnEnv } from './llm/spawn-env'
+import { npuCacheDir, npuCompileKey, npuCompiler, type NpuCompileJob } from './npu-compile'
 import { gpuDeviceAvailable, offloadedLayerShare, probedGpuMemoryMB } from './llm/gpu-device-probe'
 import { shouldAutoRecover } from './llm/crash-policy'
-import { engineCandidates, nativeLadder } from './backend-facts'
+import { engineCandidates, nativeLadder, runsOffLadder, type NativeStep } from './backend-facts'
+import { ogaiEPackDir, ogaiEServerPath } from './ogai-e'
 import { modelStartupQuietLimit, startupStalled } from './llm/startup-timeout'
 import { waitForEngineResumeHealth } from './engine-resume-health'
-import { getBackendPreference } from './backend-preferences'
+import { getBackendPreference, requestBackendPreference } from './backend-preferences'
 import { streamCompletion, type StreamResult } from './llm/stream'
 import type { AssembledToolCall } from './llm/sse-stream'
 import {
@@ -300,6 +320,7 @@ export class LLMService {
   private initGeneration = 0
   private modelPath = ''
   private mmProjPath = '' // empty for text-only models (no vision projector)
+  private unusableProjector = '' // the vision file last reported unusable, so the log says it once
   private runtimeModelOverride: { id: string; primary: string; mmproj: string | null } | null = null
   // The model's trained context window (from GGUF metadata), memoized per model path.
   // Reported to the settings UI; the selected launch context is never silently reduced.
@@ -314,6 +335,11 @@ export class LLMService {
   /** When the current engine started loading, for the first-load notice. */
   private loadingSince: number | undefined
   private backendFallbackReason: string | undefined
+  /** Why an earlier engine did not start, when the running one took over from it. */
+  private engineTakeover: string | undefined
+  private engineBuild: string | undefined
+  /** The backend the ladder put first for the loaded model (OGAI-E: the plan a reply is reported against). */
+  private plannedBackend: string | undefined
   // A model selection is durable as soon as the manager writes active-model.json, but
   // replacing llama-server while it is answering destroys the user's in-flight turn.
   // LLMService owns that process, so it also owns the handoff: admitted generations
@@ -542,14 +568,8 @@ export class LLMService {
     } catch {
       /* defaults */
     }
-    if (!this.speculativeModeSupported(this.speculativeDecoding, this.draftModel)) {
-      this.speculativeDecoding = 'off'
-      try {
-        this.persist()
-      } catch (error) {
-        console.error('[LLMService] could not save the corrected speculative setting:', error)
-      }
-    }
+    // A speculative mode the active model cannot use stays saved: launchArgsFor leaves it out for
+    // this model, and it applies again with a model that supports it.
   }
 
   /** Subscribe to process-lifecycle invalidations. This does not define health
@@ -658,12 +678,39 @@ export class LLMService {
       (entry) => primaryFileName(entry) === selectedFile
     )
     const dflash = selectedEntry ? dflashFileName(selectedEntry) : undefined
-    const installedDflash = dflash && isValidGgufFile(resolveModelReference(dflash), fs)
-    return {
-      // No ordinary draft pair is declared by the catalog. Do not guess from an arbitrary
-      // installed GGUF: llama.cpp also requires an exact vocabulary contract.
-      compatibleDraftModels: [],
-      compatibleDflashModels: installedDflash ? [dflash] : []
+    const heads = new Set<string>(
+      dflash && isValidGgufFile(resolveModelReference(dflash), fs) ? [dflash] : []
+    )
+    const drafts: string[] = []
+    // Every other installed GGUF is judged by its own header: speculation needs the exact
+    // vocabulary of the active model, and a draft head needs its hidden size too.
+    const target = this.modelPath ? readGgufDraftIdentity(this.modelPath, fs) : null
+    for (const name of target ? this.installedDraftCandidates() : []) {
+      const fit = draftCompatibility(target, readGgufDraftIdentity(resolveModelReference(name), fs))
+      if (fit === 'head') heads.add(name)
+      else if (fit === 'model') drafts.push(name)
+    }
+    return { compatibleDraftModels: drafts, compatibleDflashModels: [...heads] }
+  }
+
+  /** Installed GGUFs that could draft for the active model: chat weights well under its size. */
+  private installedDraftCandidates(): string[] {
+    try {
+      const dir = getModelsDir()
+      const limit = fs.statSync(this.modelPath).size / 2
+      return fs
+        .readdirSync(dir)
+        .filter(
+          (name) =>
+            /\.gguf$/i.test(name) &&
+            name !== path.basename(this.modelPath) &&
+            !isProjectorFileName(name) &&
+            !isMtpFileName(name) &&
+            !/embed|rerank/i.test(name) &&
+            fs.statSync(path.join(dir, name)).size < limit
+        )
+    } catch {
+      return []
     }
   }
 
@@ -688,6 +735,11 @@ export class LLMService {
     return this.port
   }
 
+  /** The running engine's process: a different one has started its counts again. */
+  enginePid(): number | undefined {
+    return this.server?.pid
+  }
+
   /** The accelerator the RUNNING engine offloads to, or null when none is up (or when the
    *  platform ships no engine of ours to name). The UI renders this instead of assuming
    *  Metal, which is what made a Windows box claim a Metal GPU. */
@@ -710,12 +762,19 @@ export class LLMService {
       device: placement?.device,
       detail: this.lastError() ?? this.backendFallbackReason,
       fallbackReason: this.backendFallbackReason,
+      ...(this.engineTakeover ? { takeover: this.engineTakeover } : {}),
+      ...(this.engineBuild ? { build: this.engineBuild } : {}),
       lastError: this.lastError() ?? undefined,
       ...(placement && this.offloadedLayers
         ? { gpuLayers: this.offloadedLayers.gpu, totalLayers: this.offloadedLayers.total }
         : {}),
       ...(this.isStarting() && this.loadingSince ? { loadingSince: this.loadingSince } : {})
     }
+  }
+
+  /** OGAI-E: the reply label, naming the plan when the engine ran somewhere else. */
+  ranOnLabel(): string | null {
+    return ranOnLabel(this.activeAccelerator(), this.plannedBackend)
   }
 
   activeAccelerator(): EngineAccelerator | null {
@@ -725,6 +784,7 @@ export class LLMService {
     if (backend.includes('CUDA')) return 'CUDA'
     if (backend.includes('Vulkan')) return 'Vulkan'
     if (backend.includes('Metal')) return 'Metal'
+    if (backend.includes('Intel NPU')) return 'Intel NPU'
     return backend === 'CPU' ? 'CPU' : null
   }
 
@@ -869,6 +929,7 @@ export class LLMService {
         : useRuntimeMtp
           ? 'mtp'
           : 'off',
+      draftHeadType: this.selectedDraftHeadType(),
       draftModelPath: useSelectedModelSpeculation
         ? this.draftModelPath()
         : useRuntimeMtp
@@ -1047,6 +1108,13 @@ export class LLMService {
    *  deadline (team mode; in single mode no stream holds the gate). */
   setRelaunchGate(gate: ((relaunch: () => Promise<void>) => Promise<void>) | null): void {
     this.relaunchGate = gate
+  }
+
+  /** The engine type of the chosen draft head, read from the file itself. */
+  private selectedDraftHeadType(): 'draft-dflash' | 'draft-eagle3' | undefined {
+    const file = this.speculativeDecoding === 'dflash' ? this.draftModelPath() : undefined
+    const identity = file ? readGgufDraftIdentity(file, fs) : null
+    return identity ? draftHeadType(identity.architecture) : undefined
   }
 
   private draftModelPath(): string | undefined {
@@ -1388,6 +1456,19 @@ export class LLMService {
     await run
   }
 
+  /** The vision file's path, or '' when it is missing or incomplete: the model then loads text-only.
+   *  Checked wherever the path is set, because status reads resolve the model again during a start. */
+  private usableProjector(reference?: string | null): string {
+    if (!reference) return ''
+    const file = resolveModelReference(reference)
+    if (this.validateGguf(file)) return file
+    if (this.unusableProjector !== file) {
+      this.unusableProjector = file
+      console.warn(`[LLMService] vision file missing or incomplete; loading text-only: ${file}`)
+    }
+    return ''
+  }
+
   // Resolve the active model's files. The Models screen writes active-model.json
   // ({ id, primary, mmproj }) after resolving a catalog entry; default to the
   // bundled Qwen3-VL vision model when nothing is selected yet.
@@ -1399,16 +1480,14 @@ export class LLMService {
     }
     if (this.runtimeModelOverride) {
       this.modelPath = resolveModelReference(this.runtimeModelOverride.primary)
-      this.mmProjPath = this.runtimeModelOverride.mmproj
-        ? resolveModelReference(this.runtimeModelOverride.mmproj)
-        : ''
+      this.mmProjPath = this.usableProjector(this.runtimeModelOverride.mmproj)
       return
     }
     try {
       const cfg = JSON.parse(fs.readFileSync(modelMetadataFile('active-model.json'), 'utf-8'))
       if (cfg?.primary) {
         this.modelPath = resolveModelReference(cfg.primary)
-        this.mmProjPath = cfg.mmproj ? resolveModelReference(cfg.mmproj) : ''
+        this.mmProjPath = this.usableProjector(cfg.mmproj)
         return
       }
     } catch {
@@ -1420,7 +1499,7 @@ export class LLMService {
     // (The old default named a non-existent Qwen3-VL-4B and dead-ended fresh
     // installs at a 502 — never auto-resolvable. Keep this aligned with the catalog.)
     this.modelPath = resolveModelReference('gemma-4-E4B-it-Q4_K_M.gguf')
-    this.mmProjPath = resolveModelReference('mmproj-gemma-4-E4B-it-F16.gguf')
+    this.mmProjPath = this.usableProjector('mmproj-gemma-4-E4B-it-F16.gguf')
   }
 
   private applyModelReload(): void {
@@ -1515,7 +1594,7 @@ export class LLMService {
    *  explicit image entry point if selection changes between capability check and use. */
   private assertImageInputSupported(images: string[]): void {
     if (images.length > 0 && !this.localHasVision()) {
-      throw new Error('Active chat model does not support image input (no vision projector)')
+      throw new GenerationFailure('rejected', 'Active chat model does not support image input (no vision projector)')
     }
   }
 
@@ -1649,7 +1728,7 @@ export class LLMService {
       console.error(`[LLMService] Models not found. Please download them first.`)
       console.error(`[LLMService] Expected model: ${this.modelPath}`)
       console.error(`[LLMService] Expected mmproj: ${this.mmProjPath}`)
-      throw new Error('No chat model yet.')
+      throw new GenerationFailure('model_missing', 'No chat model yet.')
     }
 
     // Integrity check: a corrupt/truncated weights file would crash llama-server
@@ -1658,7 +1737,7 @@ export class LLMService {
       console.error(
         `[LLMService] Model file failed GGUF validation (corrupt/truncated): ${this.modelPath}`
       )
-      throw new Error(
+      throw new GenerationFailure('model_missing', 
         'The model file looks corrupt or incomplete. Re-download it from the Models screen.'
       )
     }
@@ -1672,46 +1751,52 @@ export class LLMService {
         throw new Error('The UI-Mate mmproj file is corrupt or incomplete. Re-download it.')
       }
     }
-    // Other model families keep the existing optional-projector behavior.
-    if (this.mmProjPath && !this.validateGguf(this.mmProjPath)) {
-      console.warn(`[LLMService] mmproj failed validation; loading text-only: ${this.mmProjPath}`)
-      this.mmProjPath = ''
-    }
 
-    // Bonsai 2 and 2.5's packed ternary weights require PrismML's llama.cpp fork. Never
-    // fall through to the stock server: it may accept a Q2_0 pack but produce
-    // incorrect output without the fork's Hadamard activation runtime.
-    const requiresPrism = /^Ternary-Bonsai-2(?:\.\d+)?-\d+B-(?!mmproj).+\.gguf$/i.test(
-      path.basename(this.modelPath)
-    )
+    // Bonsai's PQ2_0 packs ran only on PrismML's llama.cpp fork, which is retired. llama.cpp reads the PTQ1_0 packs.
+    if (/^Ternary-Bonsai-2(?:\.\d+)?-\d+B-PQ2_0/i.test(path.basename(this.modelPath))) {
+      throw new GenerationFailure('model_missing', 
+        'This Bonsai file uses a retired format. Download Bonsai 2 again from the Models screen: the new file is smaller.'
+      )
+    }
     // Try CUDA on NVIDIA, Vulkan on other GPUs, then the CPU-only engine.
     // macOS has its own Metal engines, so the absent CUDA/Vulkan paths are skipped.
     const roots = binRoots()
-    const serverPaths = await nativeLadder(
-      'llm',
-      undefined,
-      getBackendPreference('llm'),
-      requiresPrism
-    )
+    // An OGAI-E pack runs only on OGAI-E (its weight formats are OGAI-E's own); every other model keeps its ladder.
+    const ogaiEPack = ogaiEPackDir(this.modelPath)
+    const ogaiEServer = ogaiEPack ? ogaiEServerPath(roots, exe) : null
+    const serverPaths: NativeStep[] = ogaiEPack
+      ? ogaiEServer
+        ? [{ path: ogaiEServer, backend: 'cpu', cpuOnly: true }]
+        : []
+      : await nativeLadder('llm', undefined, getBackendPreference('llm'))
+    // OGAI-E: replies are reported against the plan before any demotion this session, so a backend that
+    // failed earlier still shows as the plan ("Vulkan, planned CUDA") instead of dropping out silently.
+    const plan = ogaiEPack
+      ? serverPaths
+      : await nativeLadder('llm', undefined, getBackendPreference('llm'), false)
+    this.plannedBackend = plan[0] ? (plan[0].cpuOnly ? 'cpu' : plan[0].backend) : undefined
     this.backendFallbackReason =
       serverPaths[0]?.cpuOnly && this.recoveryModel && this.hasDeviceFault()
         ? 'The GPU stopped responding.'
         : undefined
-    const candidates = await engineCandidates('llm', undefined, requiresPrism)
+    const candidates = ogaiEPack ? [] : await engineCandidates('llm')
     const firstGpu = candidates.find((candidate) => candidate.backend !== 'cpu')
-    if (serverPaths[0]?.cpuOnly || (firstGpu && serverPaths[0]?.path !== firstGpu.id)) {
+    if (
+      !ogaiEPack &&
+      (serverPaths[0]?.cpuOnly || (firstGpu && serverPaths[0]?.path !== firstGpu.id))
+    ) {
       const skipped = candidates.find(
         (candidate) => candidate.backend !== 'cpu' && !candidate.usable
       )
       if (skipped?.reason) this.backendFallbackReason = backendReasonText(skipped.reason)
     }
     if (!serverPaths.length) {
-      if (requiresPrism) {
-        throw new Error(
-          'Bonsai 2 requires the bundled Prism llama.cpp engine, which is missing from this build.'
+      if (ogaiEPack) {
+        throw new GenerationFailure('engine_missing', 
+          'This model is an OGAI-E pack and needs the OGAI-E engine, which is missing from this build.'
         )
       }
-      throw new Error(`No chat engine is installed. Searched: ${roots.join(', ')}`)
+      throw new GenerationFailure('engine_missing', `No chat engine is installed. Searched: ${roots.join(', ')}`)
     }
 
     console.log(`[LLMService] Model: ${this.modelPath}`)
@@ -1740,7 +1825,7 @@ export class LLMService {
       this.lastErrorMsg ??
       'All model engines failed to load the model.'
     this.invalidateHealth()
-    throw new Error(this.lastErrorMsg)
+    throw new GenerationFailure('engine_start_failed', this.lastErrorMsg)
   }
 
   /** Try all accelerated engines before CPU at the selected context. */
@@ -1748,20 +1833,19 @@ export class LLMService {
     serverPaths: Awaited<ReturnType<typeof nativeLadder>>,
     generation = this.launchGeneration
   ): Promise<boolean> {
+    let failed: string | undefined
+    this.engineTakeover = undefined
     for (const { path: serverPath, cpuOnly, backend: ladderBackend } of serverPaths) {
       if (generation !== this.launchGeneration) return false
       this.currentBackend = cpuOnly ? 'cpu' : ladderBackend
       const engineDir = path.basename(path.dirname(serverPath))
       // The ladder ranks engines by what they were built for; this probe asks the engine itself.
-      const backend = engineDir.endsWith('-cuda')
-        ? 'CUDA'
-        : engineDir === 'llama' || engineDir === 'llama-prism'
-          ? 'Vulkan'
-          : null
+      const backend = engineDir.endsWith('-cuda') ? 'CUDA' : engineDir === 'llama' ? 'Vulkan' : null
       if (!cpuOnly && (process.platform === 'win32' || process.platform === 'linux') && backend) {
         if (this.placedGpuLayers() === 0) continue
         if (!(await gpuDeviceAvailable(serverPath, backend, process.platform))) {
           this.backendFallbackReason = `${backend} did not report a usable device. Another engine was selected.`
+          failed = this.backendFallbackReason
           console.warn(
             `[LLMService] no usable ${backend} device for ${serverPath}; trying next engine`
           )
@@ -1784,7 +1868,10 @@ export class LLMService {
         // so only this matches what actually ran. A successful spawn makes it the working launch.
         const launchedWith = { settings: this.getSettings(), explicit: new Set(this.userExplicit) }
         if (await this.launchServer(serverPath, args)) {
+          // Loading on the NPU compiled the model into OpenVINO's cache: later NPU requests start from it.
+          if (!cpuOnly && ladderBackend === 'intel-npu') this.recordNpuCompiled()
           this.lastWorkingLaunch = launchedWith
+          this.engineTakeover = failed
           if (a > 0) {
             console.warn(`[LLMService] model loaded via fallback: ${at.reason}`)
           }
@@ -1815,9 +1902,11 @@ export class LLMService {
           const retriedWith = { settings: this.getSettings(), explicit: new Set(this.userExplicit) }
           if (await this.launchServer(serverPath, retryArgs)) {
             this.lastWorkingLaunch = retriedWith
+            this.engineTakeover = failed
             return true
           }
         }
+        failed = failure?.reason ?? 'The previous engine could not load the model.'
         // launchServer already tore its process down; free the port before any retry.
         await this.prepareModelPort()
         // Try CPU only for a memory failure; other failures move to the next engine.
@@ -1856,7 +1945,8 @@ export class LLMService {
           ...engineSpawnEnv({
             platform: process.platform,
             binDir,
-            currentEnv: process.env
+            currentEnv: process.env,
+            compiledCacheDir: npuCacheDir()
           })
         }
       })
@@ -1916,6 +2006,8 @@ export class LLMService {
 
     proc.on('close', (code, signal) => {
       console.log(`[llama-server] exited with code ${code} signal ${signal}`)
+      // A missing DLL ends the process before it can print anything; name it for the classifier.
+      if (windowsDllMissingExit(code)) this.stderrTail.push('STATUS_DLL_NOT_FOUND (0xC0000135)')
       // Ignore the close of a PROCESS WE'VE ALREADY REPLACED (restart/reload) or
       // one we deliberately abandoned during engine fallback.
       if (this.server !== proc || abandoned) return
@@ -1965,12 +2057,13 @@ export class LLMService {
       // No total deadline: a large model loads for as long as llama-server keeps
       // printing progress. Only a crash or a silent, stuck server moves to the next engine.
       await this.waitForReady(modelStartupQuietLimit(path.basename(binDir)))
-      if (this.server !== proc) throw new Error('Model load was cancelled')
+      if (this.server !== proc) throw new GenerationFailure('cancelled', 'Model load was cancelled')
       // Confirmed healthy: from here a close IS a crash worth recovering from.
       probing = false
       this.stderrTail = []
       console.log('[LLMService] Vision server ready!')
       const engineDir = path.basename(binDir)
+      this.engineBuild = engineBuild(serverPath)
       this.backendPlacement = parseNativeBackend(this.backendOutput)
       this.gpuOffload = offloadedLayerShare(this.backendOutput)
       const layers = [
@@ -2019,11 +2112,11 @@ export class LLMService {
       throw new ModelServerError('device_fault', 'The GPU stopped responding while answering.')
     }
     await prepareModelMemory('chat')
-    if (this.paused) throw new Error('LLM paused during image generation — deferred')
+    if (this.paused) throw new GenerationFailure('busy', 'LLM paused during image generation — deferred')
     if (!this.initialized) {
       await this.init()
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- init() flips `initialized` across the await; TS narrows the field to its pre-await `false` and can't see the mutation.
-      if (!this.initialized) throw new Error('LLM Service not ready')
+      if (!this.initialized) throw new GenerationFailure('engine_unavailable', 'LLM Service not ready')
     }
   }
 
@@ -2056,7 +2149,7 @@ export class LLMService {
       this.lastErrorMsg = modelPortConflictReason(this.port)
       console.error(`[LLMService] ${this.lastErrorMsg}`)
       this.invalidateHealth()
-      throw new Error(this.lastErrorMsg)
+      throw new GenerationFailure('engine_start_failed', this.lastErrorMsg)
     }
     console.warn(
       `[LLMService] port ${this.port} is held by another process — falling back to free port ${free}`
@@ -2138,7 +2231,7 @@ export class LLMService {
     let healthOk = false
     while (!startupStalled(Date.now(), this.lastServerOutputAt, quietLimit)) {
       // The server died during startup (e.g. model load failure) — stop waiting.
-      if (!this.server) throw new Error('llama-server exited during startup — model failed to load')
+      if (!this.server) throw new GenerationFailure('engine_start_failed', 'llama-server exited during startup — model failed to load')
       try {
         if (!healthOk) {
           const res = await fetch(`http://127.0.0.1:${this.port}/health`)
@@ -2159,7 +2252,7 @@ export class LLMService {
       }
       await new Promise((r) => setTimeout(r, 500)) // NOSONAR: wait between sequential startup probes.
     }
-    throw new Error('Server stopped responding while loading the model')
+    throw new GenerationFailure('engine_crashed', 'Server stopped responding while loading the model')
   }
 
   // Use Node http module instead of fetch to avoid undici's headersTimeout (300s)
@@ -2571,7 +2664,11 @@ export class LLMService {
         const message = data.choices?.[0]?.message
         const content = message?.content ?? ''
         const reasoning = message?.reasoning_content?.trim() ?? ''
-        if ((opts.enableThinking || opts.keepThought) && reasoning && !/<think\b[^>]*>/i.test(content)) {
+        if (
+          (opts.enableThinking || opts.keepThought) &&
+          reasoning &&
+          !/<think\b[^>]*>/i.test(content)
+        ) {
           return `<think>${reasoning}</think>\n${content}`
         }
         return content
@@ -2590,7 +2687,7 @@ export class LLMService {
     message: string,
     images: string[] = [],
     onDelta: (text: string, kind: 'content' | 'reasoning') => void,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     opts: { temperature?: number; thinking?: boolean; signal?: AbortSignal } = {},
     maxTokens?: number,
     timeoutMs?: number
@@ -2659,7 +2756,7 @@ export class LLMService {
           return {
             ...withContextMetrics(result, messages, {
               contextWindowTokens: await this.contextWindow(),
-              computeBackend: this.activeAccelerator()
+              computeBackend: this.ranOnLabel()
             }),
             maxTokens: resolvedMaxTokens
           }
@@ -2781,7 +2878,7 @@ export class LLMService {
           return withContextMetrics(result, messages, {
             contextWindowTokens: await this.contextWindow(),
             tools: opts.tools,
-            computeBackend: this.activeAccelerator()
+            computeBackend: this.ranOnLabel()
           })
         } finally {
           this.finishGeneration()
@@ -2967,6 +3064,59 @@ export class LLMService {
     return this.deviceFaultAt !== null
   }
 
+  /** Why an earlier engine did not start, when the running one took over from it. */
+  takeover(): string | undefined {
+    return this.engineTakeover
+  }
+
+  /** Which installed engine the loaded server came from. */
+  build(): string | undefined {
+    return this.engineBuild
+  }
+
+  /** The NPU compile of a chat model with the chat server's own graph settings, on a port of its own; null where
+   *  no OpenVINO build ships (every machine but Windows). `modelPath` defaults to the loaded chat model. */
+  npuCompileJob(port: number, modelPath = this.modelPath): NpuCompileJob | null {
+    const serverPath = binRoots()
+      .map((root) => path.join(root, 'llama-openvino', exe('llama-server')))
+      .find((candidate) => fs.existsSync(candidate))
+    if (!serverPath || !modelPath || !fs.existsSync(modelPath)) return null
+    const args = withArg(withArg(this.launchArgsFor(this.ctxSize, 99, serverPath), '-m', modelPath), '--port', String(port))
+    // Another model's projector is not this model's; the text graph is what the NPU compiles.
+    const own = modelPath === this.modelPath ? args : withoutArg(args, '--mmproj')
+    const env = engineSpawnEnv({
+      platform: process.platform,
+      binDir: path.dirname(serverPath),
+      currentEnv: process.env,
+      compiledCacheDir: npuCacheDir()
+    })
+    return { modelPath, serverPath, args: own, port, env }
+  }
+
+  /** The key of the loaded chat model's NPU compile, when this machine has the OpenVINO build. */
+  npuCompileKeyFor(modelPath = this.modelPath): string | null {
+    const job = this.npuCompileJob(0, modelPath)
+    return job ? npuCompileKey(modelPath, job.args) : null
+  }
+
+  private recordNpuCompiled(): void {
+    try {
+      const key = this.npuCompileKeyFor()
+      if (key) npuCompiler.markReady(key, this.modelPath)
+    } catch (error) {
+      console.error('[LLMService] could not record the NPU compile:', error)
+    }
+  }
+
+  /** A request that asked for a device (a /v1/run plan or pin) finds the server on another one its ladder
+   *  does not start with: an NPU request loaded it on the NPU, and the next request without a device belongs
+   *  on the GPU. Only a request's own preference moves the server, so the saved setting never restarts it. */
+  async offRequestedBackend(): Promise<boolean> {
+    const asked = requestBackendPreference('llm')
+    if (!asked || !this.isReady() || this.usesRemoteTextModel() || ogaiEPackDir(this.modelPath)) return false
+    return runsOffLadder(this.currentBackend, await nativeLadder('llm', undefined, asked))
+  }
+
   gpuBackend(): NativeBackend | undefined {
     return this.currentBackend === 'cpu' ? undefined : this.currentBackend
   }
@@ -3008,7 +3158,7 @@ export class LLMService {
       this.lastErrorMsg =
         'Model server stopped repeatedly. Automatic restart limit reached. Check GPU memory and use Restart after fixing the cause.'
       this.invalidateHealth()
-      throw new Error(this.lastErrorMsg)
+      throw new GenerationFailure('engine_crashed', this.lastErrorMsg)
     }
     this.restartTimes.push(now)
     this.recoveryModel = { path: this.modelPath, mmproj: this.mmProjPath }
@@ -3016,7 +3166,7 @@ export class LLMService {
       this.stop()
       await this.init()
       if (!this.isReady())
-        throw new Error('Server did not come back up — check the model is downloaded')
+        throw new GenerationFailure('engine_start_failed', 'Server did not come back up — check the model is downloaded')
     })().finally(() => {
       this.recoveryModel = null
       this.recoveryPromise = null
@@ -3039,8 +3189,19 @@ export class LLMService {
     // mutation and incorrectly treats this runtime failure guard as redundant.
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
     if (!this.initialized)
-      throw new Error('Server did not come back up — check the model is downloaded')
+      throw new GenerationFailure('engine_start_failed', 'Server did not come back up — check the model is downloaded')
   }
+}
+
+/** `args` with `flag` set to `value`, added when missing. */
+function withArg(args: string[], flag: string, value: string): string[] {
+  const at = args.indexOf(flag)
+  return at < 0 ? [...args, flag, value] : args.map((arg, i) => (i === at + 1 ? value : arg))
+}
+
+function withoutArg(args: string[], flag: string): string[] {
+  const at = args.indexOf(flag)
+  return at < 0 ? args : [...args.slice(0, at), ...args.slice(at + 2)]
 }
 
 /** A remote server that does not report its window: budget as if it were 1M tokens. */

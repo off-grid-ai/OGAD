@@ -21,11 +21,11 @@ import { spawn, type ChildProcess, execSync } from 'child_process'
 import path from 'path'
 import fs from 'fs'
 import { usableCpuCount } from '../cpu-cores'
-import { isPackaged } from '../runtime-env'
+import { engineBuild, isPackaged } from '../runtime-env'
 import { findWhisperBinary, findWhisperBinaries, whisperRuntimeLibraryEnv } from './whisper-runtime'
 import type { Transcript } from './types'
 import { killOrphansOnPort as reapOrphansOnPort } from '../kill-orphan-port'
-import { isPortFree, pickFreePort } from '../free-port'
+import { engineCanListen, pickFreePort } from '../free-port'
 import { Mutex } from 'async-mutex'
 import { filesMB } from '../model-footprint'
 
@@ -55,6 +55,11 @@ export interface WhisperInferenceRequest {
   signal?: AbortSignal
 }
 
+/** Greedy decoding (one beam, one candidate), as MLX-Whisper decodes. whisper.cpp's default is 5 beams and best of 5:
+ *  on 100 LibriSpeech test-clean clips with large-v3-turbo that took twice as long (RTF 0.065 vs 0.031 on an M-series
+ *  Mac) for no better words (WER 1.66% vs 1.49%). 27 Dec 2026. */
+export const WHISPER_GREEDY = ['-bs', '1', '-bo', '1'] as const
+
 /** Build the whisper-server launch argv (context/model args only; per-request
  *  params are sent over HTTP). Pure. Mirrors buildSdServerContextArgs. */
 export function buildWhisperServerArgs(ctx: WhisperServerContext): string[] {
@@ -66,7 +71,8 @@ export function buildWhisperServerArgs(ctx: WhisperServerContext): string[] {
     '--port',
     String(ctx.port ?? WHISPER_SERVER_PORT),
     '-t',
-    String(ctx.threads ?? Math.max(1, usableCpuCount() - 2))
+    String(ctx.threads ?? Math.max(1, usableCpuCount() - 2)),
+    ...WHISPER_GREEDY
   ]
   return args
 }
@@ -118,6 +124,10 @@ export function parseInferenceResponse(body: unknown): { text: string } {
   return { text: '' }
 }
 
+/** Which server holds each port, from before it starts until it stops. Team mode runs several side by side, and the
+ *  orphan cleanup kills any engine of ours on a port, so a server must never go near a sibling's. */
+const portHolders = new Map<number, WhisperServerService>()
+
 /** The resident whisper server. One instance (the exported `whisperServer`). */
 export class WhisperServerService {
   private server: ChildProcess | null = null
@@ -159,13 +169,13 @@ export class WhisperServerService {
     if (this.server && this.activeKey === key) return // already the right model
     if (this.server && this.activeKey !== key) this.stopProcess() // swap -> restart
     if (this.startPromise !== null) return this.startPromise
-    this.startPromise = this.startWithFallback(ctx, key).finally(() => {
+    this.startPromise = this.startWithFallback(ctx).finally(() => {
       this.startPromise = null
     })
     return this.startPromise
   }
 
-  private async startWithFallback(ctx: WhisperServerContext, key: string): Promise<void> {
+  private async startWithFallback(ctx: WhisperServerContext): Promise<void> {
     let epoch = this.startEpoch
     const steps = await findWhisperBinaries('whisper-server')
     const failures: string[] = []
@@ -174,7 +184,6 @@ export class WhisperServerService {
       try {
         await this.spawn(
           ctx,
-          key,
           step,
           epoch,
           failures.length ? `Earlier engines did not start: ${failures.join('; ')}` : undefined
@@ -191,9 +200,22 @@ export class WhisperServerService {
     }
   }
 
+  /** Reserve `port` for this server when it can listen there and no sibling holds it. */
+  private async holdPort(port: number): Promise<boolean> {
+    const holder = portHolders.get(port)
+    if (holder && holder !== this) return false
+    portHolders.set(port, this)
+    if (await engineCanListen(port)) return true
+    if (portHolders.get(port) === this) portHolders.delete(port)
+    return false
+  }
+
+  private releasePorts(): void {
+    for (const [port, holder] of portHolders) if (holder === this) portHolders.delete(port)
+  }
+
   private async spawn(
     ctx: WhisperServerContext,
-    key: string,
     step: Awaited<ReturnType<typeof findWhisperBinaries>>[number],
     epoch: number,
     fallbackReason?: string
@@ -215,13 +237,19 @@ export class WhisperServerService {
 
     // Kill an orphaned whisper-server from a prior app process still holding the
     // port, but never a foreign process that merely happened to bind it.
-    await this.killOrphanOnPort()
-    if (epoch !== this.startEpoch) throw new Error('Transcription server startup canceled.')
-    // A port another app holds (another Off Grid AI, say) is not ours to free: take the next one.
-    if (!(await isPortFree(this.port))) {
-      const free = await pickFreePort(this.port + 1, (port) => isPortFree(port))
+    if (!portHolders.has(this.port)) {
+      portHolders.set(this.port, this)
+      await this.killOrphanOnPort()
+    }
+    // A port another app or a sibling holds is not ours to free: take the next one.
+    if (!(await this.holdPort(this.port))) {
+      const free = await pickFreePort(this.port + 1, (port) => this.holdPort(port))
       if (free === null) throw new Error(`No free port for speech-to-text near ${this.port}.`)
       this.port = free
+    }
+    if (epoch !== this.startEpoch) {
+      this.releasePorts()
+      throw new Error('Transcription server startup canceled.')
     }
 
     const args = buildWhisperServerArgs({ ...ctx, port: this.port })
@@ -250,18 +278,26 @@ export class WhisperServerService {
     proc.on('close', () => {
       backendState.stop()
       if (this.server !== proc) return // an already-replaced instance
+      this.releasePorts()
       this.server = null
       this.activeKey = null
     })
 
     try {
       await this.waitForReady()
-      backendState.ready(step.cpuOnly ? 'CPU' : undefined, undefined, fallbackReason)
+      backendState.ready(
+        step.cpuOnly ? 'CPU' : undefined,
+        undefined,
+        fallbackReason,
+        fallbackReason,
+        engineBuild(bin)
+      )
     } catch (error) {
       backendState.fail(error)
       throw error
     }
-    this.activeKey = key
+    // The port may have changed while starting: remember the model under the port it really has.
+    this.activeKey = whisperContextKey({ ...ctx, port: this.port })
     this.activeModelPath = ctx.modelPath
   }
 
@@ -348,6 +384,7 @@ export class WhisperServerService {
 
   private stopProcess(): void {
     this.startEpoch++
+    this.releasePorts()
     this.backendState?.stop()
     if (this.server) {
       try {

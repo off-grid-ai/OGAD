@@ -10,9 +10,15 @@ export const KEEP_ALIVE_MS = 10_000
 
 export type WaitPhase = 'queued' | 'loading'
 
+/** Names the model that answers when it is not the one the request asked for. */
+export const FALLBACK_HEADER = 'X-Offgrid-Fallback-Model'
+
 export interface EarlyStream {
-  /** Say what the request is waiting for. */
-  status(phase: WaitPhase, detail?: { ahead?: number; model?: string }): void
+  /** Say what the request is waiting for. `device` names the chip a model is loading onto: on the Intel NPU
+   *  the first start of a model compiles it for minutes, so the client can say so instead of waiting silently. */
+  status(phase: WaitPhase, detail?: { ahead?: number; model?: string; device?: string }): void
+  /** Say that another model answers than the one asked for. */
+  fallback(requested: string, model: string): void
   /** Stop the keep-alive; the response itself continues (or ends) with the caller. */
   stop(): void
 }
@@ -30,17 +36,23 @@ export function openEarlyStream(res: http.ServerResponse, requestId: string): Ea
   }, KEEP_ALIVE_MS)
   timer.unref()
   let last = ''
+  const send = (status: Record<string, unknown>): void => {
+    if (res.writableEnded) return
+    const frame = JSON.stringify({
+      object: 'chat.completion.chunk',
+      choices: [],
+      offgrid_status: status
+    })
+    if (frame === last) return
+    last = frame
+    res.write(`data: ${frame}\n\n`)
+  }
   return {
     status(phase, detail = {}) {
-      if (res.writableEnded) return
-      const frame = JSON.stringify({
-        object: 'chat.completion.chunk',
-        choices: [],
-        offgrid_status: { phase, ...detail }
-      })
-      if (frame === last) return
-      last = frame
-      res.write(`data: ${frame}\n\n`)
+      send({ phase, ...detail })
+    },
+    fallback(requested, model) {
+      send({ phase: 'fallback', requested, model })
     },
     stop() {
       clearInterval(timer)

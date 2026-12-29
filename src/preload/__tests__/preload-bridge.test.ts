@@ -245,6 +245,18 @@ describe('the preload bridge', () => {
     })
   })
 
+  describe("Pro's notices", () => {
+    it('sends which screen is showing only while Pro runs, so main never meets a missing handler', async () => {
+      const free = await loadBridge({ 'pro:is-enabled': false })
+      await (free.reportSelfView as (view: string) => Promise<unknown>)('chat')
+      expect(electron.invoke).not.toHaveBeenCalledWith('capture:self-view', 'chat')
+
+      const pro = await loadBridge({ 'pro:is-enabled': true })
+      await (pro.reportSelfView as (view: string) => Promise<unknown>)('chat')
+      expect(electron.invoke).toHaveBeenCalledWith('capture:self-view', 'chat')
+    })
+  })
+
   describe('subscriptions', () => {
     const capture = (): { fire: (...args: unknown[]) => void; channel: string } => {
       const [channel, listener] = electron.on.mock.calls.at(-1) as [
