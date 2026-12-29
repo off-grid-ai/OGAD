@@ -1871,9 +1871,27 @@ function writeSidebarPinned(pinned: boolean): void {
 function App(): React.JSX.Element | null {
   // Onboarding runs FIRST — before the model/permission gate — so a new user sees
   // the intro, then goes straight to model selection (handled by PermissionGate).
-  const [onboarded, setOnboarded] = useState(
-    () => localStorage.getItem('onboarding_completed') === 'true'
+  // The flag lives in browser storage, which can be lost while the profile's chats and models stay.
+  // Without the flag, ask main: a profile that already holds them is onboarded, and gets the flag back.
+  const [onboarded, setOnboarded] = useState<boolean | null>(() =>
+    localStorage.getItem('onboarding_completed') === 'true' ? true : null
   )
+  useEffect(() => {
+    if (onboarded !== null) return
+    let current = true
+    void window.api
+      .hasUserData()
+      .catch(() => false)
+      .then((hasData) => {
+        if (!current) return
+        if (hasData === true) localStorage.setItem('onboarding_completed', 'true')
+        setOnboarded(hasData === true)
+      })
+    return () => {
+      current = false
+    }
+  }, [onboarded])
+  if (onboarded === null) return null
   if (!onboarded) return <Onboarding onComplete={() => setOnboarded(true)} />
 
   return (

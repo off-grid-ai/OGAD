@@ -575,6 +575,8 @@ const offGridApi = {
     ipcRenderer.on('gateway:keep-loaded:engine-update', subscription)
     return unsubscribe('gateway:keep-loaded:engine-update', subscription)
   },
+  // True when this profile already holds chats or a chosen model (onboarding was done before).
+  hasUserData: (): Promise<boolean> => ipcRenderer.invoke('app:has-user-data'),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   // Opens the extension's store page for this computer's default browser.
   getExtension: (): Promise<void> => ipcRenderer.invoke('extension-bridge:get'),

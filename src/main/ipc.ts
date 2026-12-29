@@ -32,6 +32,7 @@ import {
   updateRagConversationTitle,
   searchRagConversationIds,
   getSettings,
+  hasSavedChats,
   saveSetting,
   getSetting
 } from './database'
@@ -656,6 +657,15 @@ export function setupIPC(): void {
   )
 
   // === SETTINGS HANDLERS ===
+
+  // Onboarding asks this when its own flag is missing: browser storage can be lost (an update that
+  // starts the new app before the old one quits), but saved chats or a chosen model mean the person
+  // has been through it.
+  ipcMain.handle('app:has-user-data', async () => {
+    if (hasSavedChats()) return true
+    const { getActiveModel } = await import('./models-manager')
+    return getActiveModel() !== null
+  })
 
   ipcMain.handle('settings:get', () => {
     return getSettings()

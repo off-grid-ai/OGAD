@@ -117,7 +117,10 @@ export function setAsideOpens(folder: string): boolean {
 export function startFreshKeepingLocked(): DatabaseRecovery {
   closeDB()
   const recovery = setAsideLocked(databasePath())
-  console.error('[db] started fresh at the person\'s request; the locked database is in', recovery.folder)
+  console.error(
+    "[db] started fresh at the person's request; the locked database is in",
+    recovery.folder
+  )
   return recovery
 }
 
@@ -2117,6 +2120,11 @@ export interface AppSettings {
   memoryStrictness?: 'lenient' | 'balanced' | 'strict'
   entityStrictness?: 'lenient' | 'balanced' | 'strict'
   [key: string]: unknown
+}
+
+/** True once this profile holds a saved chat: the person has used the app before. */
+export function hasSavedChats(): boolean {
+  return Boolean(getDB().prepare('SELECT 1 FROM rag_conversations LIMIT 1').get())
 }
 
 export function getSettings(): AppSettings {
