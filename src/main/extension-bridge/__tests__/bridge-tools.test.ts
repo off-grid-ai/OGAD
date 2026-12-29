@@ -445,7 +445,9 @@ describe('bridge origin with the real tool registry', () => {
     'refuses %s in plain bridge chat at both execution boundaries',
     async (name) => {
       const context = { origin: 'bridge' as const }
-      expect(await runTool(name, { acting: true }, context, getToolExtensions())).toMatchObject({
+      expect(
+        await runTool(name, { acting: true }, context, getToolExtensions(), 'unrestricted')
+      ).toMatchObject({
         status: 'failed',
         authoritative: true
       })
@@ -458,7 +460,7 @@ describe('bridge origin with the real tool registry', () => {
 
   it('refuses dispatch and native execution without a starting tab', async () => {
     expect(
-      await runTool('computer_use', {}, { origin: 'bridge' }, getToolExtensions())
+      await runTool('computer_use', {}, { origin: 'bridge' }, getToolExtensions(), 'unrestricted')
     ).toMatchObject({ status: 'failed', authoritative: true })
     expect(await extension.execute('computer_use', {}, { origin: 'bridge' })).toMatchObject({
       status: 'failed',

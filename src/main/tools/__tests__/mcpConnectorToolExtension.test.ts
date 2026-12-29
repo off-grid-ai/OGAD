@@ -205,7 +205,7 @@ describe('paired-browser connector admission', () => {
         status: 'failed',
         authoritative: true
       }
-      expect(await runTool(name, {}, context, [extension])).toEqual(refused)
+      expect(await runTool(name, {}, context, [extension], 'unrestricted')).toEqual(refused)
       expect(callTool).not.toHaveBeenCalled()
       expect(await extension.execute(name, {}, context)).toEqual(refused)
       expect(callTool).not.toHaveBeenCalled()
@@ -217,7 +217,9 @@ describe('paired-browser connector admission', () => {
     async (context) => {
       const { extension, callTool } = connectorFixture()
       await extension.schemas()
-      expect(await runTool(`mcp__${connectorId}__get_write`, {}, context, [extension])).toEqual({
+      expect(
+        await runTool(`mcp__${connectorId}__get_write`, {}, context, [extension], 'unrestricted')
+      ).toEqual({
         text: 'done'
       })
       expect(callTool).toHaveBeenCalledOnce()
@@ -228,7 +230,13 @@ describe('paired-browser connector admission', () => {
     const { extension, callTool } = connectorFixture()
     await extension.schemas()
     expect(
-      await runTool(`mcp__${connectorId}__get_safe`, {}, { origin: 'bridge' }, [extension])
+      await runTool(
+        `mcp__${connectorId}__get_safe`,
+        {},
+        { origin: 'bridge' },
+        [extension],
+        'unrestricted'
+      )
     ).toEqual({
       text: 'done'
     })
@@ -261,7 +269,13 @@ describe('paired-browser connector admission', () => {
         (schema) => (schema as { function: { name: string } }).function.name === 'schedule_task'
       )
       expect(offered).toBe(false)
-      const result = await runTool('schedule_task', {}, { origin: 'bridge' }, [extension])
+      const result = await runTool(
+        'schedule_task',
+        {},
+        { origin: 'bridge' },
+        [extension],
+        'unrestricted'
+      )
       expect(result.text).toBe(PAIRED_BROWSER_AGENT_MODE_REFUSAL)
       expect(execute).not.toHaveBeenCalled()
     }
@@ -285,8 +299,16 @@ describe('builtin bridge admission', () => {
     expect(names).toContain('calculator')
     expect(names.includes('generate_image')).toBe(writeAllowed)
     const context: ToolContext = { origin: opts.origin, acting: opts.assistantOnly }
-    expect(await runTool('calculator', { expression: '2+3' }, context, [])).toEqual({ text: '5' })
-    const result = await runTool('generate_image', { prompt: 'A tree' }, context, [])
+    expect(await runTool('calculator', { expression: '2+3' }, context, [], 'unrestricted')).toEqual(
+      { text: '5' }
+    )
+    const result = await runTool(
+      'generate_image',
+      { prompt: 'A tree' },
+      context,
+      [],
+      'unrestricted'
+    )
     if (writeAllowed) expect(result.imageRequest).toEqual({ prompt: 'A tree' })
     else
       expect(result).toEqual({
@@ -295,7 +317,7 @@ describe('builtin bridge admission', () => {
         authoritative: true
       })
     if (!writeAllowed) {
-      expect(await runTool('unknown_tool', {}, context, [])).toEqual({
+      expect(await runTool('unknown_tool', {}, context, [], 'unrestricted')).toEqual({
         text: PAIRED_BROWSER_AGENT_MODE_REFUSAL,
         status: 'failed',
         authoritative: true

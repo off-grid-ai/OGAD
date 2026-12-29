@@ -147,7 +147,7 @@ describe('the engine path', () => {
       const dispatch = (name: string): Promise<string | ToolResult> =>
         path === 'execute'
           ? extension.execute(name, { goal: 'Fill this page' }, context)
-          : runTool(name, { goal: 'Fill this page' }, context ?? {}, [extension])
+          : runTool(name, { goal: 'Fill this page' }, context ?? {}, [extension], 'unrestricted')
 
       expect(await dispatch('web_use')).toMatchObject({
         status: webAllowed ? 'pending' : 'failed',
