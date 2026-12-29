@@ -1432,10 +1432,12 @@ const offGridApi = {
   approvalsApprove: (id: number) => ipcRenderer.invoke('approvals:approve', id),
   approvalsReject: (id: number, reason?: string) =>
     ipcRenderer.invoke('approvals:reject', id, reason),
-  // A notice, not a request: Pro registers the handler only while Pro runs, so a free build has
-  // none and the rejection must not surface as an unhandled renderer error.
+  // A notice, not a request, and Pro's alone: Pro registers the handler only while Pro runs. Without
+  // Pro it is not sent at all, so main never logs "No handler registered for 'capture:self-view'".
   reportSelfView: (view: string) =>
-    ipcRenderer.invoke('capture:self-view', view).catch(() => undefined),
+    liveProEntitled
+      ? ipcRenderer.invoke('capture:self-view', view).catch(() => undefined)
+      : Promise.resolve(undefined),
   secretaryPrefsGet: () => ipcRenderer.invoke('secretary:prefs:get'),
   secretaryPrefsSet: (doc: string) => ipcRenderer.invoke('secretary:prefs:set', doc),
   secretaryPrefsDistill: () => ipcRenderer.invoke('secretary:prefs:distill'),
