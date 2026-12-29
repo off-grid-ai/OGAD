@@ -82,7 +82,8 @@ function nameWords(name: string): string {
         .filter((word) => word && !FORMAT_WORD.test(word))
     )
   ]
-    .sort()
+    // A fixed locale: the key must sort the same on every machine. The words are [a-z0-9] only.
+    .sort((a, b) => a.localeCompare(b, 'en'))
     .join(' ')
 }
 
