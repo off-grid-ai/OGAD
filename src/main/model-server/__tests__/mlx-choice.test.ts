@@ -1,10 +1,11 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   ggufShape,
   MlxChoices,
+  mlxLmLacks,
   mlxShape,
   mlxWins,
   sameModel,
@@ -255,5 +256,117 @@ describe('which engine runs it', () => {
     ).toBeUndefined()
     expect(fs.existsSync(file)).toBe(false)
     expect(choices.choice('qwen3-4b', forms)).toMatchObject({ use: 'llamacpp' })
+  })
+})
+
+describe('a model MLX cannot run here', () => {
+  const pair = { gguf: 'qwen3-4b', mlx: 'Qwen3-4B-4bit' }
+  const key = 'qwen3-4b|Qwen3-4B-4bit'
+  const good: EngineMeasure = { right: [true, true, true], turnSeconds: 10, replyTokens: 200 }
+  const choicesFile = (): string =>
+    path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mlx-choices-')), 'choices.json')
+
+  /** An installed mlx-lm as it lies on disk: its model files, its remapping table, its version folder. */
+  function mlxLmOnDisk(): string {
+    const site = fs.mkdtempSync(path.join(os.tmpdir(), 'site-packages-'))
+    const lm = path.join(site, 'mlx_lm')
+    fs.mkdirSync(path.join(lm, 'models'), { recursive: true })
+    for (const kind of ['qwen3', 'llama', 'lfm2'])
+      fs.writeFileSync(path.join(lm, 'models', `${kind}.py`), '')
+    fs.writeFileSync(path.join(lm, 'utils.py'), 'MODEL_REMAPPING = {\n    "mistral": "llama",\n}\n')
+    fs.mkdirSync(path.join(site, 'mlx_lm-0.32.2.dist-info'))
+    return lm
+  }
+  function mlxFolder(kind: string): string {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mlx-model-'))
+    fs.writeFileSync(path.join(folder, 'config.json'), JSON.stringify({ model_type: kind }))
+    return folder
+  }
+
+  it('reads from the files alone which model kinds the installed mlx-lm lacks', () => {
+    const lm = mlxLmOnDisk()
+    expect(mlxLmLacks(mlxFolder('k2_horizon'), lm)).toBe('mlx-lm 0.32.2 has no k2_horizon')
+    expect(mlxLmLacks(mlxFolder('lfm3'), lm)).toBe('mlx-lm 0.32.2 has no lfm3')
+    expect(mlxLmLacks(mlxFolder('qwen3'), lm)).toBeUndefined()
+    // A kind mlx-lm runs on another kind's code.
+    expect(mlxLmLacks(mlxFolder('mistral'), lm)).toBeUndefined()
+    // Nothing to read on one side: the measure decides.
+    expect(mlxLmLacks(mlxFolder('k2_horizon'), undefined)).toBeUndefined()
+    expect(mlxLmLacks(fs.mkdtempSync(path.join(os.tmpdir(), 'mlx-model-')), lm)).toBeUndefined()
+  })
+
+  it('keeps an unsupported kind as llama.cpp with its reason, without loading either engine', async () => {
+    const lm = mlxLmOnDisk()
+    const folder = mlxFolder('k2_horizon')
+    const asked: string[] = []
+    const choices = new MlxChoices(
+      choicesFile(),
+      async (engine, model) => {
+        asked.push(`${engine}:${model}`)
+        return good
+      },
+      () => mlxLmLacks(folder, lm)
+    )
+    const kept = await choices.run(key, pair)
+    expect(asked).toEqual([])
+    expect(kept).toMatchObject({
+      use: 'llamacpp',
+      failed: { reason: 'mlx-lm 0.32.2 has no k2_horizon' }
+    })
+    expect(choices.choice('qwen3-4b', forms)).toMatchObject({
+      use: 'llamacpp',
+      failed: { reason: 'mlx-lm 0.32.2 has no k2_horizon' }
+    })
+  })
+
+  it('keeps an MLX engine failure as llama.cpp, and never measures or loads the MLX copy again', async () => {
+    const asked: string[] = []
+    const choices = new MlxChoices(choicesFile(), async (engine, model) => {
+      asked.push(`${engine}:${model}`)
+      if (engine === 'mlx') throw new Error('generation thread died')
+      return good
+    })
+    choices.replied('qwen3-4b', forms)
+    await vi.waitFor(() =>
+      expect(choices.choice('qwen3-4b', forms)).toMatchObject({
+        use: 'llamacpp',
+        failed: { reason: 'MLX could not run Qwen3-4B-4bit: generation thread died' }
+      })
+    )
+    choices.replied('qwen3-4b', forms)
+    choices.replied('qwen3-4b', forms)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(asked).toEqual(['llamacpp:qwen3-4b', 'mlx:Qwen3-4B-4bit'])
+  })
+
+  it('keeps nothing when the engine was only not up yet, and tries once more after a later reply', async () => {
+    const file = choicesFile()
+    const asked: string[] = []
+    const choices = new MlxChoices(file, async (engine, model) => {
+      asked.push(`${engine}:${model}`)
+      if (engine === 'mlx') throw new TypeError('fetch failed')
+      return good
+    })
+    const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20))
+    choices.replied('qwen3-4b', forms)
+    await settle()
+    expect(fs.existsSync(file)).toBe(false)
+    choices.replied('qwen3-4b', forms)
+    await settle()
+    choices.replied('qwen3-4b', forms)
+    await settle()
+    expect(asked.filter((step) => step.startsWith('mlx:'))).toHaveLength(2)
+    expect(choices.choice('qwen3-4b', forms)).toEqual({ ...pair, use: 'llamacpp' })
+  })
+
+  it('measures only after a reply, never as the request is routed', async () => {
+    const asked: string[] = []
+    const choices = new MlxChoices(choicesFile(), async (engine, model) => {
+      asked.push(`${engine}:${model}`)
+      return good
+    })
+    expect(choices.choice('qwen3-4b', forms)).toEqual({ ...pair, use: 'llamacpp' })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(asked).toEqual([])
   })
 })

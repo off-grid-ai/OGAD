@@ -437,6 +437,23 @@ export class LemonadeProcess {
     return fs.existsSync(mark)
   }
 
+  /** The installed mlx-lm package folder (site-packages/mlx_lm): its model files say which kinds it can load. */
+  mlxLm(): string | undefined {
+    const metal = path.join(this.workDir(), 'cache', 'bin', 'mlx', 'metal')
+    try {
+      const { env } = JSON.parse(fs.readFileSync(path.join(metal, 'active.json'), 'utf8')) as {
+        env?: string
+      }
+      if (!env) return undefined
+      const lib = path.join(metal, 'envs', env, 'venv', 'lib')
+      const python = fs.readdirSync(lib).find((name) => name.startsWith('python3'))
+      const dir = python && path.join(lib, python, 'site-packages', 'mlx_lm')
+      return dir && fs.existsSync(dir) ? dir : undefined
+    } catch {
+      return undefined
+    }
+  }
+
   /** Installs MLX because a person asked: the engine folder from the engine store when there is none yet
    *  (`getEngine`), then MLX itself. `onChange` hears each step of progress. Asking again while it runs
    *  waits for the same install. */

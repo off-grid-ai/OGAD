@@ -134,6 +134,8 @@ export interface EngineRunDeps {
   npuWait?: (model: string) => Promise<string | undefined>
   /** A chat model installed both as a GGUF and as an MLX folder, and which of the two runs it here. */
   mlxChoice?: (model: string) => MlxChoice | undefined
+  /** A chat on this model was answered: its pair may now be measured, with llama.cpp warm. */
+  mlxReplied?: (model: string) => void
 }
 
 /** This request's engines with the Intel NPU set aside for chat, and why: the GPU answers meanwhile. */
@@ -657,14 +659,19 @@ export async function handleRun(
   }
   const named = engineRequest(type, body, deps.userPreference(DESKTOP_TYPES[type].modality))
   // A model in both forms runs on MLX where MLX was measured faster with the same answers, and when the
-  // request names the MLX folder; llama.cpp runs its GGUF when MLX cannot.
+  // request names the MLX folder; llama.cpp runs its GGUF when MLX cannot, and always once MLX has failed on it.
   const twin = type === 'chat' ? deps.mlxChoice?.(named.model) : undefined
   const toMlx =
     twin &&
     deps.lemonade?.recipes?.[twin.mlx] === 'mlx' &&
+    !twin.failed &&
     !named.engine &&
     (named.model === twin.mlx || twin.use === 'mlx')
-  const parsed = toMlx ? { ...named, model: twin.mlx } : named
+  const parsed = toMlx
+    ? { ...named, model: twin.mlx }
+    : twin?.failed && named.model === twin.mlx && !named.engine
+      ? { ...named, model: twin.gguf }
+      : named
   const recipe = deps.lemonade?.recipes?.[parsed.model]
   const found = await machineEngines(deps, recipe)
   // The NPU compiles a chat model for minutes on its first use; meanwhile the GPU answers and says why.
@@ -803,6 +810,8 @@ export async function handleRun(
   await deps.captureRanOn(records, () =>
     preference ? deps.withPreference(modality, preference, run) : run()
   )
+  // Its pair is measured after a reply, not as the request arrives: llama.cpp then has the model loaded.
+  if (twin && !twin.measured && !twin.failed && res.statusCode < 400) deps.mlxReplied?.(twin.gguf)
 }
 
 /** GET /v1/run/videos/{id}/content: a clip a locked Lemonade made for /v1/run. */

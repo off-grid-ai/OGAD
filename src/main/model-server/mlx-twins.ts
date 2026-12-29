@@ -8,6 +8,7 @@ import {
   ggufShape,
   MLX_CHECKS,
   MlxChoices,
+  mlxLmLacks,
   mlxShape,
   type EngineMeasure,
   type InstalledForms,
@@ -29,6 +30,9 @@ function cachedShape(file: string, read: () => ModelShape | null): ModelShape | 
   if (!shapes.has(key)) shapes.set(key, read())
   return shapes.get(key) ?? null
 }
+
+/** Each installed MLX model's folder, by id, as the last read of the installed forms found it. */
+const mlxFolders = new Map<string, string>()
 
 /** The installed chat models in both forms. */
 async function installedForms(): Promise<InstalledForms> {
@@ -62,6 +66,7 @@ async function installedForms(): Promise<InstalledForms> {
     .filter(({ recipe }) => recipe === 'mlx')
     .map(({ id, files }) => {
       const folder = files[0]!.path
+      mlxFolders.set(id, folder)
       return { id, shape: cachedShape(path.join(folder, 'config.json'), () => mlxShape(folder)) }
     })
   return { gguf, mlx }
@@ -149,17 +154,31 @@ let choices: MlxChoices | undefined
 const FORMS_FRESH_MS = 10_000
 let forms: { at: number; read: Promise<InstalledForms> } | undefined
 
-/** Which engine runs this chat model here, when it is installed in both forms. */
+/** What the router asks about a model installed in both forms: which engine runs it, and a reply it had. */
+export interface MlxRouting {
+  mlxChoice: (model: string) => ReturnType<MlxChoices['choice']>
+  mlxReplied: (model: string) => void
+}
+
+/** Which engine runs this chat model here, when it is installed in both forms; `mlxLm` is the installed mlx-lm. */
 export async function mlxChoiceFor(
-  host: () => Promise<LemonadeHost | undefined>
-): Promise<(model: string) => ReturnType<MlxChoices['choice']>> {
+  host: () => Promise<LemonadeHost | undefined>,
+  mlxLm: () => string | undefined
+): Promise<MlxRouting> {
   choices ??= new MlxChoices(
     path.join(app.getPath('userData'), 'mlx-choices.json'),
-    (engine, model) => measureOn(engine, model, host)
+    (engine, model) => measureOn(engine, model, host),
+    (mlx) => {
+      const folder = mlxFolders.get(mlx)
+      return folder ? mlxLmLacks(folder, mlxLm()) : undefined
+    }
   )
   if (!forms || Date.now() - forms.at > FORMS_FRESH_MS)
     forms = { at: Date.now(), read: installedForms() }
   const now = await forms.read
   const known = choices
-  return (model) => known.choice(model, now)
+  return {
+    mlxChoice: (model) => known.choice(model, now),
+    mlxReplied: (model) => known.replied(model, now)
+  }
 }

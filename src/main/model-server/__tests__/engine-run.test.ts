@@ -990,6 +990,34 @@ describe('a chat model installed both as a GGUF and as an MLX folder', () => {
     const { json } = await ask('Qwen3-4B-4bit', {})
     expect(json.ran_on).toMatchObject({ runtime: 'mlx', device: 'metal' })
   })
+
+  it('runs the GGUF, even for a request naming the MLX folder, once MLX has failed on the model', async () => {
+    const failed = (model: string): ReturnType<NonNullable<EngineRunDeps['mlxChoice']>> =>
+      model === 'qwen3-4b' || model === 'Qwen3-4B-4bit'
+        ? {
+            gguf: 'qwen3-4b',
+            mlx: 'Qwen3-4B-4bit',
+            use: 'llamacpp' as const,
+            failed: { reason: 'mlx-lm 0.32.2 has no qwen3', at: 1 }
+          }
+        : undefined
+    const { json, ranModel } = await ask('Qwen3-4B-4bit', { mlxChoice: failed })
+    expect(ranModel).toBe('qwen3-4b')
+    expect(json.ran_on).toMatchObject({ runtime: 'llama.cpp' })
+  })
+
+  it('asks for the pair to be measured after a reply, only while nothing is known of it', async () => {
+    const replied: string[] = []
+    await ask('qwen3-4b', { mlxChoice: choice('llamacpp'), mlxReplied: (m) => replied.push(m) })
+    expect(replied).toEqual(['qwen3-4b'])
+    const measured = (model: string): ReturnType<NonNullable<EngineRunDeps['mlxChoice']>> => {
+      const known = choice('llamacpp')(model)
+      return known && { ...known, measured: { mlx: run, llamacpp: run, at: 1 } }
+    }
+    const run = { right: [true], turnSeconds: 1, replyTokens: 200 }
+    await ask('qwen3-4b', { mlxChoice: measured, mlxReplied: (m) => replied.push(m) })
+    expect(replied).toEqual(['qwen3-4b'])
+  })
 })
 
 describe('our own API leads where it is measured as good', () => {
