@@ -11,7 +11,7 @@
 //   3. catalog entries         (CATALOG)
 // Any change here that drops or reorders a source is a regression.
 
-import { MTP_HEADS } from '@offgrid/models'
+import { MTP_HEADS, videoTinyDecoder } from '@offgrid/models'
 import { modalityForKind, isModelActive, type Modality } from '../active-models'
 
 // Minimal structural shapes so this module needs no runtime imports from
@@ -162,6 +162,16 @@ export function downloadedForCatalog(
     })
 }
 
+/** Whether a download is exactly this family's file set. A video model's tiny decoder may be missing:
+ *  it was downloaded before the list named one, and it is still that model, not a second row. */
+function holdsFamily(names: readonly string[], family: CatalogEntry): boolean {
+  const tiny = videoTinyDecoder(primaryFileName(family) ?? '')
+  return (
+    names.every((name) => family.files.some((file) => file.name === name)) &&
+    family.files.every((file) => file.name === tiny || names.includes(file.name))
+  )
+}
+
 /** The full merged catalog model list, in the exact live order:
  *  imported locals, then installed HF downloads, then the catalog. */
 export function mergeCatalog(opts: {
@@ -178,11 +188,7 @@ export function mergeCatalog(opts: {
       .filter((model) => installed.has(model.id))
       .filter((model) => {
         const family = opts.catalog.find((entry) => entry.id === model.familyId)
-        return (
-          family &&
-          model.files.length === family.files.length &&
-          model.files.every((name) => family.files.some((file) => file.name === name))
-        )
+        return family && holdsFamily(model.files, family)
       })
       .map((model) => model.familyId)
       .filter((id): id is string => Boolean(id))
@@ -200,15 +206,18 @@ export function mergeCatalog(opts: {
 }
 
 /** Whether a single catalog entry counts as installed. mflux entries defer to the
- *  runtime cache (`mfluxCached`); DFlash and MTP are optional repairable companions. */
+ *  runtime cache (`mfluxCached`); DFlash, MTP and a video model's tiny decoder are optional companions,
+ *  so a model downloaded before its list named one stays installed. */
 export function catalogEntryInstalled(
   entry: CatalogEntry,
   present: FilePresent,
   mfluxCached: (id: string) => boolean
 ): boolean {
   if (entry.runtime === 'mflux') return mfluxCached(entry.id)
+  const tiny = videoTinyDecoder(primaryFileName(entry) ?? '')
   const required = entry.files.filter(
-    (file) => !isDflashFileName(file.name) && !isMtpFileName(file.name)
+    (file) =>
+      !isDflashFileName(file.name) && !isMtpFileName(file.name) && file.name !== tiny
   )
   return required.length > 0 && required.every((file) => present(file.name))
 }
@@ -230,11 +239,7 @@ export function installedIds(opts: {
       .filter((model) => installed.has(model.id))
       .filter((model) => {
         const family = opts.catalog.find((entry) => entry.id === model.familyId)
-        return (
-          family &&
-          model.files.length === family.files.length &&
-          model.files.every((name) => family.files.some((file) => file.name === name))
-        )
+        return family && holdsFamily(model.files, family)
       })
       .map((model) => model.familyId)
       .filter((id): id is string => Boolean(id))

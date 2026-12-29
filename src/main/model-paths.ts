@@ -17,6 +17,9 @@ export function resolveModelAsset(name: string, roots = modelReadDirectories()):
   if (name.split(/[\\/]/).some((part) => part === '..')) return null
   for (const root of roots) {
     try {
+      // Most lookups are for models that are not downloaded. realpath checks every part of the path,
+      // which took Windows seconds per screen over the whole catalog, so ask once if it is there first.
+      if (!fs.lstatSync(path.join(root, name), { throwIfNoEntry: false })) continue
       const realRoot = fs.realpathSync(root)
       const file = fs.realpathSync(path.join(realRoot, name))
       const relative = path.relative(realRoot, file)

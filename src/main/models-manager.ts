@@ -753,7 +753,8 @@ function reusableKevBaseDir(modelsDirectory: string): string | null {
   )
 }
 
-function modelFilePath(dir: string, name: string): string {
+/** `roots`: the folders to read, when a caller asks for many files at once (they come from a settings file). */
+function modelFilePath(dir: string, name: string, roots = modelReadDirectories()): string {
   if (path.isAbsolute(name)) return resolveModelReference(name)
   const managed = resolveModelAsset(name, [dir])
   if (managed) return managed
@@ -761,14 +762,16 @@ function modelFilePath(dir: string, name: string): string {
     const reusableBase = reusableKevBaseDir(dir)
     if (reusableBase) return path.join(reusableBase, name.slice(KEV_BASE_PREFIX.length))
   }
-  return resolveModelReference(name, [dir, ...modelReadDirectories()])
+  // `dir` has just been looked in.
+  const elsewhere = roots.filter((root) => root !== path.resolve(dir))
+  return resolveModelAsset(name, elsewhere) ?? path.join(dir, name)
 }
 
 /** Size (bytes) of a file in the models dir; 0 when absent/unreadable. The single
  *  FS probe injected into the pure catalog logic. */
-function fileSizeOf(dir: string, name: string): number {
+function fileSizeOf(dir: string, name: string, roots?: string[]): number {
   try {
-    return fs.statSync(modelFilePath(dir, name)).size
+    return fs.statSync(modelFilePath(dir, name, roots)).size
   } catch {
     return 0
   }
@@ -825,7 +828,8 @@ export async function getCatalog(): Promise<{
   // HF downloads whose files are all present, tagged "Downloaded"; then the
   // catalog) in that exact order - decision in catalog-logic, filesystem probe
   // injected as a closure so it stays pure.
-  const present = (name: string): boolean => fileSizeOf(dir, name) > 0
+  const roots = modelReadDirectories()
+  const present = (name: string): boolean => fileSizeOf(dir, name, roots) > 0
   const downloaded = reconcileDownloadedModelRegistry(dir, CATALOG as unknown as CatalogEntry[])
   const locals = getLocalModels()
   const models = mergeCatalog({
@@ -834,7 +838,7 @@ export async function getCatalog(): Promise<{
     installedDownloadedIds: installedDownloadedIds(dir),
     catalog: CATALOG as unknown as CatalogEntry[],
     present,
-    sizeOf: (name) => fileSizeOf(dir, name)
+    sizeOf: (name) => fileSizeOf(dir, name, roots)
   })
   const servers = getRemoteVisionServerSettings().servers
   const remoteModels = remoteVisionInventoryModels(servers)
@@ -996,13 +1000,14 @@ export async function listInstalled(): Promise<string[]> {
   const CATALOG = await desktopCatalog()
   const { isMfluxModelCached } = await import('./mflux')
   const dir = llm.getModelsDir()
+  const roots = modelReadDirectories()
   const downloaded = reconcileDownloadedModelRegistry(dir, CATALOG as unknown as CatalogEntry[])
   const localInstalled = installedIds({
     locals: getLocalModels(),
     installedDownloadedIds: installedDownloadedIds(dir),
     downloaded,
     catalog: CATALOG as unknown as CatalogEntry[],
-    present: (name) => fileSizeOf(dir, name) > 0,
+    present: (name) => fileSizeOf(dir, name, roots) > 0,
     mfluxCached: (id) => isMfluxModelCached(id)
   })
   const remoteInstalled = remoteVisionInventoryModels(getRemoteVisionServerSettings().servers).map(
@@ -1150,6 +1155,38 @@ export async function downloadModel(
   } catch (error) {
     return { success: false, error: error instanceof Error ? error.message : String(error) }
   }
+}
+
+/** The most a clip waits for its tiny decoder (23 MB); past it, the full VAE decodes as before. */
+const TINY_DECODER_WAIT_MS = 60_000
+/** Asked for once per run of the app, so a bad connection never holds up every clip. */
+const tinyDecodersAsked = new Set<string>()
+
+/**
+ * Brings the tiny decoder of a listed video model that was downloaded before its list named one. The
+ * full VAE takes LingBot about an hour on an M5 Pro where the tiny one takes seconds, so a clip fetches
+ * it first. With no connection, or once `signal` stops the clip, it returns at once and nothing changes.
+ */
+export async function fetchTinyVideoDecoder(weight: string, signal: AbortSignal): Promise<void> {
+  const { videoTinyDecoder } = await import('@offgrid/models')
+  const name = path.basename(weight)
+  const tiny = videoTinyDecoder(name)
+  const dir = path.dirname(weight)
+  if (!tiny || path.resolve(dir) !== path.resolve(llm.getModelsDir())) return
+  if (fileSizeOf(dir, tiny) > 0 || tinyDecodersAsked.has(tiny) || signal.aborted) return
+  const entry = (await desktopCatalog()).find(
+    (model) =>
+      model.files.some((file) => file.name === tiny) &&
+      primaryFileName(model as unknown as CatalogEntry) === name
+  )
+  if (!entry) return
+  const { net } = await import('electron')
+  if (!net.isOnline()) return
+  tinyDecodersAsked.add(tiny)
+  await Promise.race([
+    downloadModel(entry.id),
+    waitUnlessAborted(TINY_DECODER_WAIT_MS, signal).catch(() => undefined)
+  ])
 }
 
 async function downloadModelInner(
@@ -2447,14 +2484,15 @@ export function getLocalModels(dir = llm.getModelsDir()): LocalModel[] {
     /* no imported models */
   }
   if (dir !== llm.getModelsDir()) return managed
+  const roots = modelReadDirectories()
   const known = new Set([
-    ...managed.map((model) => resolveModelReference(model.primary)),
+    ...managed.map((model) => resolveModelReference(model.primary, roots)),
     ...readDownloaded(dir).flatMap((model) =>
-      model.files.map((name) => resolveModelReference(name))
+      model.files.map((name) => resolveModelReference(name, roots))
     ),
     ...[...desktopEntries(), ...baseCatalog()].flatMap((model) =>
       model.files.flatMap((file) =>
-        modelReadDirectories().flatMap((root) => {
+        roots.flatMap((root) => {
           const asset = resolveModelAsset(file.name, [root])
           return asset ? [asset] : []
         })
@@ -2809,7 +2847,8 @@ export async function getStorageInfo(): Promise<StorageInfo> {
   const modals = getAllActiveModals()
   const locals = getLocalModels()
   const installed = (await listInstalled()).filter((id) => !parseRemoteVisionModelId(id))
-  const sizeOf = (name: string): number => fileSizeOf(dir, name)
+  const roots = modelReadDirectories()
+  const sizeOf = (name: string): number => fileSizeOf(dir, name, roots)
   const downloaded = reconciledDownloaded
   const catalogIds = new Set(catalog.map((m) => m.id))
   const catalogById = (id: string): CatalogEntry | undefined => catalog.find((m) => m.id === id)

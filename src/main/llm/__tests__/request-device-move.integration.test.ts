@@ -2,7 +2,7 @@
  * A /v1/run request plans a device; the chat server already running on another one starts again there.
  * On the Lunar Lake laptop an NPU request loaded chat on the NPU and the next request without a device
  * (planned on the Arc GPU) kept running on the NPU. Here the same move runs on this machine's ladder
- * (Vulkan, then CPU): the llama-server executable is the only fake (harness/fake-llama-engine); the
+ * (its GPU, then CPU): the llama-server executable is the only fake (harness/fake-llama-engine); the
  * engine ladder, spawn, health polling, restart and the request's own preference are the production code.
  */
 import fs from 'node:fs'
@@ -17,6 +17,8 @@ import {
   type FakeLlamaEngine
 } from '../../__tests__/harness/fake-llama-engine'
 
+/** The GPU this machine's `llama` engine runs on. */
+const GPU = process.platform === 'darwin' ? 'metal' : 'vulkan'
 const LAUNCH = { timeout: 10_000 }
 const PROFILE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-device-move-'))
 const previousDataDir = process.env.OFFGRID_DATA_DIR
@@ -72,7 +74,7 @@ describe('a request that plans another device', () => {
     expect(await withRequestBackendPreference('llm', 'cpu', () => service.offRequestedBackend())).toBe(false)
 
     // The next request plans the GPU: the server is on another device, so it starts again there.
-    const moved = await withRequestBackendPreference('llm', 'vulkan', async () => {
+    const moved = await withRequestBackendPreference('llm', GPU, async () => {
       const move = await service.offRequestedBackend()
       if (move) await service.restart()
       return move
@@ -80,7 +82,7 @@ describe('a request that plans another device', () => {
     expect(moved).toBe(true)
     expect(engine.launches().map(({ folder }) => folder)).toEqual(['llama-cpu', 'llama'])
     expect(processAlive(engine.launches()[0]!.pid)).toBe(false)
-    expect(service.gpuBackend()).toBe('vulkan')
-    expect(await withRequestBackendPreference('llm', 'vulkan', () => service.offRequestedBackend())).toBe(false)
+    expect(service.gpuBackend()).toBe(GPU)
+    expect(await withRequestBackendPreference('llm', GPU, () => service.offRequestedBackend())).toBe(false)
   })
 })
