@@ -188,9 +188,7 @@ export function mergeCatalog(opts: {
       .filter((model) => installed.has(model.id))
       .filter((model) => {
         const family = opts.catalog.find((entry) => entry.id === model.familyId)
-        return (
-          family && holdsFamily(model.files, family)
-        )
+        return family && holdsFamily(model.files, family)
       })
       .map((model) => model.familyId)
       .filter((id): id is string => Boolean(id))
@@ -241,9 +239,7 @@ export function installedIds(opts: {
       .filter((model) => installed.has(model.id))
       .filter((model) => {
         const family = opts.catalog.find((entry) => entry.id === model.familyId)
-        return (
-          family && holdsFamily(model.files, family)
-        )
+        return family && holdsFamily(model.files, family)
       })
       .map((model) => model.familyId)
       .filter((id): id is string => Boolean(id))
