@@ -147,6 +147,15 @@ describe('models our core has no form of', () => {
   })
 })
 
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
 describe('starting Lemonade', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lemonade-'))
   let running: LemonadeProcess | undefined
@@ -224,6 +233,46 @@ describe('starting Lemonade', () => {
         else process.env.OFFGRID_BIN_DIR = before
       }
       expect(fs.readFileSync(seen, 'utf8').trim()).toBe(path.join(appBin, 'ffmpeg'))
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'is down, and starts again, once a signal kills lemond',
+    async () => {
+      const build = path.join(dir, 'killed-build')
+      fs.mkdirSync(build, { recursive: true })
+      const pidFile = path.join(build, 'pid')
+      const server = path.join(build, 'server.cjs')
+      fs.writeFileSync(
+        server,
+        `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))
+const port = Number(process.argv[process.argv.indexOf('--port') + 1])
+require('http').createServer((_, res) => res.end('{}')).listen(port, '127.0.0.1')`
+      )
+      fs.writeFileSync(
+        path.join(build, 'lemond'),
+        `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(server)} "$@"\n`,
+        { mode: 0o755 }
+      )
+      fs.writeFileSync(path.join(build, 'engine.json'), JSON.stringify({ backend: 'cpu' }))
+      running = new LemonadeProcess(
+        () => engineFolder(build),
+        async () => [],
+        () => path.join(build, 'work')
+      )
+      const first = await running.ensure()
+      expect(first).toBeDefined()
+      expect(running.running).toBe(true)
+
+      const pid = Number(fs.readFileSync(pidFile, 'utf8'))
+      process.kill(pid, 'SIGKILL')
+      while (isAlive(pid)) await new Promise((resolve) => setTimeout(resolve, 20))
+      await new Promise((resolve) => setTimeout(resolve, 50)) // the child's exit event
+
+      expect(running.running).toBe(false)
+      const again = await running.ensure()
+      expect(again).toBeDefined()
+      expect(Number(fs.readFileSync(pidFile, 'utf8'))).not.toBe(pid)
     }
   )
 

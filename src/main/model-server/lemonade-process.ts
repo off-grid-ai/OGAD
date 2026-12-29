@@ -368,6 +368,11 @@ export interface EngineApiDown {
 }
 
 /** Lemonade as the app's own child: started on first use, locked with a key only the app holds. */
+/** A process killed by a signal keeps exitCode null and sets signalCode instead: both mean it is gone. */
+function alive(child: ChildProcess | null | undefined): child is ChildProcess {
+  return !!child && child.exitCode === null && child.signalCode === null
+}
+
 export class LemonadeProcess {
   private child: ChildProcess | null = null
   private host: LemonadeHost | null = null
@@ -395,7 +400,7 @@ export class LemonadeProcess {
 
   /** Whether it is up now, so asking it costs no wait for a start. */
   get running(): boolean {
-    return this.host !== null && this.child?.exitCode === null
+    return this.host !== null && alive(this.child)
   }
 
   /** The chip its engines run on here: what they were built for until it has started. */
@@ -502,7 +507,7 @@ export class LemonadeProcess {
       this.wanted = Object.entries(modelRecipes(models))
         .filter(([, recipe]) => lemonadeRecipeLeads(recipe))
         .map(([id]) => id)
-      if (this.host && this.child?.exitCode === null) {
+      if (this.host && alive(this.child)) {
         // Lemonade reads its model list at start. A job in progress is never cut for a new model.
         if (models === this.models || (await this.busy())) return this.host
       }
@@ -515,7 +520,7 @@ export class LemonadeProcess {
     const child = this.child
     this.child = null
     this.host = null
-    if (!child || child.exitCode !== null || child.signalCode !== null) return
+    if (!alive(child)) return
     const gone = new Promise((resolve) => child.once('exit', resolve))
     // lemond stops its engines on SIGTERM.
     child.kill('SIGTERM')
@@ -570,7 +575,7 @@ export class LemonadeProcess {
       ours: mainFiles(models),
       recipes: modelRecipes(models)
     }
-    for (let i = 0; i < READY_TRIES && !spawned.failed && child.exitCode === null; i++) {
+    for (let i = 0; i < READY_TRIES && !spawned.failed && alive(child); i++) {
       if (await this.health(host)) {
         this.host = host
         this.found = chip
