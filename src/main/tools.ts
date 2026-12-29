@@ -665,13 +665,17 @@ export async function runTool(
   available: readonly string[] | 'unrestricted'
 ): Promise<ToolResult> {
   try {
-    // A chat runs only the tools switched on for it, whatever name the model writes.
-    if (available !== 'unrestricted') {
+    const ext = exts.find((e) => e.canHandle(name))
+    // A chat runs only the tools switched on for it, whatever name the model writes. Every
+    // registered extension counts, switched on or off (a connector with Connectors off is still a
+    // real tool, refused here); a name no tool has gets the unknown-tool answer below.
+    const known =
+      ext || TOOLS.some((t) => t.name === name) || getToolExtensions().some((e) => e.canHandle(name))
+    if (available !== 'unrestricted' && known) {
       const offered = offeredToolDecision(name, available)
       if (offered.action === 'refuse') return { text: offered.message, status: 'failed' }
     }
     const origin = toolOriginOf(ctx)
-    const ext = exts.find((e) => e.canHandle(name))
     if (!isToolAllowedForOrigin(name, origin.origin, { ...origin, extension: ext })) {
       return {
         text: toolOriginRefusal(name),
@@ -1675,8 +1679,7 @@ export async function toolChat(
         // Allowed: every tool switched on for the chat, and anything offered this round (such as the
         // tools for attached documents, added after the switched-on list was made).
         const rawResult = await runTool(c.name, c.args, toolContext, exts, [
-          ...switchedOn,
-          ...roundToolNames
+          ...new Set([...switchedOn, ...roundToolNames])
         ])
         const resultBudget = toolResultCharBudget({
           contextLength: ctx,

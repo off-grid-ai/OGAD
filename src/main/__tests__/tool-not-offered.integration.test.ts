@@ -133,12 +133,23 @@ describe('a tool call the model makes for a tool this chat does not offer', () =
     expect(off.toolsOffered).toContain('calculator')
     expect(off.toolsOffered).not.toContain('mail_send')
     expect(off.toolCalls[0]).toMatchObject({ name: 'mail_send', status: 'failed' })
+    // A switched-off connector is a real tool: refused as not available, never "no tool named".
+    expect(off.toolCalls[0]?.result).toMatch(/not available in this chat/)
     expect(sent).toEqual([])
 
     replies.push(call('mail_send', { to: 'someone@example.com', body: 'hello' }))
     const on = await toolChat(ask, [], { imageAvailable: false, connectors: true })
     expect(on.toolsOffered).toContain('mail_send')
     expect(sent).toEqual([{ to: 'someone@example.com', body: 'hello' }])
+  })
+
+  it('answers a tool name no tool has with the real tool names, listed once', async () => {
+    replies.push(call('teleport', { to: 'Athens' }))
+    const result = await toolChat('What is 6*7? Use the calculator.', [], { imageAvailable: false })
+    expect(result.toolCalls[0]).toMatchObject({ name: 'teleport', status: 'failed' })
+    const text = result.toolCalls[0]?.result ?? ''
+    expect(text).toMatch(/no tool named "teleport"\. Available tools: .*calculator/)
+    expect(text.match(/\bcalculator\b/g)).toHaveLength(1)
   })
 
   it('runTool runs only what its caller allows, and a caller must say so', async () => {
