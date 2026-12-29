@@ -44,7 +44,16 @@ async function installedForms(): Promise<InstalledForms> {
       {
         id: model.id,
         shape: cachedShape(main.path, () =>
-          ggufShape(readGgufHeaderValues(main.path, fs), main.name)
+          // Its own name, its file's, its catalog name and repo: any may be the one its MLX copy shares.
+          ggufShape(
+            readGgufHeaderValues(main.path, fs),
+            main.name,
+            model.name,
+            model.id
+              .replace(/^local:/, '')
+              .split('/')
+              .pop()
+          )
         )
       }
     ]

@@ -15,6 +15,11 @@ export interface ModelShape {
   heads: number
   /** The model's own name: the MLX folder's, or the GGUF's general.name (its file name when it has none). */
   name?: string
+  /**
+   * Other names a GGUF goes by: its file name, its catalog name. Many files' general.name says nothing of the
+   * model ("Dense F32", "Checkpoint_0002500"), so any one of them may match the MLX folder's name.
+   */
+  aliases?: readonly string[]
 }
 
 /** A model saved by MLX: its config.json (a model that also sees keeps the text part under text_config). */
@@ -50,7 +55,7 @@ export function mlxShape(folder: string): ModelShape | null {
  */
 export function ggufShape(
   values: ReadonlyMap<string, unknown>,
-  fileName?: string
+  ...otherNames: (string | undefined)[]
 ): ModelShape | null {
   const arch = values.get('general.architecture')
   if (typeof arch !== 'string') return null
@@ -61,49 +66,66 @@ export function ggufShape(
     heads: values.get(`${arch}.attention.head_count`)
   }
   const named = values.get('general.name')
-  const name = typeof named === 'string' && named.trim() ? named : fileName
+  const [name, ...aliases] = [
+    ...new Set([typeof named === 'string' ? named.trim() : '', ...otherNames].filter(Boolean))
+  ] as string[]
   return Object.values(shape).every((value) => typeof value === 'number')
-    ? { ...(shape as ModelShape), ...(name ? { name } : {}) }
+    ? {
+        ...(shape as ModelShape),
+        ...(name ? { name } : {}),
+        ...(aliases.length ? { aliases } : {})
+      }
     : null
 }
 
 /** Words in a model's name that say how it was saved, not which model it is: quantisation and format. */
 const FORMAT_WORD =
-  /^(q\d+|iq\d+|\d+bit|bf16|f16|f32|fp16|fp8|int\d|mlx|gguf|awq|gptq|dwq|ud|k|m|s|l|xs|xxs|xl|0|1)$/
+  /^(q\d+|iq\d+|\d+bit|bf16|f16|f32|fp16|fp8|int\d|mlx|gguf|awq|gptq|dwq|ud|k|m|s|l|xs|xxs|xl|0|1|optiq|msq|mxfp\d+|nvfp\d+|oq\d+e?)$/
 /**
  * The chat-tuned release a name may or may not spell out: a GGUF's own name says "Qwen3 1.7B Instruct" where
- * its MLX copy is "Qwen3-1.7B-8bit". Not a different model, so it is left out too; a fine-tune's own word
- * ("abliterated") still keeps the names apart.
+ * its MLX copy is "Qwen3-1.7B-8bit". The MLX name may leave it out; it may not add one the GGUF lacks, since a
+ * base GGUF named without "Base" ("Qwen2.5 7B") is not the Instruct model.
  */
 const RELEASE_WORD = /^(instruct|it|chat)$/
 
-/** A name's words without how it was saved: "Qwen3 4B" and "Qwen3-4B-4bit" are both {4b, qwen3}. */
-function nameWords(name: string): string {
-  return (
-    [
-      ...new Set(
-        name
-          .toLowerCase()
-          .replace(/\.gguf$/, '')
-          .split(/[^a-z0-9]+/)
-          .filter((word) => word && !FORMAT_WORD.test(word) && !RELEASE_WORD.test(word))
-      )
-    ]
-      // A fixed locale: the key must sort the same on every machine. The words are [a-z0-9] only.
-      .sort((a, b) => a.localeCompare(b, 'en'))
-      .join(' ')
-  )
+/** A name's words, without how it was saved, sorted the same on every machine; release words come apart. */
+function nameWords(name: string): { model: string; release: string[] } {
+  const words = [
+    ...new Set(
+      name
+        .toLowerCase()
+        .replace(/\.gguf$/, '')
+        .replace(/\d+\.\d+bit/g, '') // "4.4bit": a quantisation, not a version
+        .split(/[^a-z0-9]+/)
+        .filter((word) => word && !FORMAT_WORD.test(word))
+    )
+  ]
+    // A fixed locale: the key must sort the same on every machine. The words are [a-z0-9] only.
+    .sort((a, b) => a.localeCompare(b, 'en'))
+  return {
+    model: words.filter((word) => !RELEASE_WORD.test(word)).join(' '),
+    release: words.filter((word) => RELEASE_WORD.test(word))
+  }
 }
 
-/** The same model: every size alike, and the same name once how each was saved is left out. A name not read pairs nothing. */
-export const sameShape = (a: ModelShape, b: ModelShape): boolean =>
-  a.layers === b.layers &&
-  a.hidden === b.hidden &&
-  a.ffn === b.ffn &&
-  a.heads === b.heads &&
-  !!a.name &&
-  !!b.name &&
-  nameWords(a.name) === nameWords(b.name)
+/** One GGUF name and the MLX folder's name are the same model. */
+function sameName(ggufName: string, mlxName: string): boolean {
+  const gguf = nameWords(ggufName)
+  const mlx = nameWords(mlxName)
+  return gguf.model === mlx.model && mlx.release.every((word) => gguf.release.includes(word))
+}
+
+/**
+ * The same model as a GGUF and an MLX folder: every size alike, and one of the GGUF's names the same as the
+ * folder's once how each was saved is left out. A name not read pairs nothing.
+ */
+export const sameModel = (gguf: ModelShape, mlx: ModelShape): boolean =>
+  gguf.layers === mlx.layers &&
+  gguf.hidden === mlx.hidden &&
+  gguf.ffn === mlx.ffn &&
+  gguf.heads === mlx.heads &&
+  !!mlx.name &&
+  [gguf.name, ...(gguf.aliases ?? [])].some((name) => !!name && sameName(name, mlx.name!))
 
 /** Questions with one right answer each: both engines must get the same ones right. */
 export const MLX_CHECKS: readonly { question: string; answer: RegExp }[] = [
@@ -156,8 +178,8 @@ export function twinOf(
   const shape = (mlx ?? gguf)?.shape
   if (!shape) return undefined
   const other = mlx
-    ? forms.gguf.find((entry) => entry.shape && sameShape(entry.shape, shape))
-    : forms.mlx.find((entry) => entry.shape && sameShape(entry.shape, shape))
+    ? forms.gguf.find((entry) => entry.shape && sameModel(entry.shape, shape))
+    : forms.mlx.find((entry) => entry.shape && sameModel(shape, entry.shape))
   if (!other) return undefined
   return mlx ? { gguf: other.id, mlx: mlx.id } : { gguf: gguf!.id, mlx: other.id }
 }
