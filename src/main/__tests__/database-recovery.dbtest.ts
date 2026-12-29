@@ -13,8 +13,22 @@ const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-db-recovery-'))
 
 // The OS keychain: a key is stored as its own bytes, so a test can write a wrong one, or lock it.
 const keychain = vi.hoisted(() => ({ locked: false }))
+// What the app asked Electron to do: exit codes, and the dialogs it showed (none answered here).
+const shown = vi.hoisted(() => ({ exits: [] as number[], dialogs: [] as string[] }))
 vi.mock('electron', () => ({
-  app: { getPath: () => TMP_DIR, isPackaged: false, getAppPath: () => process.cwd() },
+  app: {
+    getPath: () => TMP_DIR,
+    isPackaged: false,
+    getAppPath: () => process.cwd(),
+    exit: (code: number) => shown.exits.push(code)
+  },
+  dialog: {
+    showMessageBox: (...args: unknown[]) => {
+      const options = args[args.length - 1] as { title?: string }
+      shown.dialogs.push(options.title ?? '')
+      return new Promise(() => {})
+    }
+  },
   safeStorage: {
     isEncryptionAvailable: () => true,
     encryptString: (s: string) => Buffer.from(s),
@@ -34,7 +48,12 @@ import {
   setAsideOpens,
   startFreshKeepingLocked
 } from '../database'
-import { pendingRecovery, restoreSetAside } from '../database-recovery'
+import { freshStartFolders, pendingRecovery, restoreSetAside } from '../database-recovery'
+import {
+  LOCKED_HEADLESS_EXIT,
+  databaseUnlockWaitDone,
+  waitForDatabaseUnlock
+} from '../database-recovery-dialog'
 import { configureRuntime } from '../runtime-env'
 
 configureRuntime({ dataDir: TMP_DIR })
@@ -59,6 +78,8 @@ function setAsideFolders(): string[] {
 
 beforeEach(() => {
   keychain.locked = false
+  shown.exits.length = 0
+  shown.dialogs.length = 0
   closeDB()
   for (const name of fs.readdirSync(TMP_DIR))
     fs.rmSync(path.join(TMP_DIR, name), { recursive: true, force: true })
@@ -168,5 +189,57 @@ describe('starting fresh while the key is locked', () => {
     closeDB()
     restoreSetAside(DB_PATH, recovery)
     expect(getDB().prepare('SELECT note FROM test_kept').get()).toEqual({ note: 'my old note' })
+  })
+})
+
+describe('waiting for the key at startup', () => {
+  it('a server-only run with a locked key exits with a log, shows no dialog, and changes nothing', async () => {
+    encryptedDb(RIGHT_KEY)
+    const bytes = fs.readFileSync(DB_PATH)
+    keychain.locked = true
+
+    void waitForDatabaseUnlock({ headless: true })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+
+    expect(shown.exits).toEqual([LOCKED_HEADLESS_EXIT])
+    expect(shown.dialogs).toEqual([])
+    expect(fs.readFileSync(DB_PATH)).toEqual(bytes)
+    expect(databaseUnlockWaitDone()).toBe(false)
+  })
+
+  it('a window may open only once the wait has ended', async () => {
+    encryptedDb(RIGHT_KEY)
+    keychain.locked = true
+    void waitForDatabaseUnlock()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    // The unlock dialog is up: a second launch now must not open a window (it would open the database).
+    expect(shown.dialogs).toEqual(["Can't unlock your data yet"])
+    expect(databaseUnlockWaitDone()).toBe(false)
+
+    keychain.locked = false
+    await waitForDatabaseUnlock()
+    expect(databaseUnlockWaitDone()).toBe(true)
+  })
+})
+
+describe('every fresh start is kept and named', () => {
+  it('lists each fresh start a Restore moved aside, newest first', () => {
+    encryptedDb(RIGHT_KEY)
+    fs.writeFileSync(KEY_PATH, 'b'.repeat(64))
+    getDB() // sets the database aside
+    let recovery = pendingRecovery(DB_PATH)!
+    fs.writeFileSync(path.join(recovery.folder, '.dbkey'), RIGHT_KEY)
+    closeDB()
+    const first = restoreSetAside(DB_PATH, recovery)
+
+    fs.writeFileSync(KEY_PATH, 'c'.repeat(64))
+    getDB()
+    recovery = pendingRecovery(DB_PATH)!
+    fs.writeFileSync(path.join(recovery.folder, '.dbkey'), RIGHT_KEY)
+    closeDB()
+    const second = restoreSetAside(DB_PATH, recovery)
+
+    expect(first).not.toBe(second)
+    expect(freshStartFolders(DB_PATH)).toEqual([second, first].sort().reverse())
   })
 })

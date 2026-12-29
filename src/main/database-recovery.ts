@@ -94,6 +94,25 @@ export function pendingRecovery(dbPath: string): DatabaseRecovery | null {
   }
 }
 
+/**
+ * Every fresh start a Restore moved aside (set-aside/fresh-start-*), newest first. Each holds what
+ * was written while the old data was away; none is ever deleted, so the person is shown them all.
+ */
+export function freshStartFolders(dbPath: string): string[] {
+  const root = setAsideRoot(dbPath)
+  try {
+    return fs
+      .readdirSync(root)
+      .filter((name) => name.startsWith('fresh-start-'))
+      .filter((name) => fs.statSync(path.join(root, name)).isDirectory())
+      .sort()
+      .reverse()
+      .map((name) => path.join(root, name))
+  } catch {
+    return []
+  }
+}
+
 /** The user has seen it; the old data stays where it is. */
 export function acknowledgeRecovery(dbPath: string): void {
   fs.rmSync(path.join(setAsideRoot(dbPath), RECORD), { force: true })

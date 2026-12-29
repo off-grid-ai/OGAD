@@ -10,9 +10,21 @@ import {
   setAsideOpens,
   startFreshKeepingLocked
 } from './database'
-import { acknowledgeRecovery, pendingRecovery, restoreSetAside } from './database-recovery'
+import {
+  acknowledgeRecovery,
+  freshStartFolders,
+  pendingRecovery,
+  restoreSetAside
+} from './database-recovery'
 
 const CONTINUE = 0
+
+/** The fresh starts earlier Restores kept aside, named so none is forgotten. */
+function earlierFreshStarts(dbPath: string): string {
+  const folders = freshStartFolders(dbPath)
+  if (!folders.length) return ''
+  return `What you wrote during earlier fresh starts is kept too, in:\n${folders.join('\n')}\n\n`
+}
 const SHOW = 1
 const RESTORE = 2
 
@@ -26,6 +38,7 @@ export async function showDatabaseRecovery(win: BrowserWindow): Promise<void> {
     message: "Off Grid AI couldn't open your saved data, so it started fresh.",
     detail:
       `Nothing was deleted. Your old chats, notes and settings are kept in:\n${recovery.folder}\n\n` +
+      earlierFreshStarts(dbPath) +
       'This can happen if your disk filled up while the app was running, or if your system keychain ' +
       'changed. Restore puts the old data back and restarts the app. If it still won’t open, you’ll see ' +
       'this message again and nothing is lost.',
@@ -72,7 +85,29 @@ const CONFIRM_FRESH = 0
  * comes back, the person can start fresh: after they confirm, the locked data moves aside whole (never
  * deleted or overwritten) and the recovery notice tells them where it is and offers to put it back.
  */
-export async function waitForDatabaseUnlock(): Promise<void> {
+let unlockWaitDone = false
+
+/**
+ * False while startup is still waiting for the database's key. Until then nothing may open a window
+ * (a window opens the database); startup opens the window itself once the wait ends.
+ */
+export function databaseUnlockWaitDone(): boolean {
+  return unlockWaitDone
+}
+
+/** Exit code for a server-only run that can't unlock its data: EX_CONFIG (78), so a supervisor can tell. */
+export const LOCKED_HEADLESS_EXIT = 78
+
+export async function waitForDatabaseUnlock(options: { headless?: boolean } = {}): Promise<void> {
+  // A server-only run has no one to answer a dialog: it says why and exits, the data untouched.
+  if (options.headless && !canUnlockDatabase()) {
+    console.error(
+      "[db] the saved data's key can't be unlocked (the system keychain did not hand it over); " +
+        'the server is not starting. Unlock the keychain or sign in, then start it again. Nothing was changed.'
+    )
+    app.exit(LOCKED_HEADLESS_EXIT)
+    return new Promise(() => {})
+  }
   while (!canUnlockDatabase()) {
     const { response } = await dialog.showMessageBox({
       type: 'warning',
@@ -106,4 +141,5 @@ export async function waitForDatabaseUnlock(): Promise<void> {
     app.exit(0)
     return new Promise(() => {})
   }
+  unlockWaitDone = true
 }

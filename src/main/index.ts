@@ -107,6 +107,7 @@ import { registerCoreAnalyticsSources } from './analytics-sources'
 import { nativeSteps } from './native-step-guard'
 import { startLocalCrashEvidence } from './bootstrap/crash-evidence'
 import { withUtm } from '../shared/utm'
+import { databaseUnlockWaitDone } from './database-recovery-dialog'
 
 // Before anything logs: a broken stdout/stderr pipe (parent/e2e-harness exited, closed pipe)
 // must never crash main via an uncaught EPIPE. See stream-guards.ts.
@@ -339,7 +340,9 @@ if (!isolatedEvidenceInstance && !app.requestSingleInstanceLock()) {
   const focusExistingWindow = (): void => {
     const win = getMainWindow()
     if (!win) {
-      if (app.isReady()) void createWindow()
+      // A second launch during the unlock wait must not open the database before its key is back:
+      // startup opens the window itself once the wait ends.
+      if (app.isReady() && databaseUnlockWaitDone()) void createWindow()
       return
     }
     if (win.isMinimized()) win.restore()
@@ -436,7 +439,11 @@ async function applyHeadlessSpeedSettings(): Promise<void> {
 
 app.whenReady().then(async () => {
   // A locked keychain must never look like an empty app: wait for the key before anything opens the DB.
-  await (await import('./database-recovery-dialog')).waitForDatabaseUnlock()
+  await (
+    await import('./database-recovery-dialog')
+  ).waitForDatabaseUnlock({
+    headless: process.argv.includes('--server-only') || process.env.OFFGRID_SERVER_ONLY === '1'
+  })
   // Engines a crashed or force-quit run left behind still hold GPU memory (a stale 35B chat
   // engine is 30+ GB); reclaim them before this run starts its own.
   try {
