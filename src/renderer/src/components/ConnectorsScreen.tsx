@@ -38,6 +38,7 @@ import rightSuiteLogo from '@/assets/logos/right-suite.svg'
 import alfredLogo from '@/assets/logos/alfred.png'
 import { ConnectorAbout, ConnectorAboutPanel } from './ConnectorAbout'
 import { getSlot, SLOTS } from '@/bootstrap/slotRegistry'
+import { useRendererEntitlement } from '@/bootstrap/useRendererEntitlement'
 import { QuickConnections } from './QuickConnections'
 import { QUICK_CONNECTION_IDS } from './quickConnectionCatalog'
 import { CONNECTIONS_CHANGED_EVENT } from './useQuickConnection'
@@ -423,6 +424,8 @@ export function ConnectorsScreen(): ReactElement {
   const [syncMsg, setSyncMsg] = useState<string>('')
   const [detailId, setDetailId] = useState<number | null>(null)
   const [tab, setTab] = useState<'all' | 'connected' | 'disconnected'>('all')
+  // Syncing a connector into memory, and the list of what was synced, are answered by Pro only.
+  const { isPro } = useRendererEntitlement()
   const [syncedItems, setSyncedItems] = useState<
     { id: number; summary: string; ts: string; url: string | null }[]
   >([])
@@ -817,7 +820,7 @@ export function ConnectorsScreen(): ReactElement {
   }
   const openDetail = async (c: Connector): Promise<void> => {
     setDetailId(c.id)
-    setSyncedItems((await api.mcpItems?.(c.name)) ?? [])
+    if (isPro) setSyncedItems((await api.mcpItems?.(c.name)) ?? [])
   }
   const fmtAgo = (ms: number | null): string => {
     if (!ms) return 'never'
@@ -1154,7 +1157,7 @@ export function ConnectorsScreen(): ReactElement {
                     Read live when you ask. Nothing from this account is saved to memory.
                   </p>
                 )}
-                {!dNotReady && detail.status === 'ok' && !detail.liveOnly && (
+                {isPro && !dNotReady && detail.status === 'ok' && !detail.liveOnly && (
                   <div className="flex items-center gap-2">
                     <IconTip label="Sync recent">
                       <Button
@@ -1182,36 +1185,38 @@ export function ConnectorsScreen(): ReactElement {
 
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                   {/* Synced data — the meat (wide) */}
-                  <section className="lg:col-span-2">
-                    <h3 className="mb-2 text-[11px] uppercase tracking-wide text-neutral-500">
-                      Synced data · {(detail.synced_count ?? 0).toLocaleString()} items
-                    </h3>
-                    {syncedItems.length === 0 ? (
-                      <p className="text-xs text-neutral-600">
-                        Nothing yet. Sync, or pull something specific.
-                      </p>
-                    ) : (
-                      <div className="space-y-1">
-                        {syncedItems.map((it) => (
-                          <div key={it.id} className="flex items-start gap-2 text-xs">
-                            <span className="shrink-0 text-neutral-600">{it.ts.slice(5, 16)}</span>
-                            {it.url ? (
-                              <a
-                                href={it.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-green-500 hover:underline"
-                              >
-                                {it.summary} ↗
-                              </a>
-                            ) : (
-                              <span className="text-neutral-300">{it.summary}</span>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </section>
+                  {isPro && (
+                    <section className="lg:col-span-2">
+                      <h3 className="mb-2 text-[11px] uppercase tracking-wide text-neutral-500">
+                        Synced data · {(detail.synced_count ?? 0).toLocaleString()} items
+                      </h3>
+                      {syncedItems.length === 0 ? (
+                        <p className="text-xs text-neutral-600">
+                          Nothing yet. Sync, or pull something specific.
+                        </p>
+                      ) : (
+                        <div className="space-y-1">
+                          {syncedItems.map((it) => (
+                            <div key={it.id} className="flex items-start gap-2 text-xs">
+                              <span className="shrink-0 text-neutral-600">{it.ts.slice(5, 16)}</span>
+                              {it.url ? (
+                                <a
+                                  href={it.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-green-500 hover:underline"
+                                >
+                                  {it.summary} ↗
+                                </a>
+                              ) : (
+                                <span className="text-neutral-300">{it.summary}</span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                  )}
 
                   {/* Tools (narrow side column) */}
                   {dtools.length > 0 && (
