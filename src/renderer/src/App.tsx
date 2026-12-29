@@ -1884,7 +1884,14 @@ function App(): React.JSX.Element | null {
       .catch(() => false)
       .then((hasData) => {
         if (!current) return
-        if (hasData === true) localStorage.setItem('onboarding_completed', 'true')
+        if (hasData === true) {
+          // Storage that cannot be written still lets the person in; main is asked again next time.
+          try {
+            localStorage.setItem('onboarding_completed', 'true')
+          } catch (error) {
+            console.warn('[onboarding] could not save the onboarded flag', error)
+          }
+        }
         setOnboarded(hasData === true)
       })
     return () => {

@@ -52,6 +52,16 @@ describe('<App/> onboarding gate', () => {
     expect(storage.getItem('onboarding_completed')).toBe('true')
   }, 30_000)
 
+  it('opens the app for that person even when browser storage refuses the write', async () => {
+    const storage = installAppStorage()
+    storage.setItem = () => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+    }
+    installAppBoundary({ isPro: false, hasUserData: async () => true })
+    renderApp()
+    await waitFor(() => expect(document.querySelector('[data-route-host]')).not.toBeNull())
+  }, 30_000)
+
   it('shows onboarding to a new person', async () => {
     const storage = installAppStorage()
     installAppBoundary({ isPro: false, hasUserData: async () => false })
