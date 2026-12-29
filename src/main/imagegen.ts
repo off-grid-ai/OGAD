@@ -1,3 +1,4 @@
+import { GenerationFailure } from './generation-failure'
 import { nativeBinaryInstalled } from './backend-facts'
 import { recordManagedStorageFile } from './managed-storage-files'
 import { withStorageDownload } from './model-storage-guard'
@@ -701,7 +702,7 @@ export async function generateImage(
       isCancelled: (error) => error instanceof Error && error.message === IMAGE_CANCELLED_MESSAGE
     },
     async (log) => {
-      if (signal?.aborted) throw new Error(IMAGE_CANCELLED_MESSAGE)
+      if (signal?.aborted) throw new GenerationFailure('cancelled', IMAGE_CANCELLED_MESSAGE)
       // Prompt enhancement runs FIRST, while the chat model is still resident — the
       // image job below evicts the LLM, so the text pass must precede it. Gated by a
       // setting; failure/timeout silently keeps the original prompt.
@@ -711,7 +712,7 @@ export async function generateImage(
         params.enhancePrompt,
         params.referenceImages ?? (params.initImage ? [params.initImage] : [])
       )
-      if (signal?.aborted) throw new Error(IMAGE_CANCELLED_MESSAGE)
+      if (signal?.aborted) throw new GenerationFailure('cancelled', IMAGE_CANCELLED_MESSAGE)
       const remote = getActiveRemoteVisionServerForModality('image')
       const remoteId = remote ? remoteVisionModelId(remote.id, remote.selectedModel) : null
       if (
@@ -719,7 +720,7 @@ export async function generateImage(
         (!params.model || params.model === remote.selectedModel || params.model === remoteId)
       ) {
         if (remoteAbort)
-          throw new Error('An image is already generating — please wait for it to finish.')
+          throw new GenerationFailure('busy', 'An image is already generating — please wait for it to finish.')
         if ((params.referenceImages?.length ?? 0) > 1)
           throw Object.assign(
             new Error('The remote image model uses one reference image. Send one.'),
@@ -754,7 +755,7 @@ export async function generateImage(
             params.initImage,
             effectiveRemote
           )
-          if (signal?.aborted) throw new Error(IMAGE_CANCELLED_MESSAGE)
+          if (signal?.aborted) throw new GenerationFailure('cancelled', IMAGE_CANCELLED_MESSAGE)
           const extension =
             result.mime === 'image/jpeg' ? 'jpg' : result.mime === 'image/webp' ? 'webp' : 'png'
           const directory = path.join(dataDir(), 'generated-images')
@@ -873,9 +874,9 @@ async function runImageGen(
   onProgress?: (p: ImageGenProgress & { preview?: string }) => void,
   signal?: AbortSignal
 ): Promise<NativeImageGenOutput> {
-  if (signal?.aborted) throw new Error(IMAGE_CANCELLED_MESSAGE)
+  if (signal?.aborted) throw new GenerationFailure('cancelled', IMAGE_CANCELLED_MESSAGE)
   if (generationLifecycle.isRunning()) {
-    throw new Error('An image is already generating — please wait for it to finish.')
+    throw new GenerationFailure('busy', 'An image is already generating — please wait for it to finish.')
   }
   if (!params.prompt.trim()) throw new Error('A prompt is required.')
   const cancelRuntime = (): void => {

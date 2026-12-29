@@ -35,6 +35,7 @@ import {
 } from './llama-error'
 import type { ManagedRuntime } from './runtime-manager'
 import { LLAMA_SERVER_PORT } from '../shared/ports'
+import { GenerationFailure } from './generation-failure'
 import {
   DEFAULT_CTX_SIZE,
   DEFAULT_MAX_TOOL_CALLS,
@@ -1593,7 +1594,7 @@ export class LLMService {
    *  explicit image entry point if selection changes between capability check and use. */
   private assertImageInputSupported(images: string[]): void {
     if (images.length > 0 && !this.localHasVision()) {
-      throw new Error('Active chat model does not support image input (no vision projector)')
+      throw new GenerationFailure('rejected', 'Active chat model does not support image input (no vision projector)')
     }
   }
 
@@ -1727,7 +1728,7 @@ export class LLMService {
       console.error(`[LLMService] Models not found. Please download them first.`)
       console.error(`[LLMService] Expected model: ${this.modelPath}`)
       console.error(`[LLMService] Expected mmproj: ${this.mmProjPath}`)
-      throw new Error('No chat model yet.')
+      throw new GenerationFailure('model_missing', 'No chat model yet.')
     }
 
     // Integrity check: a corrupt/truncated weights file would crash llama-server
@@ -1736,7 +1737,7 @@ export class LLMService {
       console.error(
         `[LLMService] Model file failed GGUF validation (corrupt/truncated): ${this.modelPath}`
       )
-      throw new Error(
+      throw new GenerationFailure('model_missing', 
         'The model file looks corrupt or incomplete. Re-download it from the Models screen.'
       )
     }
@@ -1753,7 +1754,7 @@ export class LLMService {
 
     // Bonsai's PQ2_0 packs ran only on PrismML's llama.cpp fork, which is retired. llama.cpp reads the PTQ1_0 packs.
     if (/^Ternary-Bonsai-2(?:\.\d+)?-\d+B-PQ2_0/i.test(path.basename(this.modelPath))) {
-      throw new Error(
+      throw new GenerationFailure('model_missing', 
         'This Bonsai file uses a retired format. Download Bonsai 2 again from the Models screen: the new file is smaller.'
       )
     }
@@ -1791,11 +1792,11 @@ export class LLMService {
     }
     if (!serverPaths.length) {
       if (ogaiEPack) {
-        throw new Error(
+        throw new GenerationFailure('engine_missing', 
           'This model is an OGAI-E pack and needs the OGAI-E engine, which is missing from this build.'
         )
       }
-      throw new Error(`No chat engine is installed. Searched: ${roots.join(', ')}`)
+      throw new GenerationFailure('engine_missing', `No chat engine is installed. Searched: ${roots.join(', ')}`)
     }
 
     console.log(`[LLMService] Model: ${this.modelPath}`)
@@ -1824,7 +1825,7 @@ export class LLMService {
       this.lastErrorMsg ??
       'All model engines failed to load the model.'
     this.invalidateHealth()
-    throw new Error(this.lastErrorMsg)
+    throw new GenerationFailure('engine_start_failed', this.lastErrorMsg)
   }
 
   /** Try all accelerated engines before CPU at the selected context. */
@@ -2056,7 +2057,7 @@ export class LLMService {
       // No total deadline: a large model loads for as long as llama-server keeps
       // printing progress. Only a crash or a silent, stuck server moves to the next engine.
       await this.waitForReady(modelStartupQuietLimit(path.basename(binDir)))
-      if (this.server !== proc) throw new Error('Model load was cancelled')
+      if (this.server !== proc) throw new GenerationFailure('cancelled', 'Model load was cancelled')
       // Confirmed healthy: from here a close IS a crash worth recovering from.
       probing = false
       this.stderrTail = []
@@ -2111,11 +2112,11 @@ export class LLMService {
       throw new ModelServerError('device_fault', 'The GPU stopped responding while answering.')
     }
     await prepareModelMemory('chat')
-    if (this.paused) throw new Error('LLM paused during image generation — deferred')
+    if (this.paused) throw new GenerationFailure('busy', 'LLM paused during image generation — deferred')
     if (!this.initialized) {
       await this.init()
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- init() flips `initialized` across the await; TS narrows the field to its pre-await `false` and can't see the mutation.
-      if (!this.initialized) throw new Error('LLM Service not ready')
+      if (!this.initialized) throw new GenerationFailure('engine_unavailable', 'LLM Service not ready')
     }
   }
 
@@ -2148,7 +2149,7 @@ export class LLMService {
       this.lastErrorMsg = modelPortConflictReason(this.port)
       console.error(`[LLMService] ${this.lastErrorMsg}`)
       this.invalidateHealth()
-      throw new Error(this.lastErrorMsg)
+      throw new GenerationFailure('engine_start_failed', this.lastErrorMsg)
     }
     console.warn(
       `[LLMService] port ${this.port} is held by another process — falling back to free port ${free}`
@@ -2230,7 +2231,7 @@ export class LLMService {
     let healthOk = false
     while (!startupStalled(Date.now(), this.lastServerOutputAt, quietLimit)) {
       // The server died during startup (e.g. model load failure) — stop waiting.
-      if (!this.server) throw new Error('llama-server exited during startup — model failed to load')
+      if (!this.server) throw new GenerationFailure('engine_start_failed', 'llama-server exited during startup — model failed to load')
       try {
         if (!healthOk) {
           const res = await fetch(`http://127.0.0.1:${this.port}/health`)
@@ -2251,7 +2252,7 @@ export class LLMService {
       }
       await new Promise((r) => setTimeout(r, 500)) // NOSONAR: wait between sequential startup probes.
     }
-    throw new Error('Server stopped responding while loading the model')
+    throw new GenerationFailure('engine_crashed', 'Server stopped responding while loading the model')
   }
 
   // Use Node http module instead of fetch to avoid undici's headersTimeout (300s)
@@ -3157,7 +3158,7 @@ export class LLMService {
       this.lastErrorMsg =
         'Model server stopped repeatedly. Automatic restart limit reached. Check GPU memory and use Restart after fixing the cause.'
       this.invalidateHealth()
-      throw new Error(this.lastErrorMsg)
+      throw new GenerationFailure('engine_crashed', this.lastErrorMsg)
     }
     this.restartTimes.push(now)
     this.recoveryModel = { path: this.modelPath, mmproj: this.mmProjPath }
@@ -3165,7 +3166,7 @@ export class LLMService {
       this.stop()
       await this.init()
       if (!this.isReady())
-        throw new Error('Server did not come back up — check the model is downloaded')
+        throw new GenerationFailure('engine_start_failed', 'Server did not come back up — check the model is downloaded')
     })().finally(() => {
       this.recoveryModel = null
       this.recoveryPromise = null
@@ -3188,7 +3189,7 @@ export class LLMService {
     // mutation and incorrectly treats this runtime failure guard as redundant.
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
     if (!this.initialized)
-      throw new Error('Server did not come back up — check the model is downloaded')
+      throw new GenerationFailure('engine_start_failed', 'Server did not come back up — check the model is downloaded')
   }
 }
 

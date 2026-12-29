@@ -1,4 +1,6 @@
 import { uploadPickerExtensions } from '../files-classify'
+import { GenerationFailure, type GenerationFailureCode } from '../generation-failure'
+import { ModelServerError, type ModelServerFailureKind } from '../llm/http-post'
 
 /**
  * Pure value rules from docs/ANALYTICS.md ("Shared value rules" and "Properties on every event").
@@ -129,14 +131,38 @@ export function downloadErrorCode(message: string | undefined): string {
   return 'unknown'
 }
 
-/** Coarse codes for a generation failure. */
+const MODEL_SERVER_CODES: Record<ModelServerFailureKind, GenerationFailureCode> = {
+  unavailable: 'engine_unavailable',
+  overflow: 'context_exceeded',
+  rejected: 'rejected',
+  aborted: 'cancelled',
+  device_fault: 'engine_crashed'
+}
+
+/** Node's own error codes for the failures a local engine call can meet. */
+const SYSTEM_CODES: Record<string, GenerationFailureCode> = {
+  ENOMEM: 'out_of_memory',
+  ETIMEDOUT: 'timeout',
+  ECONNREFUSED: 'engine_unavailable',
+  ECONNRESET: 'engine_crashed',
+  EPIPE: 'engine_crashed',
+  ENOENT: 'model_missing'
+}
+
+/**
+ * A coarse code for a generation failure, read only from what the app itself set: a
+ * GenerationFailure's code, a ModelServerError's kind, a cancelled request, or Node's own error code,
+ * through the error's causes. Never the message: it can hold a prompt, a file name or a path.
+ */
 export function generationErrorCode(error: unknown): string {
-  const text = (error instanceof Error ? error.message : String(error ?? '')).toLowerCase()
-  if (/(out of memory|oom|insufficient memory|cannot allocate)/.test(text)) return 'out_of_memory'
-  if (/(timed? ?out|timeout)/.test(text)) return 'timeout'
-  if (/(not downloaded|not found|no model)/.test(text)) return 'model_missing'
-  if (/(not ready|paused|stopped|exited|econnrefused|socket hang up)/.test(text))
-    return 'engine_unavailable'
-  if (/(context|too long|exceeds)/.test(text)) return 'context_exceeded'
+  let current: unknown = error
+  for (let depth = 0; depth < 5 && current; depth += 1) {
+    if (current instanceof GenerationFailure) return current.code
+    if (current instanceof ModelServerError) return MODEL_SERVER_CODES[current.kind]
+    if (current instanceof Error && current.name === 'AbortError') return 'cancelled'
+    const code = (current as { code?: unknown }).code
+    if (typeof code === 'string' && SYSTEM_CODES[code]) return SYSTEM_CODES[code]
+    current = current instanceof Error ? current.cause : undefined
+  }
   return 'generation_failed'
 }
