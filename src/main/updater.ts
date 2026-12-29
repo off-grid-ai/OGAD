@@ -5,6 +5,7 @@
 // Automatic updates are user-controlled (Settings → Software update). When OFF,
 // we never auto-download or auto-install-on-quit, and we skip the periodic check
 // — but the user can still run a manual "Check for updates" and choose to install.
+import { handOverToUpdatedApp } from './bootstrap/updated-app-handoff'
 import { autoUpdater } from 'electron-updater'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import type { UpdateInfo } from 'builder-util-runtime'
@@ -102,6 +103,8 @@ export function registerUpdateIpc(): void {
   // otherwise show its full wizard on every update; this installs quietly and
   // reopens the app. macOS and Linux ignore both flags.
   ipcMain.handle('update:install', () => {
+    // The app the installer starts waits for this one to exit before it opens the profile.
+    handOverToUpdatedApp()
     autoUpdater.quitAndInstall(true, true)
   })
 

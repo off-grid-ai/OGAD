@@ -105,6 +105,7 @@ import { TextEffect } from '@offgrid/operator-ui/operator/text-effect'
 import { TextShimmer } from '@offgrid/operator-ui/operator/text-shimmer'
 import { SidePanel } from '../SidePanel'
 import { PageShell } from '../PageShell'
+import { trackChatComposer } from '@renderer/lib/chat-composer-area'
 import { ImageLightbox } from '../media/ImageLightbox'
 import {
   resolveImageParams,
@@ -5921,6 +5922,7 @@ export function MemoryChat({
                   skills / tools / memory scope / thinking) serves chat and voice
                   mode; only the input surface (textarea vs. mic) differs. */}
                       {hostComposer(<div
+                        ref={trackChatComposer}
                         data-testid="chat-composer"
                         data-focus-surface="chat-composer"
                         onDragOver={(e) => {

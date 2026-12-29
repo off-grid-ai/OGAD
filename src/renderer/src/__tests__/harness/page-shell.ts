@@ -47,4 +47,14 @@ export function expectPageShell(view: string): void {
   if (shell.dataset.bleed === undefined) {
     expect(content!.classList.contains(PAGE_GUTTER), `${view}: content gutter`).toBe(true)
   }
+
+  // The page fills the window: nothing between the shell and the screen caps its width and centres
+  // it, which detaches a wide window's panes from the left rail.
+  for (const frame of [shell, header!, header!.firstElementChild as HTMLElement, content!]) {
+    // Breakpoint variants count too: lg:max-w-[1920px] lg:mx-auto brings the cap back on wide windows.
+    const capped = [...frame.classList].filter((name) =>
+      /^(?:[\w-]+:)*(?:max-w-|mx-auto$)/.test(name)
+    )
+    expect(capped, `${view}: the page frame caps its width`).toEqual([])
+  }
 }
