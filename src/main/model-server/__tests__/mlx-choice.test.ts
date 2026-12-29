@@ -74,6 +74,27 @@ describe('a model installed as a GGUF and as an MLX folder', () => {
     }
     expect(twinOf('m', same)).toEqual({ gguf: 'q', mlx: 'm' })
   })
+
+  it('pairs a GGUF whose own name says Instruct with its MLX copy that does not', () => {
+    // Qwen3-1.7B-Q8_0.gguf names itself "Qwen3 1.7B Instruct"; mlx-community's copy is Qwen3-1.7B-8bit.
+    const named: InstalledForms = {
+      gguf: [
+        { id: 'local:Qwen3-1.7B-Q8_0.gguf', shape: { ...sizes4b, name: 'Qwen3 1.7B Instruct' } }
+      ],
+      mlx: [
+        {
+          id: 'Qwen3-1.7B-abliterated-8bit',
+          shape: { ...sizes4b, name: 'Qwen3-1.7B-abliterated-8bit' }
+        },
+        { id: 'Qwen3-1.7B-8bit', shape: { ...sizes4b, name: 'Qwen3-1.7B-8bit' } }
+      ]
+    }
+    expect(twinOf('local:Qwen3-1.7B-Q8_0.gguf', named)).toEqual({
+      gguf: 'local:Qwen3-1.7B-Q8_0.gguf',
+      mlx: 'Qwen3-1.7B-8bit'
+    })
+    expect(twinOf('Qwen3-1.7B-abliterated-8bit', named)).toBeUndefined()
+  })
 })
 
 describe('which engine runs it', () => {

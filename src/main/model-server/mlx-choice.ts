@@ -70,21 +70,29 @@ export function ggufShape(
 /** Words in a model's name that say how it was saved, not which model it is: quantisation and format. */
 const FORMAT_WORD =
   /^(q\d+|iq\d+|\d+bit|bf16|f16|f32|fp16|fp8|int\d|mlx|gguf|awq|gptq|dwq|ud|k|m|s|l|xs|xxs|xl|0|1)$/
+/**
+ * The chat-tuned release a name may or may not spell out: a GGUF's own name says "Qwen3 1.7B Instruct" where
+ * its MLX copy is "Qwen3-1.7B-8bit". Not a different model, so it is left out too; a fine-tune's own word
+ * ("abliterated") still keeps the names apart.
+ */
+const RELEASE_WORD = /^(instruct|it|chat)$/
 
 /** A name's words without how it was saved: "Qwen3 4B" and "Qwen3-4B-4bit" are both {4b, qwen3}. */
 function nameWords(name: string): string {
-  return [
-    ...new Set(
-      name
-        .toLowerCase()
-        .replace(/\.gguf$/, '')
-        .split(/[^a-z0-9]+/)
-        .filter((word) => word && !FORMAT_WORD.test(word))
-    )
-  ]
-    // A fixed locale: the key must sort the same on every machine. The words are [a-z0-9] only.
-    .sort((a, b) => a.localeCompare(b, 'en'))
-    .join(' ')
+  return (
+    [
+      ...new Set(
+        name
+          .toLowerCase()
+          .replace(/\.gguf$/, '')
+          .split(/[^a-z0-9]+/)
+          .filter((word) => word && !FORMAT_WORD.test(word) && !RELEASE_WORD.test(word))
+      )
+    ]
+      // A fixed locale: the key must sort the same on every machine. The words are [a-z0-9] only.
+      .sort((a, b) => a.localeCompare(b, 'en'))
+      .join(' ')
+  )
 }
 
 /** The same model: every size alike, and the same name once how each was saved is left out. A name not read pairs nothing. */
