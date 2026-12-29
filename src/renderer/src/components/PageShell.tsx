@@ -5,9 +5,13 @@ import { ScreenErrorBoundary } from './ScreenErrorBoundary'
 
 /**
  * The one frame every top-level screen renders in: the library's PageHeader on the page
- * gutters and max width, an optional toolbar row under it, then the screen's body on the
- * same gutters. The route host adds no padding of its own, so this is the only place the
- * gutters and the max width live. A screen never hand-rolls its own header or padding.
+ * gutters, an optional toolbar row under it, then the screen's body on the same gutters.
+ * The route host adds no padding of its own, so this is the only place the gutters live.
+ * A screen never hand-rolls its own header or padding.
+ *
+ * The page fills the window at any width and any UI Size: it never caps and centres, which
+ * left a wide window's chat list, chat and toolbar floating away from the left rail. A reading
+ * width belongs to text inside a pane (a message column), never to the page.
  *
  * Two layout choices, both on this component:
  * - `fill`: the body does not scroll. It is a full-height column, and the screen scrolls
@@ -27,7 +31,7 @@ export interface PageShellProps {
   toolbar?: ReactNode
   /** The body is a full-height column and the screen scrolls its own regions. */
   fill?: boolean
-  /** Opt out of the body gutters and max width, for a full-bleed stage. */
+  /** Opt out of the body gutters, for a full-bleed stage. */
   bleed?: boolean
   children?: ReactNode
   className?: string
@@ -35,10 +39,9 @@ export interface PageShellProps {
   style?: CSSProperties
 }
 
-/** Page gutters, top padding and max width: the guard test asserts every screen gets these. */
+/** Page gutters and top padding: the guard test asserts every screen gets these. */
 export const PAGE_GUTTER = 'px-8'
 export const PAGE_TOP = 'pt-8'
-export const PAGE_MAX_WIDTH = 'mx-auto w-full max-w-[1920px]'
 
 export function PageShell({
   title,
@@ -60,7 +63,7 @@ export function PageShell({
       style={style}
     >
       <div data-slot="page-shell-header" className={cn('shrink-0', PAGE_TOP, PAGE_GUTTER)}>
-        <div className={PAGE_MAX_WIDTH}>
+        <div className="w-full">
           {/* Keyed by the title, so a new title (another day, another project) reveals again. */}
           <PageHeader
             key={title}
@@ -73,7 +76,7 @@ export function PageShell({
           {toolbar ? <div className="pb-4">{toolbar}</div> : null}
         </div>
       </div>
-      {/* One element is the body: the gutters, the max width and the scroll live together, so the
+      {/* One element is the body: the gutters and the scroll live together, so the
           shell adds as little depth as it can above every screen's content. */}
       <div
         data-slot="page-content"
@@ -81,7 +84,7 @@ export function PageShell({
         data-route-scroll={fill ? undefined : ''}
         className={cn(
           'min-h-0 flex-1',
-          bleed ? 'w-full' : cn(PAGE_MAX_WIDTH, PAGE_GUTTER),
+          bleed ? 'w-full' : cn('w-full', PAGE_GUTTER),
           fill ? 'flex flex-col overflow-hidden pb-6' : 'overflow-y-auto pb-8'
         )}
       >
