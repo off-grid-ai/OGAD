@@ -2079,7 +2079,9 @@ async function handleTeamChat(
   } catch {
     // Image fetch failed — forward the original request so the model returns its own error.
   }
-  applyLocalChatThinking(body, llm.currentThinkingDialect)
+  // This computer's model answers: as the app's chat does, thinking only when asked. A remote model
+  // gets the client's own switch, as single mode leaves it (proxyToSelectedRemote below).
+  if (!remote) applyLocalChatThinking(body, llm.currentThinkingDialect)
   forward = Buffer.from(JSON.stringify(body))
   if (!res.headersSent) res.setHeader('X-Request-Id', rid)
   // What this request may take from the shared KV pool: its prompt (images by their token cost,

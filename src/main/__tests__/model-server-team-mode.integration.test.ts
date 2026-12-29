@@ -153,6 +153,11 @@ beforeAll(async () => {
     TMP_DIR,
     `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`
   )
+  // A thinking model, as the shipped chat models are: its template has llama.cpp's thinking switch.
+  fs.writeFileSync(
+    path.join(TMP_DIR, 'engine-bin', 'chat-template'),
+    "{%- if enable_thinking is defined and enable_thinking is false %}<think>\n\n</think>{%- endif %}"
+  )
   ;({ llm } = await import('../llm'))
   const gateway = await import('../model-server')
   stopModelServer = gateway.stopModelServer
@@ -368,6 +373,46 @@ describe('team mode', () => {
         await new Promise((resolve) => setTimeout(resolve, 5))
       }
       await Promise.all(local)
+    } finally {
+      remote.removeRemoteVisionServer(serverId)
+      await new Promise<void>((resolve) => provider.close(() => resolve()))
+    }
+  })
+
+  it("passes a remote model the client's own thinking switch, as single mode does", async () => {
+    const remote = await import('../vision/remote-vision-server')
+    const codec = await import('../../shared/remote-vision-server')
+    const received: Record<string, unknown>[] = []
+    const provider = http.createServer((request, response) => {
+      let raw = ''
+      request.on('data', (chunk) => (raw += chunk))
+      request.on('end', () => {
+        // The gateway also asks the provider for its models; only the chats are recorded.
+        if (request.method === 'POST') received.push(JSON.parse(raw) as Record<string, unknown>)
+        response.writeHead(200, { 'Content-Type': 'application/json' })
+        response.end(JSON.stringify({ choices: [{ message: { content: 'remote answer' } }] }))
+      })
+    })
+    await new Promise<void>((resolve) => provider.listen(0, '127.0.0.1', resolve))
+    const serverId = 'team-remote-thinking'
+    try {
+      remote.setRemoteVisionServerSettings({
+        provider: 'custom',
+        endpoint: `http://127.0.0.1:${(provider.address() as AddressInfo).port}/v1`,
+        model: 'remote-model',
+        serverId,
+        name: 'Remote'
+      })
+      const model = codec.remoteVisionModelId(serverId, 'remote-model')
+      for (const gatewayMode of ['single', 'team'] as const) {
+        await llm.setSettings({ gatewayMode })
+        const answer = await chat(`remote ${gatewayMode}`, { model })
+        expect(answer.status).toBe(200)
+      }
+      const [single, team] = received
+      // The client asked nothing about thinking, so neither mode tells the provider to stop thinking.
+      expect(team!.chat_template_kwargs).toBeUndefined()
+      expect({ ...team, messages: undefined }).toEqual({ ...single, messages: undefined })
     } finally {
       remote.removeRemoteVisionServer(serverId)
       await new Promise<void>((resolve) => provider.close(() => resolve()))

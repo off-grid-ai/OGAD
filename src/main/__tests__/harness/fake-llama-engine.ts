@@ -6,7 +6,8 @@
 // The test steers it through files beside the binary, the way a real engine is steered by its
 // model: `hold` keeps /health at 503 "Loading model" (a slow load), `<folder>.oom` makes that engine
 // fail its load the way llama.cpp does when memory runs out, `reply.json` is the body of every
-// POST, and `launches.log` records every start as `<engine folder> <pid> <args>`. With `brain`
+// POST, `chat-template` is the model's chat template that /props reports (a thinking model's
+// template mentions `enable_thinking`), and `launches.log` records every start as `<engine folder> <pid> <args>`. With `brain`
 // (a URL), every generation request is answered by the test's in-process model (useModelBrain):
 // the process stays real, the tokens come from the test, and a client that hangs up aborts it.
 import fs from 'node:fs'
@@ -55,7 +56,10 @@ const json = (res, status, body) => {
 const server = http.createServer((req, res) => {
   if (req.url === '/health') return held() ? json(res, 503, { error: { message: 'Loading model' } }) : json(res, 200, { status: 'ok' })
   if (held()) return json(res, 503, { error: { message: 'Loading model' } })
-  if (req.url === '/props') return json(res, 200, { modalities: { vision: args.includes('--mmproj') }, chat_template_caps: { supports_tools: true } })
+  if (req.url === '/props') {
+    const template = path.join(root, 'chat-template')
+    return json(res, 200, { modalities: { vision: args.includes('--mmproj') }, chat_template_caps: { supports_tools: true }, ...(fs.existsSync(template) ? { chat_template: fs.readFileSync(template, 'utf8') } : {}) })
+  }
   if (req.url === '/v1/models') return json(res, 200, { data: [{ id: model }] })
   const brain = path.join(root, 'brain')
   if (fs.existsSync(brain)) {
