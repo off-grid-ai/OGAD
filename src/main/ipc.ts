@@ -660,11 +660,11 @@ export function setupIPC(): void {
 
   // Onboarding asks this when its own flag is missing: browser storage can be lost (an update that
   // starts the new app before the old one quits), but saved chats or a chosen model mean the person
-  // has been through it.
+  // has been through it. Any chosen model counts: local or on a server, for chat or any other kind.
   ipcMain.handle('app:has-user-data', async () => {
     if (hasSavedChats()) return true
-    const { getActiveModel } = await import('./models-manager')
-    return getActiveModel() !== null
+    const { getActiveModalities } = await import('./models-manager')
+    return Object.values(getActiveModalities()).some((id) => id !== null)
   })
 
   ipcMain.handle('settings:get', () => {
