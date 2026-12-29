@@ -25,6 +25,7 @@ import { formatTransferSpeed } from '@offgrid/sync'
 import { projectProgress, type ProgressLike } from '@offgrid/ui'
 import { formatStorageBytes } from './setup/storage-format'
 import { useTaskWorkspaceOpen } from '@renderer/lib/task-side-panel'
+import { useChatComposerTop } from '@renderer/lib/chat-composer-area'
 import { useModelDownloadProgress } from '@renderer/hooks/useModelDownloadProgress'
 
 interface PermissionGateProps {
@@ -446,6 +447,7 @@ function SetupNudge({
   onDismiss: () => void
 }): React.JSX.Element | null {
   const taskWorkspaceOpen = useTaskWorkspaceOpen()
+  const composerTop = useChatComposerTop()
   const reduceMotion = useReducedMotion()
   const [taskLeft, setTaskLeft] = useState<number | null>(null)
 
@@ -536,8 +538,12 @@ function SetupNudge({
       animate={{ opacity: 1, y: 0 }}
       exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
       transition={{ duration: reduceMotion ? 0 : 0.4, ease }}
-      className="fixed bottom-14 z-50 flex max-w-[min(560px,calc(100vw-2rem))] items-center gap-4 rounded-xl border border-green-500/30 bg-background/95 px-5 py-4 text-foreground shadow-xl backdrop-blur-xl"
-      style={{ right: currentTaskLeft === null ? 16 : window.innerWidth - currentTaskLeft + 16 }}
+      className="fixed z-50 flex max-w-[min(560px,calc(100vw-2rem))] items-center gap-4 rounded-xl border border-green-500/30 bg-background/95 px-5 py-4 text-foreground shadow-xl backdrop-blur-xl"
+      style={{
+        right: currentTaskLeft === null ? 16 : window.innerWidth - currentTaskLeft + 16,
+        // Above Chat's message box, never over its Send button.
+        bottom: composerTop === null ? 56 : Math.max(56, window.innerHeight - composerTop + 12)
+      }}
     >
       <Cpu className="mt-px h-4 w-4 shrink-0 self-start text-green-500" />
       <div className="min-w-0 flex-1 text-xs leading-snug">

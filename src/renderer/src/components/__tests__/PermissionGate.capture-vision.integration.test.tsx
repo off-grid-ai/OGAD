@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { PermissionGate } from '../PermissionGate'
+import { trackChatComposer } from '@renderer/lib/chat-composer-area'
 
 const MODEL_ID = `model-package-v1:${'a'.repeat(64)}`
 const MODEL_NAME = 'Gemma 4 E2B'
@@ -115,6 +116,31 @@ describe('<PermissionGate/> Pro capture vision recovery', () => {
     await waitFor(() => expect(navigate).toHaveBeenCalledOnce())
     expect((navigate.mock.calls[0]?.[0] as CustomEvent).detail).toBe('models')
     window.removeEventListener('og:navigate', navigate)
+  })
+
+  it('sits above the message box, and returns to the corner when the box leaves', async () => {
+    const boxTop = window.innerHeight - 140
+    const composerRef = (element: HTMLDivElement | null): (() => void) | undefined => {
+      if (element) element.getBoundingClientRect = () => new DOMRect(0, boxTop, 800, 120)
+      return trackChatComposer(element)
+    }
+    const { rerender } = render(
+      <PermissionGate>
+        <div ref={composerRef}>Message box</div>
+      </PermissionGate>
+    )
+
+    const title = await screen.findByText('Some moments need a vision model')
+    const nudge = title.closest<HTMLElement>('.fixed')!
+    const nudgeBottomEdge = (): number => window.innerHeight - parseFloat(nudge.style.bottom)
+    expect(nudgeBottomEdge()).toBeLessThan(boxTop)
+
+    rerender(
+      <PermissionGate>
+        <div>Another screen</div>
+      </PermissionGate>
+    )
+    await waitFor(() => expect(nudge.style.bottom).toBe('56px'))
   })
 
   it('surfaces a new capture vision problem when the running pipeline reports a change', async () => {
