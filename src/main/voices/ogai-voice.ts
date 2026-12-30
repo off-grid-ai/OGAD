@@ -10,7 +10,6 @@ import { chipName } from '../ogai'
 import { OgaiModels } from '../ogai-models'
 import { beginRuntimeBackend, providerLabel } from '../runtime-backends'
 import { ogaiEngineDir } from '../runtime-env'
-import { getResidencyMode } from '../runtime-residency'
 import { ensureVoiceFiles, voiceFiles, type VoiceDownload, type VoiceKind } from './voice-files'
 
 /** What can speak a voice: its own files, or the Kokoro some engine packs carry. */
@@ -125,6 +124,7 @@ export async function speak(speaker: Speaker, request: SpeechRequest): Promise<S
         throw error
       }
     },
-    () => (getResidencyMode('tts') === 'on-demand' ? 'wait' : 'keep')
+    // A voice stays until something else needs its memory, whatever the memory setting says.
+    () => 'keep'
   )
 }
