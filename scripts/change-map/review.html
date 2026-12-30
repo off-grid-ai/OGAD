@@ -574,7 +574,7 @@ function renderChange() {
   $("c-title").textContent = c.title || "Change";
   const v = $("c-verdict"); v.textContent = c.verdict || ""; v.hidden = !c.verdict;
   v.className = "verdict" + (c.verdict === "READY" ? " go" : c.verdict === "NO GO" ? " nogo" : "");
-  const n = screens.reduce((a, s) => a + needsYou(s), 0) + (c.missing || []).length;
+  const n = screens.reduce((a, s) => a + needsYou(s), 0);
   $("c-need").textContent = n ? `${n} thing${n === 1 ? "" : "s"} need you` : "Nothing needs you";
   $("c-lenses").innerHTML = (c.lenses || []).map((l) => `<span class="lens ${LENS[l.verdict] ?? ""}" title="${esc(l.verdict + ": " + l.line)}"><i></i>${esc(l.name)}</span>`).join("");
   const proven = c.proven || [];
@@ -1307,7 +1307,7 @@ document.addEventListener("keydown", (e) => {
 // change.graph (from review.py): concepts, places (in change order), edges concept→place with files per layer,
 // platforms with the screens that prove each concept, collisions with concepts outside the change, and calls.
 let graphOn = false, gSel = null;
-const KC = ["var(--k1)", "var(--k2)", "var(--k3)"];
+const KC = ["var(--k1)", "var(--k2)", "var(--k3)", "#2f7fd1", "#c23a7a", "#9a8412", "#1597a5", "#8a5a3c"];
 const LAYER_NAME = { owner: "Shared rule", engine: "Native", logic: "Logic", view: "Screens", data: "Catalog", copy: "Web copy" };
 const svgEl = (tag, attrs = {}, kids = "") => `<${tag} ${Object.entries(attrs).map(([k, v]) => `${k}="${esc(v)}"`).join(" ")}>${kids}</${tag}>`;
 function gColor(k) { const i = (change.graph?.concepts || []).findIndex((c) => c.key === k); return KC[i % KC.length]; }
@@ -1403,7 +1403,7 @@ function renderGraph() {
     ribs.push(svgEl("path", { class: "pl", d, "data-k": `p:${e.s} l:${e.p}` }));
   }
   // Two concepts in this change that share files: an arc on the concepts' outer side.
-  if (wide) for (const x of g.inside || []) {
+  if (wide && C.length < 5) for (const x of g.inside || []) {
     const a = pos[x.a], b = pos[x.b]; if (!a || !b) continue;
     const y1 = a.y + a.h / 2, y2 = b.y + b.h / 2, bend = a.x - 26 - Math.abs(y2 - y1) * 0.06;
     ribs.push(svgEl("path", { class: "col", d: `M${a.x},${y1} C${bend},${y1} ${bend},${y2} ${b.x},${y2}`, "data-k": `${x.a} ${x.b}` }));
@@ -1417,7 +1417,7 @@ function renderGraph() {
     const kids = svgEl("rect", { class: "box", x: p.x, y: p.y, width: p.w, height: p.h, rx: 12 })
       + svgEl("rect", { x: p.x, y: p.y + 12, width: 4, height: p.h - 24, rx: 2, fill: gColor(c.key) })
       + svgEl("text", { class: "t", x: p.x + 18, y: p.y + 28 }, c.name)
-      + (wide ? svgEl("text", { class: "big", x: p.x + 18, y: p.y + 64 }, String(c.files)) + svgEl("text", { class: "s", x: p.x + 18, y: p.y + 84 }, `files · ${c.tests} tests · ${c.rows.length} hand rows`)
+      + (wide ? svgEl("text", { class: "big", x: p.x + 18, y: p.y + 64 }, String(c.files)) + svgEl("text", { class: "s", x: p.x + 18, y: p.y + 84 }, `files · ${c.tests} tests`)
         : svgEl("text", { class: "s", x: p.x + 18, y: p.y + 50 }, `${c.files} files`) + svgEl("text", { class: "s", x: p.x + 18, y: p.y + 68 }, `${c.tests} tests`))
       + (open ? badge(p.x + p.w - 14, p.y + 14, open, "var(--warn)") : "");
     out.push(svgEl("g", { class: "nd", tabindex: 0, role: "button", "aria-label": `${c.name}: ${c.files} files`, "data-n": c.key, style: `animation-delay:${i * 60}ms` }, kids));
@@ -1520,6 +1520,7 @@ function renderSide() {
     h = `<h3>The change, as one graph</h3><div class="sub">${C.length} concepts · ${g.places.length} places · ${g.platforms.length} platforms</div>`
       + `<p class="does">Each ribbon is a concept reaching a place in the code; its width is how many files. Places run in the order a change is made: shared rules first, the apps after, the website last.</p>`
       + `<h4>${open.length ? `${open.length} call${open.length === 1 ? "" : "s"} need you` : "Nothing needs you"}</h4>` + open.map(callCard).join("")
+      + (change.noScreen?.length ? `<h4>The plan</h4>` + change.noScreen.map((w) => `<div class="plan"><b>${esc(w.name)}</b> <span class="st ${w.status}">${esc(w.state)}</span><p class="does">${esc(w.line || "")}</p></div>`).join("") : "")
       + `<h4>Live now</h4>` + (g.places.filter((p) => p.live).map((p) => `<div class="livebox"><b>${esc(p.name)}</b> · ${esc(p.live.branch)} · ${p.live.files.length} files</div>`).join("<br>") || `<p class="hint">No branch is changing these right now.</p>`)
       + `<h4>Don't change at the same time</h4><div class="chips">${g.collides.map((x) => `<button type="button" disabled>${esc(x.name)} · ${x.n}</button>`).join("")}</div>`
       + `<h4>Decided</h4>` + g.calls.filter((c) => !gOpen(c)).map(callCard).join("");

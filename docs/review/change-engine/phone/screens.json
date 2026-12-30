@@ -1,0 +1,70 @@
+[
+ {
+  "id": "reply",
+  "name": "A chat reply",
+  "group": "Where it ran",
+  "platform": "Android",
+  "what": "The phone app starts llama.cpp itself today. After this change our phone SDK does it. Taken on the Android emulator.",
+  "step": "reply",
+  "file": "screens/reply.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Today",
+    "at": "2026-12-24T12:00:00Z",
+    "file": "screens/reply.jpg"
+   }
+  ]
+ },
+ {
+  "id": "iphone-reply",
+  "name": "A reply on the faster iPhone engine",
+  "group": "Where it ran",
+  "platform": "iPhone",
+  "what": "LiteRT answers here from code inside our app. That code moves into the phone SDK and is deleted from the app.",
+  "step": "reply",
+  "file": "screens/iphone-reply.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Today",
+    "at": "2026-12-29T12:00:00Z",
+    "file": "screens/iphone-reply.jpg"
+   }
+  ]
+ },
+ {
+  "id": "iphone-leave",
+  "name": "Leaving the app mid-reply",
+  "group": "iPhone",
+  "platform": "iPhone",
+  "what": "The reply stops cleanly when you leave. The SDK has to do this too before the app’s own version goes.",
+  "step": "leave",
+  "file": "screens/iphone-leave.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Today",
+    "at": "2026-12-29T12:00:00Z",
+    "file": "screens/iphone-leave.jpg"
+   }
+  ]
+ },
+ {
+  "id": "iphone-model",
+  "name": "The Gemma 4 E4B page",
+  "group": "iPhone",
+  "platform": "iPhone",
+  "what": "An older shot. The page has new words since, and needs taking again.",
+  "step": "model",
+  "file": "screens/iphone-model.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Today",
+    "at": "2026-12-29T12:00:00Z",
+    "file": "screens/iphone-model.jpg"
+   }
+  ]
+ }
+]

@@ -22,10 +22,16 @@ import scan  # noqa: E402  (the change map)
 PLATFORMS = ['Mac', 'Windows', 'Linux', 'Android', 'iPhone', 'Chrome', 'Firefox', 'Web']
 REPO = {'shared': ('shared', 'Shared rules'), 'ui-library': ('ui-library', 'UI library'), 'desktop': ('OGAD', 'Desktop'),
         'desktop-pro': ('desktop-pro', 'Desktop Pro'), 'mobile': ('OGAM', 'Mobile'), 'mobile-pro': ('mobile-pro', 'Mobile Pro'),
-        'extension': ('browser-extension', 'Extension'), 'license-worker': ('license-worker', 'Checkout')}
+        'extension': ('browser-extension', 'Extension'), 'license-worker': ('license-worker', 'Checkout'),
+        'ogai-e': ('ogai-e', 'OGAI-E')}
 DIRS = {'shared': 'shared', 'desktop': 'desktop', 'desktop-pro': 'desktop/pro', 'mobile': 'mobile', 'mobile-pro': 'mobile/pro',
-        'extension': 'browser-extension', 'license-worker': 'license-worker'}
+        'extension': 'browser-extension', 'license-worker': 'license-worker', 'ogai-e': 'ogai-e'}
 RANK = {'GO': 0, 'INFO': 0, 'WATCH': 1, 'NO GO': 2}
+
+
+def where(path):
+    """A repo, or a folder in one, wherever it is checked out (OFFGRID_MAP_DIRS, as scan.py reads it)."""
+    return Path(scan.at(str(ROOT), path))
 
 
 def worst(vs):
@@ -33,7 +39,7 @@ def worst(vs):
 
 
 def changed(surface):
-    d = ROOT / DIRS[surface]
+    d = where(DIRS[surface])
     base = subprocess.run(['git', '-C', str(d), 'merge-base', 'HEAD', 'origin/main'], capture_output=True, text=True).stdout.strip()
     if not base:
         return []
@@ -65,9 +71,9 @@ def principle_calls(concepts):
                 if s == 'shared':
                     continue
                 # A file this branch deletes: in origin/main's list, not on disk.
-                if not (ROOT / DIRS[s] / f).exists():
+                if not (where(DIRS[s]) / f).exists():
                     continue
-                txt = (ROOT / DIRS[s] / f).read_text(errors='ignore')
+                txt = (where(DIRS[s]) / f).read_text(errors='ignore')
                 if '@offgrid/' in txt and txt.count('\n') < 60:
                     continue  # a thin adapter over the shared rule, not a copy
                 dry[(s, c)].append((b, [f'{DIRS[s]}/{f}', f'shared/{own[0][1]}']))
@@ -120,7 +126,7 @@ def without_cleared(call, cleared):
     return None if any(m in call['text'] for m in phrases) else call
 
 
-GROUP = {'writing': ('scribe', 'writing', 'in a web text box', 'editor'), 'notes': ('notes',), 'vault': ('vault',),
+GROUP = {'engine': ('engine', 'where it ran', 'gateway', 'speculation', 'search', 'iphone'), 'writing': ('scribe', 'writing', 'in a web text box', 'editor'), 'notes': ('notes',), 'vault': ('vault',),
          'onboarding': ('onboarding', 'desktop onboarding', 'desktop after onboarding', 'mobile onboarding')}
 PLAT_OF = {'desktop': ['Mac', 'Windows', 'Linux'], 'desktop-pro': ['Mac', 'Windows', 'Linux'], 'mobile': ['iPhone', 'Android'], 'mobile-pro': ['iPhone', 'Android'],
            'extension': ['Chrome', 'Firefox'], 'shared': ['Mac', 'iPhone', 'Android', 'Chrome', 'Firefox']}
@@ -156,7 +162,7 @@ def graph(m, spec, screens, calls):
         rx = [re.compile(scan.CONCEPTS[k][2]) for k in keys]
         hit = [f'{DIRS[s]}/{f}' for f in changed(s) if any(r.search(scan.norm(f)) for r in rx)]
         if hit:
-            br = subprocess.run(['git', '-C', str(ROOT / DIRS[s]), 'branch', '--show-current'], capture_output=True, text=True).stdout.strip()
+            br = subprocess.run(['git', '-C', str(where(DIRS[s])), 'branch', '--show-current'], capture_output=True, text=True).stdout.strip()
             live[s] = {'branch': br, 'files': hit}
     places = []
     for s in surfs:
@@ -165,10 +171,21 @@ def graph(m, spec, screens, calls):
             places.append({'key': s, 'name': {'shared': 'Shared rules', 'desktop': 'Desktop', 'desktop-pro': 'Desktop Pro', 'mobile': 'Mobile',
                                               'mobile-pro': 'Mobile Pro', 'extension': 'Extension', 'website': 'Website'}[s],
                            'path': names[s], 'n': n, 'live': live.get(s)})
-    # Checkout (license-worker) is no scan surface, so its place comes from what its branch changes now.
-    if live.get('license-worker'):
-        places.append({'key': 'license-worker', 'name': 'Checkout', 'path': DIRS['license-worker'],
-                       'n': len(live['license-worker']['files']), 'live': live['license-worker']})
+    # Checkout and OGAI-E are no scan surface, so their place comes from what their branch changes now.
+    for key in ('license-worker', 'ogai-e'):
+        if live.get(key):
+            places.append({'key': key, 'name': REPO[key][1], 'path': DIRS[key], 'n': len(live[key]['files']), 'live': live[key]})
+    # OGAI-E's own files for each kind, so the map shows what it holds beside what the apps still hold.
+    if live.get('ogai-e'):
+        ours = subprocess.run(['git', '-C', str(where('ogai-e')), 'ls-files', 'packages', 'python/src', 'swift', 'kotlin'],
+                              capture_output=True, text=True).stdout.split()
+        ours = [f for f in ours if re.search(r'\.(ts|py|swift|kt|m|java)$', f) and not re.search(r'test', f, re.I)]
+        for k in keys:
+            hit = ours if k == 'engine' else [f for f in ours if re.search(scan.CONCEPTS[k][2], scan.norm(f))]
+            if hit:
+                edges.append({'c': k, 's': 'ogai-e', 'n': len(hit), 'layers': {'engine': len(hit)}, 'tests': 0,
+                              'files': [f'ogai-e/{f}' for f in hit[:80]], 'more': max(0, len(hit) - 80)})
+        next(p for p in places if p['key'] == 'ogai-e')['n'] = len(ours)
     plats = []
     for p in PLATFORMS:
         # An iPhone shot with an Android version proves Android too, as the coverage rows count it.
@@ -200,12 +217,18 @@ def graph(m, spec, screens, calls):
 
 def main(spec_path, out):
     spec = json.load(open(spec_path))
+    for pair in os.environ.get('OFFGRID_MAP_DIRS', '').split():
+        name, _, folder = pair.partition('=')
+        scan.DIRS[name] = os.path.abspath(folder)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     files, screens, proves = {}, [], {}
     for r in spec['reviews']:
-        d = ROOT / r['dir']
+        d = where(r['dir'])
         for s in json.load(open(d / 'screens.json')):
+            # `only`: the screens of a bigger review that this change touches.
+            if r.get('only') and s['id'] not in r['only']:
+                continue
             s = dict(s)
             s['id'] = f"{r['surface']}-{s['id']}"
             # A shot may name its own platform (one review folder holding Chrome and Firefox).
@@ -369,7 +392,8 @@ def main(spec_path, out):
     for s in screens:
         x = repos.get(dirmap.get(s['surface'], ''), {})
         pr = x.get('pr') or {}
-        s['checks'] = f"{REPO[s['surface']][0]} · CI {pr.get('ci') or 'not run'}" + (f" · PR #{pr['n']}" if pr.get('n') else '')
+        # No PR on record says nothing about CI, so the page says nothing either.
+        s['checks'] = f"{REPO[s['surface']][0]} · CI {pr.get('ci') or 'not run'} · PR #{pr['n']}" if pr.get('n') else ''
 
     # The shared writing/notes rules have no screen of their own: listed only for a change that touches them.
     no_screen = []
@@ -379,6 +403,11 @@ def main(spec_path, out):
         no_screen = [{'name': 'Shared rules · writing, notes, editor', 'state': 'proven' if sx.get('ci') == 'passing' else 'to check',
                       'status': 'ok' if sx.get('ci') == 'passing' else 'watch', 'line': f'{len(shared_files)} source files changed'}]
 
+    # The plan's steps and where each stands, for a change whose work is mostly behind the screens.
+    no_screen += spec.get('steps', [])
+
+    # A lens nobody judged is left out: a green dot means someone looked.
+    lenses = [x for x in lenses if x['line']]
     change = {'title': spec['title'], 'verdict': rel.get('verdict', ''), 'lenses': lenses, 'map': cmap, 'collides': collides,
               'platforms': platforms, 'missing': missing, 'noScreen': no_screen, 'proven': proven,
               'graph': graph(m, spec, screens, calls)}

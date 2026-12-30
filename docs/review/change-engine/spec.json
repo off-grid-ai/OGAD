@@ -1,0 +1,132 @@
+{
+ "title": "One engine: everything runs through OGAI-E",
+ "features": [],
+ "concepts": [
+  "text",
+  "vision",
+  "documents",
+  "image",
+  "video",
+  "stt",
+  "tts",
+  "engine"
+ ],
+ "reviews": [
+  {
+   "dir": "desktop/docs/review/change-engine/desktop",
+   "surface": "desktop",
+   "platform": "Linux",
+   "features": [
+    "engine"
+   ]
+  },
+  {
+   "dir": "desktop/docs/review/change-engine/phone",
+   "surface": "mobile",
+   "platform": "iPhone",
+   "features": [
+    "engine"
+   ]
+  }
+ ],
+ "require": {
+  "engine": [
+   "Mac",
+   "Windows",
+   "Linux",
+   "iPhone",
+   "Android"
+  ]
+ },
+ "steps": [
+  {
+   "name": "1. OGAI-E and its SDK",
+   "state": "started",
+   "status": "watch",
+   "line": "Computers: chat, LiteRT, photos, load settings, freeing memory and clear errors tried on Linux (PR #35). Phones: the SDK runs chat and search only. Voice, transcription, pictures, video, MLX and LiteRT still have to move in."
+  },
+  {
+   "name": "2. The computer app installs the SDK",
+   "state": "not started",
+   "status": "todo",
+   "line": "Chat first, then search, pictures, video, transcription and voice. Has to pass on Windows, Mac and Linux."
+  },
+  {
+   "name": "3. The phone app installs the SDK",
+   "state": "not started",
+   "status": "todo",
+   "line": "One kind at a time, on a real iPhone and a real Android phone. Phone Pro has 28 files here and no tests yet, so tests come first."
+  },
+  {
+   "name": "4. Delete the old engine code",
+   "state": "not started",
+   "status": "todo",
+   "line": "A test already fails while the computer app starts any engine itself. It has to turn green."
+  },
+  {
+   "name": "5. Updates",
+   "state": "not started",
+   "status": "todo",
+   "line": "Update from today’s app to the new one, online and offline. Chats and models stay. A broken engine goes back to the last one that worked."
+  }
+ ],
+ "calls": [
+  {
+   "id": "engine-in-installer",
+   "screen": "desktop-engines-mac",
+   "surface": "desktop",
+   "kind": "Offline",
+   "title": "Should the engine come inside the computer app?",
+   "what": "On the Mac today, our app downloads OGAI-E the first time it needs it. The OGAI-E program itself is about 25 MB on Linux. The LiteRT engine is far bigger, 3.5 GB unpacked on Linux.",
+   "risk": "Someone who installs the app and goes offline can’t use anything that needs the download.",
+   "rec": "Put OGAI-E and the everyday engines inside the app, so chat works offline from the first minute. Ask before getting LiteRT or MLX, when someone picks a model that needs one.",
+   "recommended": "Inside the app",
+   "options": [
+    "Inside the app",
+    "Download it on first use"
+   ],
+   "files": [
+    "desktop/electron-builder.yml",
+    "desktop/src/main/engine-updates.ts"
+   ]
+  },
+  {
+   "id": "npm-when",
+   "screen": "desktop-reply",
+   "surface": "desktop",
+   "kind": "Release",
+   "title": "When do we publish the new SDK?",
+   "what": "Our apps will install the SDK from npm like everyone else, so it has to be public before the beta goes out. The new calls are in PR #35 and are not on npm yet.",
+   "risk": "Publish too early and other developers get something we’ve only tried on Linux. A version on npm can’t be reused once it’s out.",
+   "rec": "Publish once it passes on Windows, Mac and Linux, and on a real iPhone and Android phone. Until then our apps install the same packed files locally.",
+   "recommended": "After it passes on every device",
+   "options": [
+    "After it passes on every device",
+    "Publish now"
+   ],
+   "files": [
+    "ogai-e/packages/server",
+    "ogai-e/packages/sdk-js",
+    "ogai-e/packages/react-native"
+   ]
+  },
+  {
+   "id": "readme-claims",
+   "screen": "mobile-reply",
+   "surface": "mobile",
+   "kind": "Public page",
+   "title": "Fix the OGAI-E page now, or once it’s true?",
+   "what": "The public page says OGAI-E powers Off Grid AI and runs every kind of model on phones. Neither is fully true yet. Three speed lines also need fixing: one compares two different tests, one is vLLM’s speed alone, and “a picture in under a second” took 1.16 seconds on what we ship.",
+   "risk": "A developer who tries it today finds the gap, and it’s our name on it.",
+   "rec": "Fix the five lines now. Put the first two back the day this change ships.",
+   "recommended": "Fix them now",
+   "options": [
+    "Fix them now",
+    "Wait until this ships"
+   ],
+   "files": [
+    "ogai-e/README.md"
+   ]
+  }
+ ]
+}
