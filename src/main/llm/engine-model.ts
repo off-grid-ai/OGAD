@@ -4,7 +4,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { CHAT_ENGINE_NAMES } from '@offgrid/models'
 import type { EngineFormat } from '../../shared/engine-model-id'
-import { GenerationFailure } from '../generation-failure'
 import type { RemoteTextModelConnection } from './remote-chat-types'
 import { detectThinkingDialect } from './thinking-dialect'
 
@@ -62,7 +61,7 @@ export function engineModelContext({ format, path: at }: EngineModel): number {
   return typeof most === 'number' && most > 0 ? most : Number.MAX_SAFE_INTEGER
 }
 
-/** The connection chat uses for this model. Its address is filled in when a request goes out (connectEngineModel). */
+/** The connection chat uses for this model. Its address is filled in when a request goes out (EngineChat.connect). */
 export function engineConnection(model: EngineModel): RemoteTextModelConnection {
   return {
     id: `${CONNECTION}${model.name}`,
@@ -77,30 +76,15 @@ export function engineConnection(model: EngineModel): RemoteTextModelConnection 
   }
 }
 
-/** Whether the engine API may be holding a chat model for us. */
-let held = false
-
-/** Starts the engine API when it is not up, and fills in where it answers. */
-export async function connectEngineModel(
-  remote: RemoteTextModelConnection
-): Promise<RemoteTextModelConnection> {
-  const { engineApi } = await import('../model-server/engine-api')
-  const host = await engineApi.ensure()
-  if (!host?.recipes?.[remote.model]) {
-    const engine = remote.computeBackend ?? 'its engine'
-    throw new GenerationFailure(
-      'engine_unavailable',
-      `${remote.model} runs on ${engine}, which is not ready on this computer.`
-    )
+/** What the model takes on disk, in bytes: the LiteRT file, or everything in an MLX folder. */
+export function engineModelBytes({ format, path: at }: EngineModel): number {
+  try {
+    if (format === 'litert') return fs.statSync(at).size
+    return fs
+      .readdirSync(at, { withFileTypes: true })
+      .filter((entry) => !entry.isDirectory())
+      .reduce((total, { name }) => total + fs.statSync(path.join(at, name)).size, 0)
+  } catch {
+    return 0
   }
-  held = true
-  return { ...remote, endpoint: `${host.url}/api/v1`, apiKey: host.key ?? '' }
-}
-
-/** Frees the memory the engine API's chat model holds. Nothing to do when chat never used it. */
-export async function unloadEngineModel(): Promise<void> {
-  if (!held) return
-  held = false
-  const { engineApi } = await import('../model-server/engine-api')
-  await engineApi.unload()
 }

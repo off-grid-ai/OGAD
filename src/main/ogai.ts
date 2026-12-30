@@ -1,0 +1,62 @@
+// Everything AI in this app goes through one call: ogai().run({ type, model, input }). OGAI-E picks the engine and
+// the chip, loads the model, runs it and frees it. This file only starts it and says where our engines are.
+import { randomBytes } from 'node:crypto'
+import path from 'node:path'
+import { Ogai } from '@ogai/sdk'
+import { serve, type RunningServer } from 'ogai-e'
+import { writeDiagnosticLog } from './diagnostics-log'
+import { dataDir, engineFolderDir } from './runtime-env'
+
+interface Started {
+  server: RunningServer
+  client: Ogai
+  apiKey: string
+}
+
+let running: Promise<Started> | null = null
+let up: Started | null = null
+
+async function start(): Promise<Started> {
+  const engineDir = engineFolderDir()
+  if (!engineDir) throw new Error('This build has no OGAI-E engines in it.')
+  const apiKey = randomBytes(24).toString('hex')
+  const server = await serve({
+    engineDir,
+    home: path.join(dataDir(), 'ogai-e'),
+    port: 0,
+    apiKey,
+    vllm: 'off',
+    log: (line) => writeDiagnosticLog('engine', 'ogai_e', { line })
+  })
+  up = { server, client: new Ogai({ baseURL: server.url, apiKey }), apiKey }
+  return up
+}
+
+/** Whether its engines are up. False before the first use, and after they stop on their own. */
+export const ogaiRunning = (): boolean => up?.server.lemonade.running === true
+
+async function started(): Promise<Started> {
+  if (up && !ogaiRunning()) await stopOgai()
+  running ??= start().catch((error: unknown) => {
+    running = null
+    throw error
+  })
+  return running
+}
+
+/** The SDK, started on first use. A failed start is tried again by the next caller. */
+export const ogai = async (): Promise<Ogai> => (await started()).client
+
+/** Where it answers over HTTP, for the app's own local API to pass requests on. */
+export async function ogaiAddress(): Promise<{ url: string; key: string }> {
+  const { server, apiKey } = await started()
+  return { url: server.url, key: apiKey }
+}
+
+/** Frees every model and stops the engines, when the app quits. */
+export async function stopOgai(): Promise<void> {
+  const was = running
+  running = null
+  up = null
+  await (await was?.catch(() => undefined))?.server.stop()
+}

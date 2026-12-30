@@ -16,6 +16,8 @@ const manager = await import('../models-manager')
 const { listEngineVersions } = await import('../models/engine-versions')
 const { EXTRA_ENGINES } = await import('../model-server/lemonade-process')
 const { llm } = await import('../llm')
+const { ogai, stopOgai } = await import('../ogai')
+const { startModelServer, stopModelServer } = await import('../model-server')
 
 const GGUF_REPO = 'unsloth/Qwen3.5-0.8B-GGUF'
 const LITERT_REPO = 'litert-community/Qwen3.5-0.8B'
@@ -36,6 +38,60 @@ const repos: Record<string, object> = {
 }
 const asked: string[] = []
 
+const realFetch = globalThis.fetch.bind(globalThis)
+const calls = path.join(dataDir, 'engine-calls.jsonl')
+/** What reached the engine service, oldest first. */
+const engineCalls = (): { url: string; key?: string; body: Record<string, unknown> }[] =>
+  fs.existsSync(calls)
+    ? fs
+        .readFileSync(calls, 'utf8')
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line))
+    : []
+
+/** The engine service as a real process: it answers chat, frees models, and refuses to when told. */
+const refuseUnload = path.join(dataDir, 'refuse-unload')
+function installEngineService(): void {
+  const server = path.join(engineDir, 'server.cjs')
+  fs.writeFileSync(
+    server,
+    `const fs = require('fs')
+const models = []
+const port = Number(process.argv[process.argv.indexOf('--port') + 1])
+require('http').createServer((req, res) => {
+  let raw = ''
+  req.on('data', (c) => (raw += c)).on('end', () => {
+    if (!req.url.endsWith('/health'))
+      fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ url: req.url, key: req.headers.authorization, body: raw ? JSON.parse(raw) : {} }) + '\\n')
+    if (req.url.endsWith('/unload') && fs.existsSync(${JSON.stringify(refuseUnload)})) { res.statusCode = 500; return res.end('{}') }
+    res.setHeader('content-type', 'application/json')
+    if (req.url.endsWith('/pull')) {
+      const { model_name: name, recipe } = JSON.parse(raw)
+      models.push({ id: name.replace('user.', ''), recipe, downloaded: true, labels: [] })
+    }
+    if (req.url.endsWith('/system-info'))
+      return res.end(JSON.stringify({ recipes: { litert: { backends: { cpu: { state: 'installed' } } } } }))
+    if (/\\/models(\\?|$)/.test(req.url)) return res.end(JSON.stringify({ data: models }))
+    if (!req.url.endsWith('/chat/completions')) return res.end('{}')
+    const body = JSON.parse(raw)
+    if (body.stream) {
+      res.setHeader('content-type', 'text/event-stream')
+      res.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { content: 'Paris' } }] }) + '\\n\\n')
+      return res.end('data: [DONE]\\n\\n')
+    }
+    res.end(JSON.stringify({ choices: [{ index: 0, message: { role: 'assistant', content: 'Paris' }, finish_reason: 'stop' }] }))
+  })
+}).listen(port, '127.0.0.1')`
+  )
+  fs.writeFileSync(
+    path.join(engineDir, 'lemond'),
+    `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(server)} "$@"\n`,
+    { mode: 0o755 }
+  )
+}
+
 beforeEach(() => {
   const engine = path.join(engineDir, 'bin', EXTRA_ENGINES.litert)
   fs.mkdirSync(engine, { recursive: true })
@@ -47,8 +103,9 @@ beforeEach(() => {
   asked.length = 0
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: string | URL | Request) => {
+    vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : input)
+      if (url.hostname === '127.0.0.1') return realFetch(input, init)
       asked.push(url.href)
       const json = (body: unknown): Response => Response.json(body, { status: body ? 200 : 404 })
       if (url.pathname === '/api/models') return json([repos[LITERT_REPO]])
@@ -60,7 +117,11 @@ beforeEach(() => {
   )
 })
 
-afterEach(() => {
+afterEach(async () => {
+  await llm.unload().catch(() => {})
+  await stopOgai()
+  fs.rmSync(calls, { force: true })
+  fs.rmSync(refuseUnload, { force: true })
   vi.unstubAllGlobals()
   fs.rmSync(modelsDir, { recursive: true, force: true })
   fs.rmSync(engineDir, { recursive: true, force: true })
@@ -100,5 +161,108 @@ describe('a version for another engine', () => {
     expect(await manager.listInstalled()).not.toContain(ID)
     expect(fs.existsSync(path.join(modelsDir, FILE))).toBe(false)
     expect(llm.engineModel()).toBeNull()
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('the chosen model on its own engine', () => {
+  const PORT = 17_913
+  const ask = { messages: [{ role: 'user', content: 'Capital of France?' }] }
+  const chat = (body: object, headers: Record<string, string> = {}): Promise<Response> =>
+    realFetch(`http://127.0.0.1:${PORT}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify({ ...ask, ...body })
+    })
+
+  beforeEach(async () => {
+    installEngineService()
+    // The service read its list before the download, as it does when someone adds a model while chatting.
+    await ogai()
+    expect(await manager.downloadModel(ID)).toEqual({ success: true })
+    expect((await manager.activateModel(ID)).success).toBe(true)
+  })
+
+  afterEach(() => {
+    llm.setSettings({ gatewayMode: 'single' })
+    stopModelServer()
+  })
+
+  it('starts, says it is ready, counts its memory, restarts and lets go, like any other', async () => {
+    expect(llm.isReady()).toBe(false)
+    expect(llm.runtime.footprintMB?.()).toBe(0)
+
+    await llm.init()
+    expect(llm.isReady()).toBe(true)
+    expect(llm.runtime.footprintMB?.()).toBeGreaterThan(0)
+
+    await llm.restart()
+    expect(llm.isReady()).toBe(true)
+    expect(engineCalls().filter(({ url }) => url.endsWith('/unload'))).toHaveLength(1)
+
+    expect((await llm.unload()).stopped).toBe(true)
+    expect(llm.isReady()).toBe(false)
+    expect(llm.runtime.footprintMB?.()).toBe(0)
+  })
+
+  it('keeps its place in memory when the engine will not let go', async () => {
+    await llm.init()
+    fs.writeFileSync(refuseUnload, '')
+    const [one, two] = await Promise.all([llm.unload(), llm.unload()])
+    expect([one.stopped, two.stopped]).toEqual([false, false])
+    expect(llm.runtime.footprintMB?.()).toBeGreaterThan(0)
+
+    fs.rmSync(refuseUnload)
+    expect((await llm.unload()).stopped).toBe(true)
+  })
+
+  it('says why when its engine cannot start', async () => {
+    await stopOgai()
+    fs.writeFileSync(path.join(engineDir, 'lemond'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+    await expect(llm.restart()).rejects.toThrow('could not start')
+    expect(llm.isReady()).toBe(false)
+    expect(llm.lastError()).toContain('could not start')
+
+    // Fixed: the next ask works at once.
+    installEngineService()
+    await llm.restart()
+    expect(llm.isReady()).toBe(true)
+    expect(llm.lastError()).toBeNull()
+  })
+
+  it('runs from where its files are, after the models folder moved away from them', async () => {
+    const old = path.join(dataDir, 'left-behind')
+    fs.mkdirSync(old, { recursive: true })
+    fs.renameSync(path.join(modelsDir, FILE), path.join(old, FILE))
+    const selected = vi
+      .spyOn(llm, 'engineModel')
+      .mockReturnValue({ format: 'litert', name: FILE, path: path.join(old, FILE) })
+    await llm.init()
+    expect(llm.isReady()).toBe(true)
+    selected.mockRestore()
+  })
+
+  it.each(['single', 'team'] as const)('answers the API in %s mode', async (gatewayMode) => {
+    llm.setSettings({ gatewayMode })
+    await startModelServer(PORT)
+
+    const plain = await chat({})
+    expect(plain.status).toBe(200)
+    expect(await plain.json()).toMatchObject({ choices: [{ message: { content: 'Paris' } }] })
+    expect(await (await chat({ stream: true })).text()).toContain('Paris')
+
+    const later = await chat({}, { 'x-async': 'true' })
+    expect(later.status).toBe(202)
+
+    await vi.waitFor(() =>
+      expect(engineCalls().filter(({ url }) => url.endsWith('/chat/completions'))).toHaveLength(3)
+    )
+    for (const { key, body } of engineCalls().filter(({ url }) =>
+      url.endsWith('/chat/completions')
+    )) {
+      // Its own name for the model, its key, and no thinking unless someone asked for it.
+      expect(body.model).toBe(FILE)
+      expect(key).toMatch(/^Bearer /)
+      expect(body.chat_template_kwargs).toMatchObject({ enable_thinking: false })
+    }
   })
 })

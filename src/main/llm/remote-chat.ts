@@ -1,3 +1,4 @@
+import type { ChatRun } from './ogai-chat'
 import {
   completionAsStreamEvent,
   openRouterReasoningPayload,
@@ -638,6 +639,8 @@ export async function streamRemoteChatCompletion(input: {
   request: RemoteChatRequest
   onDelta: (text: string, kind: 'content' | 'reasoning') => void
   options: RemoteChatOptions
+  /** Set for a model on this computer: OGAI-E's one call sends it, instead of a request to a server. */
+  run?: ChatRun
 }): Promise<StreamResult> {
   const { remote, request, options } = input
   const log = currentAIRequest()
@@ -682,13 +685,21 @@ export async function streamRemoteChatCompletion(input: {
     const body = completionRequestBody(remote, request, reasoning)
     if (request.thinking && 'thinkingOpensInPrompt' in reasoning && reasoning.thinkingOpensInPrompt)
       accumulator.startInsideThinking()
-    const response = await postAdapted(remote, body, {
-      signal: watchdog.signal,
-      onSend: (sent) => log?.update({ effectiveRequest: sent })
-    })
-    watchdog.arm()
-    if (!response.body) throw new Error('Remote text model returned an empty response stream.')
-    await readCompletion(response, accumulator, watchdog.arm)
+    if (input.run) {
+      log?.update({ effectiveRequest: body })
+      for await (const event of input.run(body, watchdog.signal)) {
+        watchdog.arm()
+        accumulator.push(event)
+      }
+    } else {
+      const response = await postAdapted(remote, body, {
+        signal: watchdog.signal,
+        onSend: (sent) => log?.update({ effectiveRequest: sent })
+      })
+      watchdog.arm()
+      if (!response.body) throw new Error('Remote text model returned an empty response stream.')
+      await readCompletion(response, accumulator, watchdog.arm)
+    }
     const result = accumulator.finish()
     log?.update({ response: result, metrics: { ...result.metrics } })
     writeDiagnosticLog('remote_chat', 'request.completed', {

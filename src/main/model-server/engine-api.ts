@@ -31,10 +31,16 @@ const folder = (): ReturnType<typeof engineFolder> => engineFolder(engineFolderD
 interface InstalledModelSource {
   models: () => Promise<(TransferableModel | null)[]>
   chatArgs: () => string[]
+  /** The selected chat model when an engine beside llama.cpp runs it, wherever its files are. */
+  chatModel: () => { format: string; name: string; path: string } | null
 }
 
 /** The models manager hands this in when it loads. Chat runs models on this API, so nothing here imports chat. */
-let installed: InstalledModelSource = { models: async () => [], chatArgs: () => [] }
+let installed: InstalledModelSource = {
+  models: async () => [],
+  chatArgs: () => [],
+  chatModel: () => null
+}
 
 export function setInstalledModelSource(source: InstalledModelSource): void {
   installed = source
@@ -75,7 +81,21 @@ export const engineApi = new LemonadeProcess(
     const voices = checkpoints
       ? [{ id: KOKORO_ON_EXECUTORCH, kind: 'voice', files: [], checkpoints }]
       : []
-    return [...chat, ...videos, ...search, ...voices, ...extraEngineModels(modelsDir())]
+    const extra = extraEngineModels(modelsDir())
+    // Files left behind when the models folder moved still run: the selected model brings its own path.
+    const selected = installed.chatModel()
+    const elsewhere =
+      selected && !extra.some(({ id }) => id === selected.name)
+        ? [
+            {
+              id: selected.name,
+              kind: 'text',
+              files: [{ name: selected.name, path: selected.path }],
+              recipe: selected.format
+            }
+          ]
+        : []
+    return [...chat, ...videos, ...search, ...voices, ...extra, ...elsewhere]
   },
   () => path.join(dataDir(), 'engine')
 )

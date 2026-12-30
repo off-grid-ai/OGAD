@@ -37,14 +37,15 @@ import type { ManagedRuntime } from './runtime-manager'
 import { LLAMA_SERVER_PORT } from '../shared/ports'
 import { GenerationFailure } from './generation-failure'
 import {
-  connectEngineModel,
   engineConnection,
+  engineModelBytes,
   engineModelContext,
   engineModelOf,
   isEngineConnection,
-  unloadEngineModel,
   type EngineModel
 } from './llm/engine-model'
+import { engineChat } from './llm/engine-chat'
+import { ogaiChat } from './llm/ogai-chat'
 import {
   DEFAULT_CTX_SIZE,
   DEFAULT_MAX_TOOL_CALLS,
@@ -90,7 +91,7 @@ import { buildMessages, thinkingPayload, type ChatMessage } from './llm/chat-pay
 import { readImages } from './llm/read-images'
 import { detectThinkingDialect, type ThinkingDialect } from './llm/thinking-dialect'
 import { isValidGgufFile } from './models/gguf'
-import { CATALOG, isGrounderModel } from '@offgrid/models'
+import { CATALOG, CHAT_ENGINE_NAMES, isGrounderModel } from '@offgrid/models'
 import {
   parseGgufMetadata,
   readGgufContextLength,
@@ -643,6 +644,8 @@ export class LLMService {
     if (!this.modelsExist()) return 0
     this.ensureLoaded()
     this.resolveModel()
+    const engine = this.engineModel()
+    if (engine) return engineModelBytes(engine) / 1024 ** 3
     const files = [this.modelPath, this.mmProjPath, this.mtpModelPath()]
     const bytes = files.reduce((total, file) => {
       if (!file) return total
@@ -753,21 +756,22 @@ export class LLMService {
    *  platform ships no engine of ours to name). The UI renders this instead of assuming
    *  Metal, which is what made a Windows box claim a Metal GPU. */
   runtimeBackend(): RuntimeBackend {
-    const placement = this.initialized ? this.backendPlacement : undefined
+    const engine = this.engineModel()
+    const placement = this.initialized && !engine ? this.backendPlacement : undefined
     return {
       id: 'chat',
       model: this.backendModelPath,
       state:
         this.deviceFaultAt !== null
           ? 'error'
-          : this.initialized
+          : this.isReady()
             ? 'loaded'
             : this.isStarting()
               ? 'loading'
               : this.lastError()
                 ? 'error'
                 : 'stopped',
-      backend: placement?.backend,
+      backend: engine ? CHAT_ENGINE_NAMES[engine.format] : placement?.backend,
       device: placement?.device,
       detail: this.lastError() ?? this.backendFallbackReason,
       fallbackReason: this.backendFallbackReason,
@@ -1513,7 +1517,9 @@ export class LLMService {
 
   private applyModelReload(): void {
     // The model another engine was holding is let go; it loads again if it is still the one chosen.
-    void unloadEngineModel()
+    engineChat.free().catch((error: unknown) => {
+      console.error('[LLMService] the last model could not be freed:', error)
+    })
     if (this.server) {
       this.intentionalStop = true // a model swap, not a crash
       this.server.kill()
@@ -1605,7 +1611,10 @@ export class LLMService {
    *  explicit image entry point if selection changes between capability check and use. */
   private assertImageInputSupported(images: string[]): void {
     if (images.length > 0 && !this.localHasVision()) {
-      throw new GenerationFailure('rejected', 'Active chat model does not support image input (no vision projector)')
+      throw new GenerationFailure(
+        'rejected',
+        'Active chat model does not support image input (no vision projector)'
+      )
     }
   }
 
@@ -1696,7 +1705,8 @@ export class LLMService {
     }
     const engine = this.engineModel()
     if (engine) {
-      await connectEngineModel(engineConnection(engine))
+      await engineChat.connect(engine)
+      this.invalidateHealth()
       return
     }
     if (this.initialized) return
@@ -1753,7 +1763,8 @@ export class LLMService {
       console.error(
         `[LLMService] Model file failed GGUF validation (corrupt/truncated): ${this.modelPath}`
       )
-      throw new GenerationFailure('model_missing', 
+      throw new GenerationFailure(
+        'model_missing',
         'The model file looks corrupt or incomplete. Re-download it from the Models screen.'
       )
     }
@@ -1770,7 +1781,8 @@ export class LLMService {
 
     // Bonsai's PQ2_0 packs ran only on PrismML's llama.cpp fork, which is retired. llama.cpp reads the PTQ1_0 packs.
     if (/^Ternary-Bonsai-2(?:\.\d+)?-\d+B-PQ2_0/i.test(path.basename(this.modelPath))) {
-      throw new GenerationFailure('model_missing', 
+      throw new GenerationFailure(
+        'model_missing',
         'This Bonsai file uses a retired format. Download Bonsai 2 again from the Models screen: the new file is smaller.'
       )
     }
@@ -1808,11 +1820,15 @@ export class LLMService {
     }
     if (!serverPaths.length) {
       if (ogaiEPack) {
-        throw new GenerationFailure('engine_missing', 
+        throw new GenerationFailure(
+          'engine_missing',
           'This model is an OGAI-E pack and needs the OGAI-E engine, which is missing from this build.'
         )
       }
-      throw new GenerationFailure('engine_missing', `No chat engine is installed. Searched: ${roots.join(', ')}`)
+      throw new GenerationFailure(
+        'engine_missing',
+        `No chat engine is installed. Searched: ${roots.join(', ')}`
+      )
     }
 
     console.log(`[LLMService] Model: ${this.modelPath}`)
@@ -2128,11 +2144,12 @@ export class LLMService {
       throw new ModelServerError('device_fault', 'The GPU stopped responding while answering.')
     }
     await prepareModelMemory('chat')
-    if (this.paused) throw new GenerationFailure('busy', 'LLM paused during image generation — deferred')
-    if (!this.initialized) {
+    if (this.paused)
+      throw new GenerationFailure('busy', 'LLM paused during image generation — deferred')
+    if (!this.isReady()) {
       await this.init()
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- init() flips `initialized` across the await; TS narrows the field to its pre-await `false` and can't see the mutation.
-      if (!this.initialized) throw new GenerationFailure('engine_unavailable', 'LLM Service not ready')
+      if (!this.isReady())
+        throw new GenerationFailure('engine_unavailable', 'LLM Service not ready')
     }
   }
 
@@ -2218,7 +2235,8 @@ export class LLMService {
   private thinkingDialect: ThinkingDialect = 'enable-thinking'
   /** The loaded model's thinking dialect, for requests the gateway forwards. */
   get currentThinkingDialect(): ThinkingDialect {
-    return this.thinkingDialect
+    const engine = this.engineModel()
+    return (engine && engineConnection(engine).thinkingDialect) || this.thinkingDialect
   }
   private mediaMarker: string | null = null
 
@@ -2247,7 +2265,11 @@ export class LLMService {
     let healthOk = false
     while (!startupStalled(Date.now(), this.lastServerOutputAt, quietLimit)) {
       // The server died during startup (e.g. model load failure) — stop waiting.
-      if (!this.server) throw new GenerationFailure('engine_start_failed', 'llama-server exited during startup — model failed to load')
+      if (!this.server)
+        throw new GenerationFailure(
+          'engine_start_failed',
+          'llama-server exited during startup — model failed to load'
+        )
       try {
         if (!healthOk) {
           const res = await fetch(`http://127.0.0.1:${this.port}/health`)
@@ -2268,7 +2290,10 @@ export class LLMService {
       }
       await new Promise((r) => setTimeout(r, 500)) // NOSONAR: wait between sequential startup probes.
     }
-    throw new GenerationFailure('engine_crashed', 'Server stopped responding while loading the model')
+    throw new GenerationFailure(
+      'engine_crashed',
+      'Server stopped responding while loading the model'
+    )
   }
 
   // Use Node http module instead of fetch to avoid undici's headersTimeout (300s)
@@ -2450,14 +2475,17 @@ export class LLMService {
       onWaitStatus?: (label: string) => void
     }
   ): Promise<StreamResult> {
-    const engine = isEngineConnection(remote)
+    const engine = isEngineConnection(remote) ? this.engineModel() : null
     if (engine && /"type":"image_url"/.test(JSON.stringify(messages)))
       throw new GenerationFailure('rejected', 'Active chat model does not support image input.')
+    // It runs on this computer, so it waits for the same memory and recovery as llama-server.
+    if (engine) await this.ensureReady()
     // A caller's cap always goes out (a suggestion's 40 tokens). Auto sends none, so the server's
     // own limit applies instead of a number it may refuse.
     const maxTokens = resolveMaxTokens(options.maxTokens, this.maxTokens)
     return streamRemoteChatCompletion({
-      remote: engine ? await connectEngineModel(remote) : remote,
+      remote: engine ? await engineChat.connect(engine) : remote,
+      ...(engine ? { run: await ogaiChat() } : {}),
       request: {
         messages,
         maxTokens: maxTokens > 0 ? maxTokens : undefined,
@@ -2983,7 +3011,14 @@ export class LLMService {
 
   async unload(keepPaused = false): Promise<{ outcome: TeardownOutcome; stopped: boolean }> {
     this.launchGeneration++
-    await unloadEngineModel()
+    // A failed unload leaves the model in memory: say so, so nothing else starts beside it.
+    const freed = await engineChat.free().then(
+      () => true,
+      (error: unknown) => {
+        console.error('[LLMService] the chat model could not be freed:', error)
+        return false
+      }
+    )
     this.paused = true // stop the on-demand respawn path from warming a new server mid-teardown
     let outcome: TeardownOutcome = 'already-dead'
     // Terminate the current engine AND any that an in-flight init assigns after our snapshot: an
@@ -3015,7 +3050,7 @@ export class LLMService {
     // without warming a server (on-demand — the next chat/tool turn respawns).
     if (!keepPaused) this.paused = false
     this.invalidateHealth()
-    return { outcome, stopped: outcome !== 'stuck' }
+    return { outcome, stopped: freed && outcome !== 'stuck' }
   }
 
   /** Set by the image runtime (imagegen.ts): how to evict a resident image server
@@ -3065,7 +3100,8 @@ export class LLMService {
   get runtime(): ManagedRuntime {
     return {
       modality: 'llm',
-      footprintMB: () => (this.server && this.initialized ? this.expectedResidentMB() : 0),
+      footprintMB: () =>
+        (this.server && this.initialized) || engineChat.holds() ? this.expectedResidentMB() : 0,
       expectedMB: () => this.expectedResidentMB(),
       evict: () =>
         this.evictionGate ? this.evictionGate(() => this.pauseAndWait()) : this.pauseAndWait(),
@@ -3075,13 +3111,32 @@ export class LLMService {
     }
   }
 
+  /** The selected model is loaded or can answer now, on whichever engine runs it. */
   isReady(): boolean {
+    const engine = this.engineModel()
+    return engine ? engineChat.isReady(engine.name) : this.initialized
+  }
+
+  /** Where a request for the selected model goes when an engine beside llama.cpp runs it. */
+  async engineAddress(): Promise<RemoteTextModelConnection | null> {
+    const engine = this.engineModel()
+    return engine && engineChat.connect(engine)
+  }
+
+  /** llama-server is up. Only for what is asked of llama-server itself, on its own port. */
+  llamaServerReady(): boolean {
     return this.initialized
   }
 
   /** An engine is running or on its way up (a launch already in flight). */
   private engineUp(): boolean {
-    return this.initialized || this.server !== null || this.initPromise !== null
+    return (
+      this.initialized ||
+      this.server !== null ||
+      this.initPromise !== null ||
+      engineChat.isStarting() ||
+      engineChat.holds()
+    )
   }
 
   /** True when the server process is alive but the model hasn't finished loading
@@ -3089,13 +3144,14 @@ export class LLMService {
    *  Lets Health show "Loading model…" instead of a scary "server is not running"
    *  during a cold start. */
   isStarting(): boolean {
-    return this.server !== null && !this.initialized
+    return engineChat.isStarting() || (this.server !== null && !this.initialized)
   }
 
   /** Human, actionable reason the chat server failed to start (null when healthy
    *  or never failed). Surfaced in the Health panel so "Down" explains itself. */
   lastError(): string | null {
-    return this.lastErrorMsg
+    const engine = this.engineModel()
+    return engine ? engineChat.lastError(engine.name) : this.lastErrorMsg
   }
 
   hasDeviceFault(): boolean {
@@ -3119,7 +3175,11 @@ export class LLMService {
       .map((root) => path.join(root, 'llama-openvino', exe('llama-server')))
       .find((candidate) => fs.existsSync(candidate))
     if (!serverPath || !modelPath || !fs.existsSync(modelPath)) return null
-    const args = withArg(withArg(this.launchArgsFor(this.ctxSize, 99, serverPath), '-m', modelPath), '--port', String(port))
+    const args = withArg(
+      withArg(this.launchArgsFor(this.ctxSize, 99, serverPath), '-m', modelPath),
+      '--port',
+      String(port)
+    )
     // Another model's projector is not this model's; the text graph is what the NPU compiles.
     const own = modelPath === this.modelPath ? args : withoutArg(args, '--mmproj')
     const env = engineSpawnEnv({
@@ -3150,8 +3210,11 @@ export class LLMService {
    *  does not start with: an NPU request loaded it on the NPU, and the next request without a device belongs
    *  on the GPU. Only a request's own preference moves the server, so the saved setting never restarts it. */
   async offRequestedBackend(): Promise<boolean> {
+    // Another engine's model has one place to run here.
+    if (this.engineModel()) return false
     const asked = requestBackendPreference('llm')
-    if (!asked || !this.isReady() || this.usesRemoteTextModel() || ogaiEPackDir(this.modelPath)) return false
+    if (!asked || !this.isReady() || this.usesRemoteTextModel() || ogaiEPackDir(this.modelPath))
+      return false
     return runsOffLadder(this.currentBackend, await nativeLadder('llm', undefined, asked))
   }
 
@@ -3160,6 +3223,8 @@ export class LLMService {
   }
 
   shouldBeRunning(): boolean {
+    // The engine API starts itself again on the next request, so nothing here restarts it.
+    if (this.engineModel()) return false
     return (
       !this.paused && !this.intentionalStop && this.lastWorkingLaunch !== null && !this.initPromise
     )
@@ -3202,9 +3267,13 @@ export class LLMService {
     this.recoveryModel = { path: this.modelPath, mmproj: this.mmProjPath }
     this.recoveryPromise = (async () => {
       this.stop()
+      await engineChat.free()
       await this.init()
       if (!this.isReady())
-        throw new GenerationFailure('engine_start_failed', 'Server did not come back up — check the model is downloaded')
+        throw new GenerationFailure(
+          'engine_start_failed',
+          'Server did not come back up — check the model is downloaded'
+        )
     })().finally(() => {
       this.recoveryModel = null
       this.recoveryPromise = null
@@ -3220,14 +3289,15 @@ export class LLMService {
   async restart(): Promise<void> {
     this.paused = false
     this.stop()
+    await engineChat.free()
     this.initialized = false
     this.resolveModel()
     await this.init()
-    // init() mutates `initialized` across an await; TypeScript cannot observe that
-    // mutation and incorrectly treats this runtime failure guard as redundant.
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-    if (!this.initialized)
-      throw new GenerationFailure('engine_start_failed', 'Server did not come back up — check the model is downloaded')
+    if (!this.isReady())
+      throw new GenerationFailure(
+        'engine_start_failed',
+        'Server did not come back up — check the model is downloaded'
+      )
   }
 }
 

@@ -99,8 +99,7 @@ export async function getChatHealth(): Promise<HealthComponent> {
       ? `${displayModelName(remoteVisionModelId(remote.id, remote.model)) ?? remote.model} · ${remote.name}`
       : null,
     // A healthy socket is not sufficient: another app/profile can own this port.
-    // Another engine's model starts with the first message, and says so itself if it cannot.
-    healthy: (!!llamaHealth && llm.isReady()) || !!llm.engineModel(),
+    healthy: llm.isReady() && (!!llamaHealth || !!llm.engineModel()),
     loading: llm.isStarting(),
     modelsExist,
     activeModel: displayModelName(activeModel),

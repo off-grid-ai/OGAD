@@ -1628,6 +1628,9 @@ async function downloadModelInner(
         }
         if (signal.aborted) return interruptedResult(signal)
         const mlx = await mlxReady
+        // Cancelled while MLX was installing: nothing is registered.
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- aborted changes across the await.
+        if (signal.aborted) return interruptedResult(signal)
         if (mlx && mlx.state !== 'installed') throw new Error(mlx.error ?? 'MLX did not install.')
         if (kevRuntime) {
           await installKevRuntimeInJob(modelId, kevRuntime, signal, (written) =>
@@ -2055,7 +2058,9 @@ export function resolveChatModelFiles(
 /** The weights file an installed chat model loads, or null when it is not installed. */
 export async function chatModelFilePath(modelId: string): Promise<string | null> {
   const resolved = await resolveChatModelFiles(modelId).catch(() => null)
-  return resolved && 'files' in resolved ? modelFilePath(llm.getModelsDir(), resolved.files.primary) : null
+  return resolved && 'files' in resolved
+    ? modelFilePath(llm.getModelsDir(), resolved.files.primary)
+    : null
 }
 
 type DownloadListener = (modelId: string) => void
@@ -2652,7 +2657,8 @@ export async function getTransferableModel(
 // The engine API lists what is installed, without importing this module or chat (it sits below both).
 setInstalledModelSource({
   models: async () => Promise.all((await listInstalled()).map((id) => getTransferableModel(id))),
-  chatArgs: () => (llm.hasTextModel() ? llm.launchArgs() : [])
+  chatArgs: () => (llm.hasTextModel() ? llm.launchArgs() : []),
+  chatModel: () => llm.engineModel()
 })
 
 /**

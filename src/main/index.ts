@@ -39,6 +39,7 @@ import { preloadPath } from './preload-path'
 import { rendererHtmlPath } from './renderer-path'
 import { getMainWindow, setMainWindow } from './main-window'
 import { setGatewayPowerBlocker, startModelServer, stopModelServer } from './model-server'
+import { stopOgai } from './ogai'
 import { parseGatewayLaunchOverride } from '@offgrid/models'
 import { startMediaServer, stopMediaServer, mediaUrlFor } from './media-server'
 import { capturePathFromUrl, serveCaptureFile } from './ogcapture-serve'
@@ -142,6 +143,7 @@ registerCoreShutdownOwners(applicationShutdown, {
   stopModelRuntimes: shutdownRuntimes,
   stopModelDownloads: shutdownModelDownloads
 })
+applicationShutdown.register({ name: 'core:ogai-e', shutdown: stopOgai })
 // A clean quit is not a crash: no step that is mid-run now may stay blocked next launch.
 applicationShutdown.register({ name: 'core:native-steps', shutdown: () => nativeSteps().settle() })
 

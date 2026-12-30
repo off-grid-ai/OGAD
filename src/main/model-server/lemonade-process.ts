@@ -504,12 +504,15 @@ export class LemonadeProcess {
     return this.addingMlx ?? Promise.resolve(this.mlx)
   }
 
-  /** The running host; undefined when this build has no engine folder or Lemonade will not start. */
-  ensure(): Promise<LemonadeHost | undefined> {
+  /** The running host; undefined when this build has no engine folder or Lemonade will not start.
+   *  `fresh` is a person asking for a model now: it reads the installed models again, and tries again at
+   *  once after a failed start. */
+  ensure({ fresh = false }: { fresh?: boolean } = {}): Promise<LemonadeHost | undefined> {
     return this.starting.runExclusive(async () => {
       const folder = this.folder()
-      if (!folder || Date.now() < (this.failure?.retryAt ?? 0)) return undefined
-      if (this.host && this.running && Date.now() - this.modelsReadAt < MODELS_FRESH_MS) {
+      if (!folder || (!fresh && Date.now() < (this.failure?.retryAt ?? 0))) return undefined
+      const recent = !fresh && Date.now() - this.modelsReadAt < MODELS_FRESH_MS
+      if (this.host && this.running && recent) {
         return this.host
       }
       this.modelsReadAt = Date.now()
@@ -533,17 +536,26 @@ export class LemonadeProcess {
     })
   }
 
-  /** Frees every model it holds. It stays up, and loads one again when asked. */
+  /** Frees every model it holds, and fails when they may still be in memory. It stays up, and loads one
+   *  again when asked. */
   async unload(): Promise<void> {
     if (!this.host || !this.running) return
-    await fetch(`${this.host.url}/api/v1/unload`, {
+    const child = this.child
+    const answer = await fetch(`${this.host.url}/api/v1/unload`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         ...(this.host.key ? { authorization: `Bearer ${this.host.key}` } : {})
       },
       body: '{}'
-    }).catch(() => {})
+    }).catch((error: unknown) => {
+      // Gone while it was asked: so is everything it held.
+      if (!alive(child)) return null
+      throw error
+    })
+    if (!answer) return
+    await answer.body?.cancel()
+    if (!answer.ok) throw new Error(`The engine kept its models loaded (HTTP ${answer.status}).`)
   }
 
   async stop(): Promise<void> {
