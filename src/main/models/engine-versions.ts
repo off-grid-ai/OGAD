@@ -1,7 +1,19 @@
 // The same chat model saved for this computer's other engines, found on Hugging Face by the lookup the phone app uses
 // too (@offgrid/models findModelVersions).
-import { findModelVersions, modelVersionAt, modelsWithEngine, readableModelName, type ModelVersion, type ModelVersionFile } from '@offgrid/models'
-import { engineModelId, engineModelSource, type EngineFormat, type EngineVersion } from '../../shared/engine-model-id'
+import {
+  findModelVersions,
+  modelVersionAt,
+  modelsWithEngine,
+  readableModelName,
+  type ModelVersion,
+  type ModelVersionFile
+} from '@offgrid/models'
+import {
+  engineModelId,
+  engineModelSource,
+  type EngineFormat,
+  type EngineVersion
+} from '../../shared/engine-model-id'
 import { engineFolderDir } from '../runtime-env'
 import { engineFolder, extraEngines } from '../model-server/lemonade-process'
 import { mlxEngineStatus } from '../model-server/mlx-engine'
@@ -41,6 +53,7 @@ export async function listEngineVersions(modelId: string): Promise<EngineVersion
     org: version.org,
     name: readableModelName(undefined, version.repoId),
     sizeBytes: version.sizeBytes,
+    readsImages: version.readsImages,
     recommended: version.recommended,
     ...(version.quant ? { quant: version.quant } : {})
   }))

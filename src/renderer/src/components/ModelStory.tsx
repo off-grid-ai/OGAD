@@ -4,6 +4,7 @@ import { deviceNoun } from '@renderer/lib/device'
 import {
   findModelStory,
   givesGoodAnswers,
+  goodForLine,
   HELPER_WORDS,
   modelStory,
   sizeExpectation,
@@ -31,8 +32,8 @@ function useModelStory(id: string, madeFrom?: string): Story {
 }
 
 /**
- * What a chat model is like, before anyone downloads it: how good its answers are, whether this device runs a
- * smarter one, what it is good for and what to check. The phone app says the same words. A model we have not tried gets facts and no promises.
+ * What a chat model is like, before anyone downloads it: what it is good for, where it falls short, and whether this
+ * device runs a smarter one. The phone app says the same words. A model we have not tried gets facts and no promises.
  */
 export function ModelStory({
   id,
@@ -64,8 +65,8 @@ export function ModelStory({
     >
       {story.kind === 'known' && words && (
         <>
-          <h3 className="text-base text-white">{words.name}</h3>
-          <p>{words.expect}</p>
+          <h3 className="text-base text-white">{goodForLine(words, readsPhotos)}</h3>
+          <p>{words.limit}</p>
           {smarter && (
             <div className="space-y-2 pb-1">
               <p className={lead}>
@@ -79,23 +80,15 @@ export function ModelStory({
           {bestHere && (
             <p className={lead}>{standingWords('best-here', deviceNoun(), givesGoodAnswers(id))}</p>
           )}
-          <p>
-            <span className={lead}>Good for: </span>
-            {(readsPhotos ? words.goodForWithPhotos : words.goodFor).toLowerCase()}
-          </p>
-          <p>
-            <span className={lead}>Double-check: </span>
-            {words.checkOn.toLowerCase()}
-          </p>
         </>
       )}
       {story.kind === 'changed' && words && (
         <>
           <h3 className="text-base text-white">{`Based on ${story.original}`}</h3>
-          <p>Someone changed it, so it may answer differently from the original.</p>
+          <p>Someone changed it, so its answers may differ.</p>
           <p>
             <span className={lead}>The original: </span>
-            {words.name.toLowerCase()}. {words.expect}
+            {goodForLine(words, readsPhotos).toLowerCase()}.
           </p>
         </>
       )}
@@ -109,7 +102,7 @@ export function ModelStory({
           </p>
         </>
       )}
-      {description && <p className="text-neutral-500">{description}</p>}
+      {description && story.kind !== 'known' && <p className="text-neutral-500">{description}</p>}
     </section>
   )
 }

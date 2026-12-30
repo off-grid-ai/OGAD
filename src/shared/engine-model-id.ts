@@ -50,6 +50,8 @@ export interface EngineVersion {
   /** "4-bit", "INT8". */
   quant?: string
   sizeBytes: number
+  /** This download can look at pictures. An engine's copy can leave that part out. */
+  readsImages?: boolean
   /** The one of its engine to offer first. */
   recommended?: boolean
 }

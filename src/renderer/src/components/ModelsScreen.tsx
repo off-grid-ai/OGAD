@@ -114,6 +114,7 @@ import {
   collapseQuantizations,
   huggingFaceRepoFor,
   isOffGridHfRepo,
+  pickMediaForDevice,
   pickModelsForDevice,
   desktopImagePicks,
   baseModelKey,
@@ -231,6 +232,7 @@ interface ModelEntry {
   grounder?: boolean
   remoteServerId?: string
   remoteModelId?: string
+  publicScore?: number
   quality?: number
   activeParams?: number
   supersededBy?: string
@@ -1245,50 +1247,53 @@ export function ModelsScreen({
   // from the models that fit with room (shared rule). Task models play roles, not tiers: no picks.
   const chosenPicks = useMemo(() => {
     if (activeKind === 'computer_use' || activeKind === 'storage') return null
-    // Image picks are set by product (shared rule): Off Grid AI's own models, one SDXL always among them.
-    return activeKind === 'image'
-      ? desktopImagePicks(ramGb)
-      : pickModelsForDevice(
-          list
-            .filter(
-              (m) =>
-                (activeKind !== 'text' || m.kind === 'text' || m.kind === 'vision') &&
-                !m.quantOf &&
-                !m.remoteServerId &&
-                !m.appOnly &&
-                m.availability !== 'coming_soon'
-            )
-            .map((m) => ({
-              id: m.id,
-              sizeBytes: totalBytes(m),
-              params: m.params,
-              quality: m.quality,
-              activeParams: m.activeParams,
-              supersededBy: m.supersededBy,
-              nonCommercial: m.nonCommercial,
-              org: m.org,
-              sourceModelId: m.sourceModelId,
-              minRamGb: m.minRamGb
-            })),
-          ramGb
+    if (activeKind === 'image') return desktopImagePicks(ramGb)
+    // The public test of each kind of model sets the order (shared rules).
+    const pick = activeKind === 'text' ? pickModelsForDevice : pickMediaForDevice
+    return pick(
+      list
+        .filter(
+          (m) =>
+            (activeKind !== 'text' || m.kind === 'text' || m.kind === 'vision') &&
+            !m.quantOf &&
+            !m.remoteServerId &&
+            !m.appOnly &&
+            m.availability !== 'coming_soon' &&
+            // A pick works for everyone, so an English-only transcriber stays in the list.
+            !(m.kind === 'transcription' && m.tags?.includes('English'))
         )
+        .map((m) => ({
+          id: m.id,
+          sizeBytes: totalBytes(m),
+          params: m.params,
+          publicScore: m.publicScore,
+          quality: m.quality,
+          activeParams: m.activeParams,
+          supersededBy: m.supersededBy,
+          nonCommercial: m.nonCommercial,
+          org: m.org,
+          sourceModelId: m.sourceModelId,
+          minRamGb: m.minRamGb
+        })),
+      ramGb
+    )
   }, [list, ramGb, activeKind])
   const bestModel = list.find((m) => m.id === chosenPicks?.best)
   const picks = useMemo(() => {
     if (!chosenPicks) return []
     const slots: [string, string | null][] = [
-      ['Fast', chosenPicks.fast],
+      // The highest public score first.
+      ['Quality', chosenPicks.best],
       ['Balanced', chosenPicks.balanced],
-      ['Quality', chosenPicks.best]
+      ['Fast', chosenPicks.fast]
     ]
-    // Chat leads with the smartest: it is the one most people should have.
-    return (activeKind === 'text' ? slots.reverse() : slots).flatMap(([label, id]) => {
+    return slots.flatMap(([label, id]) => {
       const model = list.find((m) => m.id === id)
       // A model already on this device lives under "On this device"; the picks are for getting one.
       const owned = list.some((m) => (m.quantOf ?? m.id) === id && installed.includes(m.id))
       return model && !owned ? [{ label, model }] : []
     })
-  }, [list, chosenPicks, activeKind, installed])
+  }, [list, chosenPicks, installed])
   // A pick stands for its whole family (every quantization of it is one card).
   const pickIds = new Set(picks.map((pick) => pick.model.id))
   const isPick = (m: ModelEntry): boolean => pickIds.has(m.quantOf ?? m.id)

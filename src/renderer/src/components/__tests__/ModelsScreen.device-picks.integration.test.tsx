@@ -102,7 +102,7 @@ describe('<ModelsScreen/> picks for this device', () => {
     expect(screen.queryByRole('list', { name: /^Picks for this / })).toBeNull()
   })
 
-  it('leads the Image tab with DreamShaper, then Qwen-Image 2.1 Turbo and FLUX 3 Image Klein where they run', async () => {
+  it('leads the Image tab with the best public score, then the next two, where they run', async () => {
     ramGb = 24
     const user = userEvent.setup()
     const { ModelsScreen } = await import('../ModelsScreen')
@@ -111,10 +111,10 @@ describe('<ModelsScreen/> picks for this device', () => {
     await screen.findByRole('list', { name: /^Picks for this / })
     await user.click(screen.getByRole('radio', { name: 'Image' }))
     await screen.findByText('Qwen-Image 2.1 Turbo')
-    const [fast, balanced, best] = pickNames()
-    expect(fast).toContain('DreamShaper XL v2 Turbo')
-    expect(balanced).toContain('Qwen-Image 2.1 Turbo')
+    const [best, second, third] = pickNames()
     expect(best).toContain('FLUX 3 Image Klein')
+    expect(second).toMatch(/Qwen-Image 2\.1(?! Turbo)/)
+    expect(third).toContain('Qwen-Image 2.1 Turbo')
     expect(pickNames().join(' ')).not.toContain('Other Image')
   })
 
@@ -126,9 +126,9 @@ describe('<ModelsScreen/> picks for this device', () => {
 
     await user.click(await screen.findByRole('radio', { name: 'Image' }))
     await screen.findByText('Juggernaut XL v9')
-    const [fast, balanced, best] = pickNames()
-    expect(fast).toContain('DreamShaper XL v2 Turbo')
-    expect(balanced).toContain('RealVisXL v5.0 Lightning')
+    const [best, balanced, fast] = pickNames()
     expect(best).toContain('Juggernaut XL v9')
+    expect(balanced).toContain('RealVisXL v5.0 Lightning')
+    expect(fast).toContain('DreamShaper XL v2 Turbo')
   })
 })

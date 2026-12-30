@@ -56,14 +56,15 @@ const names = (): string[] =>
     .map((card) => /Qwen 3\.5 4B|Qwen 3\.5 0\.8B|Mystery/.exec(card.textContent ?? '')?.[0] ?? '')
 
 describe('<ModelsScreen/> in plain words', () => {
-  it.each([
-    ['Smaller first', ['Qwen 3.5 0.8B', 'Mystery', 'Qwen 3.5 4B']]
-  ])('puts the %s first when asked', async (order, expected) => {
-    const user = await open()
-    await user.click(screen.getByRole('combobox', { name: 'Sort' }))
-    await user.click(await screen.findByRole('option', { name: order }))
-    await waitFor(() => expect(names()).toEqual(expected))
-  })
+  it.each([['Smaller first', ['Qwen 3.5 0.8B', 'Mystery', 'Qwen 3.5 4B']]])(
+    'puts the %s first when asked',
+    async (order, expected) => {
+      const user = await open()
+      await user.click(screen.getByRole('combobox', { name: 'Sort' }))
+      await user.click(await screen.findByRole('option', { name: order }))
+      await waitFor(() => expect(names()).toEqual(expected))
+    }
+  )
 
   it('opens on the smartest that runs well here, whatever a model is tagged', async () => {
     await open()
@@ -79,10 +80,11 @@ describe('<ModelsScreen/> in plain words', () => {
       return screen.findByRole('dialog', { name: `${name} details` })
     }
     const small = await details('Qwen 3.5 0.8B')
-    expect(small.textContent).toMatch(/small model.*often wrong/i)
+    expect(small.textContent).toMatch(/very small model.*often gets things wrong/i)
     await user.click(within(small).getByRole('button', { name: 'See Qwen 3.5 4B' }))
     const best = await screen.findByRole('dialog', { name: 'Qwen 3.5 4B details' })
-    expect(best.textContent).toMatch(/good match for your/i)
+    expect(best.textContent).toMatch(/good for emails/i)
+    expect(best.textContent).not.toMatch(/very small model/i)
     cleanup()
     await open()
     expect((await details('Mystery')).textContent).not.toMatch(/Good for|smarter one/)

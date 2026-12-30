@@ -27,6 +27,8 @@ export interface ModelSize {
   /** The GGUF format's own name: it tells two sizes of the same bits apart. */
   format?: string
   sizeBytes: number
+  /** This download can look at pictures; undefined when we can't tell. */
+  readsPhotos?: boolean
   fit: Fit
   /** A big GGUF is published in parts; all of them together. */
   partsBytes?: number
@@ -34,7 +36,7 @@ export interface ModelSize {
 }
 
 export function modelSizes(
-  files: readonly { fileName: string; sizeBytes: number }[],
+  files: readonly { fileName: string; sizeBytes: number; mmproj?: unknown }[],
   guidance: Guidance,
   versions: readonly EngineVersion[],
   ramGb: number | null
@@ -47,6 +49,7 @@ export function modelSizes(
       version,
       bits: bitsLabel(version.quant),
       sizeBytes: version.sizeBytes,
+      readsPhotos: version.readsImages,
       fit: known ? fitLevel(version.sizeBytes / 1e9, ramGb) : null,
       recommended: !!version.recommended
     })),
@@ -62,6 +65,7 @@ export function modelSizes(
           format: row.quant && row.quant !== 'UNKNOWN' ? row.quant : undefined,
           // A size downloads with the file that reads images, when the model has one.
           sizeBytes: (row.split ? null : row.totalBytes) ?? file.sizeBytes,
+          readsPhotos: !!file.mmproj,
           fit: row.fit,
           ...(row.split && row.weightBytes !== null ? { partsBytes: row.weightBytes } : {}),
           recommended: row.recommended
@@ -130,13 +134,26 @@ export function modelPage(
   )
   const opening = openingEngine(engines, { here, recommended: 'llama' })
   const engine = state.picked && engines.includes(state.picked) ? state.picked : opening
-  const leads = groups.map(({ engine: of, choices, rest }) => ({
-    engine: of,
-    bytes: choices.find((choice) => choice.word === 'Recommended')?.item.sizeBytes ?? 0,
-    versions: choices.length + rest.length
-  }))
-  const stickers = engineStickers(leads, { recommended: 'llama' })
-    .map((sticker) => ({ ...sticker, bytes: leads.find((lead) => lead.engine === sticker.engine)?.bytes ?? 0 }))
+  const leads = groups.map(({ engine: of, choices, rest }) => {
+    const lead = choices.find((choice) => choice.word === 'Recommended')?.item
+    return {
+      engine: of,
+      bytes: lead?.sizeBytes ?? 0,
+      versions: choices.length + rest.length,
+      readsPhotos: lead?.readsPhotos
+    }
+  })
+  const stickers = engineStickers(leads)
+    .map((sticker) => ({
+      ...sticker,
+      bytes: leads.find((lead) => lead.engine === sticker.engine)?.bytes ?? 0
+    }))
     .sort((a, b) => Number(b.engine === opening) - Number(a.engine === opening))
-  return { engines, here, engine, group: groups.find((candidate) => candidate.engine === engine), stickers }
+  return {
+    engines,
+    here,
+    engine,
+    group: groups.find((candidate) => candidate.engine === engine),
+    stickers
+  }
 }
