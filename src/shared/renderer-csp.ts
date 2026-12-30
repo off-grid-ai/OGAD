@@ -8,7 +8,7 @@ export function createRendererContentSecurityPolicy(styleNonce: string): string 
     "default-src 'self'",
     `script-src 'self' 'nonce-${styleNonce}'`,
     `style-src 'self' 'nonce-${styleNonce}'`,
-    `img-src 'self' data: blob: ogcapture: ${mediaOrigin} https://cdn.simpleicons.org`,
+    `img-src 'self' data: blob: ogcapture: ${mediaOrigin}`,
     `media-src 'self' data: blob: ogcapture: ${mediaOrigin}`,
     // mediaOrigin is a FRAME source as well as an image one: a PDF attachment is rendered by
     // Chromium's built-in viewer in an iframe, and it is served by the same loopback media server

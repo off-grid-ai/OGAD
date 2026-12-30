@@ -7,7 +7,8 @@ monochrome using the current theme. No runtime logo request is made.
 
 Source: https://github.com/simple-icons/simple-icons
 License: CC0-1.0. Brand marks remain the property of their respective owners.
-The pre-existing Slack asset is unchanged.
+The pre-existing Slack asset is unchanged. `connectors/` holds the same catalogue's marks in their brand colours (30 December 2026),
+for the connectors screen.
 
 Chime Scheduler, Right Suite and Alfred are the products' own marks, in full
 colour: https://schedule.getchime.co/icon.svg, https://www.rightsuite.co/logo.svg
