@@ -63,13 +63,16 @@ test('downloading the Small size of a model makes that size the one in use', asy
       name: string
       kind: string
       replacedBy?: string
+      supersededBy?: string
       files: { sha256?: string }[]
     }[]
   }
   const model = catalog.models.find(
     (entry) =>
       (entry.kind === 'vision' || entry.kind === 'text') &&
+      // The list keeps replaced and outdone models folded away.
       !entry.replacedBy &&
+      !entry.supersededBy &&
       entry.files.length > 0 &&
       entry.files.every((file) => !file.sha256)
   )
@@ -94,9 +97,9 @@ test('downloading the Small size of a model makes that size the one in use', asy
     .sort((a, b) => a.sizeBytes - b.sizeBytes)[0]!
   await small.click()
 
-  await expect(page.getByRole('status').filter({ hasText: 'is ready.' })).toBeVisible({
-    timeout: 120_000
-  })
+  await expect(page.getByRole('status').filter({ hasText: `${model!.name} is ready` })).toBeVisible(
+    { timeout: 120_000 }
+  )
   const active = JSON.parse(
     fs.readFileSync(path.join(profileDir, 'models', 'active-model.json'), 'utf8')
   ) as { primary: string }

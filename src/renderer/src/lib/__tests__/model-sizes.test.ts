@@ -55,6 +55,12 @@ describe("a model's sizes, grouped by engine", () => {
     ])
   })
 
+  it('counts the file that reads images in what a size downloads', () => {
+    const list = files.map((each) => ({ ...each, mmproj: { sizeBytes: 1e9 } }))
+    const small = modelSizes(list, modelFileGuidance(list, 32), [], 32)[0]!
+    expect(small.sizeBytes).toBe(5e9)
+  })
+
   it('gives each engine its own sizes, in the same words', () => {
     const versions = [
       version('mlx', '8-bit', 10),

@@ -52,7 +52,8 @@ export function modelSizes(
           file: file.fileName,
           bits: row.bits ? `${row.bits}-bit` : undefined,
           format: row.quant && row.quant !== 'UNKNOWN' ? row.quant : undefined,
-          sizeBytes: file.sizeBytes,
+          // A size downloads with the file that reads images, when the model has one.
+          sizeBytes: (row.split ? null : row.totalBytes) ?? file.sizeBytes,
           fit: row.fit,
           ...(row.split && row.weightBytes !== null ? { partsBytes: row.weightBytes } : {}),
           recommended: row.recommended
