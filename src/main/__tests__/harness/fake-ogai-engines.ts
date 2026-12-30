@@ -38,17 +38,17 @@ const free = (id) => new Promise((resolve) => {
   one.child.kill('SIGTERM')
 })
 // Search models and voices: the engine service starts their own program, once, when one is first asked for.
-const startSearch = async (id) => {
+const startSearch = async (id, chip = 'cpu') => {
   const at = await freePort()
   const { recipe, checkpoints } = models.get(id)
-  const program = (recipe === 'executorch' ? executorch : onnxruntime).cpu_bin
-  const child = spawn(program, ['--model-path', checkpoints.main, '--port', String(at)], { stdio: ['ignore', 'inherit', 'inherit'] })
+  const program = (recipe === 'executorch' ? executorch : onnxruntime)[chip + '_bin']
+  const child = spawn(program, ['--model-path', checkpoints.main, '--port', String(at)], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, FAKE_CHIP: chip } })
   const url = 'http://127.0.0.1:' + at
   while (!(await fetch(url + '/health').then((reply) => reply.ok, () => false))) {
     if (child.exitCode !== null) throw new Error(path.basename(program) + ' failed to start')
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
-  loaded.set(id, { model_name: id, recipe, backend_url: url, recipe_options: { [recipe + '_backend']: 'cpu' }, child })
+  loaded.set(id, { model_name: id, recipe, backend_url: url, recipe_options: { [recipe + '_backend']: chip }, child })
 }
 const starting = new Map()
 const search = (route) => async (body) => {
@@ -120,7 +120,7 @@ const routes = {
   'POST /api/v1/audio/speech': search('/audio/speech'),
   'GET /api/v1/health': () => ({ status: 'ok', all_models_loaded: [...loaded.values()].map(({ child, ...row }) => ({ ...row, pid: child?.pid })) }),
   'GET /api/v1/models': () => ({ data: [...models.values()] }),
-  'GET /api/v1/system-info': () => ({ 'OS Version': process.env.FAKE_OS, recipes: { ...Object.fromEntries(Object.entries(extra).map(([recipe, on]) => [recipe, { backends: Object.fromEntries(on.map((chip) => [chip, { state: 'installed', devices: [chip] }])) }])), llamacpp: { default_backend: chips[0], backends: Object.fromEntries(chips.map((chip) => [chip, { state: 'installed', devices: [chip] }])) }, ...(listeners.length ? { whispercpp: { default_backend: listeners[0], backends: Object.fromEntries(listeners.map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } : {}), ...(painters.length ? { 'sd-cpp': { default_backend: painters[0], backends: Object.fromEntries(painters.map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } : {}), ...(onnxruntime ? { onnxruntime: { default_backend: 'cpu', backends: { cpu: { state: 'installed', devices: ['cpu'] } } } } : {}), ...(executorch ? { executorch: { default_backend: 'cpu', backends: { cpu: { state: 'installed', devices: ['cpu'] } } } } : {}) } }),
+  'GET /api/v1/system-info': () => ({ 'OS Version': process.env.FAKE_OS, recipes: { ...Object.fromEntries(Object.entries(extra).map(([recipe, on]) => [recipe, { backends: Object.fromEntries(on.map((chip) => [chip, { state: 'installed', devices: [chip] }])) }])), llamacpp: { default_backend: chips[0], backends: Object.fromEntries(chips.map((chip) => [chip, { state: 'installed', devices: [chip] }])) }, ...(listeners.length ? { whispercpp: { default_backend: listeners[0], backends: Object.fromEntries(listeners.map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } : {}), ...(painters.length ? { 'sd-cpp': { default_backend: painters[0], backends: Object.fromEntries(painters.map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } : {}), ...(onnxruntime ? { onnxruntime: { default_backend: 'cpu', backends: Object.fromEntries(['cuda', 'directml', 'webgpu', 'ane', 'cpu'].filter((chip) => onnxruntime[chip + '_bin']).map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } : {}), ...(executorch ? { executorch: { default_backend: 'cpu', backends: { cpu: { state: 'installed', devices: ['cpu'] } } } } : {}) } }),
   'POST /api/v1/pull': ({ model_name, checkpoint, checkpoints = { main: checkpoint }, recipe, labels = [] }) => {
     const id = bare(model_name)
     // As the real one: it takes no voice or listener on these engines.
@@ -150,7 +150,7 @@ const routes = {
       return { status: 'success' }
     }
     if (recipe === 'sd-cpp') return startPainter(id, options)
-    if (recipe === 'onnxruntime' || recipe === 'executorch') return startSearch(id).then(() => ({ status: 'success' }))
+    if (recipe === 'onnxruntime' || recipe === 'executorch') return startSearch(id, options[recipe + '_backend']).then(() => ({ status: 'success' }))
     if (recipe === 'whispercpp') return startWhisper(id).then(() => ({ status: 'success' }))
     const at = await freePort()
     const flags = [

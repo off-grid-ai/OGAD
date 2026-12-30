@@ -5,6 +5,7 @@ import path from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { PIPER_VOICE_REPOSITORY, piperVoice } from '@offgrid/speech'
+import type { OnnxDevice } from '@offgrid/models'
 import { onnxLadder } from '../backend-facts'
 import {
   bundledVoices,
@@ -41,11 +42,32 @@ const KOKORO = 'onnx-community/Kokoro-82M-v1.0-ONNX'
 const KOKORO_SETTINGS = ['config.json', 'tokenizer.json', 'tokenizer_config.json']
 const [FULL, HALF, SMALL] = ['model.onnx', 'model_fp16.onnx', 'model_quantized.onnx']
 
-/** Kokoro's weights that suit this computer, best first. Any of them speaks on any chip. */
+/** Chips that could not speak Kokoro since it was last freed, and why. */
+const failedChips = new Map<OnnxDevice, string>()
+
+/** The chip that speaks Kokoro now. Each chip has weights of its own, so the next one is a step by itself. */
+export const kokoroChip = (): OnnxDevice =>
+  onnxLadder('tts').find((chip) => !failedChips.has(chip)) ?? 'cpu'
+
+/** This chip could not speak, so the next one does. False when there is no other. */
+export function leaveChip(chip: OnnxDevice, why: string): boolean {
+  if (chip === 'cpu') return false
+  failedChips.set(chip, why)
+  return true
+}
+
+export const tryChipsAgain = (): void => failedChips.clear()
+
+/** Why the chips before this one could not speak, or undefined when nothing went wrong. */
+export const whyChipsLeft = (): string | undefined =>
+  [...failedChips.values()].join('; ') || undefined
+
+/** Kokoro's weights for the chip that speaks now, best first. The half-size ones are DirectML's alone: on other chips
+ *  some sentences come back silent. */
 function kokoroWeights(): string[] {
-  const chip = onnxLadder('tts')[0]
-  if (chip === undefined || chip === 'cpu') return [SMALL, FULL, HALF]
-  return chip === 'dml' ? [HALF, FULL, SMALL] : [FULL, HALF, SMALL]
+  const chip = kokoroChip()
+  if (chip === 'cpu') return [SMALL, FULL]
+  return chip === 'dml' ? [HALF, FULL, SMALL] : [FULL, SMALL]
 }
 
 function kokoroFiles(): ModelFiles | undefined {

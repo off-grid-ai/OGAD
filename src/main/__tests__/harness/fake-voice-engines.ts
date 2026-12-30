@@ -23,6 +23,11 @@ const tone = (letters, said) => {
   const hertz = said === read('high') ? 1800 : 300
   return Float32Array.from({ length: Math.ceil(letters * Number(read('pace') ?? 2400)) }, (_, i) => Math.sin((2 * Math.PI * hertz * i) / RATE) / 2)
 }
+// Told so before it starts, this one gives back clips with no sound, as some graphics chips do. The next is well.
+const silent = fs.existsSync(at('silent'))
+// It does not start on a chip that is broken.
+if ((read('broken') ?? '').split(' ').includes(process.env.FAKE_CHIP)) process.exit(1)
+if (silent) fs.rmSync(at('silent'))
 const wav = (samples) => {
   const out = Buffer.alloc(44 + samples.length * 2)
   out.write('RIFF', 0); out.writeUInt32LE(out.length - 8, 4); out.write('WAVEfmt ', 8)
@@ -50,6 +55,7 @@ const run = (raw) => {
     asked: { ...(numbers.style ? { input, style: numbers.style.toString('hex', 0, 64) } : {}) },
     answer: () => {
       const samples = tone(input.length || ids.length / 8, input)
+      if (silent) samples.fill(0)
       const header = Buffer.from(JSON.stringify({ tensors: [{ name: numbers.style ? 'waveform' : 'output', type: 'float32', dims: [1, samples.length] }] }))
       const length = Buffer.alloc(4)
       length.writeUInt32LE(header.length)
@@ -110,6 +116,10 @@ process.stdin.on('data', (chunk) => { words += chunk }).on('end', () => process.
 export interface FakeVoiceEngine {
   /** Every request fails with this, until it is told null. */
   fail(error: string | null): void
+  /** The chips this engine does not start on. */
+  broken(chips: string[]): void
+  /** The next engine to start gives back clips with no sound in them. */
+  silent(): void
   hold(): void
   /** Forgets the requests so far. */
   clear(): void
@@ -149,6 +159,8 @@ function engineIn(dir: string): FakeVoiceEngine {
     pace: (samples) => fs.writeFileSync(at('pace'), String(samples)),
     takes: (ms) => fs.writeFileSync(at('takes'), String(ms)),
     high: (words) => fs.writeFileSync(at('high'), words),
+    broken: (chips) => fs.writeFileSync(at('broken'), chips.join(' ')),
+    silent: () => fs.writeFileSync(at('silent'), ''),
     hold: () => fs.writeFileSync(at('hold'), ''),
     clear: () => fs.rmSync(at('requests.log'), { force: true }),
     release: () => fs.rmSync(at('hold'), { force: true }),
