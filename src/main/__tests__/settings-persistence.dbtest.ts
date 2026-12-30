@@ -39,6 +39,8 @@ vi.mock('electron', () => ({
 
 vi.mock('electron-updater', () => ({
   autoUpdater: {
+    // The real updater always has this: the install id it would send with a check.
+    stagingUserIdPromise: { value: Promise.resolve('') },
     autoDownload: true,
     autoInstallOnAppQuit: true,
     channel: 'latest',

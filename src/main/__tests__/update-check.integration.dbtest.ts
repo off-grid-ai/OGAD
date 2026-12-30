@@ -31,13 +31,11 @@ const releaseHistory = [
     tag_name: 'v0.0.102',
     draft: false,
     published_at: '2026-07-01T12:00:00Z',
-    assets: [
-      {
-        name: 'latest-mac.yml',
-        browser_download_url:
-          'https://github.com/off-grid-ai/off-grid-ai-desktop/releases/download/v0.0.102/latest-mac.yml'
-      }
-    ]
+    // A release carries one of these for each system, so the test runs on any of them.
+    assets: ['latest-mac.yml', 'latest.yml', 'latest-linux.yml'].map((name) => ({
+      name,
+      browser_download_url: `https://github.com/off-grid-ai/off-grid-ai-desktop/releases/download/v0.0.102/${name}`
+    }))
   }
 ]
 
@@ -63,6 +61,8 @@ vi.mock('electron', () => ({
 
 vi.mock('electron-updater', () => ({
   autoUpdater: {
+    // The real updater always has this: the install id it would send with a check.
+    stagingUserIdPromise: { value: Promise.resolve('') },
     autoDownload: true,
     autoInstallOnAppQuit: true,
     channel: 'latest',
