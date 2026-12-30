@@ -155,7 +155,6 @@ jobs:
     runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || (inputs.mac_runner == 'github' && 'macos-15' || 'ogai-release-mac') }}
     env:
       MACOSX_DEPLOYMENT_TARGET: '13.0'
-      SPEECH_REF: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # ExecuTorch 1.5.1 with Phonemis from our fork; the same commit on every platform
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -185,7 +184,6 @@ jobs:
           pro-ref: ${{ steps.pro_source.outputs.ref }}
           shared-ref: ${{ inputs.shared_ref }}
           pro-token: ${{ secrets.PRO_REPO_TOKEN }}
-          speech-ref: ${{ env.SPEECH_REF }}
           speech-binary: 'false'
           save-caches: 'false'
       - name: Drop nested .git from pro/
@@ -265,11 +263,6 @@ jobs:
           tar -xzf "$RUNNER_TEMP/kev-runtime.tar.gz" -C "$RUNNER_TEMP/kev"
           "$RUNNER_TEMP/kev/kev-runtime/python/bin/python3" -c 'import kev, mlx_lm, torch, uvicorn'
           "$RUNNER_TEMP/kev/kev-runtime/python/bin/python3" resources/bin/kev-local-server.py --help >/dev/null
-      - name: macOS speech runtime
-        uses: ./.github/actions/macos-speech-runtime
-        with:
-          token: ${{ secrets.CI_CROSS_REPO_TOKEN }}
-          speech-ref: ${{ env.SPEECH_REF }}
       # Stamp the resolved version into package.json so electron-builder picks the
       # right channel. For stable this matches the committed bump (no-op); for beta
       # it applies the -beta.<run> version (no commit needed — this checkout is
@@ -601,8 +594,6 @@ jobs:
           pro-ref: ${{ steps.pro_source.outputs.ref }}
           shared-ref: ${{ inputs.shared_ref }}
           pro-token: ${{ secrets.PRO_REPO_TOKEN }}
-          speech-ref: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # ExecuTorch 1.5.1 with Phonemis from our fork; the same commit on every platform
-          speech-binary: 'false'
           python-version: '3.12'
           save-caches: 'false'
       - name: Drop nested .git from pro/
@@ -782,8 +773,6 @@ jobs:
           pro-ref: ${{ steps.pro_source.outputs.ref }}
           shared-ref: ${{ inputs.shared_ref }}
           pro-token: ${{ secrets.PRO_REPO_TOKEN }}
-          speech-ref: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # ExecuTorch 1.5.1 with Phonemis from our fork; the same commit on every platform
-          speech-binary: 'false'
           python-version: '3.12'
           save-caches: 'false'
       - name: Drop nested Pro Git metadata
@@ -799,15 +788,13 @@ jobs:
             "https://github.com/off-grid-ai/OGAD/releases/download/$release/$name"
           echo "$sha  $RUNNER_TEMP/linux-native.tar.gz" | sha256sum -c -
           mkdir -p build/linux-bin
-          tar -xzf "$RUNNER_TEMP/linux-native.tar.gz" -C build/linux-bin --exclude 'whisper*' --exclude 'sd*'
+          tar -xzf "$RUNNER_TEMP/linux-native.tar.gz" -C build/linux-bin --exclude 'whisper*' --exclude 'sd*' --exclude '*executorch-speech'
           git lfs pull --include="resources/bin/kev-local-server.py" --exclude=""
           if head -n 1 resources/bin/kev-local-server.py | grep -q '^version https://git-lfs.github.com/spec/'; then
             echo 'Kev launcher is still an LFS pointer' >&2
             exit 1
           fi
           install -Dm644 resources/bin/kev-local-server.py build/linux-bin/kev-local-server.py
-          install -Dm755 build/linux-bin/executorch-speech \
-            ../executorch-speech/native/bin/executorch-speech
       - name: Install Linux GPU runtime dependencies
         run: sudo apt-get update -qq && sudo apt-get install -y libgomp1 libvulkan1 libvulkan-dev glslc spirv-headers unzip
       - name: Stage Vulkan loaders beside cached Linux engines
@@ -878,16 +865,8 @@ jobs:
             if grep -q 'not found' "$RUNNER_TEMP/$(basename "$binary")-ldd.txt"; then exit 1; fi
           done
           dist/linux-unpacked/resources/bin/ffmpeg -version >/dev/null
-          for helper in executorch-speech; do
-            binary="dist/linux-unpacked/resources/bin/$helper"
-            test -x "$binary"
-            file "$binary" | grep -q 'ELF 64-bit.*x86-64'
-            LD_LIBRARY_PATH="$(dirname "$binary")" ldd "$binary" | tee "$RUNNER_TEMP/$(basename "$binary")-ldd.txt"
-            if grep -q 'not found' "$RUNNER_TEMP/$(basename "$binary")-ldd.txt"; then exit 1; fi
-          done
           LD_LIBRARY_PATH=dist/linux-unpacked/resources/ogai-e/bin/sd-cpu \
             dist/linux-unpacked/resources/ogai-e/bin/sd-cpu/sd-cli --list-devices | grep -q '^CPU'
-          dist/linux-unpacked/resources/bin/executorch-speech --probe
           test -f dist/linux-unpacked/resources/speech-assets/index.json
           test -f dist/linux-unpacked/resources/bin/licenses/ffmpeg.txt
           test -f dist/linux-unpacked/resources/bin/licenses/libgomp1.txt
@@ -898,7 +877,7 @@ jobs:
       - name: Smoke-test local Linux voice transcription
         run: bash scripts/probe-linux-voice.sh dist/linux-unpacked/resources
       - name: Smoke-test local Linux voice output
-        run: node scripts/probe-linux-tts.mjs
+        run: node scripts/probe-packaged-tts.mjs
       - name: Verify packaged Linux native modules
         run: |
           ELECTRON_RUN_AS_NODE=1 dist/linux-unpacked/off-grid-ai -e '
@@ -938,7 +917,7 @@ jobs:
             test -n "$bundled"
             cmp "dist/linux-unpacked/resources/bin/$variant/llama-server" "$bundled"
           done
-          for helper in llama/libvulkan.so.1 ffmpeg licenses/ffmpeg.txt executorch-speech licenses/libgomp1.txt licenses/libvulkan1.txt; do
+          for helper in llama/libvulkan.so.1 ffmpeg licenses/ffmpeg.txt licenses/libgomp1.txt licenses/libvulkan1.txt; do
             bundled="$(find "$extraction/squashfs-root" -path "*/resources/bin/$helper" -type f -print -quit)"
             test -n "$bundled"
             cmp "dist/linux-unpacked/resources/bin/$helper" "$bundled"
@@ -955,7 +934,7 @@ jobs:
             test -n "$bundled"
             cmp "dist/linux-unpacked/resources/bin/$variant/llama-server" "$bundled"
           done
-          for helper in llama/libvulkan.so.1 ffmpeg licenses/ffmpeg.txt executorch-speech licenses/libgomp1.txt licenses/libvulkan1.txt; do
+          for helper in llama/libvulkan.so.1 ffmpeg licenses/ffmpeg.txt licenses/libgomp1.txt licenses/libvulkan1.txt; do
             bundled="$(find "$extraction/deb" -path "*/resources/bin/$helper" -type f -print -quit)"
             test -n "$bundled"
             cmp "dist/linux-unpacked/resources/bin/$helper" "$bundled"

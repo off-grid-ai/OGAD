@@ -317,10 +317,8 @@ jobs:
           path: coverage-native-desktop/coverage-final.json
           if-no-files-found: error
 
-  # The heavy builds a release restores (.github/actions/macos-*). A release runs
-  # on dispatch and writes no cache, so main's push saves them here, and the first beta after a
-  # merge restores them instead of building cold. Each looks up its key without downloading and
-  # builds only on a miss, so a push that changed none of them costs one setup.
+  # The packages a Mac release restores. A release writes no cache, so main's push saves them here,
+  # and the first beta after a merge does not download them again.
   release-caches:
     name: Release caches (macOS)
     if: ${{ github.event_name != 'pull_request' }}
@@ -337,15 +335,7 @@ jobs:
         with:
           cross-repo-token: ${{ secrets.CI_CROSS_REPO_TOKEN }}
           ui-token: ${{ secrets.OPERATOR_UI_TOKEN }}
-          speech-ref: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # the release's ExecuTorch 1.5.1
           speech-binary: 'false'
-      - name: macOS speech runtime
-        uses: ./.github/actions/macos-speech-runtime
-        with:
-          token: ${{ secrets.CI_CROSS_REPO_TOKEN }}
-          speech-ref: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16
-          save: 'true'
-          lookup-only: 'true'
 
   # The new-code coverage report across every suite. It starts with the others and sets up while
   # they run, then waits for them, so its setup is not added to the wall clock.
