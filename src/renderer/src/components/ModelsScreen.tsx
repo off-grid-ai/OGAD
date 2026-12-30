@@ -1449,7 +1449,7 @@ export function ModelsScreen({
       ...(m.activeParams
         ? [
             {
-              label: `MoE · ${formatParams(m.activeParams)} active`,
+              label: 'Fast for its size',
               title: `Mixture of experts: needs the memory of ${m.params ? formatParams(m.params) : 'the whole model'}, runs at the speed of ${formatParams(m.activeParams)}`,
               tone: 'good' as const
             }
