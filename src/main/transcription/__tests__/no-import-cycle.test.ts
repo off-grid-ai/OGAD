@@ -6,7 +6,7 @@ import { join } from 'path'
 // initialization" (a temporal-dead-zone from a module-load cycle). select.ts reads the
 // engine-service singletons at module scope (`const ALL = { whisper, ... }`), so no module
 // that select imports may import select back. The pure classifiers therefore live in the
-// LEAF module classify.ts, which the CLIs import instead of select. This test fails the
+// LEAF module classify.ts, which the model finders import instead of select. This test fails the
 // moment someone reintroduces the cycle - unit tests alone did NOT catch the original crash
 // (it only manifests in the bundled main-process load order), so we assert the structure.
 const dir = join(__dirname, '..')
@@ -17,14 +17,14 @@ describe('transcription module load-cycle guard', () => {
     expect(read('classify.ts')).not.toMatch(/from ['"]\.\/select['"]/)
   })
 
-  it('whisper-cli imports the classifiers from ./classify, not ./select', () => {
-    const src = read('whisper-cli.ts')
+  it('whisper-model imports the classifiers from ./classify, not ./select', () => {
+    const src = read('whisper-model.ts')
     expect(src).toMatch(/import \{[^}]*catalogEngine[^}]*\} from ['"]\.\/classify['"]/)
     expect(src).not.toMatch(/from ['"]\.\/select['"]/)
   })
 
-  it('parakeet-cli imports the classifiers from ./classify, not ./select', () => {
-    const src = read('parakeet-cli.ts')
+  it('catalog-speech-model imports the classifiers from ./classify, not ./select', () => {
+    const src = read('catalog-speech-model.ts')
     expect(src).toMatch(/import \{[^}]*modelsByEngine[^}]*\} from ['"]\.\/classify['"]/)
     expect(src).not.toMatch(/from ['"]\.\/select['"]/)
   })

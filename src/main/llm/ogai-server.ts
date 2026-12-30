@@ -13,6 +13,7 @@ import {
 import { currentAIRequest } from '../ai-request-log'
 import { classifyLlamaError } from '../llama-error'
 import {
+  chipName,
   enginesAnswered,
   leaveNewEngines,
   ogai,
@@ -38,14 +39,6 @@ export interface ChatModelFiles {
 /** An engine gets 5 seconds to stop by itself, then is ended by force, and its GPU gets 2 to let go. One still there
  *  after this can't be ended, and whoever needs its memory is told. */
 const FREE_WITHIN_MS = 9_000
-
-/** What the app calls each chip OGAI-E names. */
-const CHIP_NAMES: Record<string, string> = {
-  cuda: 'CUDA',
-  vulkan: 'Vulkan',
-  metal: 'Metal',
-  cpu: 'CPU'
-}
 
 /** Where a loaded model answers over HTTP. */
 export interface LoadedAt {
@@ -344,7 +337,7 @@ function factsOf(loaded: LoadedModel): LoadedFacts {
   const { device, layers, chat_template, media_marker, context, parallel, parallel_max } = loaded
   return {
     build: engineBuild(ogaiEngineDir() ?? ''),
-    placement: { backend: CHIP_NAMES[device] ?? device },
+    placement: { backend: chipName(device) },
     gpuOffload: layers ? { layers: layers.gpu, total: layers.total } : null,
     layers,
     thinkingDialect: detectThinkingDialect(chat_template),

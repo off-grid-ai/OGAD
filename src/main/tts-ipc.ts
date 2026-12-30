@@ -30,9 +30,9 @@ export function setupTtsIpc(): void {
     }
   }
 
-  // Parakeet is offered only where its sherpa-onnx runtime ships.
+  // Parakeet is offered only where the engines can hear with it.
   ipcMain.handle('transcription:parakeet-available', async () =>
-    (await import('./runtime-availability')).parakeetRuntimeInstalled()
+    (await import('./transcription/catalog-speech-model')).parakeetInstalled()
   )
   // A recording Whisper transcribed because Parakeet or Qwen3-ASR failed on it: every window
   // tells the person.

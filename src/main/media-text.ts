@@ -1,5 +1,5 @@
 // Text from media, for the document engine and transcription callers:
-//   audio -> the active transcription service (whisper-cli by default, Parakeet when selected)
+//   audio -> the active transcription service (Whisper by default, Parakeet when selected)
 //   video -> ffmpeg (sample frames) -> vision model caption per frame
 //   image -> vision model caption
 // Documents (PDF, Word, text) are read by the document engine (documents/extract*). ffmpeg is
@@ -11,12 +11,12 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { llm } from './llm'
-import { ffmpegBin } from './transcription/whisper-cli'
+import { ffmpegBin } from './transcription/bin-resolution'
 import { getActiveTranscription } from './transcription/select'
 
 const execFileAsync = promisify(execFile)
 
-export { whisperModel } from './transcription/whisper-cli'
+export { whisperModel } from './transcription/whisper-model'
 
 const IMAGE_PROMPT =
   'Describe this image in detail and transcribe any visible text verbatim. Be thorough; this will be indexed for search.'

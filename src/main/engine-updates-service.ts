@@ -7,7 +7,7 @@ import { getSetting, saveSetting } from './database'
 import { offerPerformancePack } from './performance-pack'
 import { binRoots, dataDir, ogaiEngineDir, SHIPPED_ENGINE_PINS } from './runtime-env'
 import { storeAllowsDownloadedEngines, storeDistribution } from './store-distribution'
-import { hasLinuxNvidiaDriver, hasWindowsNvidiaDriver } from './transcription/whisper-runtime'
+import { hasLinuxNvidiaDriver, hasWindowsNvidiaDriver } from './nvidia-driver'
 
 /** Setting key; engines stay current unless the user turns this off. */
 const KEEP_ENGINES_UPDATED = 'keepEnginesUpdated'

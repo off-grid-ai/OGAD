@@ -29,7 +29,7 @@ import {
 } from '../bridge-limits'
 
 // The boundaries: the speech library (kokoro-js) under the real voice worker, the native
-// executables (ffmpeg and whisper-cli for transcription, llama-server for chat), Electron's
+// executables (ffmpeg and Whisper for transcription, llama-server for chat), Electron's
 // helper-process launcher, and the disk where a built app keeps the worker beside tts-onnx.
 const speech = vi.hoisted(() => ({
   bytesPerChar: 8,
@@ -109,21 +109,18 @@ const { installFakeLlamaEngine, unusedPort, processAlive } =
   await import('../../__tests__/harness/fake-llama-engine')
 const family = CATALOG.find((model) => model.id === 'unsloth/Qwen3.5-0.8B-GGUF')!
 const chatEngine = installFakeLlamaEngine(bin)
+const { installFakeWhisper, spokenWav } =
+  await import('../../__tests__/harness/fake-whisper-engine')
+const whisper = installFakeWhisper(bin, 'hello')
 
-// ffmpeg logs each recording it decodes (path and bytes) and copies it out; whisper-cli hears
-// " hello ", or fails while `whisper-fail` exists.
+// ffmpeg logs each recording it decodes (path and bytes) and writes speech out; Whisper hears
+// " hello ".
 const FFMPEG = `#!/usr/bin/env node
 const fs = require('node:fs')
 const path = require('node:path')
 const input = process.argv[process.argv.indexOf('-i') + 1]
 fs.appendFileSync(path.join(__dirname, 'decoded.log'), JSON.stringify({ input, bytes: fs.readFileSync(input).toString('base64') }) + '\\n')
-fs.copyFileSync(input, process.argv.at(-1))
-`
-const WHISPER = `#!/usr/bin/env node
-const fs = require('node:fs')
-const path = require('node:path')
-if (fs.existsSync(path.join(path.dirname(__dirname), 'whisper-fail'))) { process.stderr.write('engine failed'); process.exit(1) }
-process.stdout.write(' hello ')
+fs.copyFileSync(path.join(__dirname, 'speech.wav'), process.argv.at(-1))
 `
 const decoded = (): Array<{ input: string; bytes: string }> => {
   try {
@@ -148,15 +145,14 @@ beforeAll(async () => {
   }
   fs.writeFileSync(path.join(dir, 'ggml-base.bin'), Buffer.alloc(1024, 1))
   fs.writeFileSync(path.join(bin, 'ffmpeg'), FFMPEG, { mode: 0o755 })
-  fs.mkdirSync(path.join(bin, 'whisper'), { recursive: true })
-  fs.writeFileSync(path.join(bin, 'whisper', 'whisper-cli'), WHISPER, { mode: 0o755 })
+  fs.writeFileSync(path.join(bin, 'speech.wav'), spokenWav())
   ;(llm as unknown as { port: number }).port = await unusedPort()
 })
 beforeEach(() => {
   speech.bytesPerChar = 8
   speech.spoken.length = 0
   fs.rmSync(path.join(bin, 'decoded.log'), { force: true })
-  fs.rmSync(path.join(bin, 'whisper-fail'), { force: true })
+  whisper.fails()
 })
 afterAll(() => {
   llm.stop()
@@ -316,7 +312,7 @@ describe('sealed models and audio', () => {
     expect((await s.call('audio.transcribe', requests[3][1])).body).toMatchObject({
       result: { text: 'hello' }
     })
-    // The recording reached the engine as a private .webm file with its bytes, then was removed.
+    // The recording reached the decoder as a private .webm file with its bytes, then was removed.
     const [recording] = decoded()
     expect(Buffer.from(recording!.bytes, 'base64')).toEqual(Buffer.from('RIFF'))
     expect(recording!.input).toMatch(/\.webm$/)
@@ -335,7 +331,7 @@ describe('sealed models and audio', () => {
   it('cleans up the private recording file on engine failure', async () => {
     const s = await setup()
     await s.pair()
-    fs.writeFileSync(path.join(bin, 'whisper-fail'), '')
+    whisper.fails('engine failed')
     expect((await s.call('audio.transcribe', requests[3][1])).body).toMatchObject({
       error: expect.stringContaining('engine failed')
     })

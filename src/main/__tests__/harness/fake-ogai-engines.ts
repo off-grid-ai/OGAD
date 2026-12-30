@@ -12,7 +12,8 @@ const path = require('node:path')
 const { spawn } = require('node:child_process')
 const args = process.argv.slice(2)
 const port = Number(args[args.indexOf('--port') + 1])
-const { llamacpp, onnxruntime } = JSON.parse(fs.readFileSync(path.join(args.at(-1), 'config.json'), 'utf8'))
+const config = JSON.parse(fs.readFileSync(path.join(args.at(-1), 'config.json'), 'utf8'))
+const { llamacpp, onnxruntime, whispercpp } = config
 const chips = ['cuda', 'metal', 'vulkan', 'cpu'].filter((chip) => llamacpp[chip + '_bin'])
 const models = new Map()
 const loaded = new Map()
@@ -54,12 +55,29 @@ const search = (route) => async (body) => {
   const reply = await fetch(loaded.get(id).backend_url + route, { method: 'POST', body: JSON.stringify(body) })
   return [reply.status, await reply.json()]
 }
+// Whisper: its own program for each model, started when the model is first asked for.
+const listeners = ['cuda', 'metal', 'vulkan', 'cpu'].filter((chip) => fs.existsSync(whispercpp?.[chip + '_bin'] ?? ''))
+const leaving = new (require('node:async_hooks').AsyncLocalStorage)()
+const hearing = {}
+const startWhisper = async (id) => {
+  const at = await freePort()
+  const { recipe, checkpoints } = models.get(id)
+  const chip = listeners[0]
+  const child = spawn(whispercpp[chip + '_bin'], ['-m', checkpoints.main, '--port', String(at)], { stdio: ['ignore', 'inherit', 'inherit'] })
+  const url = 'http://127.0.0.1:' + at
+  while (!(await fetch(url + '/health').then((reply) => reply.ok, () => false))) {
+    if (child.exitCode !== null) throw new Error('whisper-server failed to start')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  loaded.set(id, { model_name: id, recipe, backend_url: url, recipe_options: { whispercpp_backend: chip }, child })
+}
 const routes = {
+  'GET /internal/config': () => config,
   'POST /api/v1/embeddings': search('/embeddings'),
   'POST /api/v1/rerank': search('/rerank'),
   'GET /api/v1/health': () => ({ status: 'ok', all_models_loaded: [...loaded.values()].map(({ child, ...row }) => ({ ...row, pid: child.pid })) }),
   'GET /api/v1/models': () => ({ data: [...models.values()] }),
-  'GET /api/v1/system-info': () => ({ recipes: { llamacpp: { default_backend: chips[0], backends: Object.fromEntries(chips.map((chip) => [chip, { state: 'installed', devices: [chip] }])) }, ...(onnxruntime ? { onnxruntime: { default_backend: 'cpu', backends: { cpu: { state: 'installed', devices: ['cpu'] } } } } : {}) } }),
+  'GET /api/v1/system-info': () => ({ recipes: { llamacpp: { default_backend: chips[0], backends: Object.fromEntries(chips.map((chip) => [chip, { state: 'installed', devices: [chip] }])) }, ...(listeners.length ? { whispercpp: { default_backend: listeners[0], backends: Object.fromEntries(listeners.map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } : {}), ...(onnxruntime ? { onnxruntime: { default_backend: 'cpu', backends: { cpu: { state: 'installed', devices: ['cpu'] } } } } : {}) } }),
   'POST /api/v1/pull': ({ model_name, checkpoint, checkpoints = { main: checkpoint }, recipe, labels = [] }) => {
     const id = bare(model_name)
     const known = models.get(id)
@@ -67,11 +85,21 @@ const routes = {
     models.set(id, { id, recipe, labels: ['custom', ...labels], checkpoints, downloaded: true })
     return { status: 'success' }
   },
+  'POST /api/v1/audio/transcriptions': async (_, raw, type) => {
+    const id = bare(/name="model"\\r\\n\\r\\n([^\\r]+)/.exec(raw.toString('latin1'))[1])
+    if (!models.has(id)) return [404, { error: { message: 'model not found' } }]
+    if (!loaded.has(id)) await (hearing[id] ??= startWhisper(id).finally(() => delete hearing[id]))
+    const reply = await fetch(loaded.get(id).backend_url + '/inference', { method: 'POST', headers: { 'content-type': type }, body: raw, signal: leaving.getStore() })
+    return [reply.status, await reply.json()]
+  },
   'POST /api/v1/delete': ({ model_name }) => (models.delete(bare(model_name)) ? { status: 'success' } : [404, { error: 'Model not found' }]),
   'POST /api/v1/load': async ({ model_name, ctx_size, llamacpp_backend: chip = chips[0], llamacpp_args = '', ...options }) => {
     const id = bare(model_name)
     const { recipe, checkpoints } = models.get(id)
+    // Settings that are saved stay on the model's row, which is how OGAI-E knows someone chose them.
+    if (options.save_options) models.get(id).recipe_options = { ...options, ctx_size, llamacpp_args }
     await free(id)
+    if (recipe === 'whispercpp') return startWhisper(id).then(() => ({ status: 'success' }))
     const at = await freePort()
     const flags = [
       ...['-m', checkpoints.main, '--port', String(at)],
@@ -120,7 +148,11 @@ const server = http.createServer((req, res) => {
       res.on('close', () => { if (!res.writableEnded) pass.destroy() })
       return pass.end(raw)
     }
-    const answer = (await routes[req.method + ' ' + pathname]?.(raw.length ? JSON.parse(raw.toString()) : {})) ?? [404, { error: 'not found' }]
+    const type = req.headers['content-type'] ?? ''
+    const sent = raw.length && !type.startsWith('multipart/') ? JSON.parse(raw.toString()) : {}
+    const gone = new AbortController()
+    res.on('close', () => { if (!res.writableEnded) gone.abort() })
+    const answer = (await leaving.run(gone.signal, async () => routes[req.method + ' ' + pathname]?.(sent, raw, type)).catch((error) => [500, { error: { message: String(error) } }])) ?? [404, { error: 'not found' }]
     const [status, body] = Array.isArray(answer) ? answer : [200, answer]
     res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
   })

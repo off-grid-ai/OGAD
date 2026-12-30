@@ -14,6 +14,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { PICTURE_PNG_BASE64 as PNG_BASE64 } from './harness/fake-picture'
+import { installFakeWhisper, spokenWav } from './harness/fake-whisper-engine'
 
 const originalDataDir = process.env.OFFGRID_DATA_DIR
 const originalBinDir = process.env.OFFGRID_BIN_DIR
@@ -109,10 +110,7 @@ function installRuntimeBoundaries(): void {
       "process.on('SIGINT', () => server.close(() => process.exit(0)))"
     ].join('\n')
   )
-  executable(
-    path.join(binDir, 'whisper', 'whisper-cli'),
-    "#!/bin/sh\nprintf '%s\\n' 'fresh setup transcription ready'\n"
-  )
+  installFakeWhisper(binDir, 'fresh setup transcription ready', resourceDir)
   executable(
     path.join(binDir, 'sd', 'sd-cli'),
     [
@@ -436,7 +434,7 @@ describe('fresh setup to first use', () => {
     )
     const { getActiveTranscription } = await import('../transcription/select')
     const syntheticAudio = path.join(root, 'synthetic.wav')
-    fs.writeFileSync(syntheticAudio, Buffer.from('synthetic audio boundary'))
+    fs.writeFileSync(syntheticAudio, spokenWav())
     await expect(
       getActiveTranscription().transcribe({ path: syntheticAudio }, { alreadyWav16k: true })
     ).resolves.toEqual({ text: 'fresh setup transcription ready', language: undefined })

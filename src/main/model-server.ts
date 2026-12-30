@@ -2615,15 +2615,7 @@ async function handleTranscription(
       await fs.promises.writeFile(tmp, file.data)
       // Team mode: the client leaving (signal) stops the transcription.
       const options = signal ? { ...transcriptionOptions, signal } : transcriptionOptions
-      // Team mode: a resident whisper-server lane (model already loaded) when Whisper is active.
-      const onLane = teamMode()
-        ? await (
-            await import('./transcription/team-lanes')
-          ).transcribeOnTeamLane({ path: tmp }, options, teamConcurrency().transcription)
-        : null
-      const text = (
-        onLane ?? (await getActiveTranscription().transcribe({ path: tmp }, options))
-      ).text.trim()
+      const text = (await getActiveTranscription().transcribe({ path: tmp }, options)).text.trim()
       return { text }
     } catch (error) {
       // Like chat and image: no model is a 409 that names the one to download, not a 500.

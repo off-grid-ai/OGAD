@@ -1,9 +1,6 @@
 // Single source of truth for the "decode any audio/video to 16 kHz mono PCM WAV"
-// ffmpeg invocation. The exact argv + the decode timeout were copy-pasted into
-// whisper-cli, whisper-server, and parakeet-cli — a change to the sample rate,
-// channel count, or timeout had to be made in three places, in sync. The pure
-// pieces (argv + timeout) live here and are unit-tested; each caller keeps its
-// own ffmpeg-binary resolution + tmp-file lifecycle.
+// ffmpeg invocation. The pure pieces (argv + timeout) live here and are unit-tested;
+// each caller keeps its own ffmpeg-binary resolution + tmp-file lifecycle.
 
 /** Cap the decode so a malformed/streaming input can't hang the process forever. */
 export const DECODE_TIMEOUT_MS = 10 * 60_000

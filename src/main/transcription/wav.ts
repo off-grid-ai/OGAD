@@ -1,6 +1,6 @@
 // Pure mono-PCM → WAV encoder. Electron-free so it's unit-testable. Used to turn
 // the Float32 PCM the dictation overlay captures (via an AudioWorklet) into the
-// 16-bit PCM WAV that whisper-cli reads, without a round-trip through ffmpeg.
+// 16-bit PCM WAV that speech models read, without a round-trip through ffmpeg.
 
 /** Encode mono Float32 samples (range [-1, 1]) to a 16-bit PCM WAV byte buffer. */
 export function encodeWav(samples: Float32Array, sampleRate: number): Uint8Array {
@@ -45,7 +45,10 @@ export function encodeWav(samples: Float32Array, sampleRate: number): Uint8Array
  *  chunk list for `data` rather than assuming the canonical 44-byte header: the
  *  bundled ffmpeg writes a LIST/INFO (encoder tag) chunk between `fmt ` and `data`,
  *  so PCM starts past byte 44. Returns null if it isn't a WAVE or has no data chunk. */
-export function findDataChunk(view: DataView, len: number): { offset: number; size: number } | null {
+export function findDataChunk(
+  view: DataView,
+  len: number
+): { offset: number; size: number } | null {
   if (len < 12) return null
   // "RIFF"...."WAVE" then a sequence of <id(4)><size(4le)><payload> chunks.
   if (view.getUint32(0, false) !== 0x52494646 /* RIFF */) return null

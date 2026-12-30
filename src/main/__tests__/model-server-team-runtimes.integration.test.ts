@@ -1,7 +1,7 @@
 /**
  * Team gateway mode across runtimes, over real HTTP. The fakes sit only at the native process
- * boundary: whisper-cli, ffmpeg and sd-cli are small scripts that log when each run starts and
- * ends, and llama-server is a loopback server on its production port. Everything between (the
+ * boundary: Whisper, ffmpeg and sd-cli are small scripts that log when each run starts
+ * and ends, and llama-server is a loopback server on its production port. Everything between (the
  * gateway, transcription and image orchestration, the modality queue, the limiters) is real.
  *
  * Single mode keeps today's behaviour: transcriptions are not queued at all, images one at a time.
@@ -18,6 +18,11 @@ import type { AddressInfo } from 'node:net'
 import { createHash } from 'node:crypto'
 import { LLAMA_SERVER_PORT } from '../../shared/ports'
 import { PICTURE_PNG_BASE64 as PNG_BASE64 } from './harness/fake-picture'
+import {
+  installFakeWhisper,
+  spokenWav,
+  type FakeWhisperEngine
+} from './harness/fake-whisper-engine'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-gateway-team-runtimes-'))
 const dataDir = path.join(root, 'data')
@@ -86,6 +91,7 @@ function runs(kind: string): number {
     .filter((line) => line.startsWith(`${kind} end`)).length
 }
 
+let whisper: FakeWhisperEngine
 let gatewayPort: number
 let upstream: http.Server
 let holdChat: (() => void) | null = null
@@ -97,7 +103,7 @@ function transcribe(
   signal?: AbortSignal
 ): Promise<{ status: number; body: string; retryAfter: string | null }> {
   const form = new FormData()
-  form.append('file', new Blob([Buffer.alloc(256, 1)], { type: 'audio/wav' }), 'note.wav')
+  form.append('file', new Blob([new Uint8Array(spokenWav(1))], { type: 'audio/wav' }), 'note.wav')
   return fetch(`http://127.0.0.1:${gatewayPort}/v1/audio/transcriptions`, {
     method: 'POST',
     body: form,
@@ -158,11 +164,14 @@ beforeAll(async () => {
   fs.mkdirSync(models, { recursive: true })
   fs.writeFileSync(path.join(models, 'ggml-base.bin'), 'synthetic whisper model')
   fs.writeFileSync(path.join(models, IMAGE_MODEL), 'fixture checkpoint')
-  fs.copyFileSync(path.resolve('e2e/fixtures/hey-how-are-you-doing.wav'), path.join(root, 'e2e-voice.wav'))
+  fs.copyFileSync(
+    path.resolve('e2e/fixtures/hey-how-are-you-doing.wav'),
+    path.join(root, 'e2e-voice.wav')
+  )
   fs.mkdirSync(binDir, { recursive: true })
   fs.copyFileSync(path.resolve('e2e/fixtures/copy-ffmpeg.sh'), path.join(binDir, 'ffmpeg'))
   fs.chmodSync(path.join(binDir, 'ffmpeg'), 0o755)
-  installProcess('whisper/whisper-cli', 'stt', 400, `process.stdout.write('Book a table by the river\\n')`)
+  whisper = installFakeWhisper(binDir, 'Book a table by the river')
   installProcess(
     'sd/sd-cli',
     'image',
@@ -176,7 +185,8 @@ beforeAll(async () => {
     req.on('end', () => {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' })
       res.write('data: {"choices":[{"delta":{"content":"thinking"}}]}\n\n')
-      holdChat = () => res.end('data: {"choices":[{"delta":{"content":" done"}}]}\n\ndata: [DONE]\n\n')
+      holdChat = () =>
+        res.end('data: {"choices":[{"delta":{"content":" done"}}]}\n\ndata: [DONE]\n\n')
     })
   })
   await new Promise<void>((resolve, reject) => {
@@ -193,6 +203,7 @@ beforeAll(async () => {
 })
 
 afterEach(() => {
+  whisper.release()
   fs.rmSync(runLog, { force: true })
   delete process.env.OFFGRID_FAKE_RUN_MS
 })
@@ -200,6 +211,7 @@ afterEach(() => {
 afterAll(async () => {
   holdChat?.()
   stopModelServer()
+  await (await import('../ogai')).stopOgai()
   await new Promise<void>((resolve) => upstream.close(() => resolve()))
   delete process.env.OFFGRID_DATA_DIR
   delete process.env.OFFGRID_BIN_DIR
@@ -211,8 +223,8 @@ describe('single mode keeps every runtime as it is today', () => {
     await llm.setSettings({ gatewayMode: 'single' })
     const results = await Promise.all(Array.from({ length: 4 }, () => transcribe()))
     expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200])
-    expect(JSON.parse(results[0]!.body)).toMatchObject({ text: 'Book a table by the river' })
-    expect(peak('stt')).toBe(4)
+    for (const { body } of results)
+      expect(JSON.parse(body)).toMatchObject({ text: 'Book a table by the river' })
   })
 
   it('generates images one at a time', async () => {
@@ -225,11 +237,18 @@ describe('single mode keeps every runtime as it is today', () => {
   it('hands each of two same-size image edits its own picture', async () => {
     await llm.setSettings({ gatewayMode: 'single' })
     const sharp = (await import('sharp')).default
-    const red = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#ff0000' } }).png().toBuffer()
-    const blue = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#0000ff' } }).png().toBuffer()
+    const red = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#ff0000' } })
+      .png()
+      .toBuffer()
+    const blue = await sharp({
+      create: { width: 8, height: 8, channels: 3, background: '#0000ff' }
+    })
+      .png()
+      .toBuffer()
     // Same size on the wire: PNG readers ignore bytes after the image end.
     const size = Math.max(red.length, blue.length)
-    const pad = (picture: Buffer): Buffer => Buffer.concat([picture, Buffer.alloc(size - picture.length)])
+    const pad = (picture: Buffer): Buffer =>
+      Buffer.concat([picture, Buffer.alloc(size - picture.length)])
     const pictures = [pad(red), pad(blue)]
     const results = await Promise.all(pictures.map((picture) => edit(picture)))
     expect(results.map((r) => r.status)).toEqual([200, 200])
@@ -243,23 +262,66 @@ describe('team mode', () => {
   it('runs as many transcriptions at once as the RAM rule allows and queues the next', async () => {
     await llm.setSettings({ gatewayMode: 'team' })
     const workers = teamConcurrency().transcription
-    const results = await Promise.all(Array.from({ length: workers + 1 }, () => transcribe()))
-    expect(results.every((r) => r.status === 200)).toBe(true)
-    expect(runs('stt')).toBe(workers + 1)
-    expect(peak('stt')).toBe(workers)
+    const before = whisper.requests().length
+    whisper.hold()
+    const asked = Array.from({ length: workers + 1 }, () => transcribe())
+    await waitFor(() => whisper.requests().length === before + workers, 'every place to be taken')
+    // The one past the limit waits: it never reaches the engine while the others run.
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(whisper.requests()).toHaveLength(before + workers)
+    whisper.release()
+    expect((await Promise.all(asked)).map((r) => r.status)).toEqual(asked.map(() => 200))
+    expect(whisper.requests()).toHaveLength(before + workers + 1)
   })
 
   it('refuses transcriptions past the bounded line with 429 and Retry-After', async () => {
     await llm.setSettings({ gatewayMode: 'team' })
     const workers = teamConcurrency().transcription
-    const results = await Promise.all(
-      Array.from({ length: workers + workers * 4 + 2 }, () => transcribe())
+    whisper.hold()
+    const refused: Awaited<ReturnType<typeof transcribe>>[] = []
+    const asked = Array.from({ length: workers + workers * 4 + 2 }, () =>
+      transcribe().then((result) => {
+        if (result.status === 429) refused.push(result)
+        return result
+      })
     )
-    const refused = results.filter((r) => r.status === 429)
-    expect(refused.length).toBeGreaterThan(0)
+    await waitFor(() => refused.length === 2, 'the two past the line to be refused')
+    whisper.release()
+    const results = await Promise.all(asked)
     expect(refused[0]!.retryAfter).toBe('2')
     expect(JSON.parse(refused[0]!.body)).toMatchObject({ error: { type: 'rate_limit_error' } })
     expect(results.filter((r) => r.status === 200)).toHaveLength(workers + workers * 4)
+  })
+
+  it('a client that leaves frees its place for the next transcription', async () => {
+    await llm.setSettings({ gatewayMode: 'team' })
+    const workers = teamConcurrency().transcription
+    const before = whisper.requests().length
+    whisper.hold()
+    const leaving = new AbortController()
+    const first = transcribe(leaving.signal).catch((error: unknown) => error)
+    const others = Array.from({ length: workers - 1 }, () => transcribe())
+    await waitFor(() => whisper.requests().length === before + workers, 'every place to be taken')
+    leaving.abort()
+    await first
+    const next = transcribe()
+    // The freed place takes the next one while the others still run.
+    await waitFor(() => whisper.requests().length === before + workers + 1, 'the next to start')
+    whisper.release()
+    for (const result of await Promise.all([next, ...others])) expect(result.status).toBe(200)
+  })
+
+  it('counts every copy of Whisper it holds in the memory planner, and frees them together', async () => {
+    await llm.setSettings({ gatewayMode: 'team' })
+    const { sttRuntime } = await import('../transcription/select')
+    await sttRuntime.evict()
+    await transcribe()
+    const one = sttRuntime.footprintMB!()
+    expect(one).toBeGreaterThan(0)
+    await Promise.all([transcribe(), transcribe()])
+    expect(sttRuntime.footprintMB!()).toBe(one * 2)
+    await sttRuntime.evict()
+    expect(sttRuntime.footprintMB!()).toBe(0)
   })
 
   it('keeps image generation one at a time in a fair line', async () => {
@@ -304,99 +366,3 @@ describe('team mode', () => {
     expect(await chat).toContain('done')
   })
 })
-
-describe('team mode with a resident whisper-server installed', () => {
-  beforeAll(() => {
-    // whisper-server: loads its model once at start (logged as a spawn), then serves /inference.
-    // It lives where each platform's package puts it (b6904476d): its own folder on macOS, beside
-    // whisper-cli elsewhere.
-    const file = path.join(
-      binDir,
-      process.platform === 'darwin' ? 'whisper-server' : 'whisper',
-      'whisper-server'
-    )
-    fs.mkdirSync(path.dirname(file), { recursive: true })
-    fs.writeFileSync(
-      file,
-      `#!/usr/bin/env node
-const fs = require('node:fs')
-const http = require('node:http')
-const args = process.argv.slice(2)
-const port = Number(args[args.indexOf('--port') + 1])
-fs.appendFileSync(${JSON.stringify(runLog)}, 'spawn server ' + port + ' ' + Date.now() + '\\n')
-http.createServer((req, res) => {
-  if (req.method === 'GET') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('ok'); return }
-  req.resume()
-  req.on('end', () => {
-    const id = Math.random().toString(36).slice(2)
-    fs.appendFileSync(${JSON.stringify(runLog)}, 'lane start ' + id + ' ' + Date.now() + '\\n')
-    setTimeout(() => {
-      fs.appendFileSync(${JSON.stringify(runLog)}, 'lane end ' + id + ' ' + Date.now() + '\\n')
-      res.writeHead(200, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ text: 'Book a table on a lane' }))
-    }, Number(process.env.OFFGRID_FAKE_RUN_MS || 400))
-  })
-}).listen(port, '127.0.0.1')
-`
-    )
-    fs.chmodSync(file, 0o755)
-  })
-
-  it('transcribes on resident lanes, one model load per lane, never a process per request', async () => {
-    await llm.setSettings({ gatewayMode: 'team' })
-    const workers = teamConcurrency().transcription
-    const first = await Promise.all(Array.from({ length: workers + 1 }, () => transcribe()))
-    const second = await Promise.all(Array.from({ length: workers }, () => transcribe()))
-    for (const result of [...first, ...second]) {
-      expect(result.status).toBe(200)
-      expect(JSON.parse(result.body)).toMatchObject({ text: 'Book a table on a lane' })
-    }
-    expect(peak('lane')).toBe(workers)
-    expect(runs('stt')).toBe(0)
-    const spawns = fs.readFileSync(runLog, 'utf8').split('\n').filter((line) => line.startsWith('spawn server'))
-    expect(spawns).toHaveLength(workers)
-  })
-
-  it('a client that leaves frees its transcription lane for the next request', async () => {
-    await llm.setSettings({ gatewayMode: 'team' })
-    process.env.OFFGRID_FAKE_RUN_MS = '3000'
-    // Lanes start again with the slower engine.
-    const { whisperServer } = await import('../transcription/whisper-server')
-    const { stopTeamLanes } = await import('../transcription/team-lanes')
-    stopTeamLanes()
-    whisperServer.stop()
-    const workers = teamConcurrency().transcription
-    const leaving = new AbortController()
-    const first = transcribe(leaving.signal).catch((error: unknown) => error)
-    const others = Array.from({ length: workers - 1 }, () => transcribe())
-    await waitFor(() => logLines('lane start').length === workers, 'every lane to be busy')
-    leaving.abort()
-    await first
-    const next = transcribe()
-    // The freed lane takes the next request while the others are still running.
-    await waitFor(() => logLines('lane start').length === workers + 1, 'the next request to start')
-    expect(logLines('lane end')).toHaveLength(0)
-    for (const result of await Promise.all([next, ...others])) expect(result.status).toBe(200)
-  })
-
-  it('counts its extra lanes in the memory planner and frees them with the resident server', async () => {
-    await llm.setSettings({ gatewayMode: 'team' })
-    const workers = teamConcurrency().transcription
-    await Promise.all(Array.from({ length: workers }, () => transcribe()))
-    await Promise.all(Array.from({ length: workers }, () => transcribe()))
-    const { sttRuntime } = await import('../transcription/select')
-    const { whisperServer } = await import('../transcription/whisper-server')
-    // Every lane holds its own copy of the model.
-    expect(sttRuntime.footprintMB!()).toBe(whisperServer.residentMB() * workers)
-    await sttRuntime.evict()
-    expect(sttRuntime.footprintMB!()).toBe(0)
-  })
-
-  afterAll(async () => {
-    const { whisperServer } = await import('../transcription/whisper-server')
-    const { stopTeamLanes } = await import('../transcription/team-lanes')
-    stopTeamLanes()
-    whisperServer.stop()
-  })
-})
-

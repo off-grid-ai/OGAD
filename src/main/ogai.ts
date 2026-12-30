@@ -9,6 +9,7 @@ import { writeDiagnosticLog } from './diagnostics-log'
 import { shareMlx } from './llm/share-mlx'
 import { engineAnswered, enginesRoot, leaveFailedEngine } from './engine-record'
 import { dataDir, ogaiEngineDir, SHIPPED_ENGINE_PINS } from './runtime-env'
+import { ffmpegBin } from './transcription/bin-resolution'
 
 interface Started {
   server: RunningServer
@@ -16,20 +17,39 @@ interface Started {
   apiKey: string
   engineDir: string
   answered?: boolean
-  nvidia: string | undefined
+  /** The NVIDIA engines it started with. */
+  nvidia: string
 }
 
-/** The NVIDIA chat engine, from the performance pack the person downloaded. */
-function nvidiaChatEngine(): string | undefined {
+/** An NVIDIA engine from the performance pack the person downloaded: chat's or Whisper's. */
+function nvidiaEngine(name: 'llama' | 'whisper'): string | undefined {
   const pack = process.env.OFFGRID_PERFORMANCE_PACK_BIN
   if (!pack) return undefined
   const program = path.join(
     pack,
-    'llama-cuda',
-    `llama-server${process.platform === 'win32' ? '.exe' : ''}`
+    `${name}-cuda`,
+    `${name}-server${process.platform === 'win32' ? '.exe' : ''}`
   )
   return existsSync(program) ? program : undefined
 }
+
+function nvidiaPrograms(): Record<string, Record<string, string>> {
+  const programs: Record<string, Record<string, string>> = {}
+  for (const name of ['llama', 'whisper'] as const) {
+    const cuda = nvidiaEngine(name)
+    if (cuda) programs[name] = { cuda }
+  }
+  return programs
+}
+
+/** What the app calls each chip OGAI-E names. */
+const CHIP_NAMES: Record<string, string> = {
+  cuda: 'CUDA',
+  vulkan: 'Vulkan',
+  metal: 'Metal',
+  cpu: 'CPU'
+}
+export const chipName = (device: string): string => CHIP_NAMES[device] ?? device
 
 let running: Promise<Started> | null = null
 let stopping: Promise<unknown> = Promise.resolve()
@@ -41,7 +61,7 @@ async function start(): Promise<Started> {
   const engineDir = ogaiEngineDir()
   if (!engineDir) throw new Error('This build has no OGAI-E engines in it.')
   const apiKey = randomBytes(24).toString('hex')
-  const nvidia = nvidiaChatEngine()
+  const programs = nvidiaPrograms()
   const home = path.join(dataDir(), 'ogai-e')
   if (process.platform === 'darwin')
     shareMlx(path.join(dataDir(), 'engine', 'cache'), path.join(home, 'lemonade', 'cache'))
@@ -51,10 +71,17 @@ async function start(): Promise<Started> {
     port: 0,
     apiKey,
     vllm: 'off',
-    ...(nvidia ? { programs: { llama: { cuda: nvidia } } } : {}),
+    programs,
+    ffmpeg: ffmpegBin() ?? undefined,
     log: (line) => writeDiagnosticLog('engine', 'ogai_e', { line })
   })
-  up = { server, client: new Ogai({ baseURL: server.url, apiKey }), apiKey, engineDir, nvidia }
+  up = {
+    server,
+    client: new Ogai({ baseURL: server.url, apiKey }),
+    apiKey,
+    engineDir,
+    nvidia: JSON.stringify(programs)
+  }
   return up
 }
 
@@ -106,7 +133,8 @@ export async function leaveNewEngines(why: string): Promise<boolean> {
  *  ahead on them, and a later one gets the new ones. */
 export async function useCurrentEngines(): Promise<void> {
   if (!up || up.server.gateway.busy) return
-  if (up.nvidia !== nvidiaChatEngine() || up.engineDir !== ogaiEngineDir()) await stopOgai()
+  if (up.nvidia !== JSON.stringify(nvidiaPrograms()) || up.engineDir !== ogaiEngineDir())
+    await stopOgai()
 }
 
 /** The SDK, started on first use. A failed start is tried again by the next caller. */

@@ -66,9 +66,6 @@ function scanEngineCandidates(modality: BackendModality, binaryName?: string): E
       ['whisper-vulkan', 'vulkan'],
       ['whisper-cpu', 'cpu']
     )
-    if (platform === 'darwin' && (!binaryName || binaryName === 'whisper-server')) {
-      folders.push(['whisper-server', 'metal'])
-    }
   }
   const names = binaryName
     ? [binaryName]
@@ -78,9 +75,9 @@ function scanEngineCandidates(modality: BackendModality, binaryName?: string): E
         ? ['sd-server', 'sd-cli']
         : modality === 'video'
           ? ['sd-cli']
-          : ['whisper-cli', 'whisper-server']
-  // Chat runs on OGAI-E's own engines, the ones that come with the app; the rest still look where theirs are.
-  const ogaiE = modality === 'llm' ? ogaiEngineDir() : null
+          : ['whisper-server']
+  // Chat and Whisper run on OGAI-E's own engines, the ones that come with the app; the rest still look where theirs are.
+  const ogaiE = modality === 'llm' || modality === 'stt' ? ogaiEngineDir() : null
   const roots = [...(ogaiE ? [path.join(ogaiE, 'bin')] : []), ...binRoots()]
   const candidates: EngineCandidate[] = []
   const driver = nvidiaDriverVersion()

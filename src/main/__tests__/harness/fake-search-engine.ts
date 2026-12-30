@@ -56,6 +56,8 @@ http.createServer((req, res) => {
     if (req.method === 'POST') {
       fs.appendFileSync(at('requests.log'), JSON.stringify({ ...body, route, model }) + '\\n')
       while (fs.existsSync(at('hold'))) await new Promise((resolve) => setTimeout(resolve, 10))
+      if (fs.existsSync(at('fail-on')) && [body.input].flat().some((text) => text?.includes(fs.readFileSync(at('fail-on'), 'utf8'))))
+        return send(500, { error: 'this text can not be read' })
       if (fs.existsSync(at('fail'))) {
         const error = fs.readFileSync(at('fail'), 'utf8')
         fs.rmSync(at('fail'))
@@ -74,6 +76,8 @@ export interface FakeSearchEngine {
   release(): void
   /** The next request fails with this, once. */
   fail(error: string): void
+  /** Every request with this text in it fails. */
+  failOn(text: string): void
   /** Every request so far, oldest first. */
   requests(): {
     route: string
@@ -94,6 +98,7 @@ export function installFakeSearchEngine(binDir: string): FakeSearchEngine {
     hold: () => fs.writeFileSync(path.join(dir, 'hold'), ''),
     release: () => fs.rmSync(path.join(dir, 'hold'), { force: true }),
     fail: (error) => fs.writeFileSync(path.join(dir, 'fail'), error),
+    failOn: (text) => fs.writeFileSync(path.join(dir, 'fail-on'), text),
     requests: () => {
       const log = path.join(dir, 'requests.log')
       if (!fs.existsSync(log)) return []

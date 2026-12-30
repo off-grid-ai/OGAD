@@ -846,11 +846,12 @@ export async function getCatalog(): Promise<{
   const servers = getRemoteVisionServerSettings().servers
   const remoteModels = remoteVisionInventoryModels(servers)
   // A model whose runtime is not on this machine is not offered for download: Kev without its
-  // runtime, Parakeet without sherpa-onnx. One already downloaded stays listed, so it can be
+  // runtime, Parakeet on engines that can't hear with it. One already downloaded stays listed, so it can be
   // deleted.
-  const { kevRuntimeInstalled, parakeetRuntimeInstalled } = await import('./runtime-availability')
+  const { kevRuntimeInstalled } = await import('./runtime-availability')
+  const { parakeetInstalled } = await import('./transcription/catalog-speech-model')
   const kev = kevRuntimeInstalled()
-  const parakeet = parakeetRuntimeInstalled()
+  const parakeet = parakeetInstalled()
   const offered = models.filter((entry) => {
     const model = entry as { id?: string; engine?: string; files?: { name: string }[] }
     const runtimeMissing =

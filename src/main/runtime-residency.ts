@@ -8,7 +8,7 @@
 //                 higher per-job latency). The default for the heavy image/STT paths.
 //
 // Concrete engines map onto these: LLM = llama-server; image = sd-cli/sd-server or
-// mflux; STT = whisper-cli / whisper-server (resident) / parakeet; TTS = kokoro.
+// mflux; STT = OGAI-E; TTS = kokoro.
 //
 // Pure policy lives in runtime-residency-logic.ts. This module is the thin SQLite
 // settings wrapper used by production runtimes.

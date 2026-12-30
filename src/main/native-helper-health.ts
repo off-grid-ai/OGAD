@@ -1,6 +1,6 @@
 import type { SystemHealthComponentContract } from '../shared/ipc-contracts'
-import { ffmpegBin } from './transcription/whisper-cli'
-import { nativeBinaryInstalled } from './backend-facts'
+import { ffmpegBin } from './transcription/bin-resolution'
+import { ogaiEngineDir } from './runtime-env'
 
 interface NativeHelperOwner {
   id: string
@@ -16,7 +16,7 @@ const NATIVE_HELPERS: readonly NativeHelperOwner[] = [
   {
     id: 'helper-whisper',
     label: 'Transcription helper',
-    resolve: () => (nativeBinaryInstalled('stt', 'whisper-cli') ? 'whisper-cli' : null)
+    resolve: ogaiEngineDir
   }
 ]
 

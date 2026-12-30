@@ -12,6 +12,7 @@ import {
 import { configureRuntime } from '../../../../../main/runtime-env'
 import { setupSystemStatusIpc } from '../../../../../main/system-status-ipc'
 import { HealthPanel } from '../HealthPanel'
+import { installFakeWhisper } from '../../../../../main/__tests__/harness/fake-whisper-engine'
 
 const tccBoundary = vi.hoisted(() => ({
   accessibility: true,
@@ -79,7 +80,7 @@ const enginePath = path.join(
   'llama-server'
 )
 const ffmpegPath = path.join(binRoot, 'ffmpeg')
-const whisperPath = path.join(binRoot, 'whisper', 'whisper-cli')
+const whisperPath = path.join(binRoot, 'whisper', 'whisper-server')
 const snapshots: SystemHealthContract[] = []
 const previousDataDir = process.env.OFFGRID_DATA_DIR
 const previousBinDir = process.env.OFFGRID_BIN_DIR
@@ -147,7 +148,7 @@ beforeAll(async () => {
   expect(await manager.activateModel(choice.id)).toEqual({ success: true })
   writeHealthyEngine()
   executable(ffmpegPath, "process.stdout.write('ffmpeg version integration\\n')")
-  executable(whisperPath, "process.stdout.write('usage: whisper-cli [options]\\n')")
+  installFakeWhisper(binRoot, '')
 
   setupSystemStatusIpc(boundary)
   ;(globalThis as unknown as { window: { api: unknown } }).window.api = {

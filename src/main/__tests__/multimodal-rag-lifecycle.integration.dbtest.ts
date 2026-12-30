@@ -12,6 +12,9 @@ import sharp from 'sharp'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { startFakeLlamaServer, type FakeLlamaServer } from './harness/fake-llama-server'
 import { SYNTHETIC_PDF } from './fixtures/synthetic-pdf'
+import { installFakeSearchEngine, writeSearchModel } from './harness/fake-search-engine'
+import { installFakeWhisper } from './harness/fake-whisper-engine'
+import { DOCUMENT_EMBEDDER, DOCUMENT_RERANKER } from '../embedding-models'
 
 interface IpcEvent {
   sender: { send: (channel: string, payload: unknown) => void }
@@ -55,33 +58,6 @@ vi.mock('electron', () => ({
       canceled: boundary.selectedPaths.length === 0,
       filePaths: [...boundary.selectedPaths]
     })
-  }
-}))
-
-// The feature-extraction pipeline's contract: one text gives a [1, 384] tensor, a batch gives
-// [n, 384]; `data` is the flat buffer and `tolist()` the rows.
-vi.mock('@huggingface/transformers', () => ({
-  env: {},
-  pipeline: async () => async (input: string | string[]) => {
-    const texts = Array.isArray(input) ? input : [input]
-    if (texts.some((text) => text.includes('FAIL_EMBED_AURORA')))
-      throw new Error('synthetic embedding interruption')
-    const keys = [
-      'image_aurora',
-      'video_aurora',
-      'audio_aurora',
-      'pdf_aurora',
-      'docx_aurora',
-      'text_aurora',
-      'other_aurora'
-    ]
-    const rows = texts.map((text) => {
-      const normalized = text.toLowerCase()
-      return Array.from({ length: 384 }, (_, index) =>
-        index < keys.length && normalized.includes(keys[index]!) ? 1 : 0
-      )
-    })
-    return { data: Float32Array.from(rows.flat()), dims: [rows.length, 384], tolist: () => rows }
   }
 }))
 
@@ -146,8 +122,17 @@ async function createDocx(filePath: string): Promise<void> {
   fs.writeFileSync(filePath, await zip.generateAsync({ type: 'nodebuffer' }))
 }
 
+// The checkout carries the Mac's ffmpeg; elsewhere the one on the PATH makes the same files.
+const ffmpeg =
+  process.platform === 'darwin'
+    ? path.resolve('resources/bin/ffmpeg')
+    : execFileSync(process.platform === 'win32' ? 'where' : 'which', ['ffmpeg'], {
+        encoding: 'utf8'
+      })
+        .trim()
+        .split(/\r?\n/)[0]!
+
 function createNativeFixtures(): void {
-  const ffmpeg = path.resolve('resources/bin/ffmpeg')
   const audio = path.join(FIXTURES_DIR, 'briefing.wav')
   const video = path.join(FIXTURES_DIR, 'walkthrough.mp4')
   execFileSync(ffmpeg, [
@@ -182,13 +167,11 @@ beforeAll(async () => {
   fs.mkdirSync(FIXTURES_DIR, { recursive: true })
   fs.mkdirSync(path.join(BIN_DIR, 'whisper'), { recursive: true })
   fs.mkdirSync(path.join(PROFILE_DIR, 'models'), { recursive: true })
-  fs.symlinkSync(path.resolve('resources/bin/ffmpeg'), path.join(BIN_DIR, 'ffmpeg'))
-  const whisper = path.join(BIN_DIR, 'whisper', 'whisper-cli')
-  fs.writeFileSync(
-    whisper,
-    '#!/bin/sh\nprintf "%s\\n" "AUDIO_AURORA confirms the narrated release review is complete."\n'
-  )
-  fs.chmodSync(whisper, 0o755)
+  fs.symlinkSync(ffmpeg, path.join(BIN_DIR, 'ffmpeg'))
+  installFakeWhisper(BIN_DIR, 'AUDIO_AURORA confirms the narrated release review is complete.')
+  installFakeSearchEngine(BIN_DIR).failOn('FAIL_EMBED_AURORA')
+  writeSearchModel(path.join(PROFILE_DIR, 'models'), DOCUMENT_EMBEDDER)
+  writeSearchModel(path.join(PROFILE_DIR, 'models'), DOCUMENT_RERANKER, 'model_quantized.onnx')
   fs.writeFileSync(path.join(PROFILE_DIR, 'models', 'ggml-base.bin'), 'synthetic model boundary')
   // Complete by the app's rule (header and smallest size); a shorter one loads the model text-only.
   fs.writeFileSync(
@@ -219,7 +202,7 @@ async function settledDocuments(projectId: string): Promise<KnowledgeRow[]> {
   await vi.waitFor(
     async () => {
       rows = await invoke<KnowledgeRow[]>('projects:list-documents', projectId)
-      expect(rows.every(({ state }) => state === 'ready' || state === 'failed')).toBe(true)
+      expect(rows.filter(({ state }) => state !== 'ready' && state !== 'failed')).toEqual([])
     },
     { timeout: 20_000, interval: 100 }
   )
@@ -303,8 +286,14 @@ describe('multimodal import, scoped answer, deletion, and reopen', () => {
     expect(selectedBatch, JSON.stringify(progress())).toEqual({ added: 8 })
     expect(progress()).toEqual(
       expect.arrayContaining([
-        { channel: 'projects:index-progress', payload: { projectId: selectedProject, name: 'notes.md', stage: 'adding' } },
-        { channel: 'projects:index-progress', payload: { projectId: selectedProject, name: 'notes.md', stage: 'done' } }
+        {
+          channel: 'projects:index-progress',
+          payload: { projectId: selectedProject, name: 'notes.md', stage: 'adding' }
+        },
+        {
+          channel: 'projects:index-progress',
+          payload: { projectId: selectedProject, name: 'notes.md', stage: 'done' }
+        }
       ])
     )
 
@@ -319,7 +308,14 @@ describe('multimodal import, scoped answer, deletion, and reopen', () => {
     // A file the reader cannot open says so on its row; a file whose vectors stopped is still ready.
     expect(byName.get('damaged.pdf')).toMatchObject({ state: 'failed', error: expect.any(String) })
     expect(byName.get('interrupted.md')).toMatchObject({ state: 'ready' })
-    for (const name of ['notes.md', 'decision.pdf', 'memo.docx', 'briefing.wav', 'walkthrough.mp4', 'diagram.png'])
+    for (const name of [
+      'notes.md',
+      'decision.pdf',
+      'memo.docx',
+      'briefing.wav',
+      'walkthrough.mp4',
+      'diagram.png'
+    ])
       expect(byName.get(name), name).toMatchObject({ state: 'ready' })
 
     // Settings → Text → Project knowledge → Relevant passages: the turn reads the matching files.
@@ -340,7 +336,10 @@ describe('multimodal import, scoped answer, deletion, and reopen', () => {
     expect(prompt).not.toContain('OTHER_AURORA')
     // Only the passages that speak to a question go with it, so every kind of file is asked about by name.
     for (const [question, passage] of [
-      ['What does AUDIO_AURORA confirm?', 'AUDIO_AURORA confirms the narrated release review is complete.'],
+      [
+        'What does AUDIO_AURORA confirm?',
+        'AUDIO_AURORA confirms the narrated release review is complete.'
+      ],
       ['What does DOCX_AURORA record?', 'DOCX_AURORA records the signed accessibility decision'],
       ['What does VIDEO_AURORA show?', 'VIDEO_AURORA shows the emerald release status board.'],
       ['What is FAIL_EMBED_AURORA?', 'FAIL_EMBED_AURORA']

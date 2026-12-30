@@ -7,6 +7,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { spokenWav } from '../../__tests__/harness/fake-whisper-engine'
+import { installOgaiEngines } from '../../__tests__/harness/fake-ogai-engines'
 
 const originalDataDir = process.env.OFFGRID_DATA_DIR
 const originalBinDir = process.env.OFFGRID_BIN_DIR
@@ -89,13 +91,16 @@ interface PendingResponse {
 
 function controlledHttp(): PendingResponse[] {
   const pending: PendingResponse[] = []
+  const real = globalThis.fetch
   vi.stubGlobal(
     'fetch',
-    vi.fn(
-      (input: string | URL | Request) =>
-        new Promise<Response>((resolve) => {
-          pending.push({ url: String(input), resolve })
-        })
+    vi.fn((input: string | URL | Request, init?: RequestInit) =>
+      // The engines on this computer answer for themselves; only the internet is held back.
+      String(input).startsWith('http://127.0.0.1:')
+        ? real(input, init)
+        : new Promise<Response>((resolve) => {
+            pending.push({ url: String(input), resolve })
+          })
     )
   )
   return pending
@@ -171,13 +176,15 @@ function seedInstalledCatalogModel(entry: CatalogModel): void {
 beforeAll(() => {
   fs.mkdirSync(path.join(dataDir, 'models'), { recursive: true })
 
-  // Native process boundaries only. The real transcription service resolves this
-  // executable and passes the downloaded Parakeet paths to it.
+  // Native process boundaries only. OGAI-E finds this program among its engines and passes the
+  // downloaded Parakeet paths to it.
   executable(
-    path.join(binDir, 'parakeet', 'bin', 'sherpa-onnx-offline'),
+    path.join(binDir, 'sherpa-onnx', 'bin', 'sherpa-onnx-offline'),
     '#!/bin/sh\nprintf \'%s\\n\' \'{"text":"downloaded model dictation works"}\'\n'
   )
   executable(path.join(binDir, 'sd', 'sd-cli'), '#!/bin/sh\nexit 0\n')
+  installOgaiEngines(path.join(testRoot, 'resources', 'ogai-e'), binDir)
+  process.env.OFFGRID_RESOURCE_DIR = path.join(testRoot, 'resources')
 })
 
 afterEach(async () => {
@@ -192,7 +199,9 @@ afterEach(async () => {
   fs.rmSync(path.join(dataDir, 'models', 'active-modalities.json'), { force: true })
 })
 
-afterAll(() => {
+afterAll(async () => {
+  await (await import('../../ogai')).stopOgai()
+  delete process.env.OFFGRID_RESOURCE_DIR
   if (originalDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = originalDataDir
   if (originalBinDir === undefined) delete process.env.OFFGRID_BIN_DIR
@@ -350,22 +359,7 @@ describe('model download release matrix', () => {
     expect(await manager.activateModel(speechModel.id)).toEqual({ success: true })
     const dictation = getActiveTranscription(noStoredPreferences)
 
-    // A real recording: one second of 16 kHz mono PCM, which the engine now reads to cut into pieces.
-    const samples = 16_000
-    const recording = Buffer.alloc(44 + samples * 2)
-    recording.write('RIFF', 0)
-    recording.writeUInt32LE(36 + samples * 2, 4)
-    recording.write('WAVEfmt ', 8)
-    recording.writeUInt32LE(16, 16)
-    recording.writeUInt16LE(1, 20)
-    recording.writeUInt16LE(1, 22)
-    recording.writeUInt32LE(16_000, 24)
-    recording.writeUInt32LE(32_000, 28)
-    recording.writeUInt16LE(2, 32)
-    recording.writeUInt16LE(16, 34)
-    recording.write('data', 36)
-    recording.writeUInt32LE(samples * 2, 40)
-    fs.writeFileSync(path.join(testRoot, 'synthetic.wav'), recording)
+    fs.writeFileSync(path.join(testRoot, 'synthetic.wav'), spokenWav())
     expect(dictation.isAvailable()).toBe(true)
     await expect(
       dictation.transcribe({ path: path.join(testRoot, 'synthetic.wav') }, { alreadyWav16k: true })

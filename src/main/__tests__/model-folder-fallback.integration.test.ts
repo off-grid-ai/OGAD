@@ -11,7 +11,7 @@ import { addModelScanFolder, removeModelScanFolder } from '../model-storage-choi
 import { modelReadDirectories, resolveModelAsset, resolveModelPackage } from '../model-paths'
 import { ActiveModalityStore, getActiveModal } from '../active-models'
 import { listImageModels, resolveTaesd } from '../imagegen'
-import { whisperModel, smallWhisperModel } from '../transcription/whisper-cli'
+import { whisperModel, smallWhisperModel } from '../transcription/whisper-model'
 import { CATALOG } from '@offgrid/models'
 import {
   listInstalled,

@@ -4,7 +4,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { configureRuntime, binRoots } from '../runtime-env'
-import { ffmpegBin } from '../transcription/whisper-cli'
+import { ffmpegBin } from '../transcription/bin-resolution'
 import { withElectronViteBuildLock } from './electron-vite-build-lock'
 
 const root = path.resolve(import.meta.dirname, '../../..')

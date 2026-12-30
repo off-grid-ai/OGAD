@@ -187,7 +187,7 @@ function groupTools(tools: ToolSetting[]): { label: string; tools: ToolSetting[]
 }
 
 type TranscriptionInfo = {
-  engine: 'whisper' | 'parakeet' | 'qwen3-asr' | 'whisper-resident' | 'remote'
+  engine: 'whisper' | 'parakeet' | 'qwen3-asr' | 'remote'
   modelId: string | null
   label: string
   language: string

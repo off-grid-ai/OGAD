@@ -1,15 +1,13 @@
-// The real engines on a real recording: the bundled sherpa-onnx (Parakeet TDT 0.6B v2) and the
-// bundled llama-server (Qwen3-ASR) transcribe whisper.cpp's jfk.wav through the app's own
+// The real engines on a real recording: Parakeet TDT 0.6B v2 and Qwen3-ASR, both through OGAI-E, transcribe whisper.cpp's jfk.wav through the app's own
 // transcription seam. Runs only where the models are on disk: point OFFGRID_SPEECH_MODELS_DIR at
-// a folder holding the catalog files and jfk.wav, with resources/bin staged
-// (node scripts/fetch-sherpa.mjs).
+// a folder holding the catalog files and jfk.wav, and OFFGRID_RESOURCE_DIR at one with OGAI-E's engines.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { binRoots, configureRuntime, dataDir, modelsDir } from '../../runtime-env'
 import { getLocalTranscription } from '../select'
-import { qwen3AsrTranscription } from '../qwen3-asr'
+import { stopOgai } from '../../ogai'
 
 const models = process.env.OFFGRID_SPEECH_MODELS_DIR ?? ''
 const clip = path.join(models, 'jfk.wav')
@@ -39,7 +37,7 @@ describe.skipIf(!ready)('Parakeet and Qwen3-ASR on a real recording', () => {
     )
 
   afterAll(async () => {
-    qwen3AsrTranscription.stop()
+    await stopOgai()
     configureRuntime(previous)
     fs.rmSync(path.join(models, 'active-modalities.json'), { force: true })
     fs.rmSync(profile, { recursive: true, force: true })
