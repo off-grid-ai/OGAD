@@ -182,7 +182,7 @@ beforeAll(() => {
     path.join(binDir, 'sherpa-onnx', 'bin', 'sherpa-onnx-offline'),
     '#!/bin/sh\nprintf \'%s\\n\' \'{"text":"downloaded model dictation works"}\'\n'
   )
-  executable(path.join(binDir, 'sd', 'sd-cli'), '#!/bin/sh\nexit 0\n')
+  executable(path.join(binDir, 'sd', 'sd-server'), '#!/bin/sh\nexit 0\n')
   installOgaiEngines(path.join(testRoot, 'resources', 'ogai-e'), binDir)
   process.env.OFFGRID_RESOURCE_DIR = path.join(testRoot, 'resources')
 })
@@ -210,6 +210,32 @@ afterAll(async () => {
 })
 
 describe('model download release matrix', () => {
+  it('a downloaded chat model is made ready by OGAI-E before anyone loads it, and a picture model is not', async () => {
+    const { prepareDownloadedModels } = await import('../../llm/prepare-downloaded')
+    prepareDownloadedModels()
+    await downloadEveryRequiredFile(chatModel)
+    const prepared = (): { body: Record<string, unknown>; reply: Promise<Response> }[] =>
+      vi.mocked(fetch).mock.calls.flatMap(([url, init], at) =>
+        String(url).endsWith('/v1/models/prepare')
+          ? [
+              {
+                body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+                reply: vi.mocked(fetch).mock.results[at]!.value as Promise<Response>
+              }
+            ]
+          : []
+      )
+    await vi.waitFor(() => expect(prepared()).toHaveLength(1), { timeout: 10_000 })
+    const [{ body, reply }] = prepared() as [ReturnType<typeof prepared>[number]]
+    expect((await reply).status).toBe(202)
+    expect(body.context).toBeGreaterThan(0)
+    const { ogai } = await import('../../ogai')
+    expect(await (await ogai()).loaded(), 'nothing is loaded for it').toEqual([])
+    vi.unstubAllGlobals()
+    await downloadEveryRequiredFile(imageModel)
+    expect(prepared()).toEqual([])
+  })
+
   it('downloads the GGUF selected in the file picker even when the repo is cataloged', async () => {
     const repoId = 'prism-ml/Ternary-Bonsai-2-27B-gguf'
     const selected = 'Ternary-Bonsai-2-27B-Q2_0.gguf'

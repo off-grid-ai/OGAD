@@ -57,6 +57,7 @@ import {
   type ThinkingSupport
 } from '@offgrid/models'
 import { liveMemory } from './runtime-manager'
+import type { LoadSettings } from '@ogai/sdk'
 import { ranOnLabel } from './llm/ran-on-label'
 import { filesMB } from './model-footprint'
 import { cudaVramMB } from './llm/vram-probe'
@@ -2697,6 +2698,13 @@ export class LLMService {
     const asked = requestBackendPreference('llm')
     if (!asked || !this.isReady() || this.usesRemoteTextModel()) return false
     return runsOffLadder(this.currentBackend, await nativeLadder('llm', undefined, asked))
+  }
+
+  /** The settings a chat model that was just added would load with now, for work done before its first load. What was
+   *  worked out for the chat model in use (its batch, its helper model) is left out. */
+  settingsForNewModel(): LoadSettings {
+    const input = this.launchInputFor(this.ctxSize, this.placedGpuLayers())
+    return buildLoadSettings({ ...input, spillBatch: null, speculativeDecoding: 'off' })
   }
 
   /** Loads the model on the device this request asked for. It is not freed first: while the Intel NPU still

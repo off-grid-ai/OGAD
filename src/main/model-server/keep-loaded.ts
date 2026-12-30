@@ -1,7 +1,5 @@
 // "Keep several models loaded": the chat models the person picked stay in memory together, each on its own engine through
 // OGAI-E. OGAI-E plans how they fit; this remembers the choice, loads them and brings one back when it stops.
-import { existsSync } from 'node:fs'
-import path from 'node:path'
 import type { TogetherPlan } from '@ogai/sdk'
 import type {
   KeepLoadedCandidateContract,
@@ -10,7 +8,7 @@ import type {
 } from '../../shared/ipc-contracts'
 import { getSetting, saveSetting } from '../database'
 import { listOnOgai, OgaiServer, type ChatModelFiles, type LoadedAt } from '../llm/ogai-server'
-import { resolveModelReference } from '../model-paths'
+import { installedChatFiles } from '../llm/chat-files'
 import { chipName, ogai } from '../ogai'
 import { ogaiEngineDir } from '../runtime-env'
 import { UpstreamLimiter } from './upstream-limiter'
@@ -85,22 +83,12 @@ export function keepLoadedLimiter(modelId: string): UpstreamLimiter {
 
 /** The files of each model that is installed. */
 async function filesOf(ids: string[]): Promise<Map<string, ChatModelFiles>> {
-  const { resolveChatModelFiles } = await import('../models-manager')
   const files = new Map<string, ChatModelFiles>()
   for (const id of ids) {
-    const resolved = await resolveChatModelFiles(id)
-    if ('error' in resolved) continue
-    const { primary, mmproj } = resolved.files
-    const projector = mmproj ? existing(mmproj) : undefined
-    const main = existing(primary)
-    if (main) files.set(id, { path: main, ...(projector ? { projector } : {}) })
+    const its = await installedChatFiles(id)
+    if (its) files.set(id, its)
   }
   return files
-}
-
-function existing(reference: string): string | undefined {
-  const file = resolveModelReference(reference)
-  return path.isAbsolute(file) && existsSync(file) ? file : undefined
 }
 
 /** How these models fit together on this computer, named as the app names them. Loads nothing. */

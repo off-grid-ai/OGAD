@@ -1956,14 +1956,6 @@ export function resolveChatModelFiles(
   return resolveLlamaModelFiles(modelId, isChatLoadable, 'the chat LLM')
 }
 
-/** The weights file an installed chat model loads, or null when it is not installed. */
-export async function chatModelFilePath(modelId: string): Promise<string | null> {
-  const resolved = await resolveChatModelFiles(modelId).catch(() => null)
-  return resolved && 'files' in resolved
-    ? modelFilePath(llm.getModelsDir(), resolved.files.primary)
-    : null
-}
-
 type DownloadListener = (modelId: string) => void
 const downloadListeners: DownloadListener[] = []
 
