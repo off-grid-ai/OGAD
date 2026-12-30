@@ -3,6 +3,7 @@
 // source of truth and unit-testable without Electron/fs. No side effects, no imports
 // beyond the shared model-sizing types (which are themselves pure).
 
+import type { LoadSettings } from '@ogai/sdk'
 import type { KvCacheType, PerformanceMode } from '../model-sizing'
 import {
   llmParallelFlags,
@@ -294,6 +295,69 @@ export function buildLaunchArgs(i: LaunchArgsInput): string[] {
     args.push('--image-min-tokens', String(i.imageMinTokens))
   }
   return args
+}
+
+/** The same launch inputs as the settings the OGAI-E SDK loads a llama.cpp model with (`ai.load`).
+ *  The model, its projector, the port and the log level are not settings: OGAI-E sets those itself. */
+export function buildLoadSettings(i: LaunchArgsInput): LoadSettings {
+  const plan = llmSlotPlan(slotInput(i))
+  const team = (i.gatewayMode ?? 'single') === 'team'
+  const kv = team ? plan.kv : { k: i.kvCacheType, v: i.kvCacheType }
+  const packed = kv.k !== 'f16' || kv.v !== 'f16'
+  const cacheMiB = promptCacheMiB(i.totalRamBytes)
+  const settings: LoadSettings = {
+    context: plan.poolCtx,
+    parallel: plan.slots,
+    // Team mode: one pool, so a long chat can use what the others leave.
+    ...(plan.slots > 1 ? { shared_context: true } : {}),
+    checkpoint_step: CHECKPOINT_MIN_STEP
+  }
+  if (i.cpuOnly) Object.assign(settings, { device: 'cpu', gpu_layers: 0 })
+  else if (typeof i.gpuLayers === 'number') settings.gpu_layers = i.gpuLayers
+  if (cacheMiB !== undefined) settings.prompt_cache_mib = cacheMiB
+  if (packed) settings.kv_cache = kv
+  if (i.flashAttn || packed) settings.flash_attention = true
+  else if (i.flashAttnOff) settings.flash_attention = false
+  if (typeof i.threads === 'number' && i.threads > 0) settings.threads = i.threads
+  if (typeof i.batchSize === 'number' && Number.isFinite(i.batchSize) && i.batchSize >= 1) {
+    settings.batch = Math.floor(i.batchSize)
+  } else if (i.spillBatch) {
+    Object.assign(settings, { batch: i.spillBatch, micro_batch: i.spillBatch })
+  } else if (team) {
+    const flags = teamBatchFlags(i.slotPlatform)
+    const after = (flag: string): number | undefined =>
+      flags.includes(flag) ? Number(flags[flags.indexOf(flag) + 1]) : undefined
+    const batch = after('-b')
+    const micro = after('-ub')
+    if (batch !== undefined) settings.batch = batch
+    if (micro !== undefined) settings.micro_batch = micro
+  }
+  if (i.speculativeDecoding === 'ngram') {
+    settings.speculative = { kind: 'ngram' }
+  } else if (i.speculativeDecoding === 'mtp') {
+    settings.speculative = {
+      kind: 'mtp',
+      max: i.speculativeDraftMax || MTP_DRAFT_TOKENS,
+      ...(i.draftModelPath ? { model: i.draftModelPath } : {})
+    }
+  } else if (
+    i.draftModelPath &&
+    (i.speculativeDecoding === 'draft' || i.speculativeDecoding === 'dflash')
+  ) {
+    settings.speculative = {
+      kind:
+        i.speculativeDecoding === 'draft'
+          ? 'draft'
+          : i.draftHeadType === 'draft-eagle3'
+            ? 'eagle3'
+            : 'dflash',
+      model: i.draftModelPath,
+      ...(i.speculativeDraftMax ? { max: i.speculativeDraftMax } : {})
+    }
+  }
+  if (i.mmProjPath && typeof i.imageMinTokens === 'number')
+    settings.image_min_tokens = i.imageMinTokens
+  return settings
 }
 
 /** Whether a settings patch changes any LAUNCH-TIME arg (context, KV-cache type,
