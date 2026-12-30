@@ -322,6 +322,21 @@ svg.focus .rib.on { stroke-opacity: .55; }
 @keyframes g-pulse { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(2.4); } }
 @keyframes g-in { from { opacity: 0; transform: translateY(6px); } }
 @keyframes g-draw { from { opacity: 0; } }
+.g-views { display: inline-flex; margin: 16px 24px 0; padding: 4px; gap: 4px; border-radius: 8px; background: var(--glass-2); flex-wrap: wrap; }
+.g-views[hidden], .moves[hidden] { display: none; }
+.g-views button { font: 500 14px/20px var(--font); min-height: 36px; padding: 8px 16px; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
+.g-views button[aria-pressed="true"] { background: var(--glass); color: var(--fg); }
+.moves { padding: 24px; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1.1fr) 32px minmax(0, 1fr); align-items: stretch; }
+.moves .mh h2 { margin: 0; font-size: 20px; font-weight: 500; } .moves .mh p { margin: 4px 0 8px; color: var(--muted); font-size: 14px; }
+.moves .mc { border-radius: 8px; padding: 12px 16px; background: var(--glass); min-width: 0; font-size: 14px; line-height: 20px; transition: opacity .3s, background .3s; }
+.moves .mc b { font-weight: 500; } .moves .mc small { display: block; font-size: 12px; line-height: 16px; color: var(--muted); }
+.moves .mc .ln { height: 8px; border-radius: 4px; background: var(--k2); margin: 8px 0 4px; transition: width .5s; }
+.moves .og { background: var(--glass-2); display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; } .moves .og b { grid-column: 1 / -1; }
+.moves .og .ln { background: var(--k1); } .moves .og .none { color: var(--mark); }
+.moves .ar { display: grid; place-items: center; color: var(--k1); font-size: 20px; } .moves:not(.after) .ar { visibility: hidden; }
+.moves.after .side { background: none; color: var(--muted); }
+.moves .mfoot { grid-column: 1 / -1; color: var(--muted); font-size: 14px; margin: 8px 0 0; max-width: 90ch; } .moves .mfoot b { color: var(--fg); font-weight: 500; }
+@media (max-width: 860px) { .g-views { margin: 16px 16px 0; } .moves { grid-template-columns: minmax(0, 1fr); padding: 16px; } .moves .ar { display: none; } .moves .mh:nth-of-type(n) { margin-top: 8px; } .moves .mc::before { content: attr(data-at); display: block; font-size: 12px; color: var(--muted); } }
 .g-side { border-left: 1px solid var(--line); background: var(--glass); overflow: auto; padding: 18px 18px 28px; min-width: 0; }
 .g-side h3 { margin: 0 0 2px; font-size: 18px; font-weight: 600; }
 .g-side .sub { color: var(--muted); font: 12px var(--mono); margin-bottom: 12px; word-break: break-all; }
@@ -365,6 +380,10 @@ svg.focus .rib.on { stroke-opacity: .55; }
 
 <section class="graph" id="graph" hidden aria-label="The change as a graph">
   <div class="g-canvas">
+    <div class="g-views" id="g-views" role="group" aria-label="What to show" hidden>
+      <button type="button" data-view="today">Where it runs today</button><button type="button" data-view="after">After the move</button><button type="button" data-view="files">Every file it touches</button>
+    </div>
+    <div class="moves" id="moves" hidden></div>
     <div class="g-lede" id="g-lede"></div>
     <div class="g-legend" id="g-legend"></div>
     <svg id="g-svg" role="group" aria-label="Concepts, the places they live, and the platforms the screens prove"></svg>
@@ -1331,8 +1350,40 @@ function jump(id) {
   if (i >= 0) go(i);
 }
 
+// change.moves (from the spec): for each kind, the lines that run engines in each app today, and what OGAI-E has.
+let gView = "today";
+$("g-views").onclick = (e) => { const v = e.target.dataset?.view; if (v) { gView = v; renderGraph(); } };
+function renderMoves() {
+  const m = change.moves, after = gView === "after", files = !m || gView === "files";
+  $("g-views").hidden = !m;
+  for (const b of $("g-views").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.view === gView));
+  $("moves").hidden = files;
+  for (const id of ["g-lede", "g-legend", "g-svg"]) $(id).style.display = files ? "" : "none";
+  if (files) return false;
+  const sum = (side) => m.rows.reduce((n, r) => n + r[side].lines, 0), max = Math.max(...m.rows.flatMap((r) => [r.desktop.lines, r.phone.lines]));
+  const num = (n) => n.toLocaleString("en");
+  const app = (r, side, at) => `<div class="mc side" data-at="${at}"><b>${esc(r.name)}</b>`
+    + (after ? `<small><code>${esc(r.call)}</code></small>`
+      : `<small>${esc(r[side].engines)}</small><div class="ln" style="width:${(r[side].lines / max) * 100}%"></div><small>${r[side].lines ? `${num(r[side].lines)} lines, ${r[side].files} files` : ""}</small>`) + `</div>`;
+  const has = (r, side, at) => {
+    const x = r[side];
+    return `<div><small>${at}</small>` + (after ? `<div class="ln" style="width:100%"></div><small>Runs here</small>`
+      : `<div class="ln" style="width:${{ has: 100, part: 50, new: 0 }[x.ogai]}%"></div><small class="${x.ogai === "new" ? "none" : ""}">${esc(x.say)}</small>`) + `</div>`;
+  };
+  const head = (t, p) => `<div class="mh"><h2>${t}</h2><p>${p}</p></div>`;
+  $("moves").classList.toggle("after", after);
+  $("moves").innerHTML = head("Computer app", after ? "Makes one call: run()" : `${num(sum("desktop"))} lines that run engines`) + `<span class="gap"></span>`
+    + head("OGAI-E", after ? "One call runs everything AI, with the engines bundled in both apps" : "What it already has") + `<span class="gap"></span>`
+    + head("Phone app", after ? "Makes one call: run()" : `${num(sum("phone"))} lines that run engines`)
+    + m.rows.map((r) => app(r, "desktop", "Computer app") + `<div class="ar" aria-hidden="true">→</div>`
+      + `<div class="mc og" data-at="OGAI-E"><b>${esc(r.name)}</b>${has(r, "desktop", "Computers")}${has(r, "phone", "Phones")}</div>`
+      + `<div class="ar" aria-hidden="true">←</div>` + app(r, "phone", "Phone app")).join("")
+    + `<p class="mfoot"><b>${esc(m.stays)}</b> ${esc(m.split)}</p>`;
+  return true;
+}
 function renderGraph() {
   const g = change.graph; if (!g || !graphOn) return;
+  if (renderMoves()) { renderSide(); return; }
   const wide = $("graph").clientWidth > 860;
   const C = g.concepts, P = g.places, L = g.platforms;
   const maxC = Math.max(...C.map((c) => c.files), 1);
@@ -1517,8 +1568,8 @@ function renderSide() {
   let h = "";
   if (!gSel) {
     const open = g.calls.filter(gOpen);
-    h = `<h3>The change, as one graph</h3><div class="sub">${C.length} concepts · ${g.places.length} places · ${g.platforms.length} platforms</div>`
-      + `<p class="does">Each ribbon is a concept reaching a place in the code; its width is how many files. Places run in the order a change is made: shared rules first, the apps after, the website last.</p>`
+    h = (change.moves && gView !== "files" ? `<h3>One call for everything AI</h3><p class="does">${esc(change.moves.call)}</p>` : `<h3>The change, as one graph</h3><div class="sub">${C.length} concepts · ${g.places.length} places · ${g.platforms.length} platforms</div>`
+        + `<p class="does">Each ribbon is a concept reaching a place in the code; its width is how many files. Places run in the order a change is made: shared rules first, the apps after, the website last.</p>`)
       + `<h4>${open.length ? `${open.length} call${open.length === 1 ? "" : "s"} need you` : "Nothing needs you"}</h4>` + open.map(callCard).join("")
       + (change.noScreen?.length ? `<h4>The plan</h4>` + change.noScreen.map((w) => `<div class="plan"><b>${esc(w.name)}</b> <span class="st ${w.status}">${esc(w.state)}</span><p class="does">${esc(w.line || "")}</p></div>`).join("") : "")
       + `<h4>Live now</h4>` + (g.places.filter((p) => p.live).map((p) => `<div class="livebox"><b>${esc(p.name)}</b> · ${esc(p.live.branch)} · ${p.live.files.length} files</div>`).join("<br>") || `<p class="hint">No branch is changing these right now.</p>`)

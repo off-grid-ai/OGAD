@@ -410,7 +410,7 @@ def main(spec_path, out):
     lenses = [x for x in lenses if x['line']]
     change = {'title': spec['title'], 'verdict': rel.get('verdict', ''), 'lenses': lenses, 'map': cmap, 'collides': collides,
               'platforms': platforms, 'missing': missing, 'noScreen': no_screen, 'proven': proven,
-              'graph': graph(m, spec, screens, calls)}
+              'graph': graph(m, spec, screens, calls), 'moves': spec.get('moves')}
     json.dump(screens, open(out / 'screens.json', 'w'), indent=1)
     json.dump(change, open(out / 'change.json', 'w'), indent=1)
     json.dump(files, open(out / 'files.json', 'w'), indent=1)
