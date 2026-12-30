@@ -1352,6 +1352,8 @@ export class LLMService {
   }
 
   private applyModelReload(): void {
+    // A load still under way is for the model being replaced: the next request waits for it to end, then loads this one.
+    this.launchGeneration++
     // The model another engine was holding is let go; it loads again if it is still the one chosen.
     engineChat.free().catch((error: unknown) => {
       console.error('[LLMService] the last model could not be freed:', error)

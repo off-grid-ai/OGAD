@@ -84,6 +84,26 @@ describe('model switch during startup', () => {
     expect(service.isReady()).toBe(true)
   })
 
+  it('loads the model picked last when another is picked while the first still loads', async () => {
+    await startService(['llama'])
+    engine.hold()
+    const firstPick = service.init()
+    await vi.waitFor(() => expect(engine.launches()).toHaveLength(1), LAUNCH)
+    const first = engine.launches()[0]!.pid
+
+    service.reloadModel()
+    const nextMessage = service.init()
+    engine.release()
+    // The first pick was replaced, which is not a failure to report.
+    await Promise.all([firstPick, nextMessage])
+
+    const launches = engine.launches()
+    expect(launches).toHaveLength(2)
+    expect(processAlive(first)).toBe(false)
+    expect(processAlive(launches[1]!.pid)).toBe(true)
+    expect(service.isReady()).toBe(true)
+  })
+
   it('does not try another engine after the current load is cancelled', async () => {
     await startService(['llama', 'llama-cpu'])
     engine.hold()
