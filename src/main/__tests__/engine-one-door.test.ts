@@ -138,7 +138,7 @@ const PROGRAMS = [
   'meeting-recorder',
   'text-extractor'
 ]
-const LEFT_CARRIES = ['llama', 'sd']
+const LEFT_CARRIES = ['llama']
 /** Our own programs, built from these folders. */
 const NATIVE = [
   'keychain-bootstrap',
