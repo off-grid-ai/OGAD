@@ -13,7 +13,7 @@ import {
 import { decisionRuntime, DecisionRuntimeError } from './decision-runtime'
 import { withExclusiveModelMemory } from '../model-memory'
 import { modalityQueue, CHAT_JOB } from '../modality-queue/queue'
-import type { OptionDecision } from '../llm'
+import type { OptionDecision } from '../llm/option-decision'
 import { parseRemoteVisionModelId } from '../../shared/remote-vision-server'
 import {
   currentRemoteScreenTaskSession,
@@ -45,8 +45,7 @@ async function ensureDedicatedRuntime(
     )
   }
   // The shared llama runtime owns its restart budget. Keep Kev unchanged.
-  if (isKevModel(session.modelId) && !decisionRuntime.memoryEvicted)
-    session.restartsRemaining -= 1
+  if (isKevModel(session.modelId) && !decisionRuntime.memoryEvicted) session.restartsRemaining -= 1
   console.log('[computer-use] loading Decision runtime after eviction or recovery')
   await decisionRuntime.start(session.modelId)
 }

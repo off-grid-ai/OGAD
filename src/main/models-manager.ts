@@ -67,7 +67,7 @@ import {
   type VisionStatus
 } from './models/catalog-logic'
 import { writeDiagnosticLog } from './diagnostics-log'
-import { installKevRuntime, installedKevRuntimeRoot, kevRuntimeAsset } from './kev-runtime-pack'
+import { kevStillToFetch, kevSupported, ogai } from './ogai'
 import {
   modelPackageIdentity,
   modelTransferManifestFileError,
@@ -98,7 +98,7 @@ import { getComputerUseSettings, setComputerUseSettings } from './computer-use-s
 import { getWebUseSettings, setWebUseSettings } from './web-use-settings'
 import { clearTaskRolesFor, setTaskRoleModel } from './task-role-models'
 import { strategyTaskRoles } from '../shared/computer-use-settings'
-import { binRoots, dataDir, modelStorageError, requireModelStorage } from './runtime-env'
+import { dataDir, modelStorageError, requireModelStorage } from './runtime-env'
 import { discoverExternalModels, externalModels } from './external-models'
 import {
   modelMetadataFile,
@@ -510,13 +510,6 @@ function kevFolder(model: ModelEntry): string {
   return model.files[0]!.name.split('/')[0]!
 }
 
-export interface KevRuntimeArtifact {
-  checkpoint: string
-  base: string
-  python: string
-  script: string
-}
-
 /** The weight shards a SafeTensors index names. Empty when the index is missing or unreadable. */
 function indexedShards(base: string): string[] {
   try {
@@ -529,94 +522,31 @@ function indexedShards(base: string): string[] {
   }
 }
 
-interface KevRuntimeParts {
-  checkpoint: string
-  base: string
-  python: string | undefined
-  script: string | undefined
-  /** Every checkpoint and base file the server reads is on disk. */
-  modelReady: boolean
-}
-
-function resolveKevRuntimeParts(modelId: string): KevRuntimeParts | null {
-  if (!(
-    (process.platform === 'darwin' && process.arch === 'arm64') ||
-    process.platform === 'win32' ||
-    (process.platform === 'linux' && process.arch === 'x64')
-  )) {
-    return null
-  }
+/** Where a Kev model's two folders are, once every file it reads is on disk; null until then. */
+export function kevFolders(modelId: string = KEV_4B_ID): { main: string; base: string } | null {
   const model = KEV_MODELS.find((entry) => entry.id === modelId)
   if (!model) return null
-  const folder = kevFolder(model)
-  const modelRoot = path.join(llm.getModelsDir(), folder)
-  const checkpoint = path.join(modelRoot, 'checkpoint-v1.0') + path.sep
+  const modelRoot = path.join(llm.getModelsDir(), kevFolder(model))
+  const main = path.join(modelRoot, 'checkpoint-v1.0')
   // Only 4B ever had a pre-catalog base outside the models folder.
   const base =
     (model.id === KEV_4B_ID ? reusableKevBaseDir(llm.getModelsDir()) : null) ??
     path.join(modelRoot, 'base')
-  const pythonRelative =
-    process.platform === 'win32'
-      ? path.join('kev-runtime', 'python', 'python.exe')
-      : path.join('kev-runtime', 'python', 'bin', 'python3')
-  // The runtime downloaded with the model comes first; resources/bin keeps serving
-  // development checkouts and the platforms that still bundle it.
-  const installedRoot = installedKevRuntimeRoot()
-  const packagedPython = [...(installedRoot ? [installedRoot] : []), ...binRoots()]
-    .map((directory) => path.join(directory, pythonRelative))
-    .find((candidate) => fs.existsSync(candidate))
-  const legacyPython = path.join(
-    path.dirname(llm.getModelsDir()),
-    'decision-models',
-    'kev-source',
-    '.venv',
-    'bin',
-    'python'
-  )
-  const python = packagedPython ?? (fs.existsSync(legacyPython) ? legacyPython : undefined)
-  const script = binRoots()
-    .map((directory) => path.join(directory, 'kev-local-server.py'))
-    .find((candidate) => fs.existsSync(candidate))
   // The index names the shards: 4B has two, 9B four. A base missing any shard is incomplete.
   const shards = indexedShards(base)
   const required = [
-    path.join(checkpoint, 'head.pt'),
-    path.join(checkpoint, 'adapter_model.safetensors'),
+    path.join(main, 'head.pt'),
+    path.join(main, 'adapter_model.safetensors'),
     path.join(base, 'config.json'),
     path.join(base, 'model.safetensors.index.json'),
     ...shards.map((shard) => path.join(base, shard)),
     path.join(base, 'tokenizer.json'),
     path.join(base, 'tokenizer_config.json')
   ]
-  const modelReady =
+  const whole =
     shards.length > 0 &&
     required.every((file) => fileSizeOf(path.dirname(file), path.basename(file)) > 0)
-  return { checkpoint, base, python, script, modelReady }
-}
-
-/** Resolve the server runtime and the model downloaded from the Models screen. */
-export function resolveKevRuntimeArtifact(modelId: string = KEV_4B_ID): KevRuntimeArtifact | null {
-  const parts = resolveKevRuntimeParts(modelId)
-  return parts?.modelReady && parts.python && parts.script
-    ? { checkpoint: parts.checkpoint, base: parts.base, python: parts.python, script: parts.script }
-    : null
-}
-
-/** The runtime archive a Kev model still needs on this machine, or null when it has one
- *  (downloaded, bundled, or the legacy source checkout) or this platform bundles its own. */
-export function kevRuntimeToDownload(
-  modelId: string = KEV_4B_ID
-): ReturnType<typeof kevRuntimeAsset> {
-  const asset = kevRuntimeAsset()
-  if (!asset || !isKevModel(modelId)) return null
-  return resolveKevRuntimeParts(modelId)?.python ? null : asset
-}
-
-/** The model is on disk but its runtime is not: an install from before the runtime moved
- *  out of the Mac app. Starting Kev fetches the runtime first. */
-export function kevNeedsOnlyRuntime(modelId: string): boolean {
-  const parts = resolveKevRuntimeParts(modelId)
-  return Boolean(parts?.modelReady && kevRuntimeToDownload(modelId))
+  return whole ? { main, base } : null
 }
 
 const DESKTOP_CATALOG = [
@@ -848,9 +778,8 @@ export async function getCatalog(): Promise<{
   // A model whose runtime is not on this machine is not offered for download: Kev without its
   // runtime, Parakeet on engines that can't hear with it. One already downloaded stays listed, so it can be
   // deleted.
-  const { kevRuntimeInstalled } = await import('./runtime-availability')
   const { parakeetInstalled } = await import('./transcription/catalog-speech-model')
-  const kev = kevRuntimeInstalled()
+  const kev = kevSupported()
   const parakeet = parakeetInstalled()
   const offered = models.filter((entry) => {
     const model = entry as { id?: string; engine?: string; files?: { name: string }[] }
@@ -1142,18 +1071,18 @@ function publishRefusal(
   return { success: false, error }
 }
 
-async function installKevRuntimeInJob(
+/** Tells OGAI-E about a Kev model that is whole. With the first one it fetches what they run on. */
+async function addKevModel(
   modelId: string,
-  asset: NonNullable<ReturnType<typeof kevRuntimeAsset>>,
   signal: AbortSignal,
   onBytes: (downloadedBytes: number) => void
 ): Promise<void> {
-  writeDiagnosticLog('models.download', 'kev-runtime.started', { modelId, version: asset.version })
-  await installKevRuntime(asset, { signal, onBytes })
-  writeDiagnosticLog('models.download', 'kev-runtime.completed', {
-    modelId,
-    version: asset.version
-  })
+  const checkpoints = kevFolders(modelId)
+  if (!checkpoints) throw new Error('The Kev model is missing some of its files.')
+  writeDiagnosticLog('models.download', 'kev-runtime.started', { modelId })
+  const onProgress = ({ done }: { done: number }): void => onBytes(done)
+  await (await ogai()).pull(modelId, { recipe: 'kev', checkpoints }, { signal, onProgress })
+  writeDiagnosticLog('models.download', 'kev-runtime.completed', { modelId })
 }
 
 /** Download a catalog entry or any Hugging Face repo id. Progress via callback
@@ -1420,15 +1349,15 @@ async function downloadModelInner(
         })
         // Catalog sizes plan the denominator; the file being fetched contributes its REAL
         // content-length instead, so the total sharpens as the job proceeds rather than drifting.
-        // A Kev model on a Mac also needs its Python runtime; it rides in the same job, so one
-        // progress bar covers the weights and the runtime.
-        const kevRuntime = kevRuntimeToDownload(modelId)
+        // The first Kev model on a Mac also brings the runtime they share; it rides in the same job, so one
+        // progress bar covers both.
+        const kevRuntimeBytes = isKevModel(modelId) ? kevStillToFetch() : 0
         // The first MLX model brings MLX itself, side by side with its files.
         const mlxReady = otherEngine?.format === 'mlx' ? addMlxEngine() : undefined
         mlxReady?.catch(() => {})
         const plannedBytes = [
           ...pending.map((file) => file.sizeBytes ?? 0),
-          ...(kevRuntime ? [kevRuntime.bytes] : [])
+          ...(kevRuntimeBytes ? [kevRuntimeBytes] : [])
         ]
         const fileCount = plannedBytes.length
         const laterBytes = (index: number): number =>
@@ -1615,9 +1544,9 @@ async function downloadModelInner(
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- aborted changes across the await.
         if (signal.aborted) return interruptedResult(signal)
         if (mlx && mlx.state !== 'installed') throw new Error(mlx.error ?? 'MLX did not install.')
-        if (kevRuntime) {
-          await installKevRuntimeInJob(modelId, kevRuntime, signal, (written) =>
-            reportTransfer('Kev runtime', pending.length, written, kevRuntime.bytes)
+        if (kevRuntimeBytes) {
+          await addKevModel(modelId, signal, (written) =>
+            reportTransfer('Kev runtime', pending.length, written, kevRuntimeBytes)
           )
         }
         // An alternate file from a cataloged repository is a separate installed

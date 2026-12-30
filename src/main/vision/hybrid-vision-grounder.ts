@@ -1,5 +1,5 @@
 import { TASK_GUIDANCE_APPLIED_TRACE } from '../tasks/task-guide'
-import type { OptionDecision } from '../llm'
+import type { OptionDecision } from '../llm/option-decision'
 import type {
   VisionGroundingInput,
   VisionGroundingResult,
@@ -412,8 +412,7 @@ async function selectStructuredTarget(
   if (input.previousActionEffect === 'suspected_noop' && input.previousClickMarker) {
     const previous = input.previousClickMarker
     candidates = candidates.filter(
-      (element) =>
-        Math.hypot(element.point.x - previous.x, element.point.y - previous.y) > 2
+      (element) => Math.hypot(element.point.x - previous.x, element.point.y - previous.y) > 2
     )
   }
   const context = [
@@ -733,8 +732,7 @@ function reasonerOutcome(
     return common
       ? {
           decision: {
-            kind:
-              call.name === 'confirm_action_result' ? 'action_verified' : 'action_rejected',
+            kind: call.name === 'confirm_action_result' ? 'action_verified' : 'action_rejected',
             actionText:
               call.name === 'confirm_action_result'
                 ? 'Previous action verified'
@@ -820,7 +818,10 @@ function taskContext(
     formatContinuationCapsule(input.continuation),
     `Keep continuation.done to at most ${Math.max(0, input.continuationCapacity ?? 0)} recent confirmed outcomes. Replace the capsule; do not append a transcript.`,
     input.verifiedActions?.length
-      ? `Actions sent to the screen. Confirm results from the current screenshot:\n${input.verifiedActions.slice(-4).map((item) => boundedText(item, 400)).join('\n')}`
+      ? `Actions sent to the screen. Confirm results from the current screenshot:\n${input.verifiedActions
+          .slice(-4)
+          .map((item) => boundedText(item, 400))
+          .join('\n')}`
       : 'Actions sent to the screen:\nNone yet.',
     input.previousActionEffect
       ? `Previous action: expected ${JSON.stringify(input.previousExpectedEffect ?? 'unspecified')}; observed ${input.previousActionEffect}. This does not confirm milestone completion.`
@@ -829,10 +830,16 @@ function taskContext(
       ? 'Verification gate: decide only whether the previous expected effect is visibly present. Do not choose another action.'
       : '',
     input.recentSteps.length
-      ? `Recent task events:\n${input.recentSteps.slice(-4).map((item) => boundedText(item, 400)).join('\n')}`
+      ? `Recent task events:\n${input.recentSteps
+          .slice(-4)
+          .map((item) => boundedText(item, 400))
+          .join('\n')}`
       : '',
     input.olderVisualFacts.length
-      ? `Older task outcomes. These can be stale:\n${input.olderVisualFacts.slice(-2).map((item) => boundedText(item, 500)).join('\n')}`
+      ? `Older task outcomes. These can be stale:\n${input.olderVisualFacts
+          .slice(-2)
+          .map((item) => boundedText(item, 500))
+          .join('\n')}`
       : '',
     input.semanticElements?.length
       ? `Accessibility controls and visible evidence:\n${input.semanticElements
@@ -928,10 +935,7 @@ function reasonerRequest(
     validateResponse: (response) =>
       !(
         'error' in
-        reasonerOutcome(
-          normalizedReasonerResponse(response, profile),
-          input.semanticElements ?? []
-        )
+        reasonerOutcome(normalizedReasonerResponse(response, profile), input.semanticElements ?? [])
       ),
     responseValidationError: (response) => {
       const outcome = reasonerOutcome(
@@ -1246,7 +1250,9 @@ export async function reviewVisualAction(
   return {
     ...result,
     response: JSON.stringify({ proposal: result.response, decisionReview: selection }),
-    ...(selection.choice !== 0 || !Number.isFinite(selection.confidence) || selection.confidence < MIN_STRUCTURED_ACTION_CONFIDENCE
+    ...(selection.choice !== 0 ||
+    !Number.isFinite(selection.confidence) ||
+    selection.confidence < MIN_STRUCTURED_ACTION_CONFIDENCE
       ? {
           decision: {
             kind: 'invalid' as const,

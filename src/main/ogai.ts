@@ -4,11 +4,11 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import path from 'node:path'
 import { Ogai } from '@ogai/sdk'
-import { serve, type RunningServer } from 'ogai-e'
+import { kevRunsHere, kevToFetch, serve, type KevSource, type RunningServer } from 'ogai-e'
 import { writeDiagnosticLog } from './diagnostics-log'
 import { shareMlx } from './llm/share-mlx'
 import { engineAnswered, enginesRoot, leaveFailedEngine } from './engine-record'
-import { dataDir, ogaiEngineDir, SHIPPED_ENGINE_PINS } from './runtime-env'
+import { binRoots, dataDir, modelsDir, ogaiEngineDir, SHIPPED_ENGINE_PINS } from './runtime-env'
 import { ffmpegBin } from './transcription/bin-resolution'
 
 interface Started {
@@ -17,8 +17,8 @@ interface Started {
   apiKey: string
   engineDir: string
   answered?: boolean
-  /** The NVIDIA engines it started with. */
-  nvidia: string
+  /** The engines it started with that came from outside its own folder. */
+  added: string
 }
 
 /** An NVIDIA engine from the performance pack the person downloaded: chat's, Whisper's, or the picture one. */
@@ -42,6 +42,38 @@ function nvidiaPrograms(): Record<string, Record<string, string>> {
   return programs
 }
 
+/** Kev's Python, where a performance pack or a developer's own copy has it. Without one OGAI-E uses its own. */
+function kevSource(): KevSource {
+  const python = process.platform === 'win32' ? ['python.exe'] : ['bin', 'python3']
+  const places = [
+    ...binRoots().map((root) => path.join(root, 'kev-runtime', 'python', ...python)),
+    path.join(path.dirname(modelsDir()), 'decision-models/kev-source/.venv/bin/python')
+  ]
+  return { python: places.find((at) => existsSync(at)), runtimes: process.env.OFFGRID_KEV_RUNTIMES }
+}
+
+/** The engines from outside OGAI-E's folder. */
+const addedEngines = (): { programs: Record<string, Record<string, string>>; kev: KevSource } => ({
+  programs: nvidiaPrograms(),
+  kev: kevSource()
+})
+
+const homeDir = (): string => path.join(dataDir(), 'ogai-e')
+
+/** Whether Kev models run on this computer. */
+export function kevSupported(): boolean {
+  const engines = ogaiEngineDir()
+  return engines !== null && kevRunsHere(engines, kevSource())
+}
+
+/** How many bytes the first Kev model still has to bring besides its own files. */
+export function kevStillToFetch(): number {
+  const engines = ogaiEngineDir()
+  if (!engines) return 0
+  keepKevRuntime()
+  return kevToFetch(engines, homeDir(), kevSource())
+}
+
 /** What the app calls each chip OGAI-E names. */
 const CHIP_NAMES: Record<string, string> = {
   cuda: 'CUDA',
@@ -56,18 +88,24 @@ let running: Promise<Started> | null = null
 let stopping: Promise<unknown> = Promise.resolve()
 let up: Started | null = null
 
-/** What the Intel NPU compiled for an earlier version of the app, minutes for each model, goes where OGAI-E looks. */
-function keepNpuCompiles(to: string): void {
-  const from = path.join(dataDir(), 'engine-cache', 'openvino')
+/** What an earlier version of the app made or fetched goes where OGAI-E looks. Without it, it is made or fetched again. */
+function moveOnce(from: string, to: string): void {
   if (!existsSync(from) || existsSync(to)) return
   try {
     mkdirSync(path.dirname(to), { recursive: true })
     renameSync(from, to)
   } catch (error) {
-    // Without it the NPU compiles each model once more.
-    console.warn('[ogai] the compiled NPU models could not be moved:', error)
+    console.warn(`[ogai] ${from} could not be moved:`, error)
   }
 }
+
+/** What the Intel NPU compiled, minutes for each model. */
+const keepNpuCompiles = (to: string): void =>
+  moveOnce(path.join(dataDir(), 'engine-cache', 'openvino'), to)
+
+/** The Python that Kev models run on, 235 MB on a Mac. */
+const keepKevRuntime = (): void =>
+  moveOnce(path.join(dataDir(), 'kev-runtime'), path.join(homeDir(), 'kev-runtime'))
 
 async function start(): Promise<Started> {
   // Two servers would write to one folder.
@@ -75,18 +113,19 @@ async function start(): Promise<Started> {
   const engineDir = ogaiEngineDir()
   if (!engineDir) throw new Error('This build has no OGAI-E engines in it.')
   const apiKey = randomBytes(24).toString('hex')
-  const programs = nvidiaPrograms()
-  const home = path.join(dataDir(), 'ogai-e')
+  const added = addedEngines()
+  const home = homeDir()
   if (process.platform === 'darwin')
     shareMlx(path.join(dataDir(), 'engine', 'cache'), path.join(home, 'lemonade', 'cache'))
   keepNpuCompiles(path.join(home, 'lemonade', 'cache', 'openvino'))
+  keepKevRuntime()
   const server = await serve({
     engineDir,
     home,
     port: 0,
     apiKey,
     vllm: 'off',
-    programs,
+    ...added,
     ffmpeg: ffmpegBin() ?? undefined,
     log: (line) => writeDiagnosticLog('engine', 'ogai_e', { line })
   })
@@ -95,7 +134,7 @@ async function start(): Promise<Started> {
     client: new Ogai({ baseURL: server.url, apiKey }),
     apiKey,
     engineDir,
-    nvidia: JSON.stringify(programs)
+    added: JSON.stringify(added)
   }
   return up
 }
@@ -149,7 +188,7 @@ export async function leaveNewEngines(why: string): Promise<boolean> {
  *  ahead on them, and a later one gets the new ones. */
 export async function useCurrentEngines(): Promise<void> {
   if (!up || up.server.gateway.busy) return
-  if (up.nvidia !== JSON.stringify(nvidiaPrograms()) || up.engineDir !== ogaiEngineDir())
+  if (up.added !== JSON.stringify(addedEngines()) || up.engineDir !== ogaiEngineDir())
     await stopOgai()
 }
 

@@ -45,7 +45,7 @@ import {
   withDecisionModel,
   withReasoningModel
 } from '../accessibility/decision-model-loader'
-import type { OptionDecision } from '../llm'
+import type { OptionDecision } from '../llm/option-decision'
 
 export interface VisionTaskModelSession {
   adapter: VisionModelAdapter
@@ -195,12 +195,7 @@ export async function getComputerUseActiveModelProjection(
     models.push(await projectedModel('reasoner', chatModelId, Boolean(remote), dependencies))
   }
   models.push(
-    await projectedModel(
-      'grounding_specialist',
-      specialistModelId,
-      remoteSpecialist,
-      dependencies
-    )
+    await projectedModel('grounding_specialist', specialistModelId, remoteSpecialist, dependencies)
   )
   return { strategy, strategyLabel: 'Reasoning + Specialist', models }
 }

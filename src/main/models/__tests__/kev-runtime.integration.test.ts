@@ -9,16 +9,15 @@ import {
   KEV_MODELS,
   desktopCatalog,
   downloadModel,
-  listInstalled,
-  resolveKevRuntimeArtifact
+  kevFolders,
+  listInstalled
 } from '../../models-manager'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-kev-runtime-'))
 const models = path.join(root, 'models')
 const decisions = path.join(root, 'decision-models')
-const checkpoint = path.join(models, KEV_CHECKPOINT_PREFIX)
+const checkpoint = path.join(models, 'kev-4b', 'checkpoint-v1.0')
 const base = path.join(decisions, 'qwen3.5-4b-base')
-const source = path.join(decisions, 'kev-source')
 const bin = path.join(root, 'bin')
 const LEGACY_CHECKPOINT_SIZES = {
   'head.pt': 5_248_767,
@@ -72,8 +71,8 @@ beforeEach(async () => {
     sparseFile(path.join(decisions, 'kev-4b-qwen3.5', name), size)
     sparseFile(path.join(models, 'kev-4b', 'checkpoint', name), size)
   }
-  sparseFile(path.join(source, '.venv', 'bin', 'python'), 1)
-  sparseFile(path.join(bin, 'kev-local-server.py'), 1)
+  // A Python is here already, so nothing fetches one.
+  sparseFile(path.join(decisions, 'kev-source', '.venv', 'bin', 'python'), 1)
   fs.mkdirSync(models, { recursive: true })
 })
 
@@ -82,11 +81,6 @@ afterEach(() => vi.unstubAllGlobals())
 afterAll(() => {
   fs.rmSync(root, { recursive: true, force: true })
 })
-
-const supportedRuntime =
-  (process.platform === 'darwin' && process.arch === 'arm64') ||
-  process.platform === 'win32' ||
-  (process.platform === 'linux' && process.arch === 'x64')
 
 async function installCheckpoint(modelsDirectory = models): Promise<void> {
   const kev = (await desktopCatalog()).find((model) => model.id === KEV_4B_ID)!
@@ -98,7 +92,7 @@ async function installCheckpoint(modelsDirectory = models): Promise<void> {
 describe('Kev v1.0 catalog and runtime', () => {
   it('requires the v1.0 checkpoint even when both legacy checkpoints and the base exist', async () => {
     expect(await listInstalled()).not.toContain(KEV_4B_ID)
-    expect(resolveKevRuntimeArtifact()).toBeNull()
+    expect(kevFolders()).toBeNull()
   })
 
   it.each([
@@ -111,7 +105,7 @@ describe('Kev v1.0 catalog and runtime', () => {
         : path.join(decisions, 'kev-4b-qwen3.5')
     fs.rmSync(other, { recursive: true })
     expect(await listInstalled()).not.toContain(KEV_4B_ID)
-    expect(resolveKevRuntimeArtifact()).toBeNull()
+    expect(kevFolders()).toBeNull()
   })
 
   it('counts the managed v1.0 checkpoint with the legacy base as installed', async () => {
@@ -131,9 +125,9 @@ describe('Kev v1.0 catalog and runtime', () => {
     }
   })
 
-  it.runIf(supportedRuntime)('resolves the managed v1.0 checkpoint and legacy base', async () => {
+  it('finds the managed v1.0 checkpoint and legacy base', async () => {
     await installCheckpoint()
-    expect(resolveKevRuntimeArtifact()).toMatchObject({ checkpoint, base })
+    expect(kevFolders()).toEqual({ main: checkpoint, base })
   })
 
   it('pins every checkpoint file to the v1.0 revision and a SHA-256 digest', async () => {
@@ -204,35 +198,31 @@ describe.each(KEV_MODELS.map((model) => [model.name, model] as const))(
   (_name, model) => {
     const folder = model.files[0]!.name.split('/')[0]!
     const ownBase = path.join(models, folder, 'base')
-    const ownCheckpoint = path.join(models, folder, 'checkpoint-v1.0') + path.sep
+    const ownCheckpoint = path.join(models, folder, 'checkpoint-v1.0')
 
     beforeEach(() => {
       // Only its own folder: no pre-catalog base to borrow.
       fs.rmSync(decisions, { recursive: true, force: true })
-      sparseFile(path.join(source, '.venv', 'bin', 'python'), 1)
       for (const file of model.files.filter((file) => file.name.includes('/checkpoint-v1.0/'))) {
         sparseFile(path.join(models, file.name), file.sizeBytes ?? 0)
       }
     })
 
-    it.runIf(supportedRuntime)(
-      'runs from its own folder once every indexed shard is there',
-      async () => {
-        writeBase(ownBase, model.files)
-        expect(await listInstalled()).toContain(model.id)
-        expect(resolveKevRuntimeArtifact(model.id)).toMatchObject({
-          checkpoint: ownCheckpoint,
-          base: ownBase
-        })
-      }
-    )
+    it('runs from its own folder once every indexed shard is there', async () => {
+      writeBase(ownBase, model.files)
+      expect(await listInstalled()).toContain(model.id)
+      expect(kevFolders(model.id)).toEqual({
+        main: ownCheckpoint,
+        base: ownBase
+      })
+    })
 
     it('is neither installed nor runnable with a shard missing', async () => {
       const shards = model.files.filter((file) => /safetensors-\d+-of-/.test(file.name))
       expect(shards.length).toBeGreaterThan(1)
       writeBase(ownBase, model.files, path.basename(shards.at(-1)!.name))
       expect(await listInstalled()).not.toContain(model.id)
-      expect(resolveKevRuntimeArtifact(model.id)).toBeNull()
+      expect(kevFolders(model.id)).toBeNull()
     })
 
     it('pins every file to a revision, a size and a SHA-256 digest', () => {

@@ -113,16 +113,10 @@ import { getComputerUseSettings, setComputerUseSettings } from '../computer-use-
 import { setWebUseSettings } from '../web-use-settings'
 import { DECIDER_2B, importLocalModel, setActiveModel } from '../models-manager'
 import { decisionRuntime } from '../accessibility/decision-runtime'
-import { holdDecisionPorts } from './harness/decision-port-lock'
 import { llm } from '../llm'
 import { addBrowserLink, getBridgeService } from '../extension-bridge/bridge-electron'
 import { exportPublicKey, generateKeyPair } from '../extension-bridge/bridge-protocol'
 import type { BrowserLink } from '../extension-bridge/bridge-socket'
-
-// Other test files that start Decision servers take turns with this one, file by file. Taken while
-// the file loads, so a wait for another file's turn is never a test's or hook's time.
-const releasePorts = await holdDecisionPorts()
-afterAll(releasePorts)
 
 let desktop: FakeMacDesktop
 let input: FakeInputDevice

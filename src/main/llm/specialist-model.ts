@@ -1,6 +1,6 @@
 // The screen's own models, pointing and deciding, each kept in memory beside the chat model and run through OGAI-E.
 // OGAI-E picks the chip and runs the model; this says when it should be there, and brings it back when it stops.
-import type { LoadSettings } from '@ogai/sdk'
+import type { LoadSettings, ReplyByType } from '@ogai/sdk'
 import { demoteBackend, nativeLadder, type NativeStep } from '../backend-facts'
 import { getBackendPreference } from '../backend-preferences'
 import { chipName } from '../ogai'
@@ -72,10 +72,15 @@ export class SpecialistModel {
     return at
   }
 
-  /** Runs a prompt as it is, with no chat template, and gives the engine's own JSON. OGAI-E takes up to a second to say
-   *  an engine died, so a request that fails because of it brings the model back and is asked once more. */
-  async complete(body: string, signal?: AbortSignal): Promise<string> {
-    const ask = (): Promise<string> => this.server.post(body, undefined, signal, '/completion')
+  /** Its pick among `labels`. OGAI-E takes up to a second to say an engine died, so a request that fails because of it
+   *  brings the model back and is asked once more. */
+  async label(
+    question: string,
+    labels: readonly string[],
+    options: { text: string; signal?: AbortSignal }
+  ): Promise<ReplyByType['label']> {
+    const { signal } = options
+    const ask = (): Promise<ReplyByType['label']> => this.server.label(question, labels, options)
     try {
       return await ask()
     } catch (error) {

@@ -178,10 +178,11 @@ const server = http.createServer((req, res) => {
   req.on('data', (chunk) => chunks.push(chunk)).on('end', async () => {
     const raw = Buffer.concat(chunks)
     const { pathname } = new URL(req.url, 'http://localhost')
-    if (pathname === '/api/v1/chat/completions') {
+    const words = /^\\/api\\/v1(\\/(?:chat\\/)?completions)$/.exec(pathname)
+    if (words) {
       const one = loaded.get(bare(JSON.parse(raw.toString()).model))
       if (!one) return res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { message: 'model not loaded' } }))
-      const pass = http.request(one.backend_url + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': raw.length } }, (reply) => {
+      const pass = http.request(one.backend_url + words[1], { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': raw.length } }, (reply) => {
         res.writeHead(reply.statusCode, reply.headers)
         reply.on('aborted', () => res.destroy()).on('error', () => res.destroy())
         reply.pipe(res)

@@ -4,52 +4,32 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import type { AddressInfo } from 'node:net'
-import { configureRuntime } from '../runtime-env'
 import { KEV_4B_ID, desktopCatalog } from '../models-manager'
+import { stopOgai } from '../ogai'
+import { installFakeLlamaEngine } from './harness/fake-llama-engine'
+import { KEV_PYTHON, kevRuntimeAt, type KevStart } from './harness/fake-kev-runtime'
 
 // The one fake in the Kev runtime tests: the runtime store, as a local HTTP server serving a
-// small runtime archive. Everything the app does with it is the real code.
-
-/** A response the store sends instead of the archive: an outage, or a server that mishandles Range. */
-export interface KevRuntimeStoreResponse {
-  status: number
-  headers?: Record<string, string>
-  body?: Buffer
-}
+// small runtime archive for this computer. Everything the app and OGAI-E do with it is the real code.
 
 export interface KevRuntimeStore {
   readonly data: string
   readonly archive: Buffer
-  readonly sha256: string
-  /** The python3 path the started Kev runtime wrote, once it ran. */
-  readonly recordFile: string
+  /** Where the runtime is once it was fetched. */
+  readonly home: string
+  /** The name of its folder there, and before the app used OGAI-E. */
+  readonly folder: string
   /** Range headers of every archive request, in order. */
   readonly requests: { range?: string }[]
   /** Serve these bytes instead of the archive (a corrupted download). */
   serve(bytes: Buffer): void
-  /** Answer every archive request with this response until `reset`. */
-  respondWith(response: KevRuntimeStoreResponse): void
-  writeManifest(sha256?: string, bytes?: number): void
+  /** Answer every archive request with this status until `reset`. */
+  respondWith(status: number): void
+  /** How each Kev started from a fetched runtime was started. */
+  starts(): KevStart[]
   /** Fresh profile with Kev 4B's model files on disk and no runtime: an install after updating. */
   reset(): Promise<void>
   close(): Promise<void>
-}
-
-/**
- * The runtime store publishes Kev's runtime for Apple silicon Macs only. A Linux or Intel CI
- * runner reports that host for the test, so the same download, verify and install journey runs
- * there: the HTTP server, tar, the filesystem and the started process all stay real.
- * Returns the function that restores the real host.
- */
-export function reportAppleSiliconHost(): () => void {
-  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
-  const arch = Object.getOwnPropertyDescriptor(process, 'arch')!
-  Object.defineProperty(process, 'platform', { ...platform, value: 'darwin' })
-  Object.defineProperty(process, 'arch', { ...arch, value: 'arm64' })
-  return () => {
-    Object.defineProperty(process, 'platform', platform)
-    Object.defineProperty(process, 'arch', arch)
-  }
 }
 
 function sparseFile(filePath: string, size: number): void {
@@ -78,104 +58,80 @@ async function installKevModelFiles(models: string): Promise<void> {
   }
 }
 
-/** A runtime whose python3 behaves like the Kev server: it records which Python started,
- *  reports its device, and serves /v1/models on the port it was given. */
+/** A runtime whose Python behaves like Kev's. */
 function runtimeArchive(root: string): Buffer {
   const source = path.join(root, 'archive-source')
   const python = path.join(source, 'kev-runtime', 'python', 'bin', 'python3')
   fs.mkdirSync(path.dirname(python), { recursive: true })
-  fs.writeFileSync(
-    python,
-    `#!${process.execPath}
-const fs = require('node:fs')
-const http = require('node:http')
-fs.writeFileSync(process.env.KEV_TEST_RECORD, process.argv[1])
-const port = Number(process.argv[process.argv.indexOf('--port') + 1])
-http.createServer((request, response) => {
-  response.writeHead(request.url === '/v1/models' ? 200 : 404, { 'content-type': 'application/json' })
-  response.end('{"data":[]}')
-}).listen(port, '127.0.0.1', () => console.error('[Kev] loaded: device=mps'))
-`,
-    { mode: 0o755 }
-  )
+  fs.writeFileSync(python, KEV_PYTHON, { mode: 0o755 })
   const output = path.join(root, 'kev-runtime.tar.gz')
   execFileSync('tar', ['-czf', output, '-C', source, 'kev-runtime'])
   return fs.readFileSync(output)
 }
 
+const SETTINGS = [
+  'OFFGRID_DATA_DIR',
+  'OFFGRID_BIN_DIR',
+  'OFFGRID_RESOURCE_DIR',
+  'OFFGRID_KEV_RUNTIMES'
+]
+
 export async function startKevRuntimeStore(root: string): Promise<KevRuntimeStore> {
+  const before = SETTINGS.map((name) => [name, process.env[name]] as const)
   const data = path.join(root, 'data')
-  const resources = path.join(root, 'resources')
-  const bin = path.join(root, 'bin')
-  const recordFile = path.join(root, 'started-python.txt')
+  const home = path.join(data, 'ogai-e', 'kev-runtime')
   const archive = runtimeArchive(root)
   const sha256 = createHash('sha256').update(archive).digest('hex')
+  const folder = `test-v1-${sha256.slice(0, 12)}`
   const requests: { range?: string }[] = []
   let served = archive
-  let override: KevRuntimeStoreResponse | null = null
+  let refusal: number | undefined
   const server = http.createServer((request, response) => {
-    const range = request.headers.range
+    const { range } = request.headers
     requests.push({ range })
-    if (override) {
-      response.writeHead(override.status, override.headers)
-      response.end(override.body ?? '')
-      return
-    }
-    const start = range ? Number(/bytes=(\d+)-/.exec(range)?.[1] ?? 0) : 0
-    const body = served.subarray(start)
-    response.writeHead(range ? 206 : 200, {
-      'content-length': String(body.length),
-      ...(range ? { 'content-range': `bytes ${start}-${served.length - 1}/${served.length}` } : {})
-    })
-    response.end(body)
+    if (refusal) return void response.writeHead(refusal).end()
+    const start = Number(/bytes=(\d+)-/.exec(range ?? '')?.[1] ?? 0)
+    response.writeHead(range ? 206 : 200).end(served.subarray(start))
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-
-  const writeManifest = (pin = sha256, bytes = archive.length): void => {
-    fs.mkdirSync(resources, { recursive: true })
-    fs.writeFileSync(
-      path.join(resources, 'kev-runtime-packs.json'),
-      JSON.stringify({
-        schemaVersion: 1,
-        'darwin-arm64': {
-          url: `${baseUrl}/desktop/kev-runtime/darwin-arm64/test-v1.tar.gz`,
-          sha256: pin,
-          bytes,
-          version: 'test-v1'
-        }
-      })
-    )
-  }
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/test-v1.tar.gz`
+  const runtimes = path.join(root, 'runtimes.json')
+  const offer = { url, sha256, bytes: archive.length, version: 'test-v1' }
+  fs.writeFileSync(runtimes, JSON.stringify({ [`${process.platform}-${process.arch}`]: offer }))
+  const bin = path.join(root, 'bin')
+  installFakeLlamaEngine(bin)
+  Object.assign(process.env, {
+    OFFGRID_DATA_DIR: data,
+    OFFGRID_BIN_DIR: bin,
+    OFFGRID_KEV_RUNTIMES: runtimes
+  })
 
   return {
     data,
     archive,
-    sha256,
-    recordFile,
+    home,
+    folder,
     requests,
     serve: (bytes) => {
       served = bytes
     },
-    respondWith: (next) => {
-      override = next
+    respondWith: (status) => {
+      refusal = status
     },
-    writeManifest,
+    starts: () => kevRuntimeAt(path.join(home, folder)).starts(),
     reset: async () => {
+      await stopOgai()
       fs.rmSync(data, { recursive: true, force: true })
-      fs.rmSync(recordFile, { force: true })
       requests.length = 0
       served = archive
-      override = null
-      configureRuntime({ dataDir: data, binRoots: [bin], resourceDirs: [resources] })
-      sparseFile(path.join(bin, 'kev-local-server.py'), 1)
-      writeManifest()
+      refusal = undefined
       await installKevModelFiles(path.join(data, 'models'))
-      process.env.KEV_TEST_RECORD = recordFile
     },
     close: async () => {
-      delete process.env.KEV_TEST_RECORD
-      configureRuntime({ dataDir: undefined, binRoots: undefined, resourceDirs: undefined })
+      await stopOgai()
+      for (const [name, value] of before)
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
       await new Promise<void>((resolve) => server.close(() => resolve()))
       fs.rmSync(root, { recursive: true, force: true })
     }

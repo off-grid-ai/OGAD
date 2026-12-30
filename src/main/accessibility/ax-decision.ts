@@ -1,4 +1,4 @@
-import type { OptionDecision } from '../llm'
+import type { OptionDecision } from '../llm/option-decision'
 import type { AxSnapshot } from './ax-elements'
 import type { ElementStep } from './ax-agent'
 import type { ComputerUseDecisionResult, DecisionFamily, ProbabilityDistribution } from './ax-state'

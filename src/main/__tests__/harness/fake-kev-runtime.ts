@@ -1,38 +1,42 @@
-// Kev's local server, as the executable the app starts: `<bin>/kev-runtime/python/bin/python3`
-// running `<bin>/kev-local-server.py`. This stand-in answers /v1/models once loaded and
-// /v1/systemone with `kev-reply.json`, logs how it was started (args, cwd, KEV_LOCAL_BASE) to
-// `kev.log`, and runs out of memory while loading when `kev.oom` exists. Model files are laid out
-// where a Kev download puts them.
+// Kev's Python, which OGAI-E starts with its own Kev server: `<folder>/kev-runtime/python/bin/python3`.
+// This stand-in answers /v1/models once loaded and /v1/systemone with `kev-reply.json` (the first
+// option, without one), logs how it was started to `kev.log`, and runs out of memory while loading
+// when `kev.oom` exists, each beside `kev-runtime`. Model files are laid out where a Kev download puts them.
 import fs from 'node:fs'
 import path from 'node:path'
 import { KEV_MODELS } from '../../models-manager'
 
-const KEV_SERVER = `#!/usr/bin/env node
+export const KEV_PYTHON = `#!/usr/bin/env node
 const fs = require('node:fs')
 const http = require('node:http')
 const path = require('node:path')
 const root = path.resolve(__dirname, '../../..')
 const args = process.argv.slice(2)
-fs.appendFileSync(path.join(root, 'kev.log'), JSON.stringify({ pid: process.pid, args, cwd: process.cwd(), base: process.env.KEV_LOCAL_BASE }) + '\\n')
+const after = (flag) => args[args.indexOf(flag) + 1]
+fs.appendFileSync(path.join(root, 'kev.log'), JSON.stringify({ pid: process.pid, python: __filename, run: after('--run'), base: after('--base'), device: after('--device') }) + '\\n')
 if (fs.existsSync(path.join(root, 'kev.oom'))) {
   process.stderr.write('torch.OutOfMemoryError: CUDA out of memory\\n')
   process.exit(1)
 }
-process.stderr.write('[Kev] loaded: device=cpu\\n')
+process.stdin.resume().on('end', () => process.exit(0))
+const first = { answers: { decision: { choice: 'option_0', probabilities: { option_0: 1, option_1: 0 } } } }
 http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'application/json' })
   if (req.url === '/v1/models') return res.end('{"data":[{"id":"kev-latest"}]}')
   req.resume()
-  req.on('end', () => res.end(fs.readFileSync(path.join(root, 'kev-reply.json'))))
-}).listen(Number(args[args.indexOf('--port') + 1]), '127.0.0.1')
+  const reply = path.join(root, 'kev-reply.json')
+  req.on('end', () => res.end(fs.existsSync(reply) ? fs.readFileSync(reply) : JSON.stringify(first)))
+}).listen(Number(after('--port')), '127.0.0.1', () => console.log(JSON.stringify({ kev: { device: 'cpu' } })))
 process.on('SIGTERM', () => process.exit(0))
 `
 
 export interface KevStart {
   pid: number
-  args: string[]
-  cwd: string
+  /** The Python that was started, and the folders and chip it was given. */
+  python: string
+  run: string
   base: string
+  device: string
 }
 
 export interface FakeKevRuntime {
@@ -45,8 +49,12 @@ export interface FakeKevRuntime {
 export function installFakeKevRuntime(binDir: string): FakeKevRuntime {
   const python = path.join(binDir, 'kev-runtime', 'python', 'bin', 'python3')
   fs.mkdirSync(path.dirname(python), { recursive: true })
-  fs.writeFileSync(python, KEV_SERVER, { mode: 0o755 })
-  fs.writeFileSync(path.join(binDir, 'kev-local-server.py'), '# Kev server\n')
+  fs.writeFileSync(python, KEV_PYTHON, { mode: 0o755 })
+  return kevRuntimeAt(binDir)
+}
+
+/** The one in this folder, however it came there. */
+export function kevRuntimeAt(binDir: string): FakeKevRuntime {
   return {
     starts: () => {
       try {
@@ -89,5 +97,5 @@ export function installKevModel(
   write(path.join(base, 'model-1.safetensors'))
   write(path.join(base, 'tokenizer.json'), '{}')
   write(path.join(base, 'tokenizer_config.json'), '{}')
-  return { checkpoint: checkpoint + path.sep, base }
+  return { checkpoint, base }
 }

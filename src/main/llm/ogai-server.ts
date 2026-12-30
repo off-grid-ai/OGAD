@@ -8,6 +8,7 @@ import {
   type LoadedModel,
   type LoadSettings,
   type Ogai,
+  type ReplyByType,
   type StoppedModel
 } from '@ogai/sdk'
 import { currentAIRequest } from '../ai-request-log'
@@ -44,7 +45,6 @@ export interface LoadedFacts {
   layers: { gpu: number; total: number } | undefined
   /** Which thinking controls the model understands, from the chat template it publishes. */
   thinkingDialect: ThinkingDialect
-  mediaMarker: string | null
   /** Team mode through OGAI-E: the chats it runs at once, the most the memory holds, and the tokens they share. */
   chats?: { atOnce: number; most: number; sharedTokens: number }
 }
@@ -261,22 +261,35 @@ export class OgaiServer {
     this.loading = null
   }
 
-  /** One whole answer, as the server's own JSON. `/completion` runs a prompt with no chat template. */
-  async post(
-    body: string,
-    timeoutMs?: number,
-    signal?: AbortSignal,
-    route?: '/completion'
-  ): Promise<string> {
+  /** Its pick among `labels`, and how likely each one is. */
+  async label(
+    question: string,
+    labels: readonly string[],
+    options: { text: string; signal?: AbortSignal }
+  ): Promise<ReplyByType['label']> {
+    const model = this.required()
+    try {
+      const reply = await (await ogai()).label(question, [...labels], { ...options, model })
+      enginesAnswered()
+      return reply
+    } catch (error) {
+      if (options.signal?.aborted) throw new ModelServerError('aborted', 'aborted')
+      throw chatError(error)
+    }
+  }
+
+  /** One whole answer, as the server's own JSON. */
+  async post(body: string, timeoutMs?: number, signal?: AbortSignal): Promise<string> {
     const deadline = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs)
     const until = AbortSignal.any([signal, deadline].filter((one) => one !== undefined))
     const model = this.required()
     try {
       const ai = await ogai()
       const { messages, ...params } = JSON.parse(body)
-      const reply = route
-        ? await ai.complete(model, params, { signal: until })
-        : await ai.run({ type: 'chat', model, input: { messages }, params }, { signal: until })
+      const reply = await ai.run(
+        { type: 'chat', model, input: { messages }, params },
+        { signal: until }
+      )
       enginesAnswered()
       return JSON.stringify(reply)
     } catch (error) {
@@ -391,14 +404,13 @@ export class OgaiServer {
 }
 
 function factsOf(loaded: LoadedModel): LoadedFacts {
-  const { device, layers, chat_template, media_marker, context, parallel, parallel_max } = loaded
+  const { device, layers, chat_template, context, parallel, parallel_max } = loaded
   return {
     build: engineBuild(ogaiEngineDir() ?? ''),
     placement: { backend: chipName(device) },
     gpuOffload: layers ? { layers: layers.gpu, total: layers.total } : null,
     layers,
     thinkingDialect: detectThinkingDialect(chat_template),
-    mediaMarker: media_marker || null,
     ...(parallel && parallel_max && context
       ? { chats: { atOnce: parallel, most: parallel_max, sharedTokens: context } }
       : {})

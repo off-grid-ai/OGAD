@@ -186,7 +186,7 @@ export interface BrainRequest {
 }
 
 /** A reply richer than text: reasoning, native tool calls, a finish reason, or a raw JSON body
- *  (llama-server's /completion shape, say). */
+ *  (how likely each token was, say). */
 export type BrainReply =
   | string
   | { json: unknown }

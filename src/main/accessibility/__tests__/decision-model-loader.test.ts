@@ -22,12 +22,6 @@ import {
   installKevModel,
   type FakeKevRuntime
 } from '../../__tests__/harness/fake-kev-runtime'
-import { holdDecisionPorts } from '../../__tests__/harness/decision-port-lock'
-
-// Other test files that start Decision servers take turns with this one, file by file. Taken while
-// the file loads, so a wait for another file's turn is never a test's or hook's time.
-const releasePorts = await holdDecisionPorts()
-afterAll(releasePorts)
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-decision-loader-'))
 const BIN = path.join(ROOT, 'bin')
@@ -90,11 +84,15 @@ function installKev(modelId: string): void {
   installKevModel(modelsDir(), modelId)
 }
 
-/** llama-server's /completion body for one forced token with these option probabilities. */
+/** What llama-server says for one forced token with these option probabilities. */
 const tokenProbabilities = (probs: Record<string, number>): Record<string, unknown> => ({
-  content: 'A',
-  completion_probabilities: [
-    { top_probs: Object.entries(probs).map(([token, prob]) => ({ token, prob })) }
+  choices: [
+    {
+      text: 'A',
+      logprobs: {
+        content: [{ top_probs: Object.entries(probs).map(([token, prob]) => ({ token, prob })) }]
+      }
+    }
   ]
 })
 
@@ -191,7 +189,7 @@ describe('decision model lifecycle', () => {
       expect(selectedDecisionModelId()).toBe(KEV_4B_ID)
       await withDecisionModel(() => decideWithDecisionModel('page', 'next?', ['A', 'B']))
     })
-    expect(kev.starts()[0]?.args[2]).toContain(path.join(modelsDir(), 'kev-4b'))
+    expect(kev.starts()[0]?.run).toContain(path.join(modelsDir(), 'kev-4b'))
     expect(modelCallRows()[0]).toContain(`,decider,${KEV_4B_ID},completed,`)
     // The shared chat engine was never handed the Decision model.
     expect(engine.launches()).toEqual([])
@@ -202,7 +200,7 @@ describe('decision model lifecycle', () => {
     installKev(KEV_9B_ID)
     setComputerUseSettings({ ...getComputerUseSettings(), decisionModelId: KEV_9B_ID })
     await withDecisionModel(() => decideWithDecisionModel('page', 'next?', ['A', 'B']))
-    expect(kev.starts()[0]?.args[2]).toContain(path.join(modelsDir(), 'kev-9b'))
+    expect(kev.starts()[0]?.run).toContain(path.join(modelsDir(), 'kev-9b'))
 
     kev.outOfMemory(true)
     await expect(withDecisionModel(async () => 'never')).rejects.toMatchObject({

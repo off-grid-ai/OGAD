@@ -55,7 +55,7 @@ const server = http.createServer(async (req,res) => {
   if(req.url==='/v1/models') return res.end('{"data":[{"id":"fixture-chat"}]}');
   let raw='';for await(const chunk of req)raw+=chunk;
   const body=JSON.parse(raw||'{}');
-  if(req.url==='/completion') return res.end(JSON.stringify({completion_probabilities:[{top_probs:[{token:'A',prob:0.8},{token:'B',prob:0.2}]}]}));
+  if(req.url==='/v1/completions') return res.end(JSON.stringify({choices:[{text:'A',logprobs:{content:[{top_probs:[{token:'A',prob:0.8},{token:'B',prob:0.2}]}]}}]}));
   if(req.url==='/v1/chat/completions') {
     if(body.stream) {res.setHeader('Content-Type','text/event-stream');return res.end('data: '+JSON.stringify({choices:[{delta:{content:'fixture answer'}}]})+'\\n\\ndata: [DONE]\\n\\n');}
     return res.end(JSON.stringify({choices:[{message:{role:'assistant',content:'fixture answer'}}]}));

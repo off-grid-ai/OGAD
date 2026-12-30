@@ -73,6 +73,7 @@ import {
 } from './llm/settings-math'
 import { buildMessages, thinkingPayload, type ChatMessage } from './llm/chat-payload'
 import { readImages } from './llm/read-images'
+import { optionDecision, type OptionDecision } from './llm/option-decision'
 import type { ThinkingDialect } from './llm/thinking-dialect'
 import { isValidGgufFile } from './models/gguf'
 import { CATALOG, CHAT_ENGINE_NAMES, isGrounderModel } from '@offgrid/models'
@@ -182,89 +183,8 @@ export interface ChatStreamResult extends StreamResult {
   maxTokens: number
 }
 
-export interface OptionDecision {
-  choice: number
-  confidence: number
-  probabilities: number[]
-}
-
-const DECISION_LABELS = 'ABCDEFGHIJ'
-// llama.cpp's top-probability list also contains punctuation and alternate
-// token forms. Asking only for the option count can omit a valid A-J token and
-// silently turn a full distribution into zeros. Keep this bounded, but large
-// enough to retain every grammar-valid option before normalization.
-const DECISION_PROBABILITY_SLOTS = 64
 /** What a hybrid model keeps for each chat beside the shared context, in MB. */
 const RECURRENT_CHAT_MB = 64
-
-export function buildDecisionPrompt(
-  context: string,
-  question: string,
-  options: readonly string[]
-): string {
-  if (options.length < 2 || options.length > DECISION_LABELS.length) {
-    throw new Error('A decision needs between 2 and 10 options.')
-  }
-  return [
-    `Context:\n${context}`,
-    `Question: ${question}`,
-    'Options:',
-    ...options.map((option, index) => `(${DECISION_LABELS[index]}) ${option}`),
-    'Answer: ('
-  ].join('\n')
-}
-
-export function parseOptionDecision(raw: string, optionCount: number): OptionDecision {
-  const data = JSON.parse(raw) as {
-    completion_probabilities?: Array<{
-      top_logprobs?: Array<{ token?: string; prob?: number }>
-      top_probs?: Array<{ token?: string; prob?: number }>
-    }>
-  }
-  const first = data.completion_probabilities?.[0]
-  const top = first?.top_probs ?? first?.top_logprobs ?? []
-  const probabilities = Array.from({ length: optionCount }, () => 0)
-  for (const item of top) {
-    // The list can also hold words, and a letter after a space. Only the letter itself is an answer.
-    const index = item.token?.length === 1 ? DECISION_LABELS.indexOf(item.token) : -1
-    if (index >= 0 && index < optionCount && typeof item.prob === 'number') {
-      probabilities[index] = item.prob
-    }
-  }
-  const total = probabilities.reduce((sum, value) => sum + value, 0)
-  if (!(total > 0)) throw new Error('The Decision model returned no option probabilities.')
-  const normalized = probabilities.map((value) => value / total)
-  const choice = normalized.reduce(
-    (best, value, index) => (value > normalized[best]! ? index : best),
-    0
-  )
-  return { choice, confidence: normalized[choice]!, probabilities: normalized }
-}
-
-export function buildDecisionRequest(
-  prompt: string,
-  optionCount: number,
-  imageBase64?: string,
-  mediaMarker?: string
-): Record<string, unknown> {
-  if (imageBase64 && !mediaMarker) {
-    throw new Error('The local model server did not publish its media marker.')
-  }
-  const labels = DECISION_LABELS.slice(0, optionCount)
-  return {
-    prompt: imageBase64
-      ? { prompt_string: `${mediaMarker}\n${prompt}`, multimodal_data: [imageBase64] }
-      : prompt,
-    n_predict: 1,
-    n_probs: DECISION_PROBABILITY_SLOTS,
-    post_sampling_probs: true,
-    temperature: 1.3,
-    top_k: 0,
-    top_p: 1,
-    min_p: 0,
-    grammar: `root ::= [${labels}]`
-  }
-}
 
 /** The caller's signal, joined with the running queue job's (set only for a preemptible
  *  background job), so a preempted job's model request stops with it. */
@@ -1970,17 +1890,13 @@ export class LLMService {
     return this.server.post(body, timeoutMs, withJobSignal(signal))
   }
 
-  /** Score one typed decision with the resident Decision model. The raw completion
-   * endpoint preserves the model's trained answer-slot prompt and returns the
-   * grammar-restricted option distribution without free-text generation. */
+  /** Its pick among the options, when the resident model is a Decision model. */
   async decideOptions(
     context: string,
     question: string,
     options: readonly string[],
-    signal?: AbortSignal,
-    screenshotPath?: string
+    signal?: AbortSignal
   ): Promise<OptionDecision> {
-    const prompt = buildDecisionPrompt(context, question, options)
     return recordAIRequest(
       {
         modality: 'text',
@@ -1991,30 +1907,17 @@ export class LLMService {
       async (log) => {
         await this.beginGeneration()
         try {
-          this.assertImageInputSupported(screenshotPath ? [screenshotPath] : [])
           await this.ensureReady()
           return await this.chatMutex.runExclusive(async () => {
-            const image = screenshotPath ? readImages([screenshotPath])[0] : undefined
-            if (screenshotPath && !image) {
-              throw new Error('The Decision model screenshot could not be read.')
-            }
-            const body = JSON.stringify(
-              buildDecisionRequest(
-                prompt,
-                options.length,
-                image?.base64,
-                this.facts?.mediaMarker ?? undefined
-              )
-            )
             log.useRuntime(this.runtimeBackend())
-            const raw = await this.server.post(body, undefined, signal, '/completion')
+            const reply = await this.server.label(question, options, { text: context, signal })
             log.update({
               model: this.modelPath,
               backend: this.activeAccelerator(),
-              effectiveRequest: JSON.parse(body),
-              response: JSON.parse(raw)
+              effectiveRequest: { context, question, options },
+              response: reply
             })
-            return parseOptionDecision(raw, options.length)
+            return optionDecision(reply, options)
           })
         } finally {
           this.finishGeneration()
