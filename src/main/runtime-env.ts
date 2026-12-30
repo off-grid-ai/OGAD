@@ -157,10 +157,26 @@ export function engineBuild(program: string): string {
   return ref ? `${folder}-${ref}` : 'app'
 }
 
-/** The engines OGAI-E runs: the ones every installer carries for it. Apart from engineFolderDir(), so that a kind of
- *  model changes engine when its code moves to the SDK, not on the day the installer brings the folder. */
+/** How new an engine folder is, from a version such as `b13740-ogai2`: the installer writes it in engine.json, the
+ *  engine store in the folder's name. */
+function engineAge(dir: string): number[] {
+  const { version } = JSON.parse(fs.readFileSync(path.join(dir, 'engine.json'), 'utf8'))
+  const [, build = 0, ours = 0] =
+    /b(\d+)-ogai(\d+)$/.exec(version ?? path.basename(path.dirname(dir))) ?? []
+  return [Number(build), Number(ours)]
+}
+
+/** The engines OGAI-E runs: the ones every installer carries for it, or newer ones from the engine store. Apart from
+ *  engineFolderDir(), so that a kind of model changes engine when its code moves to the SDK, not on the day the
+ *  installer brings the folder. */
 export function ogaiEngineDir(): string | null {
-  return process.env.OFFGRID_ENGINE_FOLDER ?? resourceFile('ogai-e') ?? engineFolderDir()
+  const shipped = resourceFile('ogai-e')
+  const other = engineFolderDir()
+  if (process.env.OFFGRID_ENGINE_FOLDER || !shipped || !other) return other ?? shipped
+  const [build, ours] = engineAge(shipped)
+  const [otherBuild, otherOurs] = engineAge(other)
+  const newer = otherBuild === build ? otherOurs! > ours! : otherBuild! > build!
+  return newer ? other : shipped
 }
 
 /** Which engine our API runs from. */

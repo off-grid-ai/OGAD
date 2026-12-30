@@ -4,14 +4,16 @@
 //   explicit configure() -> env vars -> Electron app -> cwd fallback.
 // In vitest there is no Electron `app`, so the lazy `require('electron')` probe
 // returns null and the tests observe the configure()/env/cwd branches directly.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterAll, afterEach } from 'vitest'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'path'
 import {
   configureRuntime,
   dataDir,
   modelsDir,
   binRoots,
+  ogaiEngineDir,
   resourceDirs,
   resourceFile,
   resolveApplicationCodeFile,
@@ -28,7 +30,8 @@ const ENV_KEYS = [
   'OFFGRID_DATA_DIR',
   'OFFGRID_BIN_DIR',
   'OFFGRID_RESOURCE_DIR',
-  'OFFGRID_PACKAGED'
+  'OFFGRID_PACKAGED',
+  'OFFGRID_ENGINE_ROOTS'
 ] as const
 
 describe('runtime-env', () => {
@@ -104,6 +107,32 @@ describe('runtime-env', () => {
           ? [path.join(root, 'build', 'linux-bin'), path.join(root, 'resources', 'bin')]
           : [path.join(root, 'resources', 'bin')]
       )
+    })
+  })
+
+  describe('ogaiEngineDir', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ogad-engine-dir-'))
+    afterAll(() => fs.rmSync(root, { recursive: true, force: true }))
+
+    const folder = (dir: string, engine: object): string => {
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(path.join(dir, 'engine.json'), JSON.stringify(engine))
+      return dir
+    }
+
+    it.each([
+      ['a newer build', 'b13800-ogai1', 'store'],
+      ['a newer change of ours on the same build', 'b13740-ogai10', 'store'],
+      ['the same version', 'b13740-ogai2', 'installer'],
+      ['an older one an earlier app left', 'b13705-ogai11', 'installer']
+    ])('with %s in the engine store, runs the newer of the two', (_, version, from) => {
+      const resources = path.join(root, version, 'resources')
+      const shipped = folder(path.join(resources, 'ogai-e'), { version: 'b13740-ogai2' })
+      const updated = path.join(root, version, `linux-ogai-vulkan-${version}`)
+      const stored = folder(path.join(updated, 'engine'), {})
+      configureRuntime({ resourceDirs: [resources] })
+      process.env.OFFGRID_ENGINE_ROOTS = updated
+      expect(ogaiEngineDir()).toBe(from === 'store' ? stored : shipped)
     })
   })
 
