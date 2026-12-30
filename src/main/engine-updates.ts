@@ -218,7 +218,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
     ) {
       throw new Error('The engine index signature is not valid.')
     }
-    const index = parseEngineIndex(JSON.parse(body.toString('utf8')), platform!)
+    const index = parseEngineIndex(JSON.parse(body.toString('utf8')), platform!, deps.appVersion())
     if (!index) throw new Error('The engine index could not be read.')
     return index
   }

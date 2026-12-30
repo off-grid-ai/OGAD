@@ -68,7 +68,7 @@ export interface EngineIndex {
   schemaVersion: 1
   platform: EnginePlatform
   engines: EngineRelease[]
-  /** The current CUDA pack (Linux and Windows only). */
+  /** The CUDA pack for this app (Linux and Windows only). */
   performancePack?: PerformancePackAsset
 }
 
@@ -215,16 +215,28 @@ function parseRelease(value: unknown): EngineRelease | null {
 }
 
 /** The index for `platform`, or null when it is malformed or for another platform. */
-export function parseEngineIndex(value: unknown, platform: EnginePlatform): EngineIndex | null {
-  const index = value as Partial<EngineIndex> | null
+export function parseEngineIndex(
+  value: unknown,
+  platform: EnginePlatform,
+  appVersion?: string
+): EngineIndex | null {
+  const index = value as (Partial<EngineIndex> & { flooredPack?: unknown }) | null
   if (!index || index.schemaVersion !== 1 || index.platform !== platform) return null
   if (!Array.isArray(index.engines)) return null
   const engines = index.engines.map(parseRelease)
   if (engines.some((engine) => !engine)) return null
   if (new Set(engines.map((engine) => engine!.id)).size !== engines.length) return null
   // A malformed pack entry is dropped, so it never stops the engines themselves from updating.
+  // `performancePack` is what 0.0.64 and older read, and they take any pack named there. A pack that needs a
+  // newer app is in `flooredPack` with its floor; an app below it keeps the other.
+  const floor = (index.flooredPack as { minAppVersion?: unknown } | undefined)?.minAppVersion
+  const newEnough =
+    appVersion !== undefined && typeof floor === 'string' && appVersionAtLeast(appVersion, floor)
   const performancePack =
-    platform === 'darwin' ? null : parsePerformancePackAsset(index.performancePack, platform)
+    platform === 'darwin'
+      ? null
+      : ((newEnough ? parsePerformancePackAsset(index.flooredPack, platform) : null) ??
+        parsePerformancePackAsset(index.performancePack, platform))
   return {
     schemaVersion: 1,
     platform,

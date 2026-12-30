@@ -13,7 +13,7 @@
 // then signed with ENGINE_SIGNING_PRIVATE_KEY (base64 PKCS#8 Ed25519). The app refuses any index whose
 // signature does not match the public key in src/shared/engine-updates.ts.
 //
-// `--pack` names the platform's CUDA pack from the manifest in index-v2.json instead, so apps move to
+// `--pack` names the platform's CUDA pack from the manifest in index-v2.json instead (`flooredPack`), so apps move to
 // a new pack without an app release. The pack itself is already on the store (update-engines.yml).
 //
 // Environment: R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, ENGINE_SIGNING_PRIVATE_KEY.
@@ -208,14 +208,18 @@ if (packMode) {
     asset.bytes <= 0
   )
     throw new Error(`${values.pack} has no valid ${platform} CUDA pack`)
-  const performancePack = {
+  const minAppVersion = values['min-app'] || asset.minApp
+  if (!minAppVersion) throw new Error(`the ${platform} CUDA pack has no minApp in ${values.pack}`)
+  // `performancePack` stays as it is: 0.0.64 reads it, knows no floor there and would take any pack.
+  const flooredPack = {
     url: asset.url,
     sha256: asset.sha256,
     bytes: asset.bytes,
-    version: asset.version
+    version: asset.version,
+    minAppVersion
   }
   if (dryRun) {
-    console.log(JSON.stringify(performancePack, null, 2))
+    console.log(JSON.stringify(flooredPack, null, 2))
     process.exit(0)
   }
   // Advertise only an archive that is already in the store: clients download what the index names.
@@ -223,11 +227,11 @@ if (packMode) {
   if (!(await exists(archiveKey))) throw new Error(`${archiveKey} is not in the store yet`)
   const indexKey = `desktop/engines/${platform}/index-v2.json`
   const index = await readIndex(indexKey)
-  if (JSON.stringify(index.performancePack) === JSON.stringify(performancePack)) {
+  if (JSON.stringify(index.flooredPack) === JSON.stringify(flooredPack)) {
     console.log(`${indexKey} already has CUDA pack ${asset.version}`)
     process.exit(0)
   }
-  await writeIndex(indexKey, { ...index, performancePack }, `CUDA pack ${asset.version}`)
+  await writeIndex(indexKey, { ...index, flooredPack }, `CUDA pack ${asset.version}`)
   process.exit(0)
 }
 
@@ -237,13 +241,15 @@ console.log(
   `${engine.id} ${engine.version} for ${platform}: ${files.length} files, ${links.length} links, ${(totalBytes / 1e6).toFixed(0)} MB`
 )
 
+// --min-app overrides the floor the pins gave the engine (engine.json minApp, scripts/engine-floors.mjs).
+const minAppVersion = values['min-app'] || engine.minApp
+if (!minAppVersion)
+  throw new Error(`${engine.id} has no minApp, so apps that can't run it would take it`)
+
 const release = {
   id: engine.id,
   version: engine.version,
-  // --min-app overrides the floor the pins gave the engine (engine.json minApp, scripts/engine-floors.mjs).
-  ...(values['min-app'] || engine.minApp
-    ? { minAppVersion: values['min-app'] || engine.minApp }
-    : {}),
+  minAppVersion,
   ...(engine.requires ? { requires: engine.requires } : {}),
   ...(engine.skipOn ? { skipOn: engine.skipOn } : {}),
   // Installed only when a person asks for it (a Mac's MLX engine folder).

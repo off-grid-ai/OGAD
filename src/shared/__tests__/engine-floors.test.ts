@@ -34,7 +34,7 @@ function publishedLlama(pins: object): unknown {
   fs.writeFileSync(path.join(work, 'bin/llama/llama-server'), 'server', { mode: 0o755 })
   fs.writeFileSync(path.join(work, 'pins.json'), JSON.stringify(pins))
   const node = (...args: string[]): string =>
-    execFileSync(process.execPath, args, { cwd: root, encoding: 'utf8' })
+    execFileSync(process.execPath, args, { cwd: root, encoding: 'utf8', stdio: 'pipe' })
   node(
     'scripts/stage-engines.mjs',
     ...['--platform', 'linux', '--bin', path.join(work, 'bin'), '--out', path.join(work, 'out')],
@@ -45,6 +45,21 @@ function publishedLlama(pins: object): unknown {
     ...['--platform', 'linux', '--dir', path.join(work, 'out/llama'), '--dry-run']
   )
   return JSON.parse(out.slice(out.indexOf('{')))
+}
+
+/** Publish the Linux CUDA pack of this manifest (dry run): the entry the index gets. */
+function publishedPack(manifest: object): unknown {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'pack-floors-'))
+  temps.push(work)
+  const file = path.join(work, 'packs.json')
+  fs.writeFileSync(file, JSON.stringify(manifest))
+  const args = ['--platform', 'linux', '--pack', file, '--dry-run']
+  const out = execFileSync(process.execPath, ['scripts/publish-engine.mjs', ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: 'pipe'
+  })
+  return JSON.parse(out)
 }
 
 describe('engine floors', () => {
@@ -63,7 +78,46 @@ describe('engine floors', () => {
     })
   })
 
-  it('publishes a pins-only bump with no floor', () => {
+  it('every engine and pack the store can get names the oldest app that runs it', () => {
+    const packs = JSON.parse(
+      fs.readFileSync(path.join(root, 'resources/performance-packs.json'), 'utf8')
+    ).cuda
+    for (const entry of [repoPins.llama, repoPins.sd, repoPins.whisper, packs.linux, packs.win32])
+      expect(entry.minApp).toMatch(/^\d+\.\d+\.\d+$/)
+  })
+
+  it('refuses to stage or publish an engine or a pack without a floor', () => {
+    expect(() => publishedLlama(headPins)).toThrow(/llama has no minApp/)
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(root, 'resources/performance-packs.json'), 'utf8')
+    )
+    expect(publishedPack(manifest)).toMatchObject({ minAppVersion: manifest.cuda.linux.minApp })
+    delete manifest.cuda.linux.minApp
+    expect(() => publishedPack(manifest)).toThrow(/CUDA pack has no minApp/)
+  })
+
+  it('a new pack goes only to apps at its floor; older ones keep the pack they know', () => {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(root, 'resources/performance-packs.json'), 'utf8')
+    )
+    const flooredPack = publishedPack(manifest) as { version: string }
+    const url = 'https://runtime.getoffgridai.co/desktop/cuda/linux/old.tar.gz'
+    const performancePack = { ...flooredPack, version: 'old', url }
+    const index = {
+      schemaVersion: 1,
+      platform: 'linux',
+      engines: [],
+      performancePack,
+      flooredPack
+    }
+    const packFor = (app: string): string | undefined =>
+      parseEngineIndex(index, 'linux', app)?.performancePack?.version
+    expect(packFor('0.0.65')).toBe('old')
+    expect(packFor('0.0.66')).toBe(flooredPack.version)
+    expect(packFor('0.0.67-beta.218')).toBe(flooredPack.version)
+  })
+
+  it('adds no floor on a pins-only bump', () => {
     const { pins, floors } = applyEngineFloors({
       basePins,
       headPins,
@@ -71,7 +125,7 @@ describe('engine floors', () => {
       appVersion: '0.0.70'
     })
     expect(floors).toEqual({})
-    expect(publishedLlama(pins)).not.toHaveProperty('minAppVersion')
+    expect(pins.llama).not.toHaveProperty('minApp')
   })
 
   it('does not count a test file as app code', () => {
