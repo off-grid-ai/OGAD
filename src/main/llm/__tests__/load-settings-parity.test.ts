@@ -31,10 +31,12 @@ function flagsOf(argv: string[]): Flags {
 
 /** The argv the engine service builds from OGAI-E's load options. */
 function engineArgv(input: LaunchArgsInput): string[] {
+  const settings = buildLoadSettings(input)
   const { ctx_size, parallel_requests, llamacpp_args, llamacpp_backend } = loadOptions(
     'llamacpp',
-    buildLoadSettings(input)
+    settings
   )
+  const secondModel = settings.speculative?.model
   const slots = Number(parallel_requests)
   const line = String(llamacpp_args ?? '')
   return [
@@ -44,6 +46,8 @@ function engineArgv(input: LaunchArgsInput): string[] {
     ...(slots > 0 ? ['--parallel', String(slots)] : []),
     // Its cpu backend is the app's "no device".
     ...(llamacpp_backend === 'cpu' ? ['--device', 'none'] : []),
+    // The second model goes in as one of the model's files, and the engine service adds its flag.
+    ...(secondModel ? ['--spec-draft-model', secondModel] : []),
     ...(line.match(/"[^"]*"|\S+/g) ?? []).map((word) => word.replaceAll('"', ''))
   ]
 }
