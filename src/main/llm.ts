@@ -37,6 +37,15 @@ import type { ManagedRuntime } from './runtime-manager'
 import { LLAMA_SERVER_PORT } from '../shared/ports'
 import { GenerationFailure } from './generation-failure'
 import {
+  connectEngineModel,
+  engineConnection,
+  engineModelContext,
+  engineModelOf,
+  isEngineConnection,
+  unloadEngineModel,
+  type EngineModel
+} from './llm/engine-model'
+import {
   DEFAULT_CTX_SIZE,
   DEFAULT_MAX_TOOL_CALLS,
   normalizeMaxToolCalls
@@ -1503,6 +1512,8 @@ export class LLMService {
   }
 
   private applyModelReload(): void {
+    // The model another engine was holding is let go; it loads again if it is still the one chosen.
+    void unloadEngineModel()
     if (this.server) {
       this.intentionalStop = true // a model swap, not a crash
       this.server.kill()
@@ -1682,6 +1693,11 @@ export class LLMService {
         /* ignore */
       }
       this.paused = false
+    }
+    const engine = this.engineModel()
+    if (engine) {
+      await connectEngineModel(engineConnection(engine))
+      return
     }
     if (this.initialized) return
     // Coalesce concurrent inits into one spawn.
@@ -2333,7 +2349,17 @@ export class LLMService {
   private activeRemoteTextModel(): RemoteTextModelConnection | null {
     const screenTask = currentRemoteScreenTaskSession()
     if (screenTask) return screenTask.activeServer
-    return currentChatModel() ?? getActiveRemoteVisionServer()
+    const chosen = currentChatModel() ?? getActiveRemoteVisionServer()
+    if (chosen) return chosen
+    const engine = this.engineModel()
+    return engine && engineConnection(engine)
+  }
+
+  /** The selected chat model, when an engine beside llama.cpp runs it (MLX, LiteRT). */
+  engineModel(): EngineModel | null {
+    this.ensureLoaded()
+    this.resolveModel()
+    return this.modelPath && fs.existsSync(this.modelPath) ? engineModelOf(this.modelPath) : null
   }
 
   /** Whether text requests go to a remote model server rather than this machine's engine. */
@@ -2354,7 +2380,15 @@ export class LLMService {
    *  this machine's engine has its context setting. */
   async contextWindowReport(): Promise<ContextWindowReport> {
     const remote = this.activeRemoteTextModel()
-    if (!remote) return { tokens: this.engineContextWindow(), remote: false, reported: true }
+    const engine = remote && isEngineConnection(remote) ? this.engineModel() : null
+    if (!remote || engine) {
+      const tokens = this.engineContextWindow()
+      return {
+        tokens: engine ? Math.min(tokens, engineModelContext(engine)) : tokens,
+        remote: false,
+        reported: true
+      }
+    }
     const reported = await remoteContextWindow(remote)
     return { tokens: reported ?? UNKNOWN_REMOTE_CONTEXT_TOKENS, remote: true, reported: !!reported }
   }
@@ -2416,11 +2450,14 @@ export class LLMService {
       onWaitStatus?: (label: string) => void
     }
   ): Promise<StreamResult> {
+    const engine = isEngineConnection(remote)
+    if (engine && /"type":"image_url"/.test(JSON.stringify(messages)))
+      throw new GenerationFailure('rejected', 'Active chat model does not support image input.')
     // A caller's cap always goes out (a suggestion's 40 tokens). Auto sends none, so the server's
     // own limit applies instead of a number it may refuse.
     const maxTokens = resolveMaxTokens(options.maxTokens, this.maxTokens)
     return streamRemoteChatCompletion({
-      remote,
+      remote: engine ? await connectEngineModel(remote) : remote,
       request: {
         messages,
         maxTokens: maxTokens > 0 ? maxTokens : undefined,
@@ -2715,7 +2752,7 @@ export class LLMService {
           return {
             ...withContextMetrics(result, messages, {
               contextWindowTokens: await this.contextWindow(),
-              computeBackend: 'Remote'
+              computeBackend: remote.computeBackend ?? 'Remote'
             }),
             maxTokens: resolvedMaxTokens
           }
@@ -2828,7 +2865,7 @@ export class LLMService {
           return withContextMetrics(result, messages, {
             contextWindowTokens: await this.contextWindow(),
             tools: opts.tools,
-            computeBackend: 'Remote'
+            computeBackend: remote.computeBackend ?? 'Remote'
           })
         }
         await this.beginGeneration()
@@ -2946,6 +2983,7 @@ export class LLMService {
 
   async unload(keepPaused = false): Promise<{ outcome: TeardownOutcome; stopped: boolean }> {
     this.launchGeneration++
+    await unloadEngineModel()
     this.paused = true // stop the on-demand respawn path from warming a new server mid-teardown
     let outcome: TeardownOutcome = 'already-dead'
     // Terminate the current engine AND any that an in-flight init assigns after our snapshot: an

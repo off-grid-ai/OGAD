@@ -99,7 +99,8 @@ export async function getChatHealth(): Promise<HealthComponent> {
       ? `${displayModelName(remoteVisionModelId(remote.id, remote.model)) ?? remote.model} · ${remote.name}`
       : null,
     // A healthy socket is not sufficient: another app/profile can own this port.
-    healthy: !!llamaHealth && llm.isReady(),
+    // Another engine's model starts with the first message, and says so itself if it cannot.
+    healthy: (!!llamaHealth && llm.isReady()) || !!llm.engineModel(),
     loading: llm.isStarting(),
     modelsExist,
     activeModel: displayModelName(activeModel),
@@ -483,7 +484,8 @@ async function activateChat(
   emit({ phase: 'start', message: 'Starting the local model server...', modelId: item.id })
   await llm.restart()
   emit({ phase: 'verify', message: 'Verifying...', modelId: item.id })
-  if (!(await pingJson(llm.getPort(), '/health', 3000))) {
+  // Another engine's model is up once restart() returns; llama-server has nothing to answer for it.
+  if (!llm.engineModel() && !(await pingJson(llm.getPort(), '/health', 3000))) {
     return `${item.name} is installed, but the local server is not ready.`
   }
   return null

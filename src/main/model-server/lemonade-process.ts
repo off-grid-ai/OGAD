@@ -533,6 +533,19 @@ export class LemonadeProcess {
     })
   }
 
+  /** Frees every model it holds. It stays up, and loads one again when asked. */
+  async unload(): Promise<void> {
+    if (!this.host || !this.running) return
+    await fetch(`${this.host.url}/api/v1/unload`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(this.host.key ? { authorization: `Bearer ${this.host.key}` } : {})
+      },
+      body: '{}'
+    }).catch(() => {})
+  }
+
   async stop(): Promise<void> {
     const child = this.child
     this.child = null

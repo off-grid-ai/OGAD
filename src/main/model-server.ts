@@ -116,6 +116,8 @@ import {
   sanitizeChatMessages,
   parseDecisionChatMessages
 } from './model-server/chat-messages'
+import { connectEngineModel, engineConnection } from './llm/engine-model'
+import type { RemoteTextModelConnection } from './llm/remote-chat-types'
 import { applyLocalChatThinking, applyThinkingPayload, requestedThinking } from './llm/chat-payload'
 import type { ThinkingDialect } from './llm/thinking-dialect'
 import { readGgufTemplateTraits } from './models/gguf-metadata'
@@ -785,7 +787,7 @@ function proxyToSelectedRemote(
 async function forwardToRemote(
   res: http.ServerResponse,
   body: Record<string, unknown>,
-  remote: NonNullable<ReturnType<typeof getActiveRemoteVisionServer>>,
+  remote: RemoteTextModelConnection,
   activity?: AIRequestHandle,
   pooled = false
 ): Promise<void> {
@@ -862,13 +864,17 @@ function readRefusal(
 function sendToRemote(
   res: http.ServerResponse,
   forwarded: Record<string, unknown>,
-  remote: NonNullable<ReturnType<typeof getActiveRemoteVisionServer>>,
+  remote: RemoteTextModelConnection,
   activity: AIRequestHandle | undefined,
   pooled: boolean
 ): void {
   const target = new URL(`${remote.endpoint.replace(/\/+$/, '')}/chat/completions`)
   const payload = Buffer.from(JSON.stringify(forwarded))
-  activity?.update({ model: remote.model, backend: 'Remote', effectiveRequest: forwarded })
+  activity?.update({
+    model: remote.model,
+    backend: remote.computeBackend ?? 'Remote',
+    effectiveRequest: forwarded
+  })
   const client = target.protocol === 'https:' ? https : http
   const deliver = (proxyRes: http.IncomingMessage): void => {
     // Team mode: the client left while the provider was thinking: drop the answer.
@@ -900,8 +906,20 @@ function sendToRemote(
         )
       })
     }
-    const safeResponse = safeProxyResponse(proxyRes.statusCode, proxyRes.headers)
-    res.writeHead(safeResponse.statusCode, safeResponse.headers)
+    // A stream that already answered while its model loaded cannot change its status any more.
+    if (res.headersSent && status >= 400) {
+      proxyRes.on('end', () =>
+        endStreamWithError(
+          res,
+          errBody(remoteTextModelProviderError(status, providerErrorBody).message, 'upstream_error')
+        )
+      )
+      return
+    }
+    if (!res.headersSent) {
+      const safeResponse = safeProxyResponse(proxyRes.statusCode, proxyRes.headers)
+      res.writeHead(safeResponse.statusCode, safeResponse.headers)
+    }
     guardProxyStreams(proxyRes, res)
     if (pooled) {
       // Team mode: tokens go out as they arrive, and a slow client slows its own stream only.
@@ -1711,6 +1729,19 @@ async function handleChat(
         })
         activity.update({ effectiveRequest: body, backend: llm.activeAccelerator() ?? 'Unknown' })
         if (proxyToSelectedRemote(res, body, activity)) return
+        const engine = llm.engineModel()
+        if (engine) {
+          const connection = await connectEngineModel(engineConnection(engine))
+          early?.stop()
+          if (gone.signal.aborted) return
+          // The turn lasts until the answer is out, as it does for llama-server.
+          await new Promise<void>((resolve) => {
+            res.once('finish', resolve)
+            res.once('close', resolve)
+            void forwardToRemote(res, body, connection, activity)
+          })
+          return
+        }
         // This computer's model answers: as the app's chat does, thinking only when asked.
         applyLocalChatThinking(body, llm.currentThinkingDialect)
         forward = Buffer.from(JSON.stringify(body))
