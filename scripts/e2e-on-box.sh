@@ -74,7 +74,7 @@ ssh $SSH_OPTS "$BOX" "set -e
   if [ ! -d node_modules ] || [ ! -f \"\$stamp\" ] || ! cmp -s package-lock.json \"\$stamp\"; then
     echo '[e2e-box] npm ci (first run or lockfile changed)'
     (cd ../shared && npm ci --no-audit --no-fund >/dev/null 2>&1 || true)
-    (cd ../ogai-e && npm ci --no-audit --no-fund >/dev/null 2>&1 || true)
+    (cd ../ogai-e && npm run install:server >/dev/null 2>&1 || true)
     npm ci --no-audit --no-fund
     cp package-lock.json \"\$stamp\"
   else

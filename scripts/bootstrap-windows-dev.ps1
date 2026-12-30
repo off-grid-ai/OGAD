@@ -84,7 +84,7 @@ if ($LASTEXITCODE -ne 0) { throw "Shared dependency installation failed" }
 if ($LASTEXITCODE -ne 0) { throw "Shared package build failed" }
 
 Write-Host "Preparing OGAI-E..."
-& npm --prefix $ogai ci
+& npm --prefix $ogai run install:server
 if ($LASTEXITCODE -ne 0) { throw "OGAI-E dependency installation failed" }
 & npm --prefix $ogai run build:server
 if ($LASTEXITCODE -ne 0) { throw "OGAI-E build failed" }

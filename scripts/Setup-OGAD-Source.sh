@@ -130,7 +130,7 @@ step '4 of 6: Install source dependencies'
 cd "$workspace/desktop"
 git lfs install --local --skip-repo
 git lfs pull --include='resources/bin/kev-local-server.py' --exclude=''
-npm --prefix "$workspace/ogai-e" ci
+npm --prefix "$workspace/ogai-e" run install:server
 npm --prefix "$workspace/ogai-e" run build:server
 npm --prefix "$workspace/shared" ci
 for package in models sync use automation speech ui rag design writing notes notes-editor; do

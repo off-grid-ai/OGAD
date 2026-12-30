@@ -279,7 +279,7 @@ runs:
       run: |
         rm -rf ../ogai-e
         mv _ogai ../ogai-e
-        npm --prefix ../ogai-e ci
+        npm --prefix ../ogai-e run install:server
         npm --prefix ../ogai-e run build:server
 
     - name: Check out the private Desktop speech runtime

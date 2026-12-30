@@ -292,7 +292,7 @@ try {
     if ($sdkReady.Count -eq 0) { throw 'Windows SDK headers are missing. In Visual Studio Installer, select Modify, add the recommended Windows SDK, and run setup again.' }
 
     Step '6 of 8: Get source and check private repository access'
-    foreach ($repo in @('OGAD', 'shared', 'desktop-pro', 'executorch-speech')) {
+    foreach ($repo in @('OGAD', 'shared', 'ogai-e', 'desktop-pro', 'executorch-speech')) {
         Run-Checked 'gh.exe' @('repo', 'view', "off-grid-ai/$repo", '--json', 'nameWithOwner', '--jq', '.nameWithOwner')
     }
     New-Item -ItemType Directory -Path $Workspace -Force | Out-Null
@@ -317,12 +317,14 @@ try {
     }
     $desktop = Join-Path $Workspace 'desktop'
     $shared = Join-Path $Workspace 'shared'
+    $ogaiE = Join-Path $Workspace 'ogai-e'
     $speech = Join-Path $Workspace 'executorch-speech'
     $previousSmudge = $env:GIT_LFS_SKIP_SMUDGE
     $env:GIT_LFS_SKIP_SMUDGE = '1'
     try {
         Sync-Source 'off-grid-ai/OGAD' $desktop $Branch
         Sync-Source 'off-grid-ai/shared' $shared $Branch
+        Sync-Source 'off-grid-ai/ogai-e' $ogaiE $Branch
         Sync-Source 'off-grid-ai/executorch-speech' $speech 'main'
         # Use the Pro commit recorded by Desktop, not the latest Pro main commit.
         Run-Checked 'git.exe' @('-C', $desktop, 'submodule', 'update', '--init', 'pro')
@@ -353,8 +355,10 @@ try {
     try {
         Run-Checked 'git.exe' @('lfs', 'install', '--local', '--skip-repo')
         Run-Checked 'git.exe' @('lfs', 'pull', '--include=resources/bin/kev-local-server.py', '--exclude=')
+        Run-Checked 'npm.cmd' @('--prefix', $ogaiE, 'run', 'install:server')
+        Run-Checked 'npm.cmd' @('--prefix', $ogaiE, 'run', 'build:server')
         Run-Checked 'npm.cmd' @('--prefix', $shared, 'ci')
-        foreach ($package in @('models', 'sync', 'use', 'automation', 'speech', 'ui', 'rag', 'design')) {
+        foreach ($package in @('models', 'sync', 'use', 'automation', 'speech', 'ui', 'rag', 'design', 'writing', 'notes', 'notes-editor')) {
             Run-Checked 'npm.cmd' @('--prefix', (Join-Path $shared "packages\$package"), 'run', 'build')
         }
         Run-Checked 'npm.cmd' @('ci')
