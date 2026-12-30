@@ -16,9 +16,8 @@ import {
   type NativeBackend,
   type OnnxDevice
 } from '@offgrid/models'
-import { onnxChipsHere } from 'ogai-e'
+import { engineCards, onnxChipsHere } from 'ogai-e'
 import { binRoots, exe, ogaiEngineDir } from './runtime-env'
-import { gpuDeviceAvailable, sdDeviceAvailable } from './llm/gpu-device-probe'
 import { performancePackStatus, installedPerformancePackBin } from './performance-pack'
 import { getBackendPreference } from './backend-preferences'
 import { cachedProbe, demoted } from './backend-facts-cache'
@@ -147,18 +146,17 @@ async function probeCandidates(
   if (!['win32', 'linux'].includes(process.platform)) return candidates
   const usesSd = modality === 'image' || modality === 'video'
   if (!usesSd && !['llm', 'grounding', 'decision'].includes(modality)) return candidates
-  const probe = usesSd ? sdDeviceAvailable : gpuDeviceAvailable
   return Promise.all(
     candidates.map(async (candidate) => {
       // The NPU build is checked by its driver (scanEngineCandidates), not by a Vulkan or CUDA probe.
       if (!candidate.usable || candidate.backend === 'cpu' || candidate.backend === 'intel-npu')
         return candidate
-      const available = await cachedProbe(candidate.id, () =>
-        probe(candidate.id, candidate.backend === 'cuda' ? 'CUDA' : 'Vulkan', process.platform)
+      const { usable } = await cachedProbe(candidate.id, () =>
+        engineCards(candidate.id, usesSd ? 'sd' : 'llama', candidate.backend)
       )
       // With the NVIDIA driver present, a CUDA build that will not list a device failed itself: say so.
       const driverPresent = candidate.backend === 'cuda' && hasNvidiaDriver(process.platform)
-      return available
+      return usable
         ? candidate
         : {
             ...candidate,
@@ -167,6 +165,15 @@ async function probeCandidates(
           }
     })
   )
+}
+
+/** The memory of the largest card a chat engine lists, in MB, or null when it lists none. */
+export async function chatCardMemoryMB(step: NativeStep): Promise<number | null> {
+  const { cards } = await cachedProbe(step.path, () =>
+    engineCards(step.path, 'llama', step.backend)
+  )
+  const sizes = cards.flatMap(({ memory }) => (memory ? [memory.totalMB] : []))
+  return sizes.length ? Math.max(...sizes) : null
 }
 
 /** Availability checks only inspect installed files; launches use nativeLadder. */

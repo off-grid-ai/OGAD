@@ -31,14 +31,15 @@ const tracked = (dir: string): string[] =>
     .split('\n')
     .filter((file) => file && fs.existsSync(path.join(APP, file)))
 
-/** OGAI-E's own routes, served to people's other apps through this one's gateway. */
-const THE_API = /^src\/main\/model-server(\/|\.ts$)/
-// Starting or freeing an engine, building an address on the engine service, or calling the chat engine's own port.
+// Starting or freeing an engine, building an address on one, or calling the chat engine's own port.
 const DIRECT =
-  /engineApi\s*\.\s*(?:ensure|unload)\s*\(|\.url\}\/api\/v1\b|127\.0\.0\.1:\$\{(?:this\.port|port|llm\.getPort\(\))\}\/(?:v1|health|props|completion)\b|postCompletionOnce\(this\./
+  /engineApi\s*\.\s*(?:ensure|unload)\s*\(|\.url\}\/api\/v1\b|127\.0\.0\.1:\$\{(?:this\.port|port|llm\.getPort\(\))\}(?:\/(?:v1|health|props|completion)\b|\$\{)|hostname:\s*UPSTREAM_HOST|postCompletionOnce\(this\./
+/** The local API that people's other tools use answers with the engine's own words, so it still asks the engine
+ *  itself, at the address these two give it. */
+const LEFT_DIRECT = ['src/main/model-server.ts', 'src/main/vision/grounder-runtime.ts']
 
 it('reaches an engine only through OGAI-E', () => {
-  expect(saying(DIRECT).filter((file) => !THE_API.test(file))).toEqual([])
+  expect(saying(DIRECT)).toEqual(LEFT_DIRECT)
 })
 
 /** Any way to run a program, a worker or native code of our own. */
@@ -96,7 +97,7 @@ const RUNS_NO_AI = {
   'src/main/workspace/runner.ts': "the person's own commands",
   'src/main/workspace/sandbox.ts': "the box the person's commands run in"
 }
-const LEFT_STARTS = ['src/main/llm/gpu-device-probe.ts', 'src/main/performance-pack.ts']
+const LEFT_STARTS = ['src/main/performance-pack.ts']
 
 it('starts no engine: every program, worker and native module it runs is named here', () => {
   expect(saying(STARTS)).toEqual([...Object.keys(RUNS_NO_AI), ...LEFT_STARTS].sort())

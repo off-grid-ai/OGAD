@@ -25,7 +25,6 @@ import {
 import { engineBuild, ogaiEngineDir } from '../runtime-env'
 import type { TeardownOutcome } from './engine-teardown'
 import { ModelServerError, serverResponseError } from './http-post'
-import type { offloadedLayerShare } from './gpu-device-probe'
 import { chatRequest, ogaiChat } from './ogai-chat'
 import { createCompletionStreamAccumulator, type StreamOptions, type StreamResult } from './stream'
 import { detectThinkingDialect, type ThinkingDialect } from './thinking-dialect'
@@ -41,7 +40,7 @@ export type EngineFailure = Omit<ClassifiedFailure, 'code'> & {
 export interface LoadedFacts {
   build: ReturnType<typeof engineBuild>
   placement: Pick<RuntimeBackend, 'backend' | 'device'> | undefined
-  gpuOffload: ReturnType<typeof offloadedLayerShare>
+  gpuOffload: { layers: number; total: number } | null
   layers: { gpu: number; total: number } | undefined
   /** Which thinking controls the model understands, from the chat template it publishes. */
   thinkingDialect: ThinkingDialect

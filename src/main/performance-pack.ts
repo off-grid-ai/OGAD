@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { NVIDIA_DRIVER_FLOORS, nvidiaDriverMeets } from '@offgrid/models'
+import { engineCards } from 'ogai-e'
 import {
   parsePerformancePackAsset,
   type PerformancePackAsset,
@@ -16,8 +17,6 @@ import {
   hasLinuxNvidiaDriver,
   hasWindowsNvidiaDriver
 } from './nvidia-driver'
-import { hasGpuDevice } from './llm/gpu-device-probe'
-import { engineSpawnEnv } from './llm/spawn-env'
 
 const execFileAsync = promisify(execFile)
 /** A download that receives nothing for this long pauses, so the user can resume it. */
@@ -541,24 +540,8 @@ async function smokeTest(bin: string): Promise<string | null> {
     'llama-cuda',
     process.platform === 'win32' ? 'llama-server.exe' : 'llama-server'
   )
-  const binDir = path.dirname(server)
-  try {
-    const { stdout, stderr } = await execFileAsync(server, ['--list-devices'], {
-      timeout: 30_000,
-      maxBuffer: 512 * 1024,
-      windowsHide: true,
-      env: {
-        ...process.env,
-        ...engineSpawnEnv({ platform: process.platform, binDir, currentEnv: process.env })
-      }
-    })
-    const output = `${stdout}\n${stderr}`
-    if (!hasGpuDevice(output, 'CUDA')) return null
-    const devices = output.split(/Available devices:/i)[1] ?? ''
-    return /^\s*CUDA0\s*:\s*([^(\r\n]+)/m.exec(devices)?.[1]?.trim() || 'NVIDIA GPU'
-  } catch {
-    return null
-  }
+  const [card] = (await engineCards(server, 'llama', 'cuda')).cards
+  return card ? card.name || 'NVIDIA GPU' : null
 }
 
 async function fetchPack(asset: PerformancePackAsset, signal: AbortSignal): Promise<void> {
