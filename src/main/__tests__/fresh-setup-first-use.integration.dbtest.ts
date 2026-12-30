@@ -328,8 +328,8 @@ describe('fresh setup to first use', () => {
     const models = [...baselineModels, ...additionalModels]
     expect(new Set(models.map((model) => model.kind))).toEqual(new Set(requiredKinds))
     // The HTTP boundary serves tiny valid fixture bytes; give those bytes a matching
-    // test-only catalog digest so the real download integrity gate remains exercised.
-    installCatalogFixtureHashes(models, CATALOG)
+    // test-only digest, in the list the app reads, so the real download integrity gate remains exercised.
+    installCatalogFixtureHashes(models, await manager.desktopCatalog())
     installDownloadBoundary(models)
 
     // Each representative modality download loses its connection after writing a
@@ -349,15 +349,14 @@ describe('fresh setup to first use', () => {
     // then the same download owner resumes the remaining catalog modalities.
     vi.resetModules()
     interruptDownloads = false
-    const [{ llm: resumedLlm }, resumedSetup, resumedManager, resumedCatalog] = await Promise.all([
+    const [{ llm: resumedLlm }, resumedSetup, resumedManager] = await Promise.all([
       import('../llm'),
       import('../setup'),
-      import('../models-manager'),
-      import('@offgrid/models')
+      import('../models-manager')
     ])
     // A relaunch creates fresh catalog objects too, while the served fixture bytes
     // stay the same. Preserve checksum verification on both sides of that boundary.
-    installCatalogFixtureHashes(models, resumedCatalog.CATALOG)
+    installCatalogFixtureHashes(models, await resumedManager.desktopCatalog())
     expect(resumedManager.listDownloads()).toEqual(
       expect.arrayContaining(
         models.map((model) =>
