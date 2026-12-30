@@ -13,6 +13,8 @@ const IDLE_MS = 5 * 60_000
 export class OgaiModels {
   /** The models in memory, by the name OGAI-E lists them under, with their size. */
   readonly loaded = new Map<string, number>()
+  /** Whether uses have run side by side since the models were last freed, so there may be a second copy of one. */
+  shared = false
   /** The names each OGAI-E already knows. */
   private readonly listed = new WeakMap<Ogai, Set<string>>()
   private idle: NodeJS.Timeout | undefined
@@ -45,14 +47,10 @@ export class OgaiModels {
     return name
   }
 
-  /** How many uses are running now. */
-  get running(): number {
-    return this.users
-  }
-
   /** Models stay while something uses them, and for a while after: `rest` says for how long. */
   async use<T>(work: () => Promise<T>, rest: () => 'free' | 'wait' | 'keep'): Promise<T> {
     this.users++
+    if (this.users > 1) this.shared = true
     clearTimeout(this.idle)
     try {
       return await work()
@@ -69,6 +67,7 @@ export class OgaiModels {
     clearTimeout(this.idle)
     const names = [...this.loaded.keys()]
     this.loaded.clear()
+    this.shared = this.users > 1
     this.onFreed?.()
     if (!names.length || !ogaiRunning()) return this.freeing
     const gone = ogai().then((ai) => Promise.all(names.map((name) => ai.unload(name))))

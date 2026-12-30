@@ -92,7 +92,7 @@ async function transcribe(
     timeoutMs: 0
   })
   // Recordings heard at once may have brought in a second copy of the model, which takes as much memory again.
-  if (models.running > 1) {
+  if (models.shared) {
     const here = await ai.loaded().catch(() => [])
     const copies = here.find((one) => one.model === model)?.copies ?? 1
     if (models.loaded.has(model)) models.loaded.set(model, eachMB * copies)
