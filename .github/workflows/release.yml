@@ -396,6 +396,18 @@ jobs:
             fi
           done < <(find dist -maxdepth 1 -name '*-mac.zip' -print0)
           test "$FOUND" = 1
+      # A person can install the app and open it on a plane: the engines are in the package, so with a model in the
+      # folder it must answer. The packaged app itself is started, with every request to the internet refused.
+      - name: The packaged app answers with no internet
+        # Our own MacBook may have the app open; GitHub's Intel Mac never has.
+        if: ${{ matrix.arch == 'x64' }}
+        timeout-minutes: 20
+        run: |
+          models="$RUNNER_TEMP/offline-models"; mkdir -p "$models"
+          curl -fsSL --retry 3 -o "$models/LFM3-1.7B-Q4_K_M.gguf" \
+            https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/main/LFM3-1.7B-Q4_K_M.gguf
+          node scripts/update-test.mjs --offline-only --new "$(find dist -maxdepth 2 -name '*.app' -print -quit)" \
+            --models "$models" --work "$RUNNER_TEMP/offline-test" || { tail -n 60 "$RUNNER_TEMP/offline-test/app.log"; exit 1; }
       # Internal demo build: hand the signed+notarized DMG back as a run artifact and stop
       # (the publish steps below are all skipped). Repo-scoped, auto-expiring, no Release.
       - name: Upload signed DMG as a build artifact
@@ -916,6 +928,16 @@ jobs:
             }
             console.log("packaged Linux native modules loaded")
           '
+      # A person can install the app and open it on a plane: the engines are in the package, so with a model in the
+      # folder it must answer. The packaged app itself is started, with every request to the internet refused.
+      - name: The packaged app answers with no internet
+        timeout-minutes: 20
+        run: |
+          models="$RUNNER_TEMP/offline-models"; mkdir -p "$models"
+          curl -fsSL --retry 3 -o "$models/LFM3-1.7B-Q4_K_M.gguf" \
+            https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/main/LFM3-1.7B-Q4_K_M.gguf
+          xvfb-run -a dbus-run-session -- node scripts/update-test.mjs --offline-only --new dist/linux-unpacked \
+            --models "$models" --work "$RUNNER_TEMP/offline-test" || { tail -n 60 "$RUNNER_TEMP/offline-test/app.log"; exit 1; }
       - name: Verify Linux artifact payloads
         run: |
           appimage="$(find dist -maxdepth 1 -name '*.AppImage' -print -quit)"

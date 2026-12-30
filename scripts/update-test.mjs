@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Updates real, packaged apps on a throwaway profile, on Linux, macOS or Windows (Node 22 or later):
 //
-//   node scripts/update-test.mjs --new <app> [--old <app>]... --work <empty folder> [--models <folder>]
+//   node scripts/update-test.mjs --new <app> [--old <app>]... --work <empty folder> [--models <folder>] [--offline-only]
 //
 // An <app> is a published file (.AppImage, -mac.zip, .nsis.7z) or an unpacked app. For each --old it makes a chat,
 // settings and a model in that version, opens the same profile in --new, and checks that all of it is still there and
 // that the next message is answered. Then it starts --new with no internet, with engine updates off, and with an engine
 // download that breaks halfway. --models holds the chat model's file, so it is not downloaded again.
+// --offline-only does just the start with no internet: the release runs it on every app it packages.
 //
 // Off Grid AI Desktop must be closed: an open copy would answer in the test's place, so the script stops.
 import { execFileSync, spawn } from 'node:child_process'
@@ -29,12 +30,13 @@ const { values: args } = parseArgs({
     new: { type: 'string' },
     old: { type: 'string', multiple: true, default: [] },
     work: { type: 'string' },
-    models: { type: 'string' }
+    models: { type: 'string' },
+    'offline-only': { type: 'boolean', default: false }
   }
 })
 if (!args.new || !args.work) {
   console.error(
-    'usage: update-test.mjs --new <app> [--old <app>]... --work <empty folder> [--models <folder>]'
+    'usage: update-test.mjs --new <app> [--old <app>]... --work <empty folder> [--models <folder>] [--offline-only]'
   )
   process.exit(2)
 }
@@ -90,7 +92,7 @@ function programIn(folder) {
     return path.join(programs, fs.readdirSync(programs)[0])
   }
   const program =
-    names.find((name) => name === 'AppRun') ??
+    names.find((name) => name === 'AppRun' || name === 'off-grid-ai') ??
     names.find((name) => name.endsWith('.exe') && !/^(uninstall|elevate)/i.test(name))
   if (!program) throw new Error(`No app in ${folder}`)
   return path.join(folder, program)
@@ -399,35 +401,40 @@ await part('no internet', () =>
     chatIn(app, profile, 'a first start with no internet answers')
   )
 )
-await part('updates off', () =>
-  freshStart(fresh, 'updates off', 'open', async (app, profile) => {
-    await call('engineUpdates.setEnabled', false)
-    await stop()
-    traffic.hosts.clear()
-    const again = await start(fresh, profile)
-    await chatIn(again, profile, 'with engine updates off, chat answers')
-    await wait(75_000) // the app's own check comes a minute after it opens
-    check(!traffic.hosts.has(STORE), 'with engine updates off, the engine store is never contacted')
-  })
-)
-await part('broken engine download', () =>
-  freshStart(fresh, 'broken engine download', 'broken-engine', async (app, profile) => {
-    const status = await call('engineUpdates.check')
-    if (seen(STORE) > 2 * 1024 ** 2)
+if (!args['offline-only']) {
+  await part('updates off', () =>
+    freshStart(fresh, 'updates off', 'open', async (app, profile) => {
+      await call('engineUpdates.setEnabled', false)
+      await stop()
+      traffic.hosts.clear()
+      const again = await start(fresh, profile)
+      await chatIn(again, profile, 'with engine updates off, chat answers')
+      await wait(75_000) // the app's own check comes a minute after it opens
       check(
-        status.phase === 'failed',
-        'the app says the engine download failed',
-        status.error ?? status.phase
+        !traffic.hosts.has(STORE),
+        'with engine updates off, the engine store is never contacted'
       )
-    else
-      report(
-        'NOT RUN',
-        'a broken engine download',
-        `the store had nothing new for this app (${status.phase})`
-      )
-    await chatIn(app, profile, 'chat answers whatever the engine store did')
-  })
-)
+    })
+  )
+  await part('broken engine download', () =>
+    freshStart(fresh, 'broken engine download', 'broken-engine', async (app, profile) => {
+      const status = await call('engineUpdates.check')
+      if (seen(STORE) > 2 * 1024 ** 2)
+        check(
+          status.phase === 'failed',
+          'the app says the engine download failed',
+          status.error ?? status.phase
+        )
+      else
+        report(
+          'NOT RUN',
+          'a broken engine download',
+          `the store had nothing new for this app (${status.phase})`
+        )
+      await chatIn(app, profile, 'chat answers whatever the engine store did')
+    })
+  )
+}
 proxy.close()
 
 const count = (outcome) => results.filter((result) => result.outcome === outcome).length
@@ -435,4 +442,4 @@ fs.writeFileSync(path.join(work, 'results.json'), JSON.stringify(results, null, 
 console.log(
   `\n${count('PASS')} passed, ${count('FAIL')} failed, ${count('NOT RUN')} not run. Log: ${path.join(work, 'app.log')}`
 )
-process.exit(count('FAIL') ? 1 : 0)
+process.exit(count('FAIL') || !count('PASS') ? 1 : 0)
