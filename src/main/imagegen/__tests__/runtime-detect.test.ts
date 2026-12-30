@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { isQuantizedModel, isQwenImage21Model, isZImageModel } from '@offgrid/models'
-import { hasMlmodelc, isMfluxModelId } from '../runtime-detect'
+import { hasMlmodelc } from '../runtime-detect'
 
 describe('hasMlmodelc', () => {
   it('true when a directory listing contains a .mlmodelc resource', () => {
@@ -57,13 +57,5 @@ describe('isQuantizedModel', () => {
   })
   it('false when a q is not followed by a digit (edge)', () => {
     expect(isQuantizedModel('quality-model.gguf')).toBe(false)
-  })
-})
-
-describe('isMfluxModelId (re-exported)', () => {
-  // MFLUX_MODELS is currently empty (mflux dormant) so nothing is an mflux id.
-  it('false for undefined and for any string while the mflux catalog is empty', () => {
-    expect(isMfluxModelId(undefined)).toBe(false)
-    expect(isMfluxModelId('mlx/anything')).toBe(false)
   })
 })

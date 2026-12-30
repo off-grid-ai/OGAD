@@ -24,7 +24,7 @@ function sources(dir: string): string[] {
 
 /** Engine programs and engine workers, for every kind: chat, search, pictures, video, speech to text and voice. */
 const ENGINE_PROGRAM =
-  /llama-server|sd-server|sd-cli|whisper-server|whisper-cli|parakeet|qwen3-asr|sherpa|piper|mflux|kokoro|onnx|embeddings-worker|serverPath|resolveSd|resolveWhisper/i
+  /llama-server|sd-server|sd-cli|whisper-server|whisper-cli|parakeet|qwen3-asr|sherpa|piper|kokoro|onnx|embeddings-worker|serverPath|resolveSd|resolveWhisper/i
 const STARTS =
   /(?<![.\w])(?:spawn|execFile|fork)\s*\(|utilityProcess\s*\.\s*fork\s*\(|new Worker\s*\(/
 
@@ -32,15 +32,11 @@ const code = (file: string): string =>
   fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')
 
 // What still has to move. A file leaves its list when its engine runs through ogai().run; nothing may join one.
-const STILL_REACHES = [
-  'src/main/llm/llama-server.ts',
-  'src/main/npu-compile.ts'
-]
+const STILL_REACHES = ['src/main/llm/llama-server.ts', 'src/main/npu-compile.ts']
 const STILL_STARTS = [
   'src/main/documents/ocr.ts',
   'src/main/embeddings.ts',
   'src/main/llm/llama-server.ts',
-  'src/main/mflux.ts',
   'src/main/model-server/keep-loaded.ts',
   'src/main/npu-compile.ts',
   'src/main/onnx-host/utility-host.ts',

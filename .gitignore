@@ -11,8 +11,6 @@ src/main/google-client.ts
 # Local reference component library (not part of the app build)
 component-library-animations/
 
-# Bundled MLX (mflux) Python env — large, rebuilt via scripts/build-mflux-env.sh
-resources/bin/mflux/
 resources/bin/kev-runtime/
 
 # Off Grid AI SD-GGUF conversion build dir
@@ -30,7 +28,6 @@ electron/accessibility/ocr
 # Bundled runtime binaries live in Git LFS (see .gitattributes) so CI can bundle
 # them. Only the heavy optional runtimes we don't ship are excluded.
 resources/bin/coreml-sd/
-resources/bin/mflux/
 # Parakeet STT runtime: the sherpa-onnx pinned in resources/engine-pins.json, staged by
 # scripts/fetch-sherpa.mjs in every release job, not committed. Devs stage it with the same script.
 resources/bin/parakeet/

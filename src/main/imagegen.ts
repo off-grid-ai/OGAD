@@ -3,7 +3,7 @@ import { nativeBinaryInstalled } from './backend-facts'
 import { recordManagedStorageFile } from './managed-storage-files'
 import { withStorageDownload } from './model-storage-guard'
 // On-device pictures: which model, the person's settings, the queue, and the gallery they are kept in.
-// OGAI-E makes them (imagegen/ogai-picture.ts); Core ML and mflux models still have their own helpers.
+// OGAI-E makes them (imagegen/ogai-picture.ts); Core ML models still have their own helper.
 
 import path from 'path'
 import fs from 'fs'
@@ -23,14 +23,6 @@ import {
 } from './imagegen/gallery-sidecar'
 import { enhancePrompt } from './imagegen/prompt-enhance'
 import type { ManagedRuntime } from './runtime-manager'
-import {
-  isMfluxModelId,
-  mfluxAvailable,
-  getMfluxModel,
-  runMflux,
-  cancelMflux,
-  MFLUX_MODELS
-} from './mflux'
 import { getActiveModal } from './active-models'
 import { getActiveRemoteVisionServerForModality } from './vision/remote-vision-server'
 import { generateRemoteImage } from './remote-media-runtime'
@@ -77,11 +69,7 @@ export function listImageModels(): string[] {
   const checkpoints = ownedEntries
     .filter((entry) => isImageModelFile(entry.name) || recordedImages.has(entry.name))
     .map((e) => e.name)
-  // MLX (mflux) models are virtual ids (mlx/…), not files in the models dir.
-  // Appended last so the sd-cli default (Z-Image) stays the preferred pick.
-  // mflux fetches its own weights from HF on first use (cached in userData).
-  const mlx = mfluxAvailable() ? MFLUX_MODELS.map((m) => m.id) : []
-  return [...coreml, ...checkpoints, ...mlx]
+  return [...coreml, ...checkpoints]
 }
 
 /** All generated images on disk, newest first (excludes step-preview files). */
@@ -326,8 +314,7 @@ export function imageGenStatus(): {
   // match the Active-models panel, instead of guessing from a name heuristic (which
   // used to land on the parked Core ML model).
   const active = activeImageModel()
-  // Available if EITHER runtime is usable: OGAI-E's picture engine (with a model) or MLX/mflux.
-  if (!nativeBinaryInstalled('image', 'sd-server') && !mfluxAvailable())
+  if (!nativeBinaryInstalled('image', 'sd-server'))
     return { available: false, models, active, reason: 'no image runtime found' }
   if (!models.length)
     return { available: false, models, active, reason: 'no image model installed' }
@@ -441,7 +428,6 @@ let drawing: AbortController | null = null
 const generationLifecycle = new ImageGenerationLifecycle()
 
 function stopRuntimes(): void {
-  cancelMflux()
   cancelCoreML()
   drawing?.abort()
 }
@@ -675,59 +661,6 @@ async function runImageGen(
     )
   }
   if (!params.prompt.trim()) throw new Error('A prompt is required.')
-  // --- MLX / mflux runtime branch (FLUX / Z-Image with native LoRA) ----------
-  // Self-contained: reuses the single-flight guard; the LLM is already evicted by the
-  // queue (evicts: ['llm']) before we get here, then delegates the spawn to the mflux
-  // module. Returns before the sd-cli path.
-  if (isMfluxModelId(params.model)) {
-    if (params.initImage) {
-      throw new Error(
-        'The selected MLX image model does not support image editing. Select a local image model that supports an init image.'
-      )
-    }
-    const def = getMfluxModel(params.model)!
-    const outDir = path.join(dataDir(), 'generated-images')
-    fs.mkdirSync(outDir, { recursive: true })
-    const outPath = path.join(outDir, `img-${String(Date.now())}.png`)
-    generationLifecycle.start(signal, stopRuntimes)
-    // Give the OS a moment to reclaim the freed LLM pages before the image load spike.
-    try {
-      await generationLifecycle.waitForMemoryReclaim()
-      await runMflux(
-        {
-          prompt: params.prompt,
-          model: params.model!,
-          width: params.width,
-          height: params.height,
-          steps: params.steps,
-          seed: params.seed,
-          // mflux --lora-paths wants a full path or HF repo (not a bare name like
-          // sd-cli's --lora-model-dir). Resolve a bare filename to the loras dir;
-          // pass absolute paths and HF repo ids (contain '/') through unchanged.
-          loras: (params.loras ?? []).map((l) => {
-            if (path.isAbsolute(l.name) || l.name.includes('/')) return l
-            const local = resolveExistingOwnedEntry(loraDir(), ensureCheckpointExt(l.name))
-            return local ? { ...l, name: local } : l
-          })
-        },
-        outPath,
-        (p) => onProgress?.({ step: p.step, total: p.total, secPerStep: p.secPerStep })
-      )
-      if (!fs.existsSync(outPath)) throw new Error('MLX generation produced no output file.')
-      const b64 = fs.readFileSync(outPath).toString('base64')
-      return {
-        dataUrl: `data:image/png;base64,${b64}`,
-        path: outPath,
-        seed: params.seed ?? -1,
-        model: def.label,
-        computeBackend: 'MLX runtime (device unknown)'
-      }
-    } finally {
-      generationLifecycle.finish()
-      // LLM warm-back-up happens once in the generateImage() wrapper's finally.
-    }
-  }
-
   // img2img: if the caller didn't pin a size, match the init image's dimensions
   // (rounded to /64). Avoids silently upscaling a 512px input to the model's 1024
   // default — which is much slower and can blow past client timeouts.

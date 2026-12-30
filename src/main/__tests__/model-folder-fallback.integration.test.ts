@@ -287,9 +287,7 @@ describe('models left in their previous folder', () => {
 
   it('lists catalog media from the old folder, activates it, and refuses to delete its files', async () => {
     for (const kind of ['image', 'voice', 'transcription']) {
-      const entry = CATALOG.find(
-        (model) => model.kind === kind && model.files.length > 0 && model.runtime !== 'mflux'
-      )!
+      const entry = CATALOG.find((model) => model.kind === kind && model.files.length > 0)!
       expect(entry).toBeDefined()
       for (const file of entry.files) asset(oldRoot, file.name)
       expect(await listInstalled()).toContain(entry.id)

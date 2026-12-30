@@ -1,7 +1,7 @@
 // Host-agnostic path/resource resolution for the gateway runtime.
 //
 // The runtime (llm, imagegen, tts, embeddings, active-models, model-server,
-// rag/extractors, mflux) must run BOTH embedded in Electron AND standalone
+// rag/extractors) must run BOTH embedded in Electron AND standalone
 // (the future @offgrid/gateway: a Node CLI / Docker image). This is the single
 // seam that hides where data + bundled binaries live, so none of those modules
 // import `electron` directly.

@@ -1002,7 +1002,6 @@ export async function getVisionStatuses(): Promise<Record<string, VisionStatus>>
 /** Catalog ids (plus imported local ids) whose files are fully present on disk. */
 export async function listInstalled(): Promise<string[]> {
   const CATALOG = await desktopCatalog()
-  const { isMfluxModelCached } = await import('./mflux')
   const dir = llm.getModelsDir()
   const roots = modelReadDirectories()
   const downloaded = reconcileDownloadedModelRegistry(dir, CATALOG as unknown as CatalogEntry[])
@@ -1011,8 +1010,7 @@ export async function listInstalled(): Promise<string[]> {
     installedDownloadedIds: installedDownloadedIds(dir),
     downloaded,
     catalog: CATALOG as unknown as CatalogEntry[],
-    present: (name) => fileSizeOf(dir, name, roots) > 0,
-    mfluxCached: (id) => isMfluxModelCached(id)
+    present: (name) => fileSizeOf(dir, name, roots) > 0
   })
   const remoteInstalled = remoteVisionInventoryModels(getRemoteVisionServerSettings().servers).map(
     (model) => model.id
@@ -1392,22 +1390,6 @@ async function downloadModelInner(
   return downloadQueue.enqueue(
     modelId,
     async (signal) => {
-      if (entry.runtime === 'mflux') {
-        try {
-          const { downloadMfluxModel } = await import('./mflux')
-          await downloadMfluxModel(modelId, (pct: number) =>
-            send({ percent: pct, status: 'downloading' })
-          )
-          settingsChanged()
-          send({ percent: 100, status: 'completed' })
-          return { success: true }
-        } catch (err) {
-          const error = downloadFailureMessage(err)
-          send({ status: 'failed', error })
-          return { success: false, error }
-        }
-      }
-
       let activePartPath: string | null = null
       let activePartRecoverable = true
       try {
@@ -1943,32 +1925,22 @@ async function deleteModelFiles(modelId: string): Promise<DeleteModelResult> {
       ? await installedVideoFileNames(primaryFileName(entry as unknown as CatalogEntry))
       : new Set<string>()
 
-  if (entry.runtime === 'mflux') {
+  for (const f of entry.files) {
+    if (retainedVideoFiles.has(f.name)) continue
     try {
-      const mod = await import('./mflux')
-      const del = (mod as Record<string, unknown>).deleteMfluxModel
-      if (typeof del === 'function') await (del as (id: string) => Promise<void>)(modelId)
-    } catch (e) {
-      console.warn('[models] mflux delete', e)
+      fs.rmSync(path.join(dir, f.name), { force: true })
+      freed++
+    } catch {
+      /* ignore */
     }
-  } else {
-    for (const f of entry.files) {
-      if (retainedVideoFiles.has(f.name)) continue
-      try {
-        fs.rmSync(path.join(dir, f.name), { force: true })
-        freed++
-      } catch {
-        /* ignore */
-      }
-      try {
-        fs.rmSync(path.join(dir, `${f.name}.part`), { force: true })
-      } catch {
-        /* ignore */
-      }
+    try {
+      fs.rmSync(path.join(dir, `${f.name}.part`), { force: true })
+    } catch {
+      /* ignore */
     }
-    // Drop it from the downloaded registry too (no-op for a catalog model).
-    if (findDownloaded(dir, modelId)) removeDownloaded(dir, modelId)
   }
+  // Drop it from the downloaded registry too (no-op for a catalog model).
+  if (findDownloaded(dir, modelId)) removeDownloaded(dir, modelId)
 
   // If this was the active chat model, clear the selection so we don't point at gone files.
   if (getActiveModel() === modelId) {
@@ -1982,8 +1954,7 @@ async function deleteModelFiles(modelId: string): Promise<DeleteModelResult> {
   // Clear any per-modality selection pointing at it — matching the id AND the
   // primary filename, because image picks are stored by filename (D6: without the
   // filename match, deleting the active image model left a dangling pointer).
-  const primaryFile =
-    entry.runtime === 'mflux' ? null : primaryFileName(entry as unknown as CatalogEntry)
+  const primaryFile = primaryFileName(entry as unknown as CatalogEntry)
   const modals = getAllActiveModals()
   ;(Object.keys(modals) as Modality[]).forEach((k) => {
     if (modalSelectionMatches(modals[k], modelId, primaryFile)) setModal(k, null)
@@ -2378,7 +2349,7 @@ async function incompleteModelError(modelId: string): Promise<string | undefined
   if (modelId.startsWith('local:') || modelId.startsWith('external:')) return undefined
   if ((await listInstalled()).includes(modelId)) return undefined
   const entry = (await desktopCatalog()).find((model) => model.id === modelId)
-  if (!entry || entry.runtime === 'mflux') return undefined
+  if (!entry) return undefined
   const dir = llm.getModelsDir()
   const here = entry.files.filter((file) => fileSizeOf(dir, file.name) > 0).length
   if (here === 0) return undefined
@@ -2596,8 +2567,7 @@ function transferredFilesOnDisk(
 }
 
 /**
- * Resolve one installed, file-backed model for device transfer. Runtime caches such as mflux are
- * intentionally excluded because they are directory trees, not portable model files.
+ * Resolve one installed, file-backed model for device transfer.
  */
 export async function getTransferableModel(
   modelId: string,
@@ -2615,7 +2585,7 @@ export async function getTransferableModel(
     ? 'local'
     : downloaded
       ? 'downloaded'
-      : catalog && catalog.runtime !== 'mflux'
+      : catalog
         ? 'catalog'
         : null
   if (!source) return null

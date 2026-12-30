@@ -496,7 +496,7 @@ describe('model download release matrix', () => {
   })
 
   it('caps three active downloads, exposes the FIFO queue, and drains every item (#22)', async () => {
-    const queueModels = singleFileModels.filter((m) => m.runtime !== 'mflux').slice(0, 4)
+    const queueModels = singleFileModels.slice(0, 4)
     if (queueModels.length < 4) {
       throw new Error('Model catalog needs four single-file fixtures')
     }
