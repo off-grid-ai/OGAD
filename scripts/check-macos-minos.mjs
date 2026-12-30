@@ -14,9 +14,7 @@ const roots = requestedRoots.length
   ? requestedRoots.map((root) => path.resolve(root))
   : [
       path.join(repo, 'resources/bin'),
-      ...[path.resolve(repo, '../executorch-speech/native/bin')].filter((root) =>
-        fs.existsSync(root)
-      )
+      ...[path.join(repo, 'build/ogai-e')].filter((root) => fs.existsSync(root))
     ]
 const magicNumbers = new Set([
   'feedface',

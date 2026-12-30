@@ -129,8 +129,6 @@ mac:
   extraResources:
     - from: ${yamlPath(stagedBin)}
       to: bin
-    - from: ${yamlPath(path.join(root, '..', 'executorch-speech', 'native', 'bin', 'executorch-speech'))}
-      to: bin/executorch-speech
   target:
     - dir
   notarize: false
@@ -194,13 +192,5 @@ linux:
         expect(packaged.size, `${helper}/${name}`).toBeGreaterThan(200)
       }
     }
-  })
-
-  it.skipIf(process.platform !== 'darwin')('packages the native ExecuTorch speech runtime', () => {
-    const runtime = path.join(resourcesDir, 'bin', 'executorch-speech')
-    const stat = fs.statSync(runtime)
-    expect(stat.isFile()).toBe(true)
-    expect(stat.size).toBeGreaterThan(1_000_000)
-    expect(fs.readFileSync(runtime).subarray(0, 4).toString('hex')).toBe('cffaedfe')
   })
 })

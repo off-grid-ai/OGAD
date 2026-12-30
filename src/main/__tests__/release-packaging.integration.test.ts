@@ -292,12 +292,7 @@ describe.sequential('release packaging integration', () => {
     expect(config.win?.extraResources).toContainEqual(into('resources/bin', 'bin'))
     expect(config.linux?.extraResources).toContainEqual(into('build/linux-bin', 'bin'))
     for (const platform of [config.mac, config.linux]) {
-      expect(platform?.extraResources).toContainEqual(
-        into('../executorch-speech/native/bin/executorch-speech', 'bin/executorch-speech')
-      )
-      expect(platform?.extraResources).toContainEqual(
-        into('../executorch-speech/generated/default-assets', 'speech-assets')
-      )
+      expect(platform?.extraResources).toContainEqual(into('build/speech-assets', 'speech-assets'))
     }
   })
 

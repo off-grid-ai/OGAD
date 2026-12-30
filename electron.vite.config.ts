@@ -159,12 +159,7 @@ export default defineConfig({
     // vault recovery-phrase feature (pro/main/vault/vault-recovery.ts).
     plugins: [
       externalizeDepsPlugin({
-        exclude: [
-          '@scure/bip39',
-          '@noble/hashes',
-          '@offgrid/executorch-speech',
-          'electron-context-menu'
-        ]
+        exclude: ['@scure/bip39', '@noble/hashes', 'electron-context-menu']
       })
     ],
     resolve: {

@@ -45,14 +45,14 @@ fi
 # --- static packaging assertions (catch missing/mislocated bundled assets) ------------
 echo "[packaged-smoke] static bundle assertions"
 [ -f "$RES/icon.png" ]                 && ok "icon.png unpacked in Resources (menu-bar icon)" || bad "icon.png MISSING from Resources"
-[ -x "$RES/bin/executorch-speech" ]    && ok "ExecuTorch speech runtime in Resources" || bad "ExecuTorch speech runtime MISSING from Resources"
+[ -x "$RES/ogai-e/bin/executorch-speech/executorch-speech" ] && ok "ExecuTorch speech runtime in Resources" || bad "ExecuTorch speech runtime MISSING from Resources"
 [ "$FAILED" = 0 ] || { echo "[packaged-smoke] static assertions failed - not launching"; exit 1; }
 node scripts/probe-packaged-helpers.mjs "$APP" \
   && ok "packaged native helpers execute and resolve their dependencies" \
   || { bad "packaged native helper execution failed"; exit 1; }
 node scripts/probe-packaged-tts.mjs "$APP" \
-  && ok "packaged ExecuTorch speech runtime starts" \
-  || { bad "packaged ExecuTorch speech runtime cannot start"; exit 1; }
+  && ok "the packaged voice speaks" \
+  || { bad "the packaged voice does not speak"; exit 1; }
 
 # --- launch the bundle (PRO=0: no screen capture) -------------------------------------
 # Use the given profile if set, else the real userData profile - it has a selected model,

@@ -17,6 +17,7 @@ resources/bin/kev-runtime/
 build-sd-gguf/
 build/linux-bin/
 build/ogai-e/
+build/speech-assets/
 build/ogai-packs/
 build/image-macos/
 

@@ -138,9 +138,7 @@ mac:
         - '!kev-runtime/**'
         # CUDA ONNX Runtime arrives with the acceleration pack, never in an installer.
         - '!onnx-cuda/**'
-    - from: ../executorch-speech/native/bin/executorch-speech
-      to: bin/executorch-speech
-    - from: ../executorch-speech/generated/default-assets
+    - from: build/speech-assets
       to: speech-assets
   # NOTE: no afterSign re-sign. electron-builder already signs every nested
   # binary (resources/bin/*) with hardenedRuntime + these entitlements; the
@@ -177,9 +175,7 @@ linux:
         # OGAI-E brings Whisper and pictures; these are the NVIDIA pack's.
         - '!whisper*/**'
         - '!kev-runtime/**'
-    - from: ../executorch-speech/native/bin/executorch-speech
-      to: bin/executorch-speech
-    - from: ../executorch-speech/generated/default-assets
+    - from: build/speech-assets
       to: speech-assets
   maintainer: Off Grid AI <hello@getoffgridai.co>
   category: Utility

@@ -370,9 +370,11 @@ describe('macOS artifact integrity', () => {
       fs.writeFileSync(destination, 'fixture')
     }
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
-      'installer input is missing required runtime: bin/executorch-speech'
+      'installer input is missing required runtime: ogai-e/bin/executorch-speech/executorch-speech'
     )
-    fs.writeFileSync(path.join(resources, 'bin', 'executorch-speech'), 'fixture')
+    const speech = path.join(resources, 'ogai-e', 'bin', 'executorch-speech')
+    fs.mkdirSync(speech, { recursive: true })
+    fs.writeFileSync(path.join(speech, 'executorch-speech'), 'fixture')
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
       'installer input is missing required runtime: bin/kev-local-server.py'
     )
