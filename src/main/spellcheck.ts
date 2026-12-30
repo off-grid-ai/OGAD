@@ -82,7 +82,7 @@ export async function applySpellcheck(): Promise<SpellcheckPlan> {
     available: target.availableSpellCheckerLanguages,
     platform: process.platform
   })
-  useOwnDictionaries(app, target, plan.languages, stored === true)
+  useOwnDictionaries(app, target, plan.languages)
   target.setSpellCheckerEnabled(plan.enabled)
   return plan
 }

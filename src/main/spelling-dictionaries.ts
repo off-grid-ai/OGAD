@@ -1,24 +1,27 @@
-// Chromium fetches spelling dictionaries from Google by itself, the first time a window opens. The app carries the ones
-// for its own languages (scripts/prepare-spelling.mjs) and puts them where Chromium looks first. Google is asked only
-// when the person turns "Check spelling" on in a language the app has no dictionary for. macOS has its own checker.
+// Chromium fetches spelling dictionaries from Google by itself, the first time a window opens. The app carries every one
+// it knows (scripts/prepare-spelling.mjs) and puts them where Chromium looks first, so Google is never asked. macOS has
+// its own checker.
 import type { App, Session } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 
-const GOOGLE = 'https://redirector.gvt1.com/edgedl/chrome/dict/'
 /** Nothing listens here, so a fetch nobody asked for goes nowhere. */
 const NOWHERE = 'http://127.0.0.1:9/'
-/** The dictionary Chromium uses for a language given without its country, or for a country without its own. */
+/** The dictionary Chromium opens for a language given without its country, where it has several. */
 const USUAL: Record<string, string> = { en: 'en-US', pt: 'pt-BR' }
 
-/** The app's own dictionary file for a language, as Chromium names it (en-US-10-1.bdic). */
+/** The app's own dictionary file for a language, as Chromium names it (en-US-10-1.bdic): the one Chromium opens. */
 function shippedFile(language: string, shipped: readonly string[]): string | undefined {
-  const primary = language.split('-')[0] ?? language
-  // Portugal's Portuguese and Oxford English are dictionaries of their own, so never swapped for another.
-  if (/^(pt-pt|en-gb-oxendict)$/i.test(language)) return undefined
-  const starting = (tag: string): string | undefined =>
-    shipped.find((name) => name.toLowerCase().startsWith(`${tag.toLowerCase()}-`))
-  return starting(language) ?? starting(USUAL[primary] ?? primary)
+  const tag = language.toLowerCase()
+  const primary = tag.split('-')[0] ?? tag
+  const named = (wanted: string): string | undefined =>
+    shipped.find((name) => name.toLowerCase().replace(/-\d+-\d+\.bdic$/, '') === wanted)
+  // Each other language has one country's dictionary: Danish is da-DK, and all Spanish is es-ES.
+  return (
+    named(tag) ??
+    named(USUAL[primary]?.toLowerCase() ?? primary) ??
+    shipped.find((name) => name.toLowerCase().startsWith(`${primary}-`))
+  )
 }
 
 /** Puts the app's dictionaries for these languages in the profile; false when it has none for one of them. */
@@ -43,25 +46,24 @@ export function placeDictionaries(
   return all
 }
 
-/** Before a session loads dictionaries: the app's own are in place, and Google is asked only for one asked for. */
+/** Before a session loads dictionaries: the app's own are in place, and nothing is fetched. */
 export function useOwnDictionaries(
   app: App,
   session: Session,
-  languages: readonly string[] = session.getSpellCheckerLanguages(),
-  askedFor = false
+  languages: readonly string[] = session.getSpellCheckerLanguages()
 ): void {
   if (process.platform === 'darwin') return
   const shippedDir = app.isPackaged
     ? path.join(process.resourcesPath, 'spelling')
     : path.join(app.getAppPath(), 'build', 'spelling')
+  session.setSpellCheckerDictionaryDownloadURL(NOWHERE)
   let own = false
   try {
     own = placeDictionaries(languages, shippedDir, app.getPath('userData'))
   } catch (error) {
     console.warn('[spellcheck] dictionaries not placed', error)
   }
-  session.setSpellCheckerDictionaryDownloadURL(askedFor && !own ? GOOGLE : NOWHERE)
   // Chromium has looked for its languages' files by now, and looks again only for a changed list.
   session.setSpellCheckerLanguages([])
-  if (own || askedFor) session.setSpellCheckerLanguages([...languages])
+  if (own) session.setSpellCheckerLanguages([...languages])
 }
