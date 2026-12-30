@@ -1,8 +1,10 @@
 import fs from 'node:fs'
 import { createHash } from 'node:crypto'
-import { speechCapabilities } from '@offgrid/executorch-speech'
+import { executorchVoiceFiles } from '@offgrid/speech'
 import { flushDiagnosticLog } from '../diagnostics-log'
 import { prepareVoiceAssets } from '../tts'
+import { installOgaiEngines } from './harness/fake-ogai-engines'
+import { installFakeVoiceEngines } from './harness/fake-voice-engines'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -250,36 +252,27 @@ describe('models left in their previous folder', () => {
   })
 
   it('prepares a complete indexed voice cache from a scan folder while storage is offline', async () => {
-    const voice = speechCapabilities.voices.find(
-      (entry) => !['en-us', 'en-gb'].includes(entry.language)
-    )!
-    expect(voice).toBeDefined()
     const index: Record<string, { url: string; bytes: number }> = {}
-    for (const [kind, url] of Object.entries(voice.assets)) {
-      if (typeof url !== 'string') continue
+    for (const { part: kind, url } of executorchVoiceFiles('df_anna')) {
       const name = `${kind}-${createHash('sha256').update(url).digest('hex').slice(0, 12)}-${path.basename(new URL(url).pathname)}`
       asset(oldRoot, `.cache/executorch-speech/${name}`, 'voice fixture')
       index[name] = { url, bytes: Buffer.byteLength('voice fixture') }
     }
     const contents = JSON.stringify(index)
     asset(oldRoot, '.cache/executorch-speech/index.json', contents)
-    // The build's own voice runtime: a stand-in this OS can run, so the test does not lean on
-    // whichever build sits in a sibling checkout.
     const resources = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-voice-runtime-'))
-    fs.mkdirSync(path.join(resources, 'bin'))
-    fs.writeFileSync(path.join(resources, 'bin', 'executorch-speech'), '#!/bin/sh\nexit 0\n', {
-      mode: 0o755
-    })
+    installOgaiEngines(path.join(resources, 'ogai-e'), path.join(resources, 'bin'))
+    installFakeVoiceEngines(path.join(resources, 'bin'))
     configureRuntime({ resourceDirs: [resources] })
     fs.rmdirSync(newRoot)
-    await expect(prepareVoiceAssets(voice.id)).resolves.toBeUndefined()
+    await expect(prepareVoiceAssets('df_anna')).resolves.toBeUndefined()
     expect(fs.existsSync(newRoot)).toBe(false)
     expect(fs.readFileSync(path.join(oldRoot, '.cache/executorch-speech/index.json'), 'utf8')).toBe(
       contents
     )
     const file = Object.keys(index)[0]!
     fs.unlinkSync(path.join(oldRoot, '.cache/executorch-speech', file))
-    await expect(prepareVoiceAssets(voice.id)).rejects.toThrow(
+    await expect(prepareVoiceAssets('df_anna')).rejects.toThrow(
       'Connect the drive or choose another folder.'
     )
     expect(fs.existsSync(newRoot)).toBe(false)

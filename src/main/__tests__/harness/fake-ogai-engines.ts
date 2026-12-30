@@ -13,7 +13,7 @@ const { spawn } = require('node:child_process')
 const args = process.argv.slice(2)
 const port = Number(args[args.indexOf('--port') + 1])
 const config = JSON.parse(fs.readFileSync(path.join(args.at(-1), 'config.json'), 'utf8'))
-const { llamacpp, onnxruntime, whispercpp, sdcpp } = config
+const { llamacpp, onnxruntime, executorch, whispercpp, sdcpp } = config
 const chips = ['cuda', 'metal', 'vulkan', 'cpu'].filter((chip) => llamacpp[chip + '_bin'])
 const models = new Map()
 const loaded = new Map()
@@ -32,17 +32,18 @@ const free = (id) => new Promise((resolve) => {
   one.child.once('exit', resolve)
   one.child.kill('SIGTERM')
 })
-// Search models: the engine service starts their own program, once, when one is first asked for.
+// Search models and voices: the engine service starts their own program, once, when one is first asked for.
 const startSearch = async (id) => {
   const at = await freePort()
   const { recipe, checkpoints } = models.get(id)
-  const child = spawn(onnxruntime.cpu_bin, ['--model-path', checkpoints.main, '--port', String(at)], { stdio: ['ignore', 'inherit', 'inherit'] })
+  const program = (recipe === 'executorch' ? executorch : onnxruntime).cpu_bin
+  const child = spawn(program, ['--model-path', checkpoints.main, '--port', String(at)], { stdio: ['ignore', 'inherit', 'inherit'] })
   const url = 'http://127.0.0.1:' + at
   while (!(await fetch(url + '/health').then((reply) => reply.ok, () => false))) {
-    if (child.exitCode !== null) throw new Error('ort-server failed to start')
+    if (child.exitCode !== null) throw new Error(path.basename(program) + ' failed to start')
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
-  loaded.set(id, { model_name: id, recipe, backend_url: url, recipe_options: { onnxruntime_backend: 'cpu' }, child })
+  loaded.set(id, { model_name: id, recipe, backend_url: url, recipe_options: { [recipe + '_backend']: 'cpu' }, child })
 }
 const starting = new Map()
 const search = (route) => async (body) => {
@@ -53,6 +54,7 @@ const search = (route) => async (body) => {
     await starting.get(id)
   }
   const reply = await fetch(loaded.get(id).backend_url + route, { method: 'POST', body: JSON.stringify(body) })
+  if (reply.headers.get('content-type') === 'audio/wav') return [200, Buffer.from(await reply.arrayBuffer())]
   return [reply.status, await reply.json()]
 }
 // Whisper: its own program for each model, started when the model is first asked for.
@@ -98,11 +100,15 @@ const routes = {
   'GET /internal/config': () => config,
   'POST /api/v1/embeddings': search('/embeddings'),
   'POST /api/v1/rerank': search('/rerank'),
+  'POST /api/v1/audio/speech': search('/audio/speech'),
   'GET /api/v1/health': () => ({ status: 'ok', all_models_loaded: [...loaded.values()].map(({ child, ...row }) => ({ ...row, pid: child.pid })) }),
   'GET /api/v1/models': () => ({ data: [...models.values()] }),
-  'GET /api/v1/system-info': () => ({ recipes: { llamacpp: { default_backend: chips[0], backends: Object.fromEntries(chips.map((chip) => [chip, { state: 'installed', devices: [chip] }])) }, ...(listeners.length ? { whispercpp: { default_backend: listeners[0], backends: Object.fromEntries(listeners.map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } : {}), ...(painters.length ? { 'sd-cpp': { default_backend: painters[0], backends: Object.fromEntries(painters.map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } : {}), ...(onnxruntime ? { onnxruntime: { default_backend: 'cpu', backends: { cpu: { state: 'installed', devices: ['cpu'] } } } } : {}) } }),
+  'GET /api/v1/system-info': () => ({ recipes: { llamacpp: { default_backend: chips[0], backends: Object.fromEntries(chips.map((chip) => [chip, { state: 'installed', devices: [chip] }])) }, ...(listeners.length ? { whispercpp: { default_backend: listeners[0], backends: Object.fromEntries(listeners.map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } : {}), ...(painters.length ? { 'sd-cpp': { default_backend: painters[0], backends: Object.fromEntries(painters.map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } : {}), ...(onnxruntime ? { onnxruntime: { default_backend: 'cpu', backends: { cpu: { state: 'installed', devices: ['cpu'] } } } } : {}), ...(executorch ? { executorch: { default_backend: 'cpu', backends: { cpu: { state: 'installed', devices: ['cpu'] } } } } : {}) } }),
   'POST /api/v1/pull': ({ model_name, checkpoint, checkpoints = { main: checkpoint }, recipe, labels = [] }) => {
     const id = bare(model_name)
+    // As the real one: it takes no voice or listener on these engines.
+    const strange = labels.find((label) => ({ onnxruntime: ['tts', 'transcription'], llamacpp: ['transcription'] })[recipe]?.includes(label))
+    if (strange) return [400, { error: "recipe '" + recipe + "' cannot serve '" + strange + "'" }]
     const known = models.get(id)
     if (known && JSON.stringify(known.checkpoints) !== JSON.stringify(checkpoints)) return [500, { error: 'already registered with different model metadata' }]
     models.set(id, { id, recipe, labels: ['custom', ...labels], checkpoints, downloaded: true })
@@ -123,6 +129,7 @@ const routes = {
     if (options.save_options) models.get(id).recipe_options = { ...options, ctx_size, llamacpp_args }
     await free(id)
     if (recipe === 'sd-cpp') return startPainter(id, options)
+    if (recipe === 'onnxruntime' || recipe === 'executorch') return startSearch(id).then(() => ({ status: 'success' }))
     if (recipe === 'whispercpp') return startWhisper(id).then(() => ({ status: 'success' }))
     const at = await freePort()
     const flags = [
@@ -182,6 +189,7 @@ const server = http.createServer((req, res) => {
     res.on('close', () => { if (!res.writableEnded) gone.abort() })
     const answer = (await leaving.run(gone.signal, async () => routes[req.method + ' ' + pathname]?.(sent, raw, type)).catch((error) => [500, { error: { message: String(error) } }])) ?? [404, { error: 'not found' }]
     const [status, body] = Array.isArray(answer) ? answer : [200, answer]
+    if (Buffer.isBuffer(body)) return res.writeHead(status, { 'content-type': 'audio/wav' }).end(body)
     res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
   })
 })

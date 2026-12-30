@@ -2,7 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
-import { speechCapabilities } from '@offgrid/executorch-speech'
+import { KOKORO_VOICE_CATALOG } from '@offgrid/speech'
+import { executorchFiles } from './executorch-voice-folders'
 import {
   addModelScanFolder,
   removeModelScanFolder,
@@ -75,11 +76,9 @@ export function ownedStorageFiles(source: string, catalog: OwnedModelFile[]): Ow
   for (const name of metadata) files.set(name, { name })
   addRegisteredFiles(source, files)
   // ExecuTorch writes URL-derived assets plus resumable .download files.
-  for (const voice of speechCapabilities.voices) {
-    for (const [asset, url] of Object.entries(voice.assets)) {
-      if (typeof url !== 'string') continue
-      const id = createHash('sha256').update(url).digest('hex').slice(0, 12)
-      const name = `.cache/executorch-speech/${asset}-${id}-${path.basename(new URL(url).pathname)}`
+  for (const { id } of KOKORO_VOICE_CATALOG) {
+    for (const file of executorchFiles(id)) {
+      const name = `.cache/executorch-speech/${file.name}`
       files.set(name, { name })
       files.set(`${name}.download`, { name: `${name}.download` })
     }

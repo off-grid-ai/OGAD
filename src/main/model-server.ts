@@ -46,6 +46,7 @@ import { getActiveTranscription } from './transcription/select'
 import { NoTranscriptionModelError } from './transcription/types'
 import { transcriptionRequestOptions } from './model-server/transcription-request'
 import * as tts from './tts'
+import { kokoroCoreInput } from './tts-espeak'
 import {
   generateImage,
   imageGenStatus,
@@ -164,7 +165,6 @@ import { TeamKeepAwake, type PowerBlocker } from './model-server/keep-awake'
 import {
   chatLimiter,
   embedCoalesced,
-  teamConcurrency,
   teamLimiter,
   teamMode,
   teamRuntimeStatus
@@ -1610,7 +1610,7 @@ async function engineRunDeps(): Promise<EngineRunDeps> {
           await import('./model-server/mlx-twins')
         ).mlxChoiceFor(lemonadeHost, () => engineApi.mlxLm())
       : {}),
-    speechInput: tts.kokoroCoreInput,
+    speechInput: kokoroCoreInput,
     prepareChat: async (chat, model) => {
       await prepareChatBody(chat, () => modelThinkingDialect(model))
       applyLocalChatThinking(chat, await modelThinkingDialect(model))
@@ -2696,11 +2696,11 @@ async function handleSpeech(
   const voice = typeof payload.voice === 'string' ? payload.voice : undefined
   const fmt = String(payload.response_format ?? '').toLowerCase()
   const run = async (signal?: AbortSignal): Promise<unknown> => {
-    // Team mode: several voices at once, one Kokoro worker each (the speech limiter bounds them);
-    // the client leaving (signal) stops before the next sentence.
+    // Team mode: several voices at once (the speech limiter bounds them); the client leaving
+    // (signal) stops the voice.
     const { dataUrl } = teamMode()
       ? await tts.synthesize(input, voice, undefined, {
-          parallel: { workers: teamConcurrency().speech },
+          parallel: true,
           signal,
           answerWhileDownloading: true
         })
@@ -2764,7 +2764,7 @@ async function streamTeamSpeech(
   try {
     const { dataUrl } = await onTeamTurn('speech', res, false, () =>
       tts.synthesize(input, voice, undefined, {
-        parallel: { workers: teamConcurrency().speech },
+        parallel: true,
         onPass: (pass) => send(pass.dataUrl),
         signal: gone.signal
       })

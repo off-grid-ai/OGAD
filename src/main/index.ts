@@ -873,7 +873,7 @@ app.whenReady().then(async () => {
           healthCheck: () => llm.healthCheck(),
           restart: () => llm.restartSameModel()
         })
-        const [{ embeddings }, { ttsOnnxRuntime }, { grounderRuntime }, { decisionRuntime }] =
+        const [{ embeddings }, { ttsRuntime }, { grounderRuntime }, { decisionRuntime }] =
           await Promise.all([
             import('./embeddings'),
             import('./tts'),
@@ -893,9 +893,15 @@ app.whenReady().then(async () => {
         }
         // A helper that died while asleep restarts on its next request; restart a running one
         // so it does not hold a lost GPU context.
+        const voice = {
+          get isRunning(): boolean {
+            return (ttsRuntime.footprintMB?.() ?? 0) > 0
+          },
+          restart: async () => ttsRuntime.evict()
+        }
         for (const [id, helper] of [
           ['search', embeddings],
-          ['voice', ttsOnnxRuntime]
+          ['voice', voice]
         ] as const) {
           registerResumeHealthTarget({
             id,
@@ -910,7 +916,7 @@ app.whenReady().then(async () => {
           .then(async ({ probeOnnxCuda }) => {
             if (!(await probeOnnxCuda())) return
             ;(await import('./backend-facts')).invalidateBackendFacts()
-            await Promise.all([embeddings.restart(), ttsOnnxRuntime.restart()])
+            await Promise.all([embeddings.restart(), ttsRuntime.evict()])
           })
           .catch((error: unknown) => console.warn('[ONNX] CUDA check failed to run', error))
         // The check at launch waits for the search model; once an embedding has run, the model is on

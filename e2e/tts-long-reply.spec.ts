@@ -2,9 +2,9 @@
  * Speak reads a long reply to the end, and starts before the whole reply is made.
  *
  * The speech engine reads only so much text at once, so a long reply is spoken in passes and the
- * passes are joined into one clip. Only the external Kokoro model is fake: it records each pass's
- * text, takes a moment per pass and returns a clip of known length. The ONNX worker, the WAV join,
- * IPC and the renderer's player are production code.
+ * passes are joined into one clip. Only the program that runs Kokoro is fake: it records each pass's
+ * text, takes a moment per pass and returns a clip of known length. OGAI-E, the WAV join, IPC and the
+ * renderer's player are production code.
  *
  * Asserts: several passes run and together hold every word in order, the first one opens the
  * reply, playback starts before the last pass is ready, and the joined clip is as long as the
@@ -14,12 +14,18 @@ import { test, expect, type ElectronApplication, type Page } from '@playwright/t
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { installFakeLlamaEngine } from '../src/main/__tests__/harness/fake-llama-engine'
+import {
+  installFakeVoiceEngines,
+  writeKokoro,
+  type FakeVoiceEngine
+} from '../src/main/__tests__/harness/fake-voice-engines'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
 import { closeAndWait, mainWindow } from './helpers/windows'
 
 const CONVERSATION = 'tts-long-reply'
-const PASS_SECONDS = 2
+const LETTER_SECONDS = 0.01
 const PASS_DELAY_MS = 900
 /** About 1,500 characters: twelve sentences, each with its own marker word. */
 const SENTENCES = Array.from(
@@ -29,25 +35,12 @@ const SENTENCES = Array.from(
 )
 const REPLY = SENTENCES.join(' ')
 
-interface PassEntry {
-  text: string
-  seconds: number
-  readyAt: number
-}
-
 let app: ElectronApplication | null = null
 let page: Page
 let root: string
-let passLog: string
+let voice: FakeVoiceEngine
 
-const passes = (): PassEntry[] =>
-  fs.existsSync(passLog)
-    ? fs
-        .readFileSync(passLog, 'utf8')
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => JSON.parse(line) as PassEntry)
-    : []
+const passes = (): string[] => voice.requests().map(({ input }) => input ?? '')
 
 /** Words only, so pass boundaries and spacing do not matter. */
 const words = (text: string): string[] => text.toLowerCase().match(/[a-z0-9]+/g) ?? []
@@ -59,16 +52,17 @@ test.describe('Speak a long reply', () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-tts-long-'))
     const profile = path.join(root, 'profile')
     fs.mkdirSync(path.join(profile, 'models'), { recursive: true })
-    passLog = path.join(root, 'passes.jsonl')
+    const bin = path.join(root, 'bin')
+    installFakeLlamaEngine(bin)
+    voice = installFakeVoiceEngines(bin).onnx
+    voice.pace(LETTER_SECONDS * 24_000)
+    voice.takes(PASS_DELAY_MS)
+    writeKokoro(path.join(profile, 'models'))
     app = await launchOffGrid({
-      appEntry: 'e2e/fixtures/tts-kokoro-boundary.cjs',
       env: {
         ...process.env,
         OFFGRID_USER_DATA: profile,
-        OFFGRID_TTS_CAPTURE: path.join(root, 'spoken.txt'),
-        OFFGRID_TTS_PASS_LOG: passLog,
-        OFFGRID_TTS_PASS_SECONDS: String(PASS_SECONDS),
-        OFFGRID_TTS_PASS_DELAY_MS: String(PASS_DELAY_MS),
+        OFFGRID_BIN_DIR: bin,
         OFFGRID_PRO: '1',
         NODE_ENV: 'production'
       }
@@ -119,36 +113,26 @@ test.describe('Speak a long reply', () => {
         }
       )
       .toBeGreaterThan(0)
-    const firstPlayAt = await page.evaluate(
-      () => (window as unknown as { __plays: { at: number }[] }).__plays[0]!.at
-    )
+    const madeByThen = passes().length
     await page.getByRole('button', { name: 'Message actions', exact: true }).click()
     await expect(page.getByRole('menuitem', { name: 'Stop', exact: true })).toBeVisible()
     await page.keyboard.press('Escape')
 
     // Every pass is made, in order, and together they hold every word of the reply.
     await expect
-      .poll(
-        () =>
-          words(
-            passes()
-              .map((pass) => pass.text)
-              .join(' ')
-          ).length,
-        { timeout: 60_000 }
-      )
+      .poll(() => words(passes().join(' ')).length, { timeout: 60_000 })
       .toBe(words(REPLY).length)
     const made = passes()
     expect(made.length).toBeGreaterThanOrEqual(3)
     // The first pass is short (at most the first sentence) and opens the reply, so the voice starts soon.
-    const opening = words(made[0]!.text)
+    const opening = words(made[0]!)
     expect(opening.length).toBeLessThanOrEqual(words(SENTENCES[0]!).length)
     expect(words(REPLY).slice(0, opening.length)).toEqual(opening)
-    expect(words(made.map((pass) => pass.text).join(' '))).toEqual(words(REPLY))
-    expect(firstPlayAt).toBeLessThan(made[made.length - 1]!.readyAt)
+    expect(words(made.join(' '))).toEqual(words(REPLY))
+    expect(madeByThen).toBeLessThan(made.length)
 
     // Playback moves onto the joined clip, which is as long as all the passes together.
-    const expected = made.length * PASS_SECONDS
+    const expected = made.join('').length * LETTER_SECONDS
     await expect
       .poll(
         () =>

@@ -12,7 +12,7 @@ const offeredVoices = new Set<string>()
 export function setupTtsIpc(): void {
   const progressSender = (event: Electron.IpcMainInvokeEvent) => {
     let sample: ProgressRateSample | undefined
-    return (progress: import('@offgrid/executorch-speech').DownloadProgress): void => {
+    return (progress: import('./voices/voice-files').VoiceDownload): void => {
       if (event.sender.isDestroyed()) return
       const measured = sampleProgressRate(sample, {
         currentBytes: progress.downloadedBytes,

@@ -3,7 +3,15 @@
 // every Piper voice on eSpeak NG phonemes of its language; kokoro-js ships an English-only eSpeak, so
 // this loads the full eSpeak NG (WebAssembly, every OS, offline).
 
-import { joinPhonemeSegments, kokoroPhonemes, phonemeSegments, piperPhonemes } from './tts-logic'
+import { KOKORO_VOICE_CATALOG } from '@offgrid/speech'
+import {
+  joinPhonemeSegments,
+  kokoroEspeakVoice,
+  kokoroPhonemes,
+  onnxSpeaksLanguage,
+  phonemeSegments,
+  piperPhonemes
+} from './tts-logic'
 
 interface EspeakWorker {
   set_voice(name: string): number
@@ -56,4 +64,17 @@ export function espeakKokoroPhonemes(text: string, espeakVoice: string): Promise
 /** Piper phonemes for `text` in the eSpeak NG voice its config names ('de', 'nb', ...). */
 export function espeakPiperPhonemes(text: string, espeakVoice: string): Promise<string> {
   return espeakPhonemes(text, espeakVoice, piperPhonemes)
+}
+
+/** Text as Kokoro on our own core reads it: English as written, another language as phonemes. */
+export async function kokoroCoreInput(
+  text: string,
+  voice: string
+): Promise<{ input: string; raw_prompt?: true }> {
+  const language = KOKORO_VOICE_CATALOG.find(({ id }) => id === voice)?.language
+  if (!language || !onnxSpeaksLanguage(language))
+    throw new Error(`The voice ${voice} is not available on this engine yet.`)
+  const espeakVoice = kokoroEspeakVoice(language)
+  if (!espeakVoice) return { input: text }
+  return { input: await espeakKokoroPhonemes(text, espeakVoice), raw_prompt: true }
 }

@@ -40,13 +40,13 @@ export function probeOwed(): boolean {
 /** Run the CUDA check, and when CUDA passes, move voice and search onto it. */
 export async function probeOnnxCudaAndRestart(): Promise<boolean> {
   if (!(await probeOnnxCuda())) return false
-  const [{ invalidateBackendFacts }, { embeddings }, { ttsOnnxRuntime }] = await Promise.all([
+  const [{ invalidateBackendFacts }, { embeddings }, { ttsRuntime }] = await Promise.all([
     import('../backend-facts'),
     import('../embeddings'),
     import('../tts')
   ])
   invalidateBackendFacts()
-  await Promise.all([embeddings.restart(), ttsOnnxRuntime.restart()])
+  await Promise.all([embeddings.restart(), ttsRuntime.evict()])
   return true
 }
 

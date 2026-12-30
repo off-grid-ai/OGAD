@@ -1,18 +1,24 @@
 /**
  * RELEASE_TEST_CHECKLIST #105 - the rendered Speak action reaches the production
  * TTS path, strips markdown for speech, returns playable local WAV audio, and can
- * be stopped. Only the external Kokoro native model is replaced.
+ * be stopped. Only the program that runs Kokoro is replaced.
  */
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { installFakeLlamaEngine } from '../src/main/__tests__/harness/fake-llama-engine'
+import {
+  installFakeVoiceEngines,
+  writeKokoro,
+  type FakeVoiceEngine
+} from '../src/main/__tests__/harness/fake-voice-engines'
 
 let app: ElectronApplication
 let page: Page
 let userDataDir: string
-let spokenTextPath: string
+let voice: FakeVoiceEngine | undefined
 
 async function finishOnboarding(): Promise<void> {
   for (let step = 0; step < 8; step += 1) {
@@ -31,18 +37,22 @@ test.beforeAll(async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-tts-speak-'))
   userDataDir = path.join(root, 'profile')
   fs.mkdirSync(path.join(userDataDir, 'models'), { recursive: true })
-  spokenTextPath = path.join(root, 'spoken.txt')
+  if (!targetIsPackaged()) {
+    const bin = path.join(root, 'bin')
+    installFakeLlamaEngine(bin)
+    voice = installFakeVoiceEngines(bin).onnx
+    writeKokoro(path.join(userDataDir, 'models'))
+    process.env.OFFGRID_BIN_DIR = bin
+  }
 
   const env: Record<string, string> = {
     ...process.env,
     OFFGRID_USER_DATA: userDataDir,
-    OFFGRID_TTS_CAPTURE: spokenTextPath,
     OFFGRID_PRO: '1',
     NODE_ENV: 'production'
   }
   delete env.ELECTRON_RUN_AS_NODE
-  // b7918e7ea moved English speech to the ONNX worker. Its native model is the only fake.
-  app = await launchOffGrid({ env, appEntry: 'e2e/fixtures/tts-kokoro-boundary.cjs' })
+  app = await launchOffGrid({ env })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   await finishOnboarding()
@@ -78,17 +88,17 @@ test('Speak sends clean text through production TTS and plays local WAV audio (#
   await page.getByRole('button', { name: 'Message actions', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Speak', exact: true }).click()
   await page.getByRole('button', { name: 'Message actions', exact: true }).click()
-  // Generous for the PACKAGED build: first synthesis spawns the TTS worker from inside the
+  // Generous for the PACKAGED build: first synthesis starts the engine from inside the
   // signed bundle, which is slower to start than the dev path (the same cold-start effect that
   // makes the packaged gateway need ~25s in smoke.spec.ts).
   await expect(page.getByRole('menuitem', { name: 'Stop', exact: true })).toBeVisible({
     timeout: 45_000
   })
-  // Source runs record text at the native model boundary. Packaged runs use their bundled model.
-  if (!targetIsPackaged()) {
-    await expect.poll(() => fs.existsSync(spokenTextPath)).toBe(true)
-    expect(fs.readFileSync(spokenTextPath, 'utf8')).toBe('A local reply with code')
-  }
+  // Source runs record the words at the engine. Packaged runs use their bundled one.
+  if (voice)
+    await expect
+      .poll(() => voice?.requests().map(({ input }) => input))
+      .toEqual(['A LOCAL REPLY WITH CODE'])
 
   await page.getByRole('menuitem', { name: 'Stop', exact: true }).click()
   await page.getByRole('button', { name: 'Message actions', exact: true }).click()

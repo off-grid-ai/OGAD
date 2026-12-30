@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { installFakeVoiceEngines, KOKORO_FILES, KOKORO_PACKAGE } from './harness/fake-voice-engines'
 import { installFakePainter, PICTURE_PNG_BASE64 as PNG_BASE64 } from './harness/fake-picture'
 import { installFakeWhisper, spokenWav } from './harness/fake-whisper-engine'
 
@@ -112,20 +113,7 @@ function installRuntimeBoundaries(): void {
   )
   installFakeWhisper(binDir, 'fresh setup transcription ready', resourceDir)
   installFakePainter(binDir, { resources: resourceDir })
-  executable(
-    path.join(resourceDir, 'bin', 'executorch-speech'),
-    [
-      '#!/usr/bin/env node',
-      "const fs = require('node:fs')",
-      'const args = process.argv.slice(2)',
-      "const output = args[args.indexOf('--output') + 1]",
-      "process.stdin.setEncoding('utf8')",
-      "process.stdin.on('data', () => {})",
-      "process.stdin.on('end', () => {",
-      "  fs.writeFileSync(output, Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(60, 1)]))",
-      '})'
-    ].join('\n')
-  )
+  installFakeVoiceEngines(binDir, { executorch: false })
 }
 
 function fixtureBytes(fileName: string, seed: number): Buffer {
@@ -159,6 +147,11 @@ function installDownloadBoundary(models: JourneyModel[]): void {
       delivery.set(file.url, fixtureBytes(file.name, modelIndex * 10 + fileIndex + 1))
     })
   })
+  // What the voice needs beside the weights the catalog names, fetched when it first speaks.
+  for (const [name, text] of Object.entries(KOKORO_FILES)) {
+    const url = `https://huggingface.co/${KOKORO_PACKAGE}/resolve/main/${name}`
+    if (!delivery.has(url)) delivery.set(url, Buffer.from(text))
+  }
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string | URL | Request, init?: RequestInit) => {

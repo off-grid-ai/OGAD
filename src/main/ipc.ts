@@ -258,7 +258,7 @@ export function setupIPC(): void {
     // Voice and search helpers restart onto the pack (Windows tests its ONNX CUDA addon first),
     // and auto-managed settings move onto the CUDA engine.
     void (async () => {
-      const [{ invalidateBackendFacts }, { probeOnnxCuda }, { embeddings }, { ttsOnnxRuntime }] =
+      const [{ invalidateBackendFacts }, { probeOnnxCuda }, { embeddings }, { ttsRuntime }] =
         await Promise.all([
           import('./backend-facts'),
           import('./onnx-host/onnx-cuda-probe'),
@@ -268,7 +268,7 @@ export function setupIPC(): void {
       invalidateBackendFacts()
       await probeOnnxCuda()
       invalidateBackendFacts()
-      await Promise.all([embeddings.restart(), ttsOnnxRuntime.restart()])
+      await Promise.all([embeddings.restart(), ttsRuntime.evict()])
     })().catch((error: unknown) => console.warn('[performance-pack] helper restart failed', error))
     void import('./best-settings')
       .then((m) => {
@@ -755,7 +755,7 @@ export function setupIPC(): void {
       const { decisionRuntime } = await import('./accessibility/decision-runtime')
       if (decisionRuntime.shouldBeRunning()) await decisionRuntime.restart()
     } else if (modality === 'tts') {
-      await (await import('./tts')).ttsOnnxRuntime.restart()
+      await (await import('./tts')).ttsRuntime.evict()
     } else if (modality === 'embeddings') {
       await (await import('./embeddings')).embeddings.restart()
     }
@@ -770,7 +770,7 @@ export function setupIPC(): void {
       // Chat, image and the task engines take the new backend at their next load (the UI says
       // so); voice and search helpers restart between requests onto it.
       if (modality === 'embeddings') void (await import('./embeddings')).embeddings.restart()
-      if (modality === 'tts') void (await import('./tts')).ttsOnnxRuntime.restart()
+      if (modality === 'tts') void (await import('./tts')).ttsRuntime.evict()
       return next
     }
   )

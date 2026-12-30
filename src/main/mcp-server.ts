@@ -35,7 +35,7 @@ import {
 import { runComputerTask } from './computer-task'
 import { mayRunRemoteTask } from './remote-task-permission'
 import { getTaskExecutionDevice } from './tasks/task-history'
-import { embedCoalesced, teamConcurrency, teamMode, withTurn } from './model-server/team-runtimes'
+import { embedCoalesced, teamMode, withTurn } from './model-server/team-runtimes'
 
 /** Team gateway mode: MCP tools take the same per-runtime turns as the HTTP routes. Single mode
  *  runs `work` exactly as before. */
@@ -271,9 +271,7 @@ export function buildMcpServer(
     async ({ text, voice }) => {
       const { dataUrl } = await onTurn('speech', (team) =>
         team
-          ? tts.synthesize(text, voice, undefined, {
-              parallel: { workers: teamConcurrency().speech }
-            })
+          ? tts.synthesize(text, voice, undefined, { parallel: true })
           : tts.synthesize(text, voice)
       )
       const b64 = dataUrl.slice(dataUrl.indexOf(',') + 1)

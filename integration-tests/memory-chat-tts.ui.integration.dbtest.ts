@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Release checklist #105 through the real rendered assistant action, TTS IPC handler,
- * persisted voice setting, synthesis service, subprocess protocol, and WAV validation.
- * The fake subprocess replaces only the heavyweight Kokoro/ONNX worker; Audio replaces
- * Chromium's media boundary. All Off Grid AI code between those boundaries stays production.
+ * persisted voice setting, synthesis service and OGAI-E's server. Only the engine programs under
+ * it are fake (Whisper, and the one that runs Kokoro); Audio replaces Chromium's media boundary. All Off Grid AI code between those boundaries stays production.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
@@ -23,6 +22,12 @@ import {
   startFakeLlamaServer,
   type FakeLlamaServer
 } from '../src/main/__tests__/harness/fake-llama-server'
+import {
+  installFakeVoiceEngines,
+  writeKokoro,
+  type FakeVoiceEngine
+} from '../src/main/__tests__/harness/fake-voice-engines'
+import { installFakeWhisper, spokenWav } from '../src/main/__tests__/harness/fake-whisper-engine'
 
 type IpcEvent = {
   sender: EventEmitter & {
@@ -43,22 +48,13 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-memory-chat-tts-'))
 const dataDir = path.join(root, 'data')
 const resourceDir = path.join(root, 'resources')
 const binDir = path.join(root, 'bin')
-const failureMarker = path.join(root, 'fail-next-synthesis')
-const inputRecord = path.join(root, 'worker-input.txt')
-const voiceRecord = path.join(root, 'worker-voice.txt')
 const originalDataDir = process.env.OFFGRID_DATA_DIR
 const originalResourceDir = process.env.OFFGRID_RESOURCE_DIR
 const originalBinDir = process.env.OFFGRID_BIN_DIR
-const originalFailureMarker = process.env.OFFGRID_TTS_TEST_FAILURE_MARKER
-const originalInputRecord = process.env.OFFGRID_TTS_TEST_INPUT_RECORD
-const originalVoiceRecord = process.env.OFFGRID_TTS_TEST_VOICE_RECORD
 
 process.env.OFFGRID_DATA_DIR = dataDir
 process.env.OFFGRID_RESOURCE_DIR = resourceDir
 process.env.OFFGRID_BIN_DIR = binDir
-process.env.OFFGRID_TTS_TEST_FAILURE_MARKER = failureMarker
-process.env.OFFGRID_TTS_TEST_INPUT_RECORD = inputRecord
-process.env.OFFGRID_TTS_TEST_VOICE_RECORD = voiceRecord
 
 vi.mock('electron', () => ({
   app: {
@@ -101,6 +97,7 @@ interface AudioBoundary {
 const audios: AudioBoundary[] = []
 const pendingSpeech = new Set<Promise<unknown>>()
 let fakeLlama: FakeLlamaServer
+let voice: FakeVoiceEngine
 
 class RecorderBoundary {
   static instances: RecorderBoundary[] = []
@@ -127,12 +124,6 @@ class RecorderBoundary {
 
 function executable(relativePath: string, source: string): void {
   const target = path.join(binDir, relativePath)
-  fs.mkdirSync(path.dirname(target), { recursive: true })
-  fs.writeFileSync(target, source, { mode: 0o755 })
-}
-
-function resourceExecutable(relativePath: string, source: string): void {
-  const target = path.join(resourceDir, 'bin', relativePath)
   fs.mkdirSync(path.dirname(target), { recursive: true })
   fs.writeFileSync(target, source, { mode: 0o755 })
 }
@@ -192,31 +183,13 @@ beforeAll(async () => {
   fs.mkdirSync(resourceDir, { recursive: true })
   fs.mkdirSync(path.join(dataDir, 'models'), { recursive: true })
   fs.writeFileSync(path.join(dataDir, 'models', 'ggml-base.bin'), 'synthetic whisper model')
-  executable('ffmpeg', ['#!/bin/sh', 'for last; do :; done', 'printf RIFF > "$last"'].join('\n'))
-  executable('whisper/whisper-cli', '#!/bin/sh\nprintf "Schedule the stable release review\\n"')
-  resourceExecutable(
-    'executorch-speech',
-    [
-      '#!/usr/bin/env node',
-      "const fs = require('node:fs')",
-      'const args = process.argv.slice(2)',
-      'const value = flag => args[args.indexOf(flag) + 1]',
-      "let input = ''",
-      "process.stdin.setEncoding('utf8')",
-      "process.stdin.on('data', chunk => { input += chunk })",
-      "process.stdin.on('end', () => {",
-      "  if (fs.existsSync(process.env.OFFGRID_TTS_TEST_FAILURE_MARKER || '')) {",
-      '    fs.rmSync(process.env.OFFGRID_TTS_TEST_FAILURE_MARKER, { force: true })',
-      "    process.stderr.write('local speech model is unavailable')",
-      '    process.exitCode = 23',
-      '    return',
-      '  }',
-      '  fs.writeFileSync(process.env.OFFGRID_TTS_TEST_INPUT_RECORD, input)',
-      "  fs.writeFileSync(process.env.OFFGRID_TTS_TEST_VOICE_RECORD, value('--voice') || '')",
-      "  fs.writeFileSync(value('--output'), Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(60, 1)]))",
-      '})'
-    ].join('\n')
-  )
+  // ffmpeg turns the recording into one with speech in it.
+  fs.mkdirSync(binDir, { recursive: true })
+  fs.writeFileSync(path.join(binDir, 'speech.wav'), spokenWav())
+  executable('ffmpeg', '#!/bin/sh\nfor last; do :; done\ncp "$(dirname "$0")/speech.wav" "$last"')
+  installFakeWhisper(binDir, 'Schedule the stable release review', resourceDir)
+  voice = installFakeVoiceEngines(binDir, { executorch: false }).onnx
+  writeKokoro(path.join(dataDir, 'models'))
   setupIPC()
   saveSetting('ttsVoice', 'af_bella')
   fakeLlama = await startFakeLlamaServer()
@@ -236,7 +209,8 @@ beforeEach(() => {
   saveSetting('toolsEnabled', false)
   audios.length = 0
   RecorderBoundary.instances = []
-  fs.rmSync(failureMarker, { force: true })
+  voice.fail(null)
+  voice.clear()
   ;(Element.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView = () => {}
   globalThis.requestAnimationFrame = (callback: FrameRequestCallback): number => {
     callback(0)
@@ -267,14 +241,12 @@ afterEach(async () => {
 afterAll(async () => {
   const { llm } = await import('../src/main/llm')
   llm.stop()
+  await (await import('../src/main/ogai')).stopOgai()
   await fakeLlama.close()
   getDB().close()
   setEnv('OFFGRID_DATA_DIR', originalDataDir)
   setEnv('OFFGRID_RESOURCE_DIR', originalResourceDir)
   setEnv('OFFGRID_BIN_DIR', originalBinDir)
-  setEnv('OFFGRID_TTS_TEST_FAILURE_MARKER', originalFailureMarker)
-  setEnv('OFFGRID_TTS_TEST_INPUT_RECORD', originalInputRecord)
-  setEnv('OFFGRID_TTS_TEST_VOICE_RECORD', originalVoiceRecord)
   runtimeEnv.configureRuntime({ dataDir: undefined, binRoots: undefined, resourceDirs: undefined })
   fs.rmSync(root, { recursive: true, force: true })
 })
@@ -324,12 +296,14 @@ describe('assistant reply speech integration (#105)', () => {
     const [metadata, encoded] = audios[0]!.src.split(',')
     expect(metadata).toBe('data:audio/wav;base64')
     expect(Buffer.from(encoded!, 'base64').subarray(0, 4).toString('ascii')).toBe('RIFF')
-    expect(fs.readFileSync(inputRecord, 'utf8')).toBe('Conversation B baseline')
-    expect(path.basename(fs.readFileSync(voiceRecord, 'utf8'))).toContain('af_heart.bin')
+    // In the voice the person chose.
+    expect(voice.requests()).toMatchObject([
+      { input: 'CONVERSATION B BASELINE', voice: 'af_bella' }
+    ])
   }, 40_000)
 
   it('surfaces a real synthesis failure as an actionable rendered error', async () => {
-    fs.writeFileSync(failureMarker, 'fail')
+    voice.fail('local speech model is unavailable')
     const boundary = new ChatBoundary()
     installRealSpeechBridge(boundary)
     const user = userEvent.setup()
@@ -345,7 +319,7 @@ describe('assistant reply speech integration (#105)', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Speak' }))
 
     expect((await screen.findByRole('alert')).textContent).toMatch(
-      /speech runtime exited with code 23\s+local speech model is unavailable/i
+      /local speech model is unavailable/i
     )
     expect(audios).toHaveLength(0)
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Message actions' }), {
@@ -358,7 +332,7 @@ describe('assistant reply speech integration (#105)', () => {
   it('records, transcribes, chats, speaks, stops, recovers, and reopens one voice turn', async () => {
     const conversationId = 'voice-conversation-lifecycle'
     database.createRagConversation(conversationId, 'Voice lifecycle')
-    fs.writeFileSync(failureMarker, 'fail')
+    voice.fail('local speech model is unavailable')
     fakeLlama.reset()
     fakeLlama.enqueue({ content: 'The release review is scheduled locally.', finishReason: 'stop' })
 
@@ -407,7 +381,7 @@ describe('assistant reply speech integration (#105)', () => {
       { timeout: 10_000 }
     )
     expect((await screen.findByRole('alert')).textContent).toMatch(
-      /speech runtime exited with code 23\s+local speech model is unavailable/i
+      /local speech model is unavailable/i
     )
     expect(trackStop).toHaveBeenCalledOnce()
 
@@ -420,6 +394,7 @@ describe('assistant reply speech integration (#105)', () => {
       ])
     })
 
+    voice.fail(null)
     await user.click(screen.getAllByRole('button', { name: 'Play voice note' }).at(-1)!)
     expect(
       await screen.findByRole('button', { name: 'Pause voice note' }, { timeout: 10_000 })

@@ -12,6 +12,11 @@ import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { DOCUMENT_EMBEDDER } from '../embedding-models'
+import {
+  installFakeVoiceEngines,
+  writeKokoro,
+  type FakeVoiceEngine
+} from './harness/fake-voice-engines'
 import { createOfflineFetchBoundary, type OfflineFetchBoundary } from './harness/offline-fetch'
 import {
   BLANK_PNG_BASE64,
@@ -32,9 +37,7 @@ const fixture = (() => {
     llamaLog: path.join(root, 'llama-starts.log'),
     imageLog: path.join(root, 'image-runs.log'),
     blankGpuMarker: path.join(root, 'blank-gpu-image'),
-    fullMarker: path.join(root, 'memory-full'),
-    ttsFailureMarker: path.join(root, 'fail-next-tts'),
-    ttsInputLog: path.join(root, 'tts-inputs.log')
+    fullMarker: path.join(root, 'memory-full')
   }
 })()
 
@@ -59,6 +62,7 @@ const IMAGE_MODEL = 'image-runtime-fixture.safetensors'
 let llm: typeof import('../llm').llm
 let generateImage: typeof import('../imagegen').generateImage
 let synthesize: typeof import('../tts').synthesize
+let voice: FakeVoiceEngine
 let startModelServer: typeof import('../model-server').startModelServer
 let stopModelServer: typeof import('../model-server').stopModelServer
 let gatewayPort: number
@@ -120,33 +124,6 @@ function installFakeImageBoundary(): void {
     draws: `() => (fs.existsSync(${JSON.stringify(fixture.blankGpuMarker)}) ? { picture: '${BLANK_PNG_BASE64}' } : ${full})`
   })
   installFakePainter(fixture.binDir, { ...painter, folder: 'sd-cpu', draws: `() => (${full})` })
-}
-
-function installFakeTtsBoundary(): void {
-  const executable = path.join(fixture.resourceDir, 'bin', 'executorch-speech')
-  fs.mkdirSync(path.dirname(executable), { recursive: true })
-  fs.writeFileSync(
-    executable,
-    `#!/usr/bin/env node
-const fs = require('node:fs')
-const args = process.argv.slice(2)
-const value = flag => args[args.indexOf(flag) + 1]
-let input = ''
-process.stdin.setEncoding('utf8')
-process.stdin.on('data', chunk => { input += chunk })
-process.stdin.on('end', () => {
-  if (fs.existsSync(process.env.OFFGRID_TEST_TTS_FAILURE_MARKER || '')) {
-    fs.rmSync(process.env.OFFGRID_TEST_TTS_FAILURE_MARKER, { force: true })
-    process.stderr.write('synthetic native TTS failure')
-    process.exitCode = 23
-    return
-  }
-  fs.appendFileSync(process.env.OFFGRID_TEST_TTS_INPUT_LOG, input + '\\n')
-  fs.writeFileSync(value('--output'), Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(60, 1)]))
-})
-`,
-    { mode: 0o755 }
-  )
 }
 
 /**
@@ -232,8 +209,6 @@ beforeAll(async () => {
   process.env.OFFGRID_BIN_DIR = fixture.binDir
   process.env.OFFGRID_RESOURCE_DIR = fixture.resourceDir
   process.env.OFFGRID_TEST_LLAMA_LOG = fixture.llamaLog
-  process.env.OFFGRID_TEST_TTS_FAILURE_MARKER = fixture.ttsFailureMarker
-  process.env.OFFGRID_TEST_TTS_INPUT_LOG = fixture.ttsInputLog
 
   const modelsDir = path.join(fixture.dataDir, 'models')
   fs.mkdirSync(modelsDir, { recursive: true })
@@ -245,7 +220,8 @@ beforeAll(async () => {
   )
   installFakeLlamaBoundary()
   installFakeImageBoundary()
-  installFakeTtsBoundary()
+  voice = installFakeVoiceEngines(fixture.binDir, { executorch: false }).onnx
+  writeKokoro(modelsDir)
   offlineNetwork = createOfflineFetchBoundary(hostFetch)
   vi.stubGlobal('fetch', offlineNetwork.fetch)
 
@@ -289,8 +265,6 @@ afterAll(async () => {
   delete process.env.OFFGRID_BIN_DIR
   delete process.env.OFFGRID_RESOURCE_DIR
   delete process.env.OFFGRID_TEST_LLAMA_LOG
-  delete process.env.OFFGRID_TEST_TTS_FAILURE_MARKER
-  delete process.env.OFFGRID_TEST_TTS_INPUT_LOG
   fs.rmSync(fixture.root, { recursive: true, force: true })
 })
 
@@ -549,8 +523,9 @@ describe('multimodal runtime reliability', () => {
 
     await waitFor(() => !llm.isReady(), 'the crashed engine to be marked down')
 
-    fs.writeFileSync(fixture.ttsFailureMarker, 'fail once')
+    voice.fail('synthetic native TTS failure')
     await expect(synthesize(initialAnswer)).rejects.toThrow('synthetic native TTS failure')
+    voice.fail(null)
     const retriedSpeech = await synthesize(initialAnswer)
     expect(retriedSpeech.dataUrl).toMatch(/^data:audio\/wav;base64,/)
     expect(
@@ -581,9 +556,9 @@ describe('multimodal runtime reliability', () => {
     })
     const recoveredSpeech = await synthesize(recovered.choices[0]!.message.content)
     expect(recoveredSpeech.dataUrl).toMatch(/^data:audio\/wav;base64,/)
-    expect(fs.readFileSync(fixture.ttsInputLog, 'utf8').trim().split(/\r?\n/)).toEqual([
-      'chat recovered',
-      'chat recovered'
+    expect(voice.requests().slice(-2)).toMatchObject([
+      { input: 'CHAT RECOVERED' },
+      { input: 'CHAT RECOVERED' }
     ])
   }, 10_000)
 

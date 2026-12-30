@@ -1,4 +1,4 @@
-import { kokoroCoreInput } from '../../tts'
+import { kokoroCoreInput } from '../../tts-espeak'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
