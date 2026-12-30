@@ -294,8 +294,8 @@ const USE_CASES: UseCase[] = [
   },
   {
     id: 'vision',
-    label: 'Vision',
-    blurb: 'Understand images, screenshots, documents.',
+    label: 'Reads photos',
+    blurb: 'Understand photos, screenshots, documents.',
     match: (m) => m.kind === 'vision'
   },
   {
@@ -1143,7 +1143,10 @@ export function ModelsScreen({
             activeIds.has(x.id) ? 0 : installed.includes(x.id) ? 1 : 2
           return (
             rank(a) - rank(b) ||
-            featureRank(a, recommendedImageId) - featureRank(b, recommendedImageId)
+            // Asked for the smallest or the smartest, the list keeps that order.
+            (filterState.sort === 'recommended'
+              ? featureRank(a, recommendedImageId) - featureRank(b, recommendedImageId)
+              : 0)
           )
         }),
     [
@@ -1250,8 +1253,9 @@ export function ModelsScreen({
     (activeKind === 'text' && engineFilter !== 'all') ||
     selectedTags.length > 0 ||
     (activeKind === 'text' && useCase !== 'all')
-  // The picks lead each tab while the person is browsing; a filter means they know what they want.
-  const showPicks = !filtersNarrowing && picks.length > 0
+  // The picks lead each tab while the person is browsing; a filter or an order of their own means they know
+  // what they want.
+  const showPicks = !filtersNarrowing && filterState.sort === 'recommended' && picks.length > 0
 
   // One set of facts per model, said the same on its card, in its panel and in each size option.
   const pickLabelFor = (m: ModelEntry): string | undefined =>
