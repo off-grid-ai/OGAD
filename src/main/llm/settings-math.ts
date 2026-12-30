@@ -300,12 +300,12 @@ export function buildLaunchArgs(i: LaunchArgsInput): string[] {
 /** The same launch inputs as the settings the OGAI-E SDK loads a llama.cpp model with (`ai.load`). What is left out
  *  here OGAI-E decides for this model and computer: its prompt cache, rewind points, threads in a container, picture
  *  detail, and how far an MTP model writes ahead. */
-export function buildLoadSettings(i: LaunchArgsInput): LoadSettings {
+export function buildLoadSettings(i: LaunchArgsInput): LoadSettings & { parallel: number } {
   const plan = llmSlotPlan(slotInput(i))
   const team = (i.gatewayMode ?? 'single') === 'team'
   const kv = team ? plan.kv : { k: i.kvCacheType, v: i.kvCacheType }
   const packed = kv.k !== 'f16' || kv.v !== 'f16'
-  const settings: LoadSettings = {
+  const settings: LoadSettings & { parallel: number } = {
     context: plan.poolCtx,
     parallel: plan.slots,
     // Team mode: one pool, so a long chat can use what the others leave.
