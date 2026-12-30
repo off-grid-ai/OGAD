@@ -25,8 +25,9 @@
 # that reject the tool-call GBNF the app generates from MCP tool schemas.
 # Set OFFGRID_GH_TOKEN (or GITHUB_TOKEN) to avoid the unauthenticated API rate
 # limit (CI sets GITHUB_TOKEN automatically).
-# -EnginesOnly skips the app's node addons (onnxruntime-node): engine and CUDA-pack publishing
-# stage engines only and run without npm ci.
+# -EnginesOnly is for publishing engines and the NVIDIA pack. It also stages whisper.cpp and
+# stable-diffusion.cpp, which an installer gets from OGAI-E, and skips the app's node addons
+# (onnxruntime-node), so it runs without npm ci.
 param([switch]$EnginesOnly)
 
 $ErrorActionPreference = 'Stop'
@@ -149,6 +150,7 @@ if (-not $ovRoot) { throw "llama-server.exe missing from the OpenVINO build $($O
 Get-ChildItem -Path $ovRoot -Force | Where-Object { $_.Name -notlike '*_debug.dll' } |
   Copy-Item -Destination $ovDest -Recurse -Force
 
+if ($EnginesOnly) {
 # --- whisper.cpp (whisper-cli.exe + DLLs): CUDA GPU + CPU fallback -----------
 # The newest semantic release can have no binary assets. Pin the current build
 # release so Windows voice cannot disappear because GitHub's "latest" moved.
@@ -222,6 +224,7 @@ try {
 } catch { Write-Warning "stable-diffusion.cpp CPU fetch failed: $_" }
 
 }
+}
 
 # --- ffmpeg (GPL, win64) — single ffmpeg.exe flat in resources/bin -----------
 Write-Host '== ffmpeg =='
@@ -264,18 +267,17 @@ Write-Host 'resources/bin now contains (win64):'
 Get-ChildItem -Path $bin -Recurse -Include *.exe |
   ForEach-Object { Write-Host "  $($_.FullName.Replace($bin, '').TrimStart('\'))" }
 
-# Verify every runtime needed for chat, speech, and image generation. A failed
+# Verify every runtime this run stages. A failed
 # download must stop the build before an incomplete installer is uploaded.
 $llama = Join-Path $bin 'llama\llama-server.exe'
 if (-not (Test-Path -LiteralPath $llama)) {
   Write-Error "REQUIRED binary missing: $llama (the llama.cpp fetch failed above). Cannot run the model server."
   exit 1
 }
-foreach ($p in @(
-    (Join-Path $bin 'whisper-cpu\whisper-cli.exe'),
-    (Join-Path $bin 'sd\sd-cli.exe'),
-    (Join-Path $bin 'sd-cpu\sd-cli.exe'),
-    (Join-Path $bin 'ffmpeg.exe'))) {
+$required = @('ffmpeg.exe')
+if ($EnginesOnly) { $required += @('whisper-cpu\whisper-cli.exe', 'sd\sd-cli.exe', 'sd-cpu\sd-cli.exe') }
+foreach ($name in $required) {
+  $p = Join-Path $bin $name
   if (-not (Test-Path -LiteralPath $p)) { throw "REQUIRED Windows runtime missing: $p" }
 }
 if ($IncludeCuda) {
@@ -283,7 +285,12 @@ if ($IncludeCuda) {
       (Join-Path $bin 'llama-cuda\llama-server.exe'),
       (Join-Path $bin 'cuda-runtime\cudart64_12.dll'),
       (Join-Path $bin 'cuda-runtime\cublas64_12.dll'),
-      (Join-Path $bin 'cuda-runtime\cublasLt64_12.dll'),
+      (Join-Path $bin 'cuda-runtime\cublasLt64_12.dll'))) {
+    if (-not (Test-Path -LiteralPath $p)) { throw "REQUIRED Windows CUDA runtime missing: $p" }
+  }
+}
+if ($IncludeCuda -and $EnginesOnly) {
+  foreach ($p in @(
       (Join-Path $bin 'whisper\whisper-cli.exe'),
       (Join-Path $bin 'whisper\ggml-cuda.dll'),
       (Join-Path $bin 'whisper\cudart64_12.dll'),
