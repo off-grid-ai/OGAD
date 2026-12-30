@@ -8,7 +8,7 @@ name: Update engines
 #                       (publish-engine.yml runs when engine pins land on main)
 #   nightly             publishes the engines to every app at once and moves main's pins forward
 #                       itself, so installers and the update channel never disagree; no PR.
-#                       Pins merged by hand still publish from main (publish-engine.yml)
+#                       Pins merged by hand wait for someone to run "Publish engine update"
 # Windows installers fetch the pinned upstream zips at release time.
 #
 # Settings (repository variables; Settings > Secrets and variables > Actions > Variables):
