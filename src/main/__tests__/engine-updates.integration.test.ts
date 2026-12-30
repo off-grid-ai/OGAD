@@ -10,7 +10,7 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createEngineUpdater, type EngineUpdater } from '../engine-updates'
 import { binRoots, engineBuild, engineFolderDir } from '../runtime-env'
-import type { EngineRelease, ShippedLlamaPins } from '../../shared/engine-updates'
+import type { EngineRelease, ShippedEnginePins } from '../../shared/engine-updates'
 import enginePins from '../../../resources/engine-pins.json'
 
 const sha = (data: string | Buffer): string => createHash('sha256').update(data).digest('hex')
@@ -57,12 +57,12 @@ function publish(
   routes.set('/index.json.sig', Buffer.from(sign(null, index, signWith).toString('base64')))
 }
 
-function updater(fileIdleTimeoutMs?: number, shippedLlama?: ShippedLlamaPins): EngineUpdater {
+function updater(fileIdleTimeoutMs?: number, shippedPins?: ShippedEnginePins): EngineUpdater {
   return createEngineUpdater({
     platform: 'linux',
     dataDir: () => dataDir,
     appVersion: () => '0.0.56',
-    shippedLlama,
+    shippedPins,
     enabled: () => enabled,
     setEnabled: (value) => {
       enabled = value

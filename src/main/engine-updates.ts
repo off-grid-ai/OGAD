@@ -18,8 +18,8 @@ import {
   engineFolderName,
   engineIndexUrl,
   enginesToInstall,
-  downgradesShippedLlama,
-  type ShippedLlamaPins,
+  downgradesShippedEngine,
+  type ShippedEnginePins,
   ENGINE_SIGNING_PUBLIC_KEY,
   parseEngineIndex,
   verifyEngineIndexSignature,
@@ -46,8 +46,8 @@ export interface EngineUpdaterDeps {
   /** The folder that holds `engines/`. */
   dataDir: () => string
   appVersion: () => string
-  /** The llama.cpp builds this app ships (their pins); a store llama older than its own is never installed or run. */
-  shippedLlama?: ShippedLlamaPins
+  /** The engine builds this app ships (their pins); a store engine older than its own is never installed or run. */
+  shippedPins?: ShippedEnginePins
   enabled: () => boolean
   setEnabled: (enabled: boolean) => void
   /** CUDA engines only help machines with an NVIDIA GPU. */
@@ -196,7 +196,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
     return Object.entries(record.engines)
       .filter(
         ([id, engine]) =>
-          !downgradesShippedLlama({ id, version: engine.version }, deps.shippedLlama)
+          !downgradesShippedEngine({ id, version: engine.version }, deps.shippedPins)
       )
       .sort((a, b) => cudaFirst(a) - cudaFirst(b))
       .map(([, engine]) => path.join(root(), engine.folder))
@@ -422,7 +422,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
             installedVersions(),
             deps.appVersion(),
             { nvidia },
-            deps.shippedLlama
+            deps.shippedPins
           )
         : []
       if (pending.length) {
@@ -481,7 +481,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
             installedVersions(),
             deps.appVersion(),
             { nvidia },
-            deps.shippedLlama,
+            deps.shippedPins,
             id
           ).find((engine) => engine.id === id)
         : undefined

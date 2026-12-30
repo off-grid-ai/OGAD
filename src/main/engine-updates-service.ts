@@ -2,11 +2,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { app } from 'electron'
-import enginePins from '../../resources/engine-pins.json'
 import { createEngineUpdater } from './engine-updates'
 import { getSetting, saveSetting } from './database'
 import { offerPerformancePack } from './performance-pack'
-import { binRoots, dataDir } from './runtime-env'
+import { binRoots, dataDir, SHIPPED_ENGINE_PINS } from './runtime-env'
 import { storeAllowsDownloadedEngines, storeDistribution } from './store-distribution'
 import { hasLinuxNvidiaDriver, hasWindowsNvidiaDriver } from './transcription/whisper-runtime'
 
@@ -17,7 +16,7 @@ export const engineUpdater = createEngineUpdater({
   platform: process.platform,
   dataDir,
   appVersion: () => app.getVersion(),
-  shippedLlama: { llama: enginePins.llama.ref, openvino: enginePins.llamaOpenvino.ref },
+  shippedPins: SHIPPED_ENGINE_PINS,
   enabled: () =>
     storeAllowsDownloadedEngines(storeDistribution()) &&
     getSetting<boolean>(KEEP_ENGINES_UPDATED, true) !== false,

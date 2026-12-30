@@ -11,6 +11,12 @@ import path from 'path'
 import fs from 'fs'
 import { createRequire } from 'module'
 import enginePins from '../../resources/engine-pins.json'
+import {
+  compareEngineOrder,
+  engineOrder,
+  shippedPinFor,
+  type ShippedEnginePins
+} from '../shared/engine-updates'
 
 const loadOptionalModule = createRequire(import.meta.url)
 
@@ -134,13 +140,12 @@ export function engineFolderDir(): string | null {
   return dir && fs.existsSync(path.join(dir, 'engine.json')) ? dir : null
 }
 
-/** The pin each engine the app ships with was fetched or built at (resources/engine-pins.json), by its folder. */
-function shippedRef(folder: string): string | undefined {
-  if (folder === 'llama-openvino') return enginePins.llamaOpenvino.ref
-  if (folder.startsWith('llama')) return enginePins.llama.ref
-  if (folder.startsWith('sd')) return enginePins.sd.ref
-  if (folder.startsWith('whisper')) return enginePins.whisper.ref
-  return undefined
+/** The build of each engine the app ships with, as fetched or built (resources/engine-pins.json). */
+export const SHIPPED_ENGINE_PINS: ShippedEnginePins = {
+  llama: enginePins.llama.ref,
+  openvino: enginePins.llamaOpenvino.ref,
+  sd: enginePins.sd.ref,
+  whisper: enginePins.whisper.ref
 }
 
 /** Which engine a program belongs to, as `<folder>-<version>`: an updated engine's from its store folder, one the
@@ -153,7 +158,7 @@ export function engineBuild(program: string): string {
   // The folder is named for the platform the engine was published for (engineFolderName).
   if (root) return path.basename(root).replace(/^(darwin|linux|win32)-/, '')
   const folder = path.basename(path.dirname(program))
-  const ref = shippedRef(folder)
+  const ref = shippedPinFor(folder, SHIPPED_ENGINE_PINS)
   return ref ? `${folder}-${ref}` : 'app'
 }
 
@@ -161,9 +166,8 @@ export function engineBuild(program: string): string {
  *  engine store in the folder's name. */
 function engineAge(dir: string): number[] {
   const { version } = JSON.parse(fs.readFileSync(path.join(dir, 'engine.json'), 'utf8'))
-  const [, build = 0, ours = 0] =
-    /b(\d+)-ogai(\d+)$/.exec(version ?? path.basename(path.dirname(dir))) ?? []
-  return [Number(build), Number(ours)]
+  const inName = /b\d+-ogai\d+$/.exec(path.basename(path.dirname(dir)))?.[0]
+  return engineOrder(version ?? inName ?? '') ?? [0]
 }
 
 /** The engines OGAI-E runs: the ones every installer carries for it, or newer ones from the engine store. Apart from
@@ -173,10 +177,7 @@ export function ogaiEngineDir(): string | null {
   const shipped = resourceFile('ogai-e')
   const other = engineFolderDir()
   if (process.env.OFFGRID_ENGINE_FOLDER || !shipped || !other) return other ?? shipped
-  const [build, ours] = engineAge(shipped)
-  const [otherBuild, otherOurs] = engineAge(other)
-  const newer = otherBuild === build ? otherOurs! > ours! : otherBuild! > build!
-  return newer ? other : shipped
+  return compareEngineOrder(engineAge(other), engineAge(shipped)) > 0 ? other : shipped
 }
 
 /** Which engine our API runs from. */
