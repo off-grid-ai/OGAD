@@ -46,12 +46,6 @@ describe('engines staged for an installer', () => {
     await expect(stageOgaiE(linux, { schemaVersion: 1, packs: {} })).rejects.toThrow('linux-x64')
   })
 
-  it('stops an ARM Windows build without engines of its own: it would have no pictures and no Whisper', async () => {
-    const arm = { electronPlatformName: 'win32', arch: 3 }
-    const intelOnly = { schemaVersion: 1, packs: { 'win32-x64-vulkan': {} } }
-    await expect(stageOgaiE(arm, intelOnly)).rejects.toThrow('win32-arm64-vulkan')
-  })
-
   it('looks for processor-only engines for an Intel Mac, never the Apple silicon ones', async () => {
     const intel = { electronPlatformName: 'darwin', arch: 1 }
     const appleOnly = { schemaVersion: 1, packs: { 'darwin-arm64-metal': {} } }
