@@ -141,11 +141,7 @@ export default defineConfig({
         input: {
           index: resolve('src/main/index.ts'),
           'documents-extract-worker': resolve('src/main/documents/extract-worker.ts'),
-          'documents-scans-worker': resolve('src/main/documents/scans-worker.ts'),
-          // Pro's Scribe grammar model runs in its own utility process.
-          ...(proExists
-            ? { 'scribe-grammar-worker': resolve('pro/main/writing/grammar-worker.ts') }
-            : {})
+          'documents-scans-worker': resolve('src/main/documents/scans-worker.ts')
         }
       }
     },
