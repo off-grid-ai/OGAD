@@ -210,7 +210,10 @@ interface LocalChatTarget extends LoadedAt {
  *  here, so one person, a team and a background request all reach the same engine. */
 async function localChatTarget(): Promise<LocalChatTarget | undefined> {
   const at = await llm.engineAddress()
-  if (!at) return undefined
+  return at ? targetOf(at) : undefined
+}
+
+function targetOf(at: RemoteTextModelConnection): LocalChatTarget {
   const url = new URL(at.endpoint)
   return {
     port: Number(url.port),
@@ -1462,12 +1465,12 @@ async function handleSpecialistChat(
       await inlineChatImages(body)
       sanitizeChatMessages(body)
       activity.update({ backend: connection.computeBackend ?? 'Unknown', effectiveRequest: body })
-      const port = Number(new URL(connection.endpoint).port)
+      const target = targetOf(connection)
       const team = teamMode()
       if (isAsync(req, body)) {
         const ground = async (): Promise<unknown> => {
           try {
-            const result = await callLlamaJson(body, Date.now() + 45_000, port, team)
+            const result = await callLlamaJson(body, Date.now() + 45_000, target, team)
             activity.finish(result)
             return result
           } catch (error) {
@@ -1494,7 +1497,7 @@ async function handleSpecialistChat(
           Buffer.from(JSON.stringify(body)),
           Date.now() + 45_000,
           activity,
-          port,
+          target,
           true,
           release
         )
@@ -1505,7 +1508,7 @@ async function handleSpecialistChat(
           Buffer.from(JSON.stringify(body)),
           Date.now() + 45_000,
           activity,
-          port
+          target
         )
     }
   } catch (error) {

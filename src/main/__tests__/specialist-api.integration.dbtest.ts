@@ -25,6 +25,8 @@ import {
 import { decisionRuntime } from '../accessibility/decision-runtime'
 import { grounderRuntime } from '../vision/grounder-runtime'
 import { llm } from '../llm'
+import { stopOgai } from '../ogai'
+import { installOgaiEngines } from './harness/fake-ogai-engines'
 import { activateModel, KEV_4B_ID } from '../models-manager'
 import { getComputerUseSettings, setComputerUseSettings } from '../computer-use-settings'
 import { getWebUseSettings, setWebUseSettings } from '../web-use-settings'
@@ -39,7 +41,7 @@ weight.write('GGUF')
 const digest = createHash('sha256').update(weight).digest('hex')
 
 beforeAll(async () => {
-  const bin = path.join(directory, 'bin', process.platform === 'linux' ? 'llama-cpu' : 'llama')
+  const bin = path.join(directory, 'bin', 'llama')
   fs.mkdirSync(bin, { recursive: true })
   fs.writeFileSync(
     path.join(bin, 'llama-server'),
@@ -66,6 +68,8 @@ process.on('SIGTERM',()=>server.close(()=>process.exit(0)));
   )
   fs.chmodSync(path.join(bin, 'llama-server'), 0o755)
   process.env.OFFGRID_BIN_DIR = path.dirname(bin)
+  installOgaiEngines(path.join(directory, 'resources', 'ogai-e'), path.dirname(bin))
+  vi.stubEnv('OFFGRID_RESOURCE_DIR', path.join(directory, 'resources'))
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(
       typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
@@ -110,6 +114,8 @@ afterAll(async () => {
   await decisionRuntime.shutdown()
   await grounderRuntime.shutdown()
   llm.stop()
+  await stopOgai()
+  vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   if (previousBin === undefined) delete process.env.OFFGRID_BIN_DIR
   else process.env.OFFGRID_BIN_DIR = previousBin

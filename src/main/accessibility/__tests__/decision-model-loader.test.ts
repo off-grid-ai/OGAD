@@ -14,7 +14,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   writeGguf,
   type FakeLlamaEngine
 } from '../../__tests__/harness/fake-llama-engine'
@@ -159,7 +158,6 @@ beforeEach(async () => {
   kev.reply({
     answers: { decision: { choice: 'option_0', probabilities: { option_0: 1, option_1: 0 } } }
   })
-  ;(llm as unknown as { port: number }).port = await unusedPort()
   install(SELECTED)
   setComputerUseSettings({
     ...getComputerUseSettings(),
@@ -254,10 +252,9 @@ describe('decision model lifecycle', () => {
     expect(modelCallRows()[0]).toContain(',structured_option_selection,ax,decider,')
   })
 
-  it('restarts a stopped dedicated runtime once before a decision', async () => {
+  it('answers a decision asked right after its engine stopped, starting it again once', async () => {
     await withDecisionModel(async () => {
       process.kill(deciderLaunches()[0]!.pid, 'SIGKILL')
-      await vi.waitFor(() => expect(decisionRuntime.running).toBe(false))
       await expect(decideWithDecisionModel('state', 'next?', ['A', 'B'])).resolves.toMatchObject({
         choice: 0
       })

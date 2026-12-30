@@ -1,9 +1,8 @@
 /**
- * The Decision runtime starts a local model server, asks it to choose, and stops it. The
- * executables are the only fake: llama-server (harness/fake-llama-engine) for the Decider, and
- * Kev's Python server for Kev. Model files sit in a temp models folder the way a download leaves
- * them; the catalog, artifact resolution, engine ladder, ports, launch arguments and the HTTP
- * calls are production code.
+ * The Decision runtime loads a model, asks it to choose, and frees it. The engine programs are the
+ * only fake: OGAI-E's (harness/fake-llama-engine) for the Decider, and Kev's Python server for Kev.
+ * Model files sit in a temp models folder the way a download leaves them; the catalog, artifact
+ * resolution, the SDK, OGAI-E's server and the HTTP calls are the real ones.
  */
 import fs from 'node:fs'
 import http from 'node:http'
@@ -41,6 +40,7 @@ vi.mock('electron', () => ({
 import { DecisionRuntime, DecisionRuntimeError } from '../decision-runtime'
 import { DECIDER_2B, KEV_4B_ID, KEV_9B_ID } from '../../models-manager'
 import { llm } from '../../llm'
+import { stopOgai } from '../../ogai'
 
 let bin: string
 let engine: FakeLlamaEngine
@@ -85,6 +85,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await Promise.all(runtimes.splice(0).map((created) => created.shutdown()))
+  await stopOgai()
   for (const { pid } of [...engine.launches(), ...kevStarts()])
     if (processAlive(pid)) process.kill(pid, 'SIGKILL')
 })
@@ -111,7 +112,6 @@ describe('DecisionRuntime', () => {
     expect(fs.realpathSync(modelArg)).toBe(
       fs.realpathSync(path.join(modelsDir(), DECIDER_2B.files[0]!.name))
     )
-    expect(launch?.args).toContain(String(decision.activePort))
 
     await decision.start(DECIDER_2B.id)
     expect(engine.launches()).toHaveLength(1)
@@ -133,13 +133,13 @@ describe('DecisionRuntime', () => {
     })
   })
 
-  it('reports a missing model, exhausted ports, and a missing engine', async () => {
+  it('reports a missing model, a missing engine, and no free port for Kev', async () => {
     await expect(runtime().start(DECIDER_2B.id)).rejects.toEqual(
       expect.objectContaining<Partial<DecisionRuntimeError>>({ code: 'missing' })
     )
 
-    installDecider()
-    // Every port the runtime may use (8459 and the 19 after it) is held by another program.
+    // Every port Kev may use (8459 and the 19 after it) is held by another program.
+    installKev(KEV_4B_ID)
     const held: http.Server[] = []
     for (let port = 8459; port < 8479; port++) {
       const server = http.createServer()
@@ -150,12 +150,13 @@ describe('DecisionRuntime', () => {
       held.push(server)
     }
     try {
-      await expect(runtime().start(DECIDER_2B.id)).rejects.toThrow('No private port')
+      await expect(runtime().start(KEV_4B_ID)).rejects.toThrow('No private port')
     } finally {
       await Promise.all(held.map((server) => new Promise((resolve) => server.close(resolve))))
     }
 
-    fs.rmSync(path.join(bin, 'llama'), { recursive: true, force: true })
+    installDecider()
+    fs.rmSync(path.join(bin, 'resources'), { recursive: true, force: true })
     await expect(runtime().start(DECIDER_2B.id)).rejects.toThrow('engine is missing')
     expect(engine.launches()).toHaveLength(0)
   })
@@ -180,7 +181,7 @@ describe('DecisionRuntime', () => {
       '--run',
       checkpoint,
       '--port',
-      String(decision.activePort)
+      expect.stringMatching(/^84[5-7]\d$/)
     ])
     expect(fs.realpathSync(start!.cwd)).toBe(fs.realpathSync(checkpoint))
   })
@@ -211,10 +212,9 @@ describe('DecisionRuntime', () => {
     await expect(kev.decide('screen', 'next?', ['A'])).rejects.toThrow('invalid Decision response')
     await kev.shutdown()
 
-    // The GPU engine runs out of memory, then the same engine CPU-only does too.
+    // The GPU runs out of memory, and so does the CPU after it.
     installDecider()
     engine.outOfMemory('llama')
     await expect(runtime().start(DECIDER_2B.id)).rejects.toMatchObject({ code: 'out_of_memory' })
-    expect(engine.launches()).toHaveLength(2)
   })
 })

@@ -33,7 +33,6 @@ const code = (file: string): string =>
 
 // What still has to move. A file leaves its list when its engine runs through ogai().run; nothing may join one.
 const STILL_REACHES = [
-  'src/main/accessibility/decision-runtime.ts',
   'src/main/llm/dedicated-llama-runtime.ts',
   'src/main/llm/llama-server.ts',
   'src/main/npu-compile.ts'

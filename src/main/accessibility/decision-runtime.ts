@@ -1,4 +1,4 @@
-import { DedicatedLlamaRuntime } from '../llm/dedicated-llama-runtime'
+import { SpecialistModel } from '../llm/specialist-model'
 import { getBackendPreference } from '../backend-preferences'
 import { beginRuntimeBackend } from '../runtime-backends'
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -11,8 +11,6 @@ import {
   parseOptionDecision,
   type OptionDecision
 } from '../llm'
-import { postCompletionOnce } from '../llm/http-post'
-import { totalmem } from 'node:os'
 import type { GatewayMode } from '@offgrid/models'
 
 /** Where the gateway mode is read from; the gateway sets it when it starts (single until then). */
@@ -58,42 +56,27 @@ export class DecisionRuntime {
   private stderr = ''
   private backend: string | undefined
   private backendState?: ReturnType<typeof beginRuntimeBackend>
-  private readonly runtime = new DedicatedLlamaRuntime({
+  private readonly runtime = new SpecialistModel({
     id: 'decision',
     label: 'Decision',
-    modality: 'decision',
-    port: DECIDER_PORT,
-    readyTimeoutMs: 120_000,
-    modelPaths: async () => {
-      const artifact = await resolveComputerUseModelArtifact(this.modelId!)
+    files: async () => {
+      const model = this.modelId!
+      const artifact = await resolveComputerUseModelArtifact(model)
       if (!artifact)
         throw new DecisionRuntimeError('The selected Decision model is not installed.', 'missing')
-      return {
-        model: this.modelId!,
-        modelPath: artifact.primaryPath,
-        mmProjPath: artifact.projectorPath ?? ''
-      }
+      const { primaryPath, projectorPath } = artifact
+      return { model, path: primaryPath, ...(projectorPath ? { projector: projectorPath } : {}) }
     },
-    extraArgs: () => ({
-      effectiveCtxSize: DECIDER_CONTEXT_SIZE,
-      flashAttn: true,
-      kvCacheType: 'q8_0',
-      speculativeDecoding: 'off',
-      threads: undefined,
-      batchSize: 128,
-      reportModelPlacement: true,
-      // Team gateway mode opens slots here too, so several clients' decisions run at once.
-      // (Single mode passes nothing new, so its argv is unchanged.)
-      ...(gatewayModeSource() === 'team'
-        ? { gatewayMode: 'team' as const, totalRamBytes: totalmem() }
-        : {})
+    settings: () => ({
+      context: DECIDER_CONTEXT_SIZE,
+      kv_cache: 'q8_0',
+      flash_attention: true,
+      batch: 128,
+      // A team's decisions can run at once.
+      parallel: gatewayModeSource() === 'team' ? 'auto' : 1
     })
   })
   readonly timing: DecisionRuntimeTiming = { coldStartMs: 0, warmDecisionMs: [] }
-
-  get activePort(): number {
-    return isKevModel(this.modelId) ? this.port : this.runtime.port
-  }
 
   get activeModelId(): string | null {
     return this.modelId
@@ -296,7 +279,7 @@ export class DecisionRuntime {
       }
       const prompt = buildDecisionPrompt(context, question, options)
       const body = JSON.stringify(buildDecisionRequest(prompt, options.length))
-      const raw = await postCompletionOnce(this.activePort, body, undefined, signal, '/completion')
+      const raw = await this.runtime.complete(body, signal)
       currentAIRequest()?.update({ effectiveRequest: JSON.parse(body), response: JSON.parse(raw) })
       this.timing.warmDecisionMs.push(Date.now() - startedAt)
       if (this.timing.warmDecisionMs.length > 200) this.timing.warmDecisionMs.shift()
