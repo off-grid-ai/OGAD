@@ -65,13 +65,11 @@ New-Item -ItemType Directory -Force -Path $Workspace | Out-Null
 $desktop = Join-Path $Workspace "desktop"
 $shared = Join-Path $Workspace "shared"
 $ogai = Join-Path $Workspace "ogai-e"
-$speech = Join-Path $Workspace "executorch-speech"
 $pro = Join-Path $desktop "pro"
 
 Sync-Repository "off-grid-ai/OGAD" $desktop $Branch
 Sync-Repository "off-grid-ai/shared" $shared $Branch
 Sync-Repository "off-grid-ai/ogai-e" $ogai $Branch
-Sync-Repository "off-grid-ai/executorch-speech" $speech "main"
 Sync-Repository "off-grid-ai/desktop-pro" $pro "main"
 
 & git -C $desktop lfs install

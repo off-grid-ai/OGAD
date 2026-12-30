@@ -154,8 +154,6 @@ jobs:
           # The shared ref pinned on dispatch, else the branch that matches the build, else main.
           branch: ${{ inputs.build_ref || github.ref_name }}
           shared-ref: ${{ inputs.shared_ref }}
-          speech-ref: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # the release's ExecuTorch 1.5.1
-          speech-binary: 'false'
           python-version: '3.12'
           save-caches: 'false'
       - name: Drop nested .git from pro/
@@ -292,8 +290,6 @@ jobs:
           # The shared ref pinned on dispatch, else the branch that matches the build, else main.
           branch: ${{ inputs.build_ref || github.ref_name }}
           shared-ref: ${{ inputs.shared_ref }}
-          speech-ref: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # the release's ExecuTorch 1.5.1
-          speech-binary: 'false'
           python-version: '3.12'
           save-caches: 'false'
       - name: Drop nested Pro Git metadata
@@ -303,10 +299,6 @@ jobs:
 
       - name: Install Linux build dependencies
         run: |
-          python3 -m pip install --no-cache-dir 'torch==2.11.0+cpu' PyYAML Jinja2 \
-            --index-url https://download.pytorch.org/whl/cpu \
-            --extra-index-url https://pypi.org/simple
-          python3 -c 'import torchgen, yaml, jinja2'
           sudo apt-get update -qq
           sudo apt-get install -y libgomp1 libvulkan1 libvulkan-dev glslc spirv-headers unzip
 
@@ -357,7 +349,7 @@ jobs:
       - name: Smoke-test local Linux voice
         run: |
           bash scripts/probe-linux-voice.sh dist/linux-unpacked/resources
-          node scripts/probe-linux-tts.mjs
+          node scripts/probe-packaged-tts.mjs
 
       - name: Verify NVIDIA pack dependencies
         shell: bash

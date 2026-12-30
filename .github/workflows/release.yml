@@ -184,7 +184,6 @@ jobs:
           pro-ref: ${{ steps.pro_source.outputs.ref }}
           shared-ref: ${{ inputs.shared_ref }}
           pro-token: ${{ secrets.PRO_REPO_TOKEN }}
-          speech-binary: 'false'
           save-caches: 'false'
       - name: Drop nested .git from pro/
         run: rm -rf pro/.git # don't nest a repo inside the build tree

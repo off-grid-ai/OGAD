@@ -6,7 +6,6 @@ set -Eeuo pipefail
 
 branch=${OGAD_BRANCH:-feature/linux-core-chat-release}
 workspace=${OGAD_WORKSPACE:-$HOME/offgrid-dev}
-speech_ref=e3b471e6ea8504f3877cd9f27a11bfe98ce3b3b5
 stage=Start
 trap 'printf "\nSetup stopped at: %s (line %s). Fix the error, then run this file again.\n" "$stage" "$LINENO" >&2' ERR
 step() { stage=$1; printf '\n=== %s ===\n' "$stage"; }
@@ -81,7 +80,7 @@ if ! gh auth status --hostname github.com >/dev/null 2>&1; then
 fi
 gh auth setup-git --hostname github.com
 gh api user --jq .login
-for repo in OGAD shared ogai-e desktop-pro executorch-speech; do
+for repo in OGAD shared ogai-e desktop-pro; do
   gh repo view "off-grid-ai/$repo" --json nameWithOwner --jq .nameWithOwner
 done
 
@@ -110,21 +109,6 @@ sync_repo off-grid-ai/OGAD "$workspace/desktop" "$branch"
 sync_repo off-grid-ai/shared "$workspace/shared" "$branch"
 sync_repo off-grid-ai/ogai-e "$workspace/ogai-e" "$branch"
 GIT_LFS_SKIP_SMUDGE=1 git -C "$workspace/desktop" submodule update --init pro
-if [[ ! -e $workspace/executorch-speech ]]; then
-  GIT_LFS_SKIP_SMUDGE=1 gh repo clone off-grid-ai/executorch-speech "$workspace/executorch-speech"
-fi
-[[ -d $workspace/executorch-speech/.git ]] || { echo 'Speech source is not a Git checkout.' >&2; exit 1; }
-speech_remote=$(git -C "$workspace/executorch-speech" remote get-url origin)
-[[ $speech_remote == *off-grid-ai/executorch-speech || $speech_remote == *off-grid-ai/executorch-speech.git ]] || {
-  echo 'Unexpected speech repository. Use another OGAD_WORKSPACE.' >&2; exit 1;
-}
-if [[ -n $(git -C "$workspace/executorch-speech" status --porcelain) ]]; then
-  echo 'Local changes in speech source. Keeping this checkout and skipping its source update.'
-else
-  git -C "$workspace/executorch-speech" fetch origin "$speech_ref"
-  git -C "$workspace/executorch-speech" checkout --detach "$speech_ref"
-  GIT_LFS_SKIP_SMUDGE=1 git -C "$workspace/executorch-speech" submodule update --init --recursive
-fi
 
 step '4 of 6: Install source dependencies'
 cd "$workspace/desktop"
@@ -144,10 +128,6 @@ sandbox="$workspace/desktop/node_modules/electron/dist/chrome-sandbox"
 sudo chown root:root "$sandbox"
 sudo chmod 4755 "$sandbox"
 python3 -m venv "$workspace/build-python"
-"$workspace/build-python/bin/pip" install --no-cache-dir 'torch==2.11.0+cpu' PyYAML Jinja2 \
-  --index-url https://download.pytorch.org/whl/cpu \
-  --extra-index-url https://pypi.org/simple
-"$workspace/build-python/bin/python" -c 'import torchgen, yaml, jinja2'
 "$workspace/build-python/bin/pip" install --no-cache-dir --no-deps \
   'nvidia-cuda-runtime==13.2.86' 'nvidia-cublas==13.2.2.2' \
   'nvidia-curand==10.4.2.66' 'nvidia-cudnn-cu13==9.23.1.3'

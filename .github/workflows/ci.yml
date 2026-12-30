@@ -266,7 +266,6 @@ jobs:
         with:
           cross-repo-token: ${{ secrets.CI_CROSS_REPO_TOKEN }}
           ui-token: ${{ secrets.OPERATOR_UI_TOKEN }}
-          speech-binary: 'false'
           python-version: ${{ runner.os == 'Windows' && '3.12' || '' }}
       - name: Install the virtual Linux desktop and media runtime
         if: runner.os == 'Linux'
@@ -335,7 +334,6 @@ jobs:
         with:
           cross-repo-token: ${{ secrets.CI_CROSS_REPO_TOKEN }}
           ui-token: ${{ secrets.OPERATOR_UI_TOKEN }}
-          speech-binary: 'false'
 
   # The new-code coverage report across every suite. It starts with the others and sets up while
   # they run, then waits for them, so its setup is not added to the wall clock.
