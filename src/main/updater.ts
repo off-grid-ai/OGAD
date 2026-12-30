@@ -15,6 +15,7 @@ import { getSetting, saveSetting } from './database'
 import { resolveChannelConfig, type UpdateChannel } from './update-channel'
 import { listPreviousUpdateReleases } from './update-release-history'
 import { storeDistribution, storeName } from './store-distribution'
+import { forgetInstallId, sendNoInstallId } from './update-install-id'
 
 const GITHUB_UPDATE_PROVIDER = {
   provider: 'github' as const,
@@ -45,6 +46,7 @@ function publishDownloadProgress(progress: UpdateDownloadProgress): void {
 }
 
 const platformSupportsUpdate = autoUpdater.isUpdateSupported
+sendNoInstallId(autoUpdater)
 
 function autoEnabled(): boolean {
   return getSetting<boolean>('updates:auto', true) // default ON
@@ -94,6 +96,7 @@ function applyChannel(explicitChannelSwitch = false): void {
 // short-circuits on !app.isPackaged. The auto-download ENGINE (feed, listeners,
 // background cadence) stays in startAutoUpdates and remains production-only.
 export function registerUpdateIpc(): void {
+  forgetInstallId(app.getPath('userData'))
   // Apply a staged update on demand. autoInstallOnAppQuit only swaps the bundle
   // on a GRACEFUL quit — a force-kill (Activity Monitor, kill -9, killall) skips
   // it, so a fully-downloaded update can sit unapplied forever. quitAndInstall
