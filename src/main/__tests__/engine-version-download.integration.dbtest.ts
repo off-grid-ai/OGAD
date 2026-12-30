@@ -59,6 +59,7 @@ function installEngineService(): void {
     server,
     `const fs = require('fs')
 const models = []
+let loaded = []
 const port = Number(process.argv[process.argv.indexOf('--port') + 1])
 require('http').createServer((req, res) => {
   let raw = ''
@@ -71,6 +72,13 @@ require('http').createServer((req, res) => {
       const { model_name: name, recipe } = JSON.parse(raw)
       models.push({ id: name.replace('user.', ''), recipe, downloaded: true, labels: [] })
     }
+    if (req.url.endsWith('/load')) {
+      const { model_name, ...recipe_options } = JSON.parse(raw)
+      const { recipe } = models.find(({ id }) => id === model_name)
+      loaded = [{ model_name, recipe, recipe_options, backend_url: 'http://127.0.0.1:' + port }]
+    }
+    if (req.url.endsWith('/unload')) loaded = []
+    if (req.url.endsWith('/health')) return res.end(JSON.stringify({ all_models_loaded: loaded }))
     if (req.url.endsWith('/system-info'))
       return res.end(JSON.stringify({ recipes: { litert: { backends: { cpu: { state: 'installed' } } } } }))
     if (/\\/models(\\?|$)/.test(req.url)) return res.end(JSON.stringify({ data: models }))
