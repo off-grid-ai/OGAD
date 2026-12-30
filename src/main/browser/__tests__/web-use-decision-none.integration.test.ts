@@ -12,7 +12,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   useModelBrain,
   writeGguf,
   type FakeLlamaEngine,
@@ -128,7 +127,6 @@ beforeAll(async () => {
     policy.notes.push(/Recovery evidence: (.*)/.exec(request.prompt)?.[1] ?? '')
     return JSON.stringify({ candidates: [DONE] })
   })
-  ;(llm as unknown as { port: number }).port = await unusedPort()
 })
 
 afterAll(async () => {

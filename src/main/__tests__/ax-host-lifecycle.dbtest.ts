@@ -20,7 +20,6 @@ import {
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   useModelBrain,
   writeGguf,
   type BrainRequest,
@@ -190,7 +189,6 @@ beforeAll(async () => {
   // The chat (reasoning) model: a local model in the shared engine.
   const chat = await importLocalModel(writeGguf(path.join(root, 'fixtures'), 'chat.gguf'))
   expect(await setActiveModel(chat.id!)).toEqual({ success: true })
-  ;(llm as unknown as { port: number }).port = await unusedPort()
   setComputerUseSettings({
     ...getComputerUseSettings(),
     modelStrategy: 'decision_plus_reasoning',

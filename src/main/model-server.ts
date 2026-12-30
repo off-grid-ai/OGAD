@@ -1602,7 +1602,6 @@ async function engineRunDeps(): Promise<EngineRunDeps> {
     captureRanOn: (sink, fn) => withRanOnCapture(sink, () => onAppEngines(fn)),
     userPreference: getBackendPreference,
     withPreference: withRequestBackendPreference,
-    npuWait: async (model) => (await import('./npu-warm')).npuWait(model),
     lemonade: await lemonadeHost(),
     lemonadeDown: engineApi.down,
     // MLX is only on Apple chips: elsewhere no model has an MLX form to choose.
@@ -1752,7 +1751,7 @@ async function handleChat(
                 ...(move && device ? { device } : {})
               })
             }
-            if (move) await llm.restart()
+            if (move) await llm.moveToRequestedBackend()
             else await llm.init()
           }
           if (gone.signal.aborted) return
@@ -1981,7 +1980,7 @@ async function prepareTeamChatModel(
         }
       }
       // The request planned another device than the one the server runs on: start it there.
-      if (move && !swap && (await llm.offRequestedBackend())) await llm.restart()
+      if (move && !swap && (await llm.offRequestedBackend())) await llm.moveToRequestedBackend()
       else await llm.init()
     })
   })
@@ -2367,8 +2366,7 @@ async function handleRerank(
 // Each entry carries a non-standard `kind` (chat/vision/image/speech/transcription).
 /** What the engine that holds the chat model says of it. Null when no model is loaded, or it does not say. */
 async function askLoadedModel(route: string): Promise<Record<string, unknown> | null> {
-  // Until its own engine starts, the port may be another app's, and what it says is not about our model.
-  if (!llm.llamaServerReady()) return null
+  if (!llm.llamaModelLoaded()) return null
   try {
     const at = await llm.loadedAt()
     if (!at) return null
@@ -2386,7 +2384,7 @@ async function handleModelsList(
   outputModalities?: string
 ): Promise<void> {
   const now = Math.floor(Date.now() / 1000)
-  const loaded = llm.llamaServerReady() ? llm.activeModelInfo() : null
+  const loaded = llm.llamaModelLoaded() ? llm.activeModelInfo() : null
   let text = loaded ? [modelEntry(loaded.id, loaded.vision ? 'vision' : 'chat', now)] : []
   const activeRemote = getActiveRemoteVisionServer()
   if (activeRemote) {

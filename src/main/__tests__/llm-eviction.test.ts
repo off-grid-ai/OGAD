@@ -12,7 +12,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   writeGguf,
   type FakeLlamaEngine
 } from './harness/fake-llama-engine'
@@ -45,7 +44,6 @@ async function runningService(): Promise<LLMService> {
   process.env.OFFGRID_BIN_DIR = binDir
   engine = installFakeLlamaEngine(binDir)
   const svc = new LLMService()
-  ;(svc as unknown as { port: number }).port = await unusedPort()
   await svc.init()
   expect(svc.isReady()).toBe(true)
   return svc

@@ -15,7 +15,6 @@ import { installFakeMacDesktop, type FakeMacDesktop } from './harness/fake-mac-d
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   useModelBrain,
   writeGguf,
   type BrainReply,
@@ -195,7 +194,6 @@ beforeAll(async () => {
   brain = await useModelBrain(engine, answer)
   const chat = await importLocalModel(writeGguf(path.join(root, 'fixtures'), 'chat.gguf'))
   expect(await setActiveModel(chat.id!)).toEqual({ success: true })
-  ;(llm as unknown as { port: number }).port = await unusedPort()
   writeGguf(llm.getModelsDir(), DECIDER_2B.files[0]!.name)
   setComputerUseSettings({
     ...getComputerUseSettings(),

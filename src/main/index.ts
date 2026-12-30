@@ -483,8 +483,6 @@ app.whenReady().then(async () => {
       ;(await import('./backend-facts')).invalidateBackendFacts()
     })
     .catch((error: unknown) => console.warn('[gpu-drivers] read failed', error))
-  // A chat model downloaded on a machine whose Intel NPU can run it is compiled for the NPU in the background.
-  if (process.platform === 'win32') (await import('./npu-warm')).prewarmNpuOnDownload()
   const { cleanupMovedModelStorage } = await import('./model-storage-move')
   const { modelsDir } = await import('./runtime-env')
   restoreCanonicalProductName()
@@ -1041,13 +1039,6 @@ app.on('before-quit', (event) => {
   }
   event.preventDefault()
   void (async () => {
-    if (process.platform === 'win32') {
-      try {
-        ;(await import('./npu-warm')).cancelNpuCompiles()
-      } catch {
-        /* best-effort — never block quit */
-      }
-    }
     // Stop the agent browser first so a playing video's audio dies immediately,
     // not whenever the process finally exits.
     try {

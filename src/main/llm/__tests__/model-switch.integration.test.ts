@@ -10,7 +10,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   writeGguf,
   type FakeLlamaEngine
 } from '../../__tests__/harness/fake-llama-engine'
@@ -48,7 +47,6 @@ async function startService(folders: string[]): Promise<void> {
   engine = installFakeLlamaEngine(binDir, folders)
   const { LLMService } = await import('../../llm')
   service = new LLMService()
-  ;(service as unknown as { port: number }).port = await unusedPort()
 }
 
 afterEach(() => {

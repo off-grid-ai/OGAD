@@ -13,15 +13,8 @@ import { recordAIRequest, currentAIRequest } from './ai-request-log'
 import { reportLlamaServerCrash, reportModelLoadStart } from './analytics'
 import * as fs from 'fs'
 import { modelMetadataFile, resolveModelReference } from './model-paths'
-import {
-  modelsDir as getModelsDir,
-  binRoots,
-  exe,
-  isPackagedHost,
-  requireModelStorage,
-  ogaiEngineDir
-} from './runtime-env'
-import { loadAttempts, type KvCacheType, type PerformanceMode } from './model-sizing'
+import { modelsDir as getModelsDir, requireModelStorage, ogaiEngineDir } from './runtime-env'
+import { type KvCacheType, type PerformanceMode } from './model-sizing'
 import { resolveMaxTokens, maxTokensForWire, MAX_TOKENS_AUTO } from './llm/gen-params'
 import type { ManagedRuntime } from './runtime-manager'
 import { LLAMA_SERVER_PORT } from '../shared/ports'
@@ -100,22 +93,17 @@ import {
   primaryFileName,
   type CatalogEntry
 } from './models/catalog-logic'
-import { preferredPort, onIsolatedProfile } from './free-port'
 import { ModelServerError } from './llm/http-post'
 import { modalityQueue } from './modality-queue/queue'
-import { engineSpawnEnv } from './llm/spawn-env'
-import { npuCacheDir, npuCompileKey, npuCompiler, type NpuCompileJob } from './npu-compile'
-import { gpuDeviceAvailable, probedGpuMemoryMB } from './llm/gpu-device-probe'
 import { shouldAutoRecover } from './llm/crash-policy'
-import { engineCandidates, nativeLadder, runsOffLadder, type NativeStep } from './backend-facts'
-import { ogaiEPackDir, ogaiEServerPath } from './ogai-e'
+import { engineCandidates, nativeLadder, runsOffLadder } from './backend-facts'
 import {
-  LlamaServer,
+  OgaiServer,
   type EngineEvents,
   type EngineStop,
+  type LoadedAt,
   type LoadedFacts
-} from './llm/llama-server'
-import { OgaiServer, type LoadedAt } from './llm/ogai-server'
+} from './llm/ogai-server'
 import { waitForEngineResumeHealth } from './engine-resume-health'
 import { getBackendPreference, requestBackendPreference } from './backend-preferences'
 import type { StreamResult } from './llm/stream'
@@ -305,18 +293,9 @@ function withContextMetrics(
   }
 }
 
-/** Whether OGAI-E loads this model. Its own packs and the Intel NPU are not in it yet, so those keep the app's ladder. */
-function runsOnOgai(ladder: NativeStep[], pack: string | null): boolean {
-  return !pack && ladder[0]?.backend !== 'intel-npu' && ogaiEngineDir() !== null
-}
-
 export class LLMService {
   private readonly healthInvalidationListeners = new Set<() => void>()
-  // Off the contested 8080 (collides with other local dev servers) onto a
-  // less-trafficked port so the model server reliably binds. OFFGRID_LLAMA_PORT gives a dev or test
-  // instance its own preferred port, so it never reaps or races the installed app's engine on 8439;
-  // a packaged app keeps 8439.
-  private readonly engineEvents: EngineEvents = {
+  private readonly server = new OgaiServer({
     stopped: (stop) => this.onServerStopped(stop),
     deviceFault: () => {
       this.lastErrorMsg = 'The GPU stopped responding.'
@@ -324,25 +303,7 @@ export class LLMService {
       this.invalidateHealth()
     },
     changed: () => this.invalidateHealth()
-  }
-  private readonly llamaServer = new LlamaServer(
-    preferredPort(
-      LLAMA_SERVER_PORT,
-      process.env.OFFGRID_LLAMA_PORT,
-      isPackagedHost(),
-      onIsolatedProfile()
-    ),
-    this.engineEvents
-  )
-  private readonly ogaiServer = new OgaiServer(this.engineEvents)
-  /** Which of the two has the chat model. Chosen at each load. */
-  private server: LlamaServer | OgaiServer = this.llamaServer
-  private get port(): number {
-    return this.llamaServer.port
-  }
-  private set port(port: number) {
-    this.llamaServer.port = port
-  }
+  } satisfies EngineEvents)
   // Single-flight init guard: concurrent chat() calls (e.g. the capture
   // extractor firing rapidly) must share ONE spawn, not each launch a server.
   private initPromise: Promise<void> | null = null
@@ -751,13 +712,6 @@ export class LLMService {
     ).includes(candidate)
   }
 
-  /** The port llama-server is actually on. Usually LLAMA_SERVER_PORT, but prepareModelPort moves it
-   *  to a free port when another app owns the preferred one — so consumers (the gateway upstream)
-   *  must read this LIVE value, never the constant. */
-  getPort(): number {
-    return this.port
-  }
-
   /** The running engine's process: a different one has started its counts again. */
   enginePid(): number | undefined {
     return this.server.pid
@@ -870,37 +824,27 @@ export class LLMService {
     return this.gpuPlacement === 'auto' ? 'auto' : this.gpuLayers
   }
 
-  /** The device class of the engine at this path, for the shared fastest-settings table. */
-  private speedDevice(serverPath?: string): SpeedDeviceClass {
+  /** The kind of chip chat runs on here, for the shared fastest-settings table. */
+  private speedDevice(): SpeedDeviceClass {
     if (process.platform === 'darwin') return process.arch === 'arm64' ? 'mac' : 'cpu'
-    const engineDir = serverPath ? path.basename(path.dirname(serverPath)) : ''
-    if (engineDir.endsWith('-cpu')) return 'cpu'
-    if (engineDir.endsWith('-cuda')) return 'cuda'
-    if (engineDir) return 'vulkan'
     return this.lastPlacedBackend?.includes('CUDA') ? 'cuda' : 'vulkan'
   }
 
   /** GPU memory the model may use, in GB: the Metal working set on a Mac, the card's VRAM
    *  elsewhere, null when the engine did not report it. */
-  private gpuMemoryGb(device: SpeedDeviceClass, serverPath?: string): number | null {
+  private gpuMemoryGb(device: SpeedDeviceClass): number | null {
     if (device === 'mac') return (totalmem() / 1024 ** 3) * METAL_WORKING_SET_SHARE
     if (device === 'cpu') return null
-    const backend = device === 'cuda' ? 'CUDA' : 'Vulkan'
-    const listedMB = serverPath ? probedGpuMemoryMB(serverPath, backend) : null
-    const totalMB = listedMB ?? (device === 'cuda' ? (cudaVramMB()?.totalMB ?? null) : null)
-    return totalMB === null ? null : totalMB / 1024
+    const totalMB = device === 'cuda' ? cudaVramMB()?.totalMB : undefined
+    return totalMB === undefined ? null : totalMB / 1024
   }
 
   /** Under Auto, an MoE whose experts will not fit the GPU gets a wide batch (see spillBatchSize). */
-  private spillBatchFor(
-    effectiveCtxSize: number,
-    gpuLayers: number | 'auto',
-    serverPath?: string
-  ): number | null {
+  private spillBatchFor(effectiveCtxSize: number, gpuLayers: number | 'auto'): number | null {
     if (gpuLayers !== 'auto' || !this.modelPath) return null
     if (readGgufExpertCount(this.modelPath, fs) <= 0) return null
-    const device = this.speedDevice(serverPath)
-    const gpuMemoryGb = this.gpuMemoryGb(device, serverPath)
+    const device = this.speedDevice()
+    const gpuMemoryGb = this.gpuMemoryGb(device)
     return spillBatchSize({
       device,
       gpuPlacement: 'auto',
@@ -942,7 +886,6 @@ export class LLMService {
   private launchInputFor(
     effectiveCtxSize: number,
     gpuLayers: number | 'auto',
-    serverPath?: string,
     cpuOnly = false
   ): Parameters<typeof buildLaunchArgs>[0] {
     const useSelectedModelSpeculation =
@@ -953,10 +896,10 @@ export class LLMService {
     return {
       modelPath: this.modelPath,
       mmProjPath: this.mmProjPath,
-      port: this.port,
+      port: LLAMA_SERVER_PORT,
       effectiveCtxSize,
       gpuLayers,
-      spillBatch: this.spillBatchFor(effectiveCtxSize, gpuLayers, serverPath),
+      spillBatch: this.spillBatchFor(effectiveCtxSize, gpuLayers),
       cpuOnly,
       flashAttn: this.flashAttn,
       flashAttnOff: !this.flashAttn && this.userExplicit.has('flashAttn'),
@@ -1798,84 +1741,40 @@ export class LLMService {
         'This Bonsai file uses a retired format. Download Bonsai 2 again from the Models screen: the new file is smaller.'
       )
     }
-    // Try CUDA on NVIDIA, Vulkan on other GPUs, then the CPU-only engine.
-    // macOS has its own Metal engines, so the absent CUDA/Vulkan paths are skipped.
-    const roots = binRoots()
-    // An OGAI-E pack runs only on OGAI-E (its weight formats are OGAI-E's own); every other model keeps its ladder.
-    const ogaiEPack = ogaiEPackDir(this.modelPath)
-    const ogaiEServer = ogaiEPack ? ogaiEServerPath(roots, exe) : null
-    const serverPaths: NativeStep[] = ogaiEPack
-      ? ogaiEServer
-        ? [{ path: ogaiEServer, backend: 'cpu', cpuOnly: true }]
-        : []
-      : await nativeLadder('llm', undefined, getBackendPreference('llm'))
-    // OGAI-E: replies are reported against the plan before any demotion this session, so a backend that
-    // failed earlier still shows as the plan ("Vulkan, planned CUDA") instead of dropping out silently.
-    const plan = ogaiEPack
-      ? serverPaths
-      : await nativeLadder('llm', undefined, getBackendPreference('llm'), false)
-    this.plannedBackend = plan[0] ? (plan[0].cpuOnly ? 'cpu' : plan[0].backend) : undefined
+    if (!ogaiEngineDir())
+      throw new GenerationFailure('engine_missing', 'This build has no chat engine in it.')
+    const chosen = getBackendPreference('llm')
+    const [first] = await nativeLadder('llm', undefined, chosen)
+    const cpuOnly = first?.cpuOnly === true
+    // Replies are reported against the plan before any demotion this session, so a backend that failed
+    // earlier still shows as the plan ("Vulkan, planned CUDA") instead of dropping out silently.
+    const [plan] = await nativeLadder('llm', undefined, chosen, false)
+    this.plannedBackend = plan && (plan.cpuOnly ? 'cpu' : plan.backend)
     this.backendFallbackReason =
-      serverPaths[0]?.cpuOnly && this.recoveryModel && this.hasDeviceFault()
+      cpuOnly && this.recoveryModel && this.hasDeviceFault()
         ? 'The GPU stopped responding.'
         : undefined
-    const candidates = ogaiEPack ? [] : await engineCandidates('llm')
-    const firstGpu = candidates.find((candidate) => candidate.backend !== 'cpu')
-    if (
-      !ogaiEPack &&
-      (serverPaths[0]?.cpuOnly || (firstGpu && serverPaths[0]?.path !== firstGpu.id))
-    ) {
-      const skipped = candidates.find(
-        (candidate) => candidate.backend !== 'cpu' && !candidate.usable
-      )
+    const gpus = (await engineCandidates('llm')).filter(({ backend }) => backend !== 'cpu')
+    if (cpuOnly || (gpus[0] && first?.path !== gpus[0].id)) {
+      const skipped = gpus.find(({ usable }) => !usable)
       if (skipped?.reason) this.backendFallbackReason = backendReasonText(skipped.reason)
     }
-    if (runsOnOgai(serverPaths, ogaiEPack)) {
-      this.server.kill()
-      this.server = this.ogaiServer
-      if (await this.loadOnOgai(serverPaths[0]?.cpuOnly === true)) return
-      if (generation !== this.launchGeneration) return
-      this.failLoad()
-    }
-    if (!serverPaths.length) {
-      if (ogaiEPack) {
-        throw new GenerationFailure(
-          'engine_missing',
-          'This model is an OGAI-E pack and needs the OGAI-E engine, which is missing from this build.'
-        )
-      }
-      throw new GenerationFailure(
-        'engine_missing',
-        `No chat engine is installed. Searched: ${roots.join(', ')}`
-      )
-    }
-
-    console.log(`[LLMService] Model: ${this.modelPath}`)
-
-    // Kill any lingering server before spawning (defends against a crashed or
-    // orphaned instance still holding the port / RAM).
-    this.server.kill('SIGKILL')
-    this.server = this.llamaServer
-    // Reap a true orphan from a crashed app (or our own process's replaceable child), but never
-    // kill an engine owned by another live app/dev/capture instance. Adopting that engine would
-    // serve stale settings; killing it would corrupt the first app's live session. In that case
-    // prepareModelPort records an actionable conflict for System Health and aborts this startup.
-    await this.prepareModelPort()
-
     if (generation !== this.launchGeneration) return
-    if (await this.launchWithFallback(serverPaths, generation)) return
+    if (await this.loadOnOgai(cpuOnly)) return
     if (generation !== this.launchGeneration) return
     this.failLoad()
   }
 
   /** No engine could load the model: say why. */
   private failLoad(): never {
+    const failure = this.server.loadFailure()
     this.lastErrorMsg =
-      this.server.loadFailure()?.reason ??
-      this.lastErrorMsg ??
-      'All model engines failed to load the model.'
+      failure?.reason ?? this.lastErrorMsg ?? 'All model engines failed to load the model.'
     this.invalidateHealth()
-    throw new GenerationFailure('engine_start_failed', this.lastErrorMsg)
+    throw new GenerationFailure(
+      failure?.code === 'engine_missing' ? 'engine_missing' : 'engine_start_failed',
+      this.lastErrorMsg
+    )
   }
 
   /** Load the model through OGAI-E, which tries this machine's chips best first. Only what the person chose, or
@@ -1883,10 +1782,10 @@ export class LLMService {
   private async loadOnOgai(cpuOnly: boolean): Promise<boolean> {
     this.engineTakeover = undefined
     const chosen = getBackendPreference('llm')
-    const input = this.launchInputFor(this.ctxSize, this.placedGpuLayers(), undefined, cpuOnly)
+    const input = this.launchInputFor(this.ctxSize, this.placedGpuLayers(), cpuOnly)
     const launchedWith = { settings: this.getSettings(), explicit: new Set(this.userExplicit) }
     const loading = this.beginLoad()
-    const loaded = await this.ogaiServer.start(
+    const loaded = await this.server.start(
       { path: this.modelPath, ...(this.mmProjPath ? { projector: this.mmProjPath } : {}) },
       {
         ...buildLoadSettings(input),
@@ -1907,7 +1806,7 @@ export class LLMService {
     this.currentBackend = loaded.device as NativeBackend
     this.lastWorkingLaunch = launchedWith
     this.launchedSlotPlan = this.sharedChats(loaded.facts)
-    this.markLoaded(loaded.facts, 'ogai-e')
+    this.markLoaded(loaded.facts)
     return true
   }
 
@@ -1934,99 +1833,6 @@ export class LLMService {
     }
   }
 
-  /** Try all accelerated engines before CPU at the selected context. */
-  private async launchWithFallback(
-    serverPaths: Awaited<ReturnType<typeof nativeLadder>>,
-    generation = this.launchGeneration
-  ): Promise<boolean> {
-    let failed: string | undefined
-    this.engineTakeover = undefined
-    for (const { path: serverPath, cpuOnly, backend: ladderBackend } of serverPaths) {
-      if (generation !== this.launchGeneration) return false
-      this.currentBackend = cpuOnly ? 'cpu' : ladderBackend
-      const engineDir = path.basename(path.dirname(serverPath))
-      // The ladder ranks engines by what they were built for; this probe asks the engine itself.
-      const backend = engineDir.endsWith('-cuda') ? 'CUDA' : engineDir === 'llama' ? 'Vulkan' : null
-      if (!cpuOnly && (process.platform === 'win32' || process.platform === 'linux') && backend) {
-        if (this.placedGpuLayers() === 0) continue
-        if (!(await gpuDeviceAvailable(serverPath, backend, process.platform))) {
-          this.backendFallbackReason = `${backend} did not report a usable device. Another engine was selected.`
-          failed = this.backendFallbackReason
-          console.warn(
-            `[LLMService] no usable ${backend} device for ${serverPath}; trying next engine`
-          )
-          continue
-        }
-      }
-      // Read after the device probe's wait, with no await before the launch arguments, so a save made
-      // during the probe cannot leave the checkpoint and the arguments describing different launches.
-      const attempts = loadAttempts(this.ctxSize, cpuOnly ? 0 : this.placedGpuLayers()).slice(0, 1)
-      for (let a = 0; a < attempts.length; a++) {
-        if (generation !== this.launchGeneration) return false
-        const at = attempts[a]
-        if (!at) continue
-        if (a > 0) {
-          console.warn(`[LLMService] out of memory — retrying load at ${at.reason}`)
-        }
-        // MTP drafts follow the shared, cited default (llama.cpp's own 3; docs/fastest-settings-sources.md).
-        const args = this.launchArgsFor(at.ctxSize, at.gpuLayers, serverPath, cpuOnly)
-        // Captured in the same step as the arguments: a save can land during init's earlier awaits,
-        // so only this matches what actually ran. A successful spawn makes it the working launch.
-        const launchedWith = { settings: this.getSettings(), explicit: new Set(this.userExplicit) }
-        if (await this.launchServer(serverPath, args)) {
-          // Loading on the NPU compiled the model into OpenVINO's cache: later NPU requests start from it.
-          if (!cpuOnly && ladderBackend === 'intel-npu') this.recordNpuCompiled()
-          this.lastWorkingLaunch = launchedWith
-          this.engineTakeover = failed
-          if (a > 0) {
-            console.warn(`[LLMService] model loaded via fallback: ${at.reason}`)
-          }
-          return true
-        }
-        if (generation !== this.launchGeneration) return false
-        const failure = this.server.loadFailure()
-        this.backendFallbackReason =
-          failure?.reason ?? 'The previous engine could not load the model.'
-        if (failure?.code === 'speculation_unsupported' && !this.recoveryModel) {
-          console.warn(
-            `[LLMService] ${failure.reason} Retrying the selected model with speculative decoding off.`
-          )
-          this.turnOffSpeculation()
-          await this.prepareModelPort()
-          if (generation !== this.launchGeneration) return false
-          const retryArgs = this.launchArgsFor(
-            this.ctxSize,
-            cpuOnly ? 0 : this.placedGpuLayers(),
-            serverPath,
-            cpuOnly
-          )
-          const retriedWith = { settings: this.getSettings(), explicit: new Set(this.userExplicit) }
-          if (await this.launchServer(serverPath, retryArgs)) {
-            this.lastWorkingLaunch = retriedWith
-            this.engineTakeover = failed
-            return true
-          }
-        }
-        failed = failure?.reason ?? 'The previous engine could not load the model.'
-        // launchServer already tore its process down; free the port before any retry.
-        await this.prepareModelPort()
-        // Try CPU only for a memory failure; other failures move to the next engine.
-        if (this.server.loadFailure()?.code !== 'out_of_memory') break
-      }
-    }
-    return false
-  }
-
-  /** Start ONE llama-server binary and wait until the model is loaded. False when it fails, so
-   *  launchWithFallback can go on to the next engine. */
-  private async launchServer(serverPath: string, args: string[]): Promise<boolean> {
-    this.beginLoad()
-    const facts = await this.llamaServer.start(serverPath, args)
-    if (!facts) return false
-    this.markLoaded(facts, path.basename(path.dirname(serverPath)))
-    return true
-  }
-
   /** Which launch this load belongs to. */
   private beginLoad(): number {
     // Stop intent belongs to the engine that was stopped. The next one starts clean, or its own
@@ -2037,13 +1843,11 @@ export class LLMService {
     return this.launchGeneration
   }
 
-  private markLoaded(facts: LoadedFacts, engine: string): void {
+  private markLoaded(facts: LoadedFacts): void {
     this.facts = facts
     this.loadingSince = undefined
     this.lastPlacedBackend = facts.placement?.backend ?? this.lastPlacedBackend
-    console.log(
-      `[LLMService] model ready: engine=${engine}, backend=${facts.placement?.backend ?? 'unconfirmed'}`
-    )
+    console.log(`[LLMService] model ready: backend=${facts.placement?.backend ?? 'unconfirmed'}`)
     this.initialized = true
     this.deviceFaultAt = null
     this.lastErrorMsg = null // healthy again — clear any prior failure reason
@@ -2062,7 +1866,7 @@ export class LLMService {
       // always leaves a reason.
       this.lastErrorMsg = failure?.reason ?? 'The chat model stopped unexpectedly.'
       if (failure) {
-        console.error(`[LLMService] llama-server load failure (${failure.code}): ${failure.reason}`)
+        console.error(`[LLMService] load failure (${failure.code}): ${failure.reason}`)
       }
       // A healthy engine died. A failed launch is the load's failure, reported there.
       if (!loading) {
@@ -2104,18 +1908,6 @@ export class LLMService {
       if (!this.isReady())
         throw new GenerationFailure('engine_unavailable', 'LLM Service not ready')
     }
-  }
-
-  private async prepareModelPort(): Promise<void> {
-    const before = this.port
-    try {
-      await this.llamaServer.preparePort()
-    } catch (error) {
-      this.lastErrorMsg = error instanceof Error ? error.message : String(error)
-      this.invalidateHealth()
-      throw error
-    }
-    if (this.port !== before) this.lastErrorMsg = null
   }
 
   /** Auto-recover from an unexpected llama-server crash without changing saved settings. */
@@ -2828,10 +2620,9 @@ export class LLMService {
   }
 
   /**
-   * Cleanly unload the engine: stop generating, terminate llama-server (SIGTERM → SIGKILL if it
-   * hangs on a Metal/GGML shutdown abort), WAIT for it to actually die, then reap anything still
-   * bound to the port. Awaitable so the UI (and app-quit) can confirm the port is free — this is
-   * the fix for "the engine can't be unloaded without a force-quit / reboot" that blocked LM Studio.
+   * Cleanly unload the model: stop generating, tell OGAI-E to free it, and WAIT until its memory is free.
+   * Awaitable so the UI (and app-quit) can say so — this is the fix for "the engine can't be unloaded
+   * without a force-quit / reboot" that blocked LM Studio.
    */
   async unload(keepPaused = false): Promise<{ outcome: TeardownOutcome; stopped: boolean }> {
     this.launchGeneration++
@@ -2860,10 +2651,6 @@ export class LLMService {
       await pending.catch(() => {}) // NOSONAR: finish this spawn before checking for another process.
     }
     this.initialized = false
-    // Safety net: reap any llama-server WE own still holding the port (a forked/stuck child).
-    // Other apps' engines on that port are not ours: we never touch them, and they never block
-    // eviction. What a competing model needs is OUR engine gone, which `outcome` reports.
-    this.llamaServer.reapOrphans()
     // Leave the engine down but allow a future explicit start; releasePause clears the block
     // without warming a server (on-demand — the next chat/tool turn respawns).
     if (!keepPaused) this.paused = false
@@ -2949,13 +2736,11 @@ export class LLMService {
 
   /** Where the llama.cpp model answers over HTTP. Null when it answers nowhere yet. */
   async loadedAt(): Promise<LoadedAt | null> {
-    return this.server === this.ogaiServer
-      ? this.ogaiServer.address()
-      : { port: this.port, base: '/v1' }
+    return this.server.address()
   }
 
-  /** llama-server is up. Only for what is asked of llama-server itself, on its own port. */
-  llamaServerReady(): boolean {
+  /** A llama.cpp model is loaded. An engine beside it, such as MLX, holds its own. */
+  llamaModelLoaded(): boolean {
     return this.initialized
   }
 
@@ -2999,44 +2784,6 @@ export class LLMService {
     return this.facts?.build
   }
 
-  /** The NPU compile of a chat model with the chat server's own graph settings, on a port of its own; null where
-   *  no OpenVINO build ships (every machine but Windows). `modelPath` defaults to the loaded chat model. */
-  npuCompileJob(port: number, modelPath = this.modelPath): NpuCompileJob | null {
-    const serverPath = binRoots()
-      .map((root) => path.join(root, 'llama-openvino', exe('llama-server')))
-      .find((candidate) => fs.existsSync(candidate))
-    if (!serverPath || !modelPath || !fs.existsSync(modelPath)) return null
-    const args = withArg(
-      withArg(this.launchArgsFor(this.ctxSize, 99, serverPath), '-m', modelPath),
-      '--port',
-      String(port)
-    )
-    // Another model's projector is not this model's; the text graph is what the NPU compiles.
-    const own = modelPath === this.modelPath ? args : withoutArg(args, '--mmproj')
-    const env = engineSpawnEnv({
-      platform: process.platform,
-      binDir: path.dirname(serverPath),
-      currentEnv: process.env,
-      compiledCacheDir: npuCacheDir()
-    })
-    return { modelPath, serverPath, args: own, port, env }
-  }
-
-  /** The key of the loaded chat model's NPU compile, when this machine has the OpenVINO build. */
-  npuCompileKeyFor(modelPath = this.modelPath): string | null {
-    const job = this.npuCompileJob(0, modelPath)
-    return job ? npuCompileKey(modelPath, job.args) : null
-  }
-
-  private recordNpuCompiled(): void {
-    try {
-      const key = this.npuCompileKeyFor()
-      if (key) npuCompiler.markReady(key, this.modelPath)
-    } catch (error) {
-      console.error('[LLMService] could not record the NPU compile:', error)
-    }
-  }
-
   /** A request that asked for a device (a /v1/run plan or pin) finds the server on another one its ladder
    *  does not start with: an NPU request loaded it on the NPU, and the next request without a device belongs
    *  on the GPU. Only a request's own preference moves the server, so the saved setting never restarts it. */
@@ -3044,9 +2791,16 @@ export class LLMService {
     // Another engine's model has one place to run here.
     if (this.engineModel()) return false
     const asked = requestBackendPreference('llm')
-    if (!asked || !this.isReady() || this.usesRemoteTextModel() || ogaiEPackDir(this.modelPath))
-      return false
+    if (!asked || !this.isReady() || this.usesRemoteTextModel()) return false
     return runsOffLadder(this.currentBackend, await nativeLadder('llm', undefined, asked))
+  }
+
+  /** Loads the model on the device this request asked for. It is not freed first: while the Intel NPU still
+   *  compiles it, OGAI-E leaves it answering where it is. */
+  async moveToRequestedBackend(): Promise<void> {
+    this.launchGeneration++
+    this.initialized = false
+    await this.init()
   }
 
   gpuBackend(): NativeBackend | undefined {
@@ -3112,17 +2866,6 @@ export class LLMService {
         'Server did not come back up — check the model is downloaded'
       )
   }
-}
-
-/** `args` with `flag` set to `value`, added when missing. */
-function withArg(args: string[], flag: string, value: string): string[] {
-  const at = args.indexOf(flag)
-  return at < 0 ? [...args, flag, value] : args.map((arg, i) => (i === at + 1 ? value : arg))
-}
-
-function withoutArg(args: string[], flag: string): string[] {
-  const at = args.indexOf(flag)
-  return at < 0 ? args : [...args.slice(0, at), ...args.slice(at + 2)]
 }
 
 /** A remote server that does not report its window: budget as if it were 1M tokens. */

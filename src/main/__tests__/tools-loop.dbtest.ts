@@ -41,6 +41,7 @@ import { toolPromptChars, toolPromptTokens } from '../tools/prompt-budget'
 import { setWebSearchSettings } from '../web-search-settings'
 import { HOOKS, registerHook, unregisterHook } from '../bootstrap/hookRegistry'
 import { NativeActionToolExtension, type ActionsPort } from '../tools/nativeActionToolExtension'
+import { chatAnsweredBy } from './harness/fake-llama-engine'
 
 let fake: FakeLlamaServer
 type FakeTurn = Parameters<FakeLlamaServer['enqueue']>[number]
@@ -52,13 +53,8 @@ function enqueueReactiveAfterEmptyPlan(...turns: FakeTurn[]): void {
 
 beforeAll(async () => {
   fake = await startFakeLlamaServer()
-  // Point the REAL LLMService at the fake engine socket and mark it ready — init() then
-  // no-ops (early-returns when initialized), so no native binary spawns. Every other line
-  // of the service runs for real against the socket.
-  const svc = llm as unknown as { port: number; initialized: boolean; paused: boolean }
-  svc.port = fake.port
-  svc.initialized = true
-  svc.paused = false
+  // The engine is faked at its socket. The app's chat, the SDK and OGAI-E in front of it are real.
+  await chatAnsweredBy(fake.port)
 })
 beforeEach(() => fake.reset())
 afterAll(async () => {

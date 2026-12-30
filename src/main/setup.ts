@@ -81,7 +81,7 @@ export async function getChatHealth(): Promise<HealthComponent> {
     label: 'Chat model',
     status,
     detail,
-    port: llm.getPort(),
+    port: (await llm.loadedAt())?.port,
     canRestart: modelsExist
   }
 }

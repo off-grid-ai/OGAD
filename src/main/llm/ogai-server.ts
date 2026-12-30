@@ -1,5 +1,5 @@
-// Chat's llama.cpp model, loaded and run through OGAI-E's SDK. LLMService drives it as it drives a llama-server of its
-// own (LlamaServer): which model, which settings, and what to do when it stops stay with LLMService.
+// Chat's llama.cpp model, loaded and run through OGAI-E's SDK. Which model, what the person chose for it, and what to do
+// when it stops stay with LLMService.
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import {
@@ -24,10 +24,47 @@ import {
 import { engineBuild, ogaiEngineDir } from '../runtime-env'
 import type { TeardownOutcome } from './engine-teardown'
 import { ModelServerError, serverResponseError } from './http-post'
-import type { EngineEvents, EngineFailure, LoadedFacts } from './llama-server'
+import type { offloadedLayerShare } from './gpu-device-probe'
 import { ogaiChat } from './ogai-chat'
 import { createCompletionStreamAccumulator, type StreamOptions, type StreamResult } from './stream'
-import { detectThinkingDialect } from './thinking-dialect'
+import { detectThinkingDialect, type ThinkingDialect } from './thinking-dialect'
+import type { RuntimeBackend } from '../../shared/runtime-backends'
+
+type ClassifiedFailure = NonNullable<ReturnType<typeof classifyLlamaError>>
+/** Why a model did not load or stay loaded. `engine_missing`: it needs an engine this build does not carry. */
+export type EngineFailure = Omit<ClassifiedFailure, 'code'> & {
+  code: ClassifiedFailure['code'] | 'engine_missing'
+}
+
+/** What a loaded engine says about itself and its model. */
+export interface LoadedFacts {
+  build: ReturnType<typeof engineBuild>
+  placement: Pick<RuntimeBackend, 'backend' | 'device'> | undefined
+  gpuOffload: ReturnType<typeof offloadedLayerShare>
+  layers: { gpu: number; total: number } | undefined
+  /** Which thinking controls the model understands, from the chat template it publishes. */
+  thinkingDialect: ThinkingDialect
+  mediaMarker: string | null
+  /** Team mode through OGAI-E: the chats it runs at once, the most the memory holds, and the tokens they share. */
+  chats?: { atOnce: number; most: number; sharedTokens: number }
+}
+
+/** The process ended without being told to by this class. */
+export interface EngineStop {
+  code: number | null
+  signal: NodeJS.Signals | null
+  /** It never got its model loaded: a failed launch, not a crash. */
+  loading: boolean
+  failure: EngineFailure | null
+}
+
+export interface EngineEvents {
+  stopped: (stop: EngineStop) => void
+  /** The GPU stopped responding while the model was loaded. */
+  deviceFault: () => void
+  /** Whether it is up changed, or may have. */
+  changed: () => void
+}
 
 /** The chat model's own files. */
 export interface ChatModelFiles {
@@ -120,6 +157,10 @@ export class OgaiServer {
   /** Loads the model on the best chip that can hold it. Null when none could, or when it was stopped meanwhile. */
   async start(files: ChatModelFiles, settings: LoadSettings): Promise<Loaded | null> {
     const model = listedName(files)
+    if (this.model !== null && this.model !== model) this.kill()
+    // The same model again, somewhere else: this load says from here on when it stops.
+    this.watching?.abort()
+    this.watching = null
     this.model = model
     this.ready = false
     this.failure = null

@@ -12,8 +12,8 @@ const ogai = (): string => path.join(dir, 'ogai-e', 'lemonade', 'cache')
 /** The records an MLX install leaves. */
 function install(cache: string, env = 'mlx-lm-0.32.2-3797f8'): void {
   const at = path.join(mlxStore(cache), 'envs', env)
-  fs.mkdirSync(path.join(at, 'bin'), { recursive: true })
-  fs.writeFileSync(path.join(at, 'bin', 'python'), '')
+  fs.mkdirSync(path.join(at, 'venv', 'bin'), { recursive: true })
+  fs.writeFileSync(path.join(at, 'venv', 'bin', 'python'), '')
   fs.writeFileSync(path.join(at, 'lemonade-ready.json'), '{"id":"mlx-lm-0.32.2"}')
   fs.writeFileSync(
     path.join(mlxStore(cache), 'active.json'),

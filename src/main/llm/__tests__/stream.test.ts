@@ -160,8 +160,8 @@ describe('streamCompletion', () => {
       res.writeHead(500)
       res.end('boom')
     })
-    await expect(streamCompletion(port, '{}', () => {}, { timeoutMs: 5000 })).rejects.toThrow(
-      /LLM Server Error: 500/
+    await expect(streamCompletion(port, '{}', () => {}, { timeoutMs: 5000 })).rejects.toMatchObject(
+      { message: 'boom', statusCode: 500 }
     )
   })
 

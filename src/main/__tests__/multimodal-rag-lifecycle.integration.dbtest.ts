@@ -15,6 +15,7 @@ import { SYNTHETIC_PDF } from './fixtures/synthetic-pdf'
 import { installFakeSearchEngine, writeSearchModel } from './harness/fake-search-engine'
 import { installFakeWhisper } from './harness/fake-whisper-engine'
 import { DOCUMENT_EMBEDDER, DOCUMENT_RERANKER } from '../embedding-models'
+import { chatAnsweredBy } from './harness/fake-llama-engine'
 
 interface IpcEvent {
   sender: { send: (channel: string, payload: unknown) => void }
@@ -84,19 +85,16 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
 
 async function bootApplicationModules(): Promise<void> {
   handlers.clear()
-  const [{ setupIPC }, { setupRagIPC }, { llm }, { configureRuntime }] = await Promise.all([
+  const [{ setupIPC }, { setupRagIPC }, { configureRuntime }] = await Promise.all([
     import('../ipc'),
     import('../rag-ipc'),
-    import('../llm'),
     import('../runtime-env')
   ])
   // As the app does at every launch: a reopen after resetModules has a fresh runtime-env, which
   // would otherwise fall back to the suite's default profile and find none of this one's data.
-  configureRuntime({ dataDir: PROFILE_DIR, binRoots: [BIN_DIR] })
-  const service = llm as unknown as { port: number; initialized: boolean; paused: boolean }
-  service.port = fake.port
-  service.initialized = true
-  service.paused = false
+  configureRuntime({ dataDir: PROFILE_DIR })
+  process.env.OFFGRID_BIN_DIR = BIN_DIR
+  await chatAnsweredBy(fake.port, { readsPictures: true })
   setupIPC()
   setupRagIPC()
 }

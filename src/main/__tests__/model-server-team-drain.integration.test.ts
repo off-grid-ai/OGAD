@@ -10,10 +10,12 @@ import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { installOgaiEngines } from './harness/fake-ogai-engines'
 
 const PROFILE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-gateway-team-drain-'))
 const BIN_DIR = path.join(PROFILE_DIR, 'bin')
 const LAUNCH_LOG = path.join(PROFILE_DIR, 'launches.log')
+const RELEASE = path.join(BIN_DIR, 'release')
 const previousDataDir = process.env.OFFGRID_DATA_DIR
 const previousBinDir = process.env.OFFGRID_BIN_DIR
 
@@ -31,7 +33,7 @@ vi.mock('electron', () => ({
   }
 }))
 
-/** llama-server: logs its --parallel at launch; a prompt saying "hold" streams until POST /release. */
+/** llama-server: logs its --parallel at launch; a prompt saying "hold" streams until the release file is there. */
 function installEngine(): void {
   const executable = path.join(BIN_DIR, 'llama', 'llama-server')
   fs.mkdirSync(path.dirname(executable), { recursive: true })
@@ -49,6 +51,7 @@ if (args.includes('--list-devices')) {
 }
 fs.appendFileSync(${JSON.stringify(LAUNCH_LOG)}, 'launch ' + valueAfter('--parallel') + '\\n')
 const held = []
+setInterval(() => { if (fs.existsSync(${JSON.stringify(RELEASE)})) for (const finish of held.splice(0)) finish() }, 20)
 const server = http.createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/health') { res.writeHead(200); res.end('{"status":"ok"}'); return }
   if (req.method === 'GET' && req.url === '/props') {
@@ -59,11 +62,6 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/v1/models') {
     res.writeHead(200, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ data: [{ id: 'drain-model.gguf' }] }))
-    return
-  }
-  if (req.method === 'POST' && req.url === '/release') {
-    for (const finish of held.splice(0)) finish()
-    res.end('ok')
     return
   }
   if (req.method !== 'POST' || req.url !== '/v1/chat/completions') { res.writeHead(404); res.end(); return }
@@ -87,6 +85,8 @@ process.on('SIGINT', stop)
 `
   )
   fs.chmodSync(executable, 0o755)
+  installOgaiEngines(path.join(BIN_DIR, 'resources', 'ogai-e'), BIN_DIR)
+  process.env.OFFGRID_RESOURCE_DIR = path.join(BIN_DIR, 'resources')
 }
 
 function log(): string[] {
@@ -120,7 +120,6 @@ beforeAll(async () => {
   const manager = await import('../models-manager')
   ;({ llm } = await import('../llm'))
   gateway = await import('../model-server')
-  ;(llm as unknown as { port: number }).port = await unusedPort()
   const fixture = path.join(PROFILE_DIR, 'drain-model.gguf')
   const bytes = Buffer.alloc(2048, 7)
   bytes.write('GGUF')
@@ -159,7 +158,7 @@ describe('a mode change in Team mode', () => {
     // Still the first engine: the relaunch waits for the stream.
     expect(log().filter((line) => line.startsWith('launch'))).toHaveLength(1)
 
-    await fetch(`http://127.0.0.1:${llm.getPort()}/release`, { method: 'POST' })
+    fs.writeFileSync(RELEASE, '')
     // The stream finished whole, then the engine came back with one slot.
     expect(await reply).toContain('done')
     await switched

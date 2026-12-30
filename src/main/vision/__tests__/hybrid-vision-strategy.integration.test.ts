@@ -6,7 +6,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   useModelBrain,
   writeGguf,
   type FakeLlamaEngine,
@@ -82,7 +81,6 @@ beforeAll(async () => {
     primary: 'specialist.gguf',
     mmproj: 'specialist-mmproj.gguf'
   })
-  ;(llm as unknown as { port: number }).port = await unusedPort()
   await llm.init()
 })
 

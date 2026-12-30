@@ -8,7 +8,6 @@ import path from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import {
   installFakeLlamaEngine,
-  unusedPort,
   writeGguf,
   type FakeLlamaEngine
 } from '../../__tests__/harness/fake-llama-engine'
@@ -32,7 +31,6 @@ beforeAll(async () => {
   expect(await manager.setActiveModel(model.id!)).toEqual({ success: true })
   const { LLMService } = await import('../../llm')
   service = new LLMService()
-  ;(service as unknown as { port: number }).port = await unusedPort()
 })
 
 afterAll(async () => {

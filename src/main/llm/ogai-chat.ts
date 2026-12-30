@@ -18,6 +18,38 @@ export async function ogaiChat(): Promise<ChatRun> {
       },
       { signal }
     )
-    for await (const event of reply) yield `data: ${JSON.stringify(event)}\n\n`
+    yield* arrivedTogether(reply)
+  }
+}
+
+type Arrived = { text: string } | { end: true; failed?: { error: unknown } }
+
+/** The reply's events, with those one network read brought joined: the screen is told once for each read, however
+ *  many words it held. */
+async function* arrivedTogether(reply: AsyncIterable<unknown>): AsyncGenerator<string> {
+  const events = reply[Symbol.asyncIterator]()
+  const read = (): Promise<Arrived> =>
+    events.next().then(
+      ({ done, value }) => (done ? { end: true } : { text: `data: ${JSON.stringify(value)}\n\n` }),
+      (error: unknown) => ({ end: true, failed: { error } })
+    )
+  try {
+    let next = read()
+    for (;;) {
+      let arrived: Arrived | null = await next
+      let text = ''
+      const restIsLater = new Promise<null>((resolve) => setImmediate(resolve, null))
+      while (arrived && 'text' in arrived) {
+        text += arrived.text
+        next = read()
+        arrived = await Promise.race([next, restIsLater])
+      }
+      if (text) yield text
+      if (arrived?.failed) throw arrived.failed.error
+      if (arrived) return
+    }
+  } finally {
+    // Not waited for: a reply that is dropped halfway may have nothing more to say for a while.
+    void events.return?.().catch(() => {})
   }
 }

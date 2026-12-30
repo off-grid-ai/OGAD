@@ -10,7 +10,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   writeGguf,
   type FakeLlamaEngine
 } from '../../__tests__/harness/fake-llama-engine'
@@ -188,7 +187,6 @@ describe('task execution plan service', () => {
         { message: { role: 'assistant', content: '{"phases":["Open Notes","Write the note"]}' } }
       ]
     })
-    ;(llm as unknown as { port: number }).port = await unusedPort()
     const run = telemetry()
 
     const plan = await runWithRemoteScreenTaskSession(
@@ -228,6 +226,6 @@ describe('task execution plan service', () => {
     const [row] = modelCallRows()
     expect(row).toContain(',task_plan,vision,reasoning,')
     expect(row).toContain(',failed,')
-    expect(row).toContain('No chat engine is installed')
+    expect(row).toContain('This build has no chat engine in it.')
   })
 })

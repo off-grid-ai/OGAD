@@ -23,8 +23,8 @@ vi.mock('electron', () => ({
 }))
 
 import { toolChat } from '../tools'
-import { llm } from '../llm'
 import { modelsDir } from '../runtime-env'
+import { chatAnsweredBy } from './harness/fake-llama-engine'
 
 let fake: FakeLlamaServer
 let imgPath: string
@@ -36,10 +36,7 @@ const COMPLETE_GGUF = Buffer.concat([Buffer.from('GGUF'), Buffer.alloc(2044)])
 
 beforeAll(async () => {
   fake = await startFakeLlamaServer()
-  const svc = llm as unknown as { port: number; initialized: boolean; paused: boolean }
-  svc.port = fake.port
-  svc.initialized = true
-  svc.paused = false
+  await chatAnsweredBy(fake.port)
   fs.mkdirSync(modelsDir(), { recursive: true })
   activeModelFile = path.join(modelsDir(), 'active-model.json')
   mmprojFile = path.join(modelsDir(), 'mmproj.gguf')

@@ -1,7 +1,7 @@
 // Everything AI in this app goes through one call: ogai().run({ type, model, input }). OGAI-E picks the engine and
 // the chip, loads the model, runs it and frees it. This file only starts it and says where our engines are.
 import { randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import path from 'node:path'
 import { Ogai } from '@ogai/sdk'
 import { serve, type RunningServer } from 'ogai-e'
@@ -47,6 +47,7 @@ const CHIP_NAMES: Record<string, string> = {
   cuda: 'CUDA',
   vulkan: 'Vulkan',
   metal: 'Metal',
+  'intel-npu': 'Intel NPU',
   cpu: 'CPU'
 }
 export const chipName = (device: string): string => CHIP_NAMES[device] ?? device
@@ -54,6 +55,19 @@ export const chipName = (device: string): string => CHIP_NAMES[device] ?? device
 let running: Promise<Started> | null = null
 let stopping: Promise<unknown> = Promise.resolve()
 let up: Started | null = null
+
+/** What the Intel NPU compiled for an earlier version of the app, minutes for each model, goes where OGAI-E looks. */
+function keepNpuCompiles(to: string): void {
+  const from = path.join(dataDir(), 'engine-cache', 'openvino')
+  if (!existsSync(from) || existsSync(to)) return
+  try {
+    mkdirSync(path.dirname(to), { recursive: true })
+    renameSync(from, to)
+  } catch (error) {
+    // Without it the NPU compiles each model once more.
+    console.warn('[ogai] the compiled NPU models could not be moved:', error)
+  }
+}
 
 async function start(): Promise<Started> {
   // Two servers would write to one folder.
@@ -65,6 +79,7 @@ async function start(): Promise<Started> {
   const home = path.join(dataDir(), 'ogai-e')
   if (process.platform === 'darwin')
     shareMlx(path.join(dataDir(), 'engine', 'cache'), path.join(home, 'lemonade', 'cache'))
+  keepNpuCompiles(path.join(home, 'lemonade', 'cache', 'openvino'))
   const server = await serve({
     engineDir,
     home,

@@ -3,8 +3,7 @@
 // (core database.ts + pro's migrateCrm, which creates observations/observation_fts and
 // the entities.hidden column universalSearch filters on) + real keyword FTS. The ONLY
 // things faked are true external boundaries: the native engine (fake socket), Electron's
-// dir, and the two native/heavy libs behind semantic search — @huggingface/transformers (the
-// embedding model, which would download) and @lancedb/lancedb (native vector store).
+// dir, and @lancedb/lancedb (native vector store). No search model is on disk:
 // universalSearch already catches a failed semantic pass and falls back to keyword, so
 // the search is deterministic on real FTS with zero mocks of OUR code.
 import { describe, it, expect, afterAll, beforeAll, beforeEach, vi } from 'vitest'
@@ -24,14 +23,6 @@ vi.mock('electron', () => ({
     decryptString: (b: Buffer) => b.toString()
   }
 }))
-// The embedding model — faked to throw so the semantic pass is skipped (universalSearch
-// catches it) and search runs on the real keyword FTS. THE external boundary.
-vi.mock('@huggingface/transformers', () => ({
-  pipeline: async () => {
-    throw new Error('no embedding model in test')
-  },
-  env: {}
-}))
 // Native vector store — minimal fake so search.ts's module import resolves without loading
 // the native lib; never actually queried (the semantic pass short-circuits at embeddings).
 vi.mock('@lancedb/lancedb', () => ({
@@ -39,7 +30,6 @@ vi.mock('@lancedb/lancedb', () => ({
 }))
 
 import { toolChat, type ToolActivity } from '../tools'
-import { llm } from '../llm'
 import {
   addRagMessage,
   createRagConversation,
@@ -52,15 +42,13 @@ import { knowledgeBase } from '../rag'
 import { documentStore } from '../documents'
 import { parseSearchBlock } from '@offgrid/rag/documents'
 import { writeObservation } from './harness/capture-fixtures'
+import { chatAnsweredBy } from './harness/fake-llama-engine'
 
 let fake: FakeLlamaServer
 
 beforeAll(async () => {
   fake = await startFakeLlamaServer()
-  const svc = llm as unknown as { port: number; initialized: boolean; paused: boolean }
-  svc.port = fake.port
-  svc.initialized = true
-  svc.paused = false
+  await chatAnsweredBy(fake.port)
   // Core database.ts creates the core FTS tables (summary_fts, entity_fts, …) on getDB().
   // universalSearch ALSO queries the pro capture tables (observations/observation_fts) and
   // filters entities on `hidden`; in the app those come from pro's migrateCrm (crm/schema.ts).

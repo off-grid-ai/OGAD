@@ -12,7 +12,6 @@ import path from 'node:path'
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   useModelBrain,
   writeGguf,
   type BrainReply,
@@ -82,7 +81,6 @@ beforeAll(async () => {
   process.env.OFFGRID_BIN_DIR = path.join(profile, 'bin')
   engine = installFakeLlamaEngine(path.join(profile, 'bin'))
   brain = await useModelBrain(engine, () => replies.shift() ?? 'Done.')
-  ;(llm as unknown as { port: number }).port = await unusedPort()
 })
 
 beforeEach(() => {

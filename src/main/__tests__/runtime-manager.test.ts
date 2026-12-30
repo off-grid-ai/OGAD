@@ -240,10 +240,11 @@ describe('unloadRuntime (free one modality now — the Unload button)', () => {
       readMode: () => 'on-demand'
     })
     expect(await unloadRuntime('tts')).toBe(true)
-    expect(log).toEqual(['evict'])
+    // Freed, and allowed to load again for whoever asks next.
+    expect(log).toEqual(['evict', 'release'])
     // Safe to call again when already down (evict is idempotent).
     expect(await unloadRuntime('tts')).toBe(true)
-    expect(log).toEqual(['evict', 'evict'])
+    expect(log).toEqual(['evict', 'release', 'evict', 'release'])
     expect(registeredModalities()).toContain('tts')
   })
 

@@ -25,16 +25,13 @@ vi.mock('electron', () => ({
 }))
 
 import { toolChat, registerToolExtension, unregisterToolExtension } from '../tools'
-import { llm } from '../llm'
 import { NativeActionToolExtension, type ActionsPort } from '../tools/nativeActionToolExtension'
+import { chatAnsweredBy } from './harness/fake-llama-engine'
 
 let fake: FakeLlamaServer
 beforeAll(async () => {
   fake = await startFakeLlamaServer()
-  const svc = llm as unknown as { port: number; initialized: boolean; paused: boolean }
-  svc.port = fake.port
-  svc.initialized = true
-  svc.paused = false
+  await chatAnsweredBy(fake.port)
 })
 beforeEach(() => fake.reset())
 afterAll(async () => {

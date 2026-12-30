@@ -135,8 +135,6 @@ afterAll(() => {
 describe('active chat model handoff', () => {
   it('finishes the admitted turn on its original model and uses the new model next', async () => {
     const [{ llm }, manager] = await Promise.all([import('../llm'), import('../models-manager')])
-    const service = llm as unknown as { port: number }
-    service.port = await unusedPort()
 
     const modelA = await manager.importLocalModel(writeGguf('model-a.gguf'))
     const modelB = await manager.importLocalModel(writeGguf('model-b.gguf'))
@@ -182,8 +180,6 @@ describe('gateway model choice', () => {
       import('../vision/remote-vision-server'),
       import('../model-server')
     ])
-    const service = llm as unknown as { port: number }
-    service.port = await unusedPort()
     const gatewayPort = await unusedPort()
     const saved = await manager.importLocalModel(writeGguf('gateway-saved.gguf'))
     const other = await manager.importLocalModel(writeGguf('gateway-other.gguf'))

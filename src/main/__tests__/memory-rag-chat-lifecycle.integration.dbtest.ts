@@ -12,6 +12,9 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { startFakeLlamaServer, type FakeLlamaServer } from './harness/fake-llama-server'
 import { indexObservation, unindexObservation, writeObservation } from './harness/capture-fixtures'
+import { chatAnsweredBy } from './harness/fake-llama-engine'
+import { installFakeSearchEngine, writeSearchModel } from './harness/fake-search-engine'
+import { DOCUMENT_EMBEDDER, DOCUMENT_RERANKER } from '../embedding-models'
 
 interface IpcEvent {
   sender: { send: (channel: string, payload: unknown) => void }
@@ -56,16 +59,6 @@ vi.mock('electron', () => ({
   }
 }))
 
-// The feature-extraction pipeline's contract: one text gives a [1, 384] tensor, a batch gives
-// [n, 384]; `data` is the flat buffer and `tolist()` the rows.
-vi.mock('@huggingface/transformers', () => ({
-  env: {},
-  pipeline: async () => async (input: string | string[]) => {
-    const rows = (Array.isArray(input) ? input : [input]).map(() => new Array(384).fill(0.01))
-    return { data: Float32Array.from(rows.flat()), dims: [rows.length, 384], tolist: () => rows }
-  }
-}))
-
 const event: IpcEvent = { sender: { send: () => undefined } }
 let fake: FakeLlamaServer
 
@@ -77,15 +70,11 @@ function handler(channel: string): IpcHandler {
 
 async function bootApplicationModules(): Promise<void> {
   handlers.clear()
-  const [{ setupIPC }, { setupRagIPC }, { llm }] = await Promise.all([
+  const [{ setupIPC }, { setupRagIPC }] = await Promise.all([
     import('../ipc'),
-    import('../rag-ipc'),
-    import('../llm')
+    import('../rag-ipc')
   ])
-  const service = llm as unknown as { port: number; initialized: boolean; paused: boolean }
-  service.port = fake.port
-  service.initialized = true
-  service.paused = false
+  await chatAnsweredBy(fake.port)
   setupIPC()
   setupRagIPC()
   await createCaptureTables()
@@ -189,6 +178,11 @@ async function settled(
 }
 
 beforeAll(async () => {
+  const binDir = path.join(PROFILE_DIR, 'bin')
+  process.env.OFFGRID_BIN_DIR = binDir
+  installFakeSearchEngine(binDir)
+  writeSearchModel(path.join(PROFILE_DIR, 'models'), DOCUMENT_EMBEDDER)
+  writeSearchModel(path.join(PROFILE_DIR, 'models'), DOCUMENT_RERANKER, 'model_quantized.onnx')
   fake = await startFakeLlamaServer()
   await bootApplicationModules()
 })

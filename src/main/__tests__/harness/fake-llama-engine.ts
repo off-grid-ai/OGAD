@@ -12,6 +12,7 @@
 // the process stays real, the tokens come from the test, and a client that hangs up aborts it.
 import fs from 'node:fs'
 import http from 'node:http'
+import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { installOgaiEngines } from './fake-ogai-engines'
@@ -352,19 +353,17 @@ export function processAlive(pid: number): boolean {
 
 /**
  * The app's own chat engine for a gateway suite: a chat model on disk, made active the way the
- * app's import does, and the llama-server stand-in installed where the app looks for its engine,
- * on a free port of its own (never the installed app's 8439). The app starts it itself on the
- * first chat. Every generation request is passed to `upstream` (the suite's own model, with its
- * own timing), so the suite drives the reply while the engine start stays the app's real one.
- * Call before the suite imports the app's modules: the engine port is read when they load.
+ * app's import does, and the llama-server stand-in installed where OGAI-E looks for its engines.
+ * The app starts it itself on the first chat. Every generation request is passed to `upstream` (the
+ * suite's own model, with its own timing), so the suite drives the reply while the engine start stays
+ * the app's real one.
  */
 export async function appChatEngineThrough(
   root: string,
-  upstream: string
+  upstream: string,
+  binDir = path.join(root, 'engine-bin')
 ): Promise<{ engine: FakeLlamaEngine; model: string }> {
-  const binDir = path.join(root, 'engine-bin')
   process.env.OFFGRID_BIN_DIR = binDir
-  process.env.OFFGRID_LLAMA_PORT = String(await unusedPort())
   const engine = installFakeLlamaEngine(binDir)
   fs.writeFileSync(path.join(binDir, 'brain'), upstream)
   const manager = await import('../../models-manager')
@@ -372,4 +371,35 @@ export async function appChatEngineThrough(
   if (!model.id || !(await manager.setActiveModel(model.id)).success)
     throw new Error('The suite chat model could not be made active.')
   return { engine, model: model.id }
+}
+
+let answering: FakeLlamaEngine | null = null
+
+/**
+ * The app's chat, loaded through OGAI-E as a person's is, with its replies coming from the suite's model
+ * on `port` (harness/fake-llama-server). The engine joins the suite's own programs, when it has set a folder
+ * for them. Called again, it moves the loaded chat to another port. `readsPictures` gives the model a vision file.
+ */
+export async function chatAnsweredBy(
+  port: number,
+  { readsPictures = false }: { readsPictures?: boolean } = {}
+): Promise<void> {
+  const upstream = `http://127.0.0.1:${port}`
+  if (answering) {
+    fs.writeFileSync(path.join(answering.binDir, 'brain'), upstream)
+    return
+  }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-chat-'))
+  answering = (await appChatEngineThrough(root, upstream, process.env.OFFGRID_BIN_DIR)).engine
+  const { llm } = await import('../../llm')
+  if (readsPictures) {
+    const { modelMetadataFile } = await import('../../model-paths')
+    const active = modelMetadataFile('active-model.json')
+    const mmproj = path.basename(writeGguf(llm.getModelsDir(), 'mmproj-chat.gguf'))
+    fs.writeFileSync(
+      active,
+      JSON.stringify({ ...JSON.parse(fs.readFileSync(active, 'utf8')), mmproj })
+    )
+  }
+  await llm.init()
 }
