@@ -167,4 +167,27 @@ describe.skipIf(process.platform === 'win32')('Whisper through OGAI-E', () => {
     expect(stt.footprintMB!()).toBe(0)
     expect((await app.whisperTranscription.transcribe({ path: wav })).text).toBe('Hello there')
   })
+
+  // The pack people already have: Linux calls its folder whisper-cuda, Windows calls it whisper.
+  it.each(['whisper-cuda', 'whisper'])('hears with the NVIDIA pack in %s', async (folder) => {
+    const pack = path.join(PROFILE, `pack-${folder}`)
+    const name = `whisper-server${process.platform === 'win32' ? '.exe' : ''}`
+    fs.mkdirSync(path.join(pack, folder), { recursive: true })
+    fs.copyFileSync(
+      path.join(PROFILE, 'bin', 'whisper', 'whisper-server'),
+      path.join(pack, folder, name)
+    )
+    fs.writeFileSync(path.join(pack, folder, 'heard.json'), '"Heard on the card"')
+    await door.stopOgai()
+    vi.stubEnv('OFFGRID_PERFORMANCE_PACK_BIN', pack)
+    try {
+      const { text } = await app.whisperTranscription.transcribe({
+        path: file('a.wav', spokenWav())
+      })
+      expect(text).toBe('Heard on the card')
+    } finally {
+      await door.stopOgai()
+      vi.stubEnv('OFFGRID_PERFORMANCE_PACK_BIN', undefined)
+    }
+  })
 })

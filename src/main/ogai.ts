@@ -26,12 +26,10 @@ interface Started {
 function nvidiaEngine(name: 'llama' | 'whisper' | 'sd'): string | undefined {
   const pack = process.env.OFFGRID_PERFORMANCE_PACK_BIN
   if (!pack) return undefined
-  const program = path.join(
-    pack,
-    `${name}-cuda`,
-    `${name}-server${process.platform === 'win32' ? '.exe' : ''}`
-  )
-  return existsSync(program) ? program : undefined
+  const server = `${name}-server${process.platform === 'win32' ? '.exe' : ''}`
+  // The Windows pack keeps Whisper for NVIDIA in a folder without the suffix.
+  const folders = name === 'whisper' ? ['whisper-cuda', 'whisper'] : [`${name}-cuda`]
+  return folders.map((folder) => path.join(pack, folder, server)).find((at) => existsSync(at))
 }
 
 function nvidiaPrograms(): Record<string, Record<string, string>> {
