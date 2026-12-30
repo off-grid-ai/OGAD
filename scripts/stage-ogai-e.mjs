@@ -6,7 +6,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { ensurePack, packKey, shippedManifest } from 'ogai-e'
-import { targetOnnxRuntime } from './prune-onnx-runtime.mjs'
+import { packageTarget } from './package-target.mjs'
 
 const build = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'build')
 /** The one build of each platform that runs on every computer: NVIDIA's own is 2 GB and downloads where it helps. */
@@ -58,7 +58,7 @@ function startOnce(dir) {
 }
 
 export default async function stageOgaiE(context, manifest = shippedManifest()) {
-  const { platform, arch } = targetOnnxRuntime(context)
+  const { platform, arch } = packageTarget(context)
   const to = path.join(build, 'ogai-e')
   const key = packKey(platform, arch, chipFor(platform, arch))
   const asset = manifest.packs[key]

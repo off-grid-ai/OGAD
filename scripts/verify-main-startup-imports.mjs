@@ -1,20 +1,16 @@
 #!/usr/bin/env node
-// The main process must open without loading an optional native runtime. A failed native load at
-// startup is an uncaught exception, and Electron then shows an error and never opens the app:
-// 0.0.58 crashed at launch on Windows because a static import put transformers.js, and with it
-// onnxruntime-node's addon, on the startup path. Those packages load on first use instead.
+// The main process must switch off its libraries' own reports before anything else: without that,
+// ONNX Runtime in the engines it starts sends usage data to Microsoft.
 //
-// Follows the static require() graph of the built main entry (out/main/index.js) and fails when it
-// reaches one of these packages. Dynamic import() is not followed: it runs on first use. The bundle
-// is CommonJS: a static import is a top-level `const x = require("...")` line, while a dynamic one
-// is `Promise.resolve().then(() => require("..."))`.
+// Follows the static require() graph of the built main entry (out/main/index.js) and fails when the
+// switches (src/main/bootstrap/no-telemetry.ts) are not on it. Dynamic import() is not followed: it
+// runs on first use. The bundle is CommonJS: a static import is a top-level `const x = require("...")`
+// line, while a dynamic one is `Promise.resolve().then(() => require("..."))`.
 //
 // Usage: node scripts/verify-main-startup-imports.mjs [out/main]
 import fs from 'node:fs'
 import path from 'node:path'
 import { transformSync } from 'esbuild'
-
-const DEFERRED = ['onnxruntime-node', '@huggingface/transformers']
 
 const outMain = path.resolve(process.argv[2] ?? 'out/main')
 const entry = path.join(outMain, 'index.js')
@@ -23,9 +19,8 @@ if (!fs.existsSync(entry)) {
   process.exit(2)
 }
 
-const seen = new Map([[entry, null]])
+const seen = new Set([entry])
 const queue = [entry]
-const failures = []
 let uploadsOff = false
 while (queue.length) {
   const file = queue.shift()
@@ -46,13 +41,9 @@ while (queue.length) {
     if (spec.startsWith('.')) {
       const target = path.resolve(path.dirname(file), spec.endsWith('.js') ? spec : `${spec}.js`)
       if (fs.existsSync(target) && !seen.has(target)) {
-        seen.set(target, file)
+        seen.add(target)
         queue.push(target)
       }
-    } else if (DEFERRED.some((name) => spec === name || spec.startsWith(`${name}/`))) {
-      const chain = []
-      for (let at = file; at; at = seen.get(at)) chain.unshift(path.relative(outMain, at))
-      failures.push(`${spec} loads at startup: ${chain.join(' -> ')}`)
     }
   }
 }
@@ -64,11 +55,4 @@ if (!uploadsOff) {
   console.error('Without it ONNX Runtime sends usage data to Microsoft.')
   process.exit(1)
 }
-for (const failure of failures) console.error(failure)
-if (failures.length) {
-  console.error('Import these packages with a dynamic import() where they are first used.')
-  process.exit(1)
-}
-console.log(
-  `Main startup path (${seen.size} files) loads no optional native runtime, and turns ONNX Runtime's uploads off.`
-)
+console.log(`Main startup path (${seen.size} files) switches its libraries' reports off.`)

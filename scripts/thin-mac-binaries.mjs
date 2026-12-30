@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { packagedResourcesDir, targetOnnxRuntime } from './prune-onnx-runtime.mjs'
+import { packagedResourcesDir, packageTarget } from './package-target.mjs'
 
 // The engines in resources/bin are universal (arm64 + x86_64) so one checkout serves every
 // Mac. A Mac release is one architecture, so the other slice is dead weight in the update
@@ -60,7 +60,7 @@ function regularFiles(root) {
 /** Thin every universal Mach-O file under the packaged Resources folder to the target arch. */
 export function thinMacUniversalBinaries(context) {
   if (context.electronPlatformName !== 'darwin') return []
-  const lipoArch = LIPO_ARCH.get(targetOnnxRuntime(context).arch)
+  const lipoArch = LIPO_ARCH.get(packageTarget(context).arch)
   if (!lipoArch) return [] // A universal build keeps both slices.
   const resources = packagedResourcesDir(context)
   const thinned = []

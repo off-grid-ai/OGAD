@@ -8,7 +8,7 @@ name: Publish optional CUDA pack
 #   whisper-cuda / whisper    Linux scripts/build-voice-linux.sh, Windows scripts/fetch-win-binaries.ps1
 #   sd-cuda                   Linux scripts/build-image-cuda-linux.sh, Windows scripts/fetch-win-binaries.ps1
 #   kev-runtime               OGAI-E packages/server/engines/build-kev.sh
-#   onnx-cuda                 pinned NVIDIA wheels (+ ONNX Runtime release and our LFS addon on Windows)
+#   onnx-cuda                 pinned NVIDIA wheels (+ ONNX Runtime's CUDA build on Windows)
 # Every source above is pinned by version and SHA-256 in those scripts. Windows runtimes that need
 # Windows to build (Kev's Python) are staged on a Windows runner and handed to the pack job.
 # After a run, copy the manifest artifact's url, sha256, bytes and version into
@@ -238,7 +238,6 @@ jobs:
       - name: Add pinned Windows ONNX CUDA libraries
         if: inputs.platform == 'win32'
         run: |
-          git lfs pull --include="resources/bin/onnx-cuda/onnxruntime_binding.node" --exclude=""
           mkdir -p "$RUNNER_TEMP/onnx-wheels"
           python3 -m pip download --no-deps --only-binary=:all: \
             --platform win_amd64 --python-version 3.12 --implementation cp --abi cp312 \
@@ -248,7 +247,6 @@ jobs:
           python3 scripts/stage-win-onnx-cuda-pack.py \
             resources/performance-packs.json \
             "$RUNNER_TEMP/onnx-wheels" \
-            resources/bin/onnx-cuda/onnxruntime_binding.node \
             "$BIN_ROOT/onnx-cuda"
       - name: Make and check versioned pack
         run: |

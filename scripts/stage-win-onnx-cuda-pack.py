@@ -12,7 +12,6 @@ import shutil
 import sys
 import tarfile
 
-BINDING_SHA256 = "c658fdb8db34f3dda9c9a19db996858ac127db94999c10be777b93694c275515"
 # ONNX Runtime 1.30.0's CUDA 12 build came only from microsoft/onnxruntime's GitHub release
 # (onnxruntime-win-x64-gpu_cuda12-1.30.0.zip, sha256 d4667ea4...), which is gone; NuGet and PyPI carry
 # CUDA 13 builds only. Every Windows pack since holds those files, so they come from the pack
@@ -116,14 +115,12 @@ def ort_from_pack_once(packs_json: Path, output: Path) -> None:
 
 
 def main() -> None:
-    if len(sys.argv) != 5:
+    if len(sys.argv) != 4:
         raise SystemExit(
-            "Usage: stage-win-onnx-cuda-pack.py <performance-packs.json> <wheel-dir> <binding.node> <output-dir>"
+            "Usage: stage-win-onnx-cuda-pack.py <performance-packs.json> <wheel-dir> <output-dir>"
         )
-    packs_json, wheel_dir, binding, output = map(Path, sys.argv[1:])
-    verify(binding, BINDING_SHA256)
+    packs_json, wheel_dir, output = map(Path, sys.argv[1:])
     output.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(binding, output / "onnxruntime_binding.node")
     ort_from_pack(packs_json, output)
 
     for name, sha256 in WHEELS.items():

@@ -638,8 +638,8 @@ jobs:
       - name: Verify every Windows binary finds its DLLs on a clean install
         shell: bash
         # A DLL a binary imports must sit beside it or be part of Windows (0.0.58 crashed at launch:
-        # onnxruntime-node's binding shipped without the VC++ runtime). The main process must also
-        # open without loading ONNX Runtime.
+        # a native addon shipped without the VC++ runtime). The main process must also switch its
+        # libraries' own reports off before anything else.
         run: |
           node scripts/verify-windows-dll-imports.mjs dist/win-unpacked
           node scripts/verify-main-startup-imports.mjs out/main
@@ -813,10 +813,7 @@ jobs:
       - name: Verify Linux package inputs
         run: |
           test -s dist/linux-unpacked/resources/performance-packs.json
-          provider="$(find dist/linux-unpacked/resources/app.asar.unpacked/node_modules \
-            -path '*/onnxruntime-node/*' -name libonnxruntime_providers_cuda.so -type f -print -quit)"
-          test -n "$provider"
-          test -s "$provider"
+          test -s dist/linux-unpacked/resources/ogai-e/bin/ort-server/libonnxruntime_providers_cuda.so
           test -s dist/linux-unpacked/resources/bin/llama/libvulkan.so.1
           while IFS= read -r -d '' binary; do
             if file "$binary" | grep -q 'ELF.*executable'; then

@@ -24,7 +24,6 @@ afterSign: scripts/notarize-mac.mjs
 # app.asar.unpacked for Sharp and ONNX Runtime on every platform.
 asarUnpack:
   - 'node_modules/@img/sharp-libvips-linux-x64/lib/*.so*'
-  - 'node_modules/**/onnxruntime-node/bin/**/*'
 directories:
   buildResources: build
 files:

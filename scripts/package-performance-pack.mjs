@@ -51,7 +51,6 @@ const required =
         'sd-cuda/sd-cli.exe',
         'whisper/whisper-cli.exe',
         'kev-runtime/python/python.exe',
-        'onnx-cuda/onnxruntime_binding.node',
         'onnx-cuda/onnxruntime.dll',
         'onnx-cuda/onnxruntime_providers_cuda.dll',
         'onnx-cuda/cublasLt64_12.dll',

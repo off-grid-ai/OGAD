@@ -34,7 +34,7 @@
     "dev:inner": "node scripts/stage-native.mjs && electron-vite dev",
     "gateway": "node scripts/stage-native.mjs && OFFGRID_SERVER_ONLY=1 electron-vite dev",
     "build": "node scripts/stage-native.mjs && npm run typecheck && electron-vite build && node scripts/check-chunk-dirname.mjs",
-    "postinstall": "node scripts/patch-windows-onnx-cuda.mjs && electron-builder install-app-deps",
+    "postinstall": "electron-builder install-app-deps",
     "prepare:speech-defaults": "node scripts/prepare-default-speech.mjs",
     "build:preview": "vite build -c preview.vite.config.ts",
     "build:unpack": "npm run build && npm run prepare:speech-defaults && electron-builder --dir",
@@ -59,7 +59,7 @@
     "perf:e2e": "electron-vite build && OFFGRID_E2E_PERF=1 playwright test --config perf/playwright.perf.config.ts",
     "perf:leaks": "node perf/memlab/run.mjs"
   },
-  "//overrides": "ONE sharp for the whole tree. sharp ships libvips as `libvips-42.dll`, and Windows resolves a DLL by NAME across the process: whichever copy loads first wins for every later binding. The embedding runtime can load sharp before our own sharp 0.35; two libvips versions in one Windows process then fail with ERR_DLOPEN_FAILED. Every file attachment failed on Windows and only there because macOS binds by path. Proven by load order: sharp alone loads; transformers-then-sharp does not. Deduping to one version is the fix, not load-order juggling.",
+  "//overrides": "ONE sharp for the whole tree. sharp ships libvips as `libvips-42.dll`, and Windows resolves a DLL by NAME across the process: whichever copy loads first wins for every later binding. Two libvips versions in one Windows process fail with ERR_DLOPEN_FAILED, which once broke every file attachment on Windows, and only there because macOS binds by path. Deduping to one version is the fix, not load-order juggling.",
   "overrides": {
     "sharp": "^0.35.2",
     "tar": "^7.5.22"
@@ -74,7 +74,6 @@
     "@codemirror/view": "^6.43.15",
     "@echogarden/espeak-ng-emscripten": "0.3.5",
     "@electron-toolkit/utils": "^4.0.0",
-    "@huggingface/transformers": "4.3.2",
     "@langchain/core": "^1.2.9",
     "@langchain/langgraph": "^1.4.12",
     "@lezer/highlight": "^1.2.5",
@@ -126,7 +125,6 @@
     "node-machine-id": "^1.1.12",
     "ogai-e": "file:../ogai-e/packages/server",
     "ollama": "^0.6.3",
-    "onnxruntime-node": "1.30.0",
     "pdfjs-dist": "4.8.69",
     "posthog-node": "5.55.0",
     "sharp": "^0.35.2",

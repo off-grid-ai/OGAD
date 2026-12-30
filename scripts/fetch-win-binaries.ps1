@@ -26,8 +26,7 @@
 # Set OFFGRID_GH_TOKEN (or GITHUB_TOKEN) to avoid the unauthenticated API rate
 # limit (CI sets GITHUB_TOKEN automatically).
 # -EnginesOnly is for publishing engines and the NVIDIA pack. It also stages whisper.cpp and
-# stable-diffusion.cpp, which an installer gets from OGAI-E, and skips the app's node addons
-# (onnxruntime-node), so it runs without npm ci.
+# stable-diffusion.cpp, which an installer gets from OGAI-E.
 param([switch]$EnginesOnly)
 
 $ErrorActionPreference = 'Stop'
@@ -250,18 +249,6 @@ Write-Host ''
 Get-ChildItem -Path $bin -Recurse -Filter '*.exe' -File |
   Select-Object -ExpandProperty DirectoryName -Unique |
   ForEach-Object { Copy-VCRuntime $_ }
-
-# onnxruntime-node's binding and onnxruntime.dll import the VC++ runtime too. Node loads an addon
-# with its own folder as the DLL search path, so the runtime must sit beside it: without it a clean
-# Windows install fails the load with error 126 (0.0.58 crashed at launch this way).
-$onnxBindings = @(
-  (Join-Path $PSScriptRoot '..\node_modules\onnxruntime-node\bin\napi-v6\win32\x64'),
-  (Join-Path $PSScriptRoot '..\node_modules\@huggingface\transformers\node_modules\onnxruntime-node\bin\napi-v6\win32\x64')
-) | Where-Object { Test-Path -LiteralPath $_ }
-if (-not $EnginesOnly) {
-  if (-not $onnxBindings) { throw 'onnxruntime-node win32/x64 binding folder not found: run npm ci first' }
-  $onnxBindings | ForEach-Object { Copy-VCRuntime ([System.IO.Path]::GetFullPath($_)) }
-}
 
 Write-Host 'resources/bin now contains (win64):'
 Get-ChildItem -Path $bin -Recurse -Include *.exe |

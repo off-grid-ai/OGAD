@@ -206,8 +206,8 @@ jobs:
       - name: Verify every Windows binary finds its DLLs on a clean install
         shell: bash
         # A DLL a binary imports must sit beside it or be part of Windows (0.0.58 crashed at launch:
-        # onnxruntime-node's binding shipped without the VC++ runtime). The main process must also
-        # open without loading ONNX Runtime.
+        # a native addon shipped without the VC++ runtime). The main process must also switch its
+        # libraries' own reports off before anything else.
         run: |
           node scripts/verify-windows-dll-imports.mjs dist/win-unpacked
           node scripts/verify-main-startup-imports.mjs out/main

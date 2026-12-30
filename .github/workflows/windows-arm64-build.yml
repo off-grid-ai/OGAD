@@ -2,10 +2,9 @@ name: Branch Build (Windows arm64)
 
 # A Windows arm64 (Snapdragon X) installer from any branch, as a CI artifact only: nothing is published,
 # and the x64 builds in windows-build.yml and release.yml are untouched. Native arm64 where an engine
-# publishes a win-arm64 build (llama.cpp, ONNX Runtime with Qualcomm's QNN plugin for the NPU); the
-# others stay x64 under Prism. scripts/fetch-win-arm64-engines.ps1 lists which and why.
-# The QNN plugin's QAIRT libraries come in at build time from Qualcomm's NuGet package (the qnn job)
-# and are never committed; the app runs without them and ships their licence beside them.
+# publishes a win-arm64 build (llama.cpp); the others stay x64 under Prism.
+# scripts/fetch-win-arm64-engines.ps1 lists which and why. Search and the small models, on the
+# Snapdragon NPU too, come with OGAI-E's win32-arm64 pack.
 on:
   workflow_dispatch:
     inputs:
@@ -33,11 +32,7 @@ permissions:
   contents: read
 
 jobs:
-  qnn:
-    uses: ./.github/workflows/build-onnxruntime-qnn.yml
-
   build-win-arm64:
-    needs: qnn
     runs-on: windows-11-arm
     timeout-minutes: 120
     env:
@@ -89,11 +84,6 @@ jobs:
         shell: bash
         run: rm -rf pro/.git
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: onnxruntime-node-win32-arm64-qnn
-          path: ${{ runner.temp }}/qnn-binding
-
       - name: Fetch Windows engines (x64), without the CUDA builds
         shell: pwsh
         env:
@@ -101,11 +91,11 @@ jobs:
           OFFGRID_INCLUDE_CUDA: '0'
         run: ./scripts/fetch-win-binaries.ps1
 
-      - name: Native arm64 engines and the QNN binding
+      - name: Native arm64 engines
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./scripts/fetch-win-arm64-engines.ps1 -QnnDir "${{ runner.temp }}/qnn-binding/napi-v6/win32/arm64"
+        run: ./scripts/fetch-win-arm64-engines.ps1
 
       - name: Build (typecheck + bundle)
         run: npm run build
