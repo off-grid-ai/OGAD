@@ -170,7 +170,8 @@ linux:
       to: bin
       filter:
         - '**/*'
-        - '!llama-cuda/**'
+        # OGAI-E brings chat; llama-cuda is the NVIDIA pack's.
+        - '!llama*/**'
         - '!cuda-runtime/**'
         - '!onnx-cuda/**'
         - '!sd*/**'

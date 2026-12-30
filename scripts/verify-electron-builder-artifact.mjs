@@ -33,7 +33,7 @@ export default async function verifyElectronBuilderArtifact(event) {
     assertAsarArchiveInventory(path.join(appOutDir, 'resources', 'app.asar'))
     const executable = artifact.endsWith('.exe') ? 'llama-server.exe' : 'llama-server'
     const required = [
-      ...['llama', 'llama-cpu'].map((variant) => path.join('bin', variant, executable))
+      ...['llama', 'llama-cpu'].map((variant) => path.join('ogai-e', 'bin', variant, executable))
     ]
     if (artifact.endsWith('.exe')) {
       required.push(
@@ -50,7 +50,7 @@ export default async function verifyElectronBuilderArtifact(event) {
       required.push(
         path.join('ogai-e', 'bin', 'whisper', 'whisper-server'),
         path.join('ogai-e', 'bin', 'whisper-cpu', 'whisper-server'),
-        path.join('bin', 'llama', 'libvulkan.so.1'),
+        path.join('ogai-e', 'bin', 'llama', 'libvulkan.so.1'),
         path.join('bin', 'ffmpeg'),
         path.join('bin', 'licenses', 'ffmpeg.txt'),
         path.join('bin', 'c2patool'),

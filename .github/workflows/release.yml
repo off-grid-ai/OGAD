@@ -584,7 +584,7 @@ jobs:
       - name: Drop nested .git from pro/
         shell: bash
         run: rm -rf pro/.git # don't nest a repo inside the build tree
-      - name: Fetch Windows native binaries (llama/ffmpeg)
+      - name: Fetch Windows native binaries (ffmpeg)
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # raises the GitHub API rate limit
@@ -626,10 +626,11 @@ jobs:
         shell: bash
         run: |
           test -s dist/win-unpacked/resources/performance-packs.json
-          for binary in llama/llama-server.exe llama-cpu/llama-server.exe ffmpeg.exe; do
-            test -s "dist/win-unpacked/resources/bin/$binary"
+          test -s dist/win-unpacked/resources/bin/ffmpeg.exe
+          for variant in llama llama-cpu llama-openvino; do
+            test -s "dist/win-unpacked/resources/ogai-e/bin/$variant/llama-server.exe"
           done
-          for folder in llama-cuda cuda-runtime sd sd-cpu sd-cuda whisper whisper-cpu kev-runtime onnx-cuda; do
+          for folder in llama llama-cpu llama-openvino llama-cuda cuda-runtime sd sd-cpu sd-cuda whisper whisper-cpu kev-runtime onnx-cuda; do
             test ! -e "dist/win-unpacked/resources/bin/$folder"
           done
       - name: Verify every Windows binary finds its DLLs on a clean install
@@ -774,15 +775,9 @@ jobs:
             "https://github.com/off-grid-ai/OGAD/releases/download/$release/$name"
           echo "$sha  $RUNNER_TEMP/linux-native.tar.gz" | sha256sum -c -
           mkdir -p build/linux-bin
-          tar -xzf "$RUNNER_TEMP/linux-native.tar.gz" -C build/linux-bin --exclude 'whisper*' --exclude 'sd*' --exclude '*executorch-speech'
+          tar -xzf "$RUNNER_TEMP/linux-native.tar.gz" -C build/linux-bin --exclude 'llama*' --exclude 'whisper*' --exclude 'sd*' --exclude '*executorch-speech'
       - name: Install Linux GPU runtime dependencies
         run: sudo apt-get update -qq && sudo apt-get install -y libgomp1 libvulkan1 libvulkan-dev glslc spirv-headers unzip
-      - name: Stage Vulkan loaders beside cached Linux engines
-        run: |
-          source="$(ldconfig -p | awk '$1 == "libvulkan.so.1" && /x86-64/ && !found { found=$NF } END { print found }')"
-          test -n "$source"
-          install -m 755 "$(readlink -f "$source")" build/linux-bin/llama/libvulkan.so.1
-          test -s build/linux-bin/llama/libvulkan.so.1
       - name: Typecheck Linux main process
         env:
           OFFGRID_FORCE_CORE: '0'
@@ -812,18 +807,18 @@ jobs:
         run: |
           test -s dist/linux-unpacked/resources/performance-packs.json
           test -s dist/linux-unpacked/resources/ogai-e/bin/ort-server/libonnxruntime_providers_cuda.so
-          test -s dist/linux-unpacked/resources/bin/llama/libvulkan.so.1
+          test -s dist/linux-unpacked/resources/ogai-e/bin/llama/libvulkan.so.1
           while IFS= read -r -d '' binary; do
             if file "$binary" | grep -q 'ELF.*executable'; then
               glibc="$(objdump -T "$binary" | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1 || true)"
               printf '[ci] %s highest GLIBC: %s\n' "$binary" "${glibc:-none (static binary)}"
             fi
-          done < <(find dist/linux-unpacked/resources/bin -type f -print0)
-          for folder in llama-cuda cuda-runtime sd sd-cpu sd-cuda whisper whisper-cpu whisper-cuda kev-runtime onnx-cuda; do
+          done < <(find dist/linux-unpacked/resources/bin dist/linux-unpacked/resources/ogai-e/bin -type f -print0)
+          for folder in llama llama-cpu llama-prism llama-prism-cpu llama-cuda cuda-runtime sd sd-cpu sd-cuda whisper whisper-cpu whisper-cuda kev-runtime onnx-cuda; do
             test ! -e "dist/linux-unpacked/resources/bin/$folder"
           done
           for variant in llama llama-cpu; do
-            engine="dist/linux-unpacked/resources/bin/$variant/llama-server"
+            engine="dist/linux-unpacked/resources/ogai-e/bin/$variant/llama-server"
             test -x "$engine"
             file "$engine" | grep -q 'ELF 64-bit.*x86-64'
             LD_LIBRARY_PATH="$(dirname "$engine")" ldd "$engine" | tee "$RUNNER_TEMP/$variant-ldd.txt"
@@ -831,7 +826,7 @@ jobs:
             LD_LIBRARY_PATH="$(dirname "$engine")" "$engine" --version
           done
           for variant in llama; do
-            test -f "dist/linux-unpacked/resources/bin/$variant/libggml-vulkan.so"
+            test -f "dist/linux-unpacked/resources/ogai-e/bin/$variant/libggml-vulkan.so"
           done
           for helper in ffmpeg; do
             binary="dist/linux-unpacked/resources/bin/$helper"
@@ -889,14 +884,14 @@ jobs:
           trap 'rm -rf -- "$extraction"' EXIT
           (cd "$extraction" && "$GITHUB_WORKSPACE/$appimage" --appimage-extract >/dev/null)
           for variant in llama llama-cpu; do
-            bundled="$(find "$extraction/squashfs-root" -path "*/resources/bin/$variant/llama-server" -type f -print -quit)"
+            bundled="$(find "$extraction/squashfs-root" -path "*/resources/ogai-e/bin/$variant/llama-server" -type f -print -quit)"
             test -n "$bundled"
-            cmp "dist/linux-unpacked/resources/bin/$variant/llama-server" "$bundled"
+            cmp "dist/linux-unpacked/resources/ogai-e/bin/$variant/llama-server" "$bundled"
           done
-          for helper in llama/libvulkan.so.1 ffmpeg licenses/ffmpeg.txt licenses/libgomp1.txt licenses/libvulkan1.txt; do
-            bundled="$(find "$extraction/squashfs-root" -path "*/resources/bin/$helper" -type f -print -quit)"
+          for helper in ogai-e/bin/llama/libvulkan.so.1 bin/ffmpeg bin/licenses/ffmpeg.txt bin/licenses/libgomp1.txt bin/licenses/libvulkan1.txt; do
+            bundled="$(find "$extraction/squashfs-root" -path "*/resources/$helper" -type f -print -quit)"
             test -n "$bundled"
-            cmp "dist/linux-unpacked/resources/bin/$helper" "$bundled"
+            cmp "dist/linux-unpacked/resources/$helper" "$bundled"
           done
           test -z "$(find "$extraction/squashfs-root" -path '*/resources/bin/cuda-runtime/libcublasLt.so.12' -print -quit)"
           test -f "$(find "$extraction/squashfs-root" -path '*/resources/speech-assets/index.json' -type f -print -quit)"
@@ -906,14 +901,14 @@ jobs:
           rm -rf -- "$extraction/squashfs-root"
           dpkg-deb --extract "$deb" "$extraction/deb"
           for variant in llama llama-cpu; do
-            bundled="$(find "$extraction/deb" -path "*/resources/bin/$variant/llama-server" -type f -print -quit)"
+            bundled="$(find "$extraction/deb" -path "*/resources/ogai-e/bin/$variant/llama-server" -type f -print -quit)"
             test -n "$bundled"
-            cmp "dist/linux-unpacked/resources/bin/$variant/llama-server" "$bundled"
+            cmp "dist/linux-unpacked/resources/ogai-e/bin/$variant/llama-server" "$bundled"
           done
-          for helper in llama/libvulkan.so.1 ffmpeg licenses/ffmpeg.txt licenses/libgomp1.txt licenses/libvulkan1.txt; do
-            bundled="$(find "$extraction/deb" -path "*/resources/bin/$helper" -type f -print -quit)"
+          for helper in ogai-e/bin/llama/libvulkan.so.1 bin/ffmpeg bin/licenses/ffmpeg.txt bin/licenses/libgomp1.txt bin/licenses/libvulkan1.txt; do
+            bundled="$(find "$extraction/deb" -path "*/resources/$helper" -type f -print -quit)"
             test -n "$bundled"
-            cmp "dist/linux-unpacked/resources/bin/$helper" "$bundled"
+            cmp "dist/linux-unpacked/resources/$helper" "$bundled"
           done
           test -z "$(find "$extraction/deb" -path '*/resources/bin/cuda-runtime/libcublasLt.so.12' -print -quit)"
           test -f "$(find "$extraction/deb" -path '*/resources/speech-assets/index.json' -type f -print -quit)"

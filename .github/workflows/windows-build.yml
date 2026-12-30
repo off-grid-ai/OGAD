@@ -159,7 +159,7 @@ jobs:
           # libnut-win32 addon - an OPTIONAL dependency. If npm skips it or the
           # prebuild fails to land, the rail loads null and refuses every task
           # silently. Fail the build loudly instead, the same way
-          # fetch-win-binaries.ps1 fails on a missing llama-server.exe.
+          # fetch-win-binaries.ps1 fails on a missing ffmpeg.exe.
           $addon = "node_modules/@nut-tree-fork/libnut-win32/build/Release/libnut.node"
           if (-not (Test-Path $addon)) {
             Write-Error "Missing $addon - the Windows computer-use rail would refuse every task. Confirm @nut-tree-fork/libnut-win32 installed (optional dep)."
@@ -167,7 +167,7 @@ jobs:
           }
           Write-Host "OK: computer-use addon present ($((Get-Item $addon).Length) bytes)"
 
-      - name: Fetch Windows native binaries (llama/ffmpeg)
+      - name: Fetch Windows native binaries (ffmpeg)
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # raises the GitHub API rate limit
@@ -313,7 +313,7 @@ jobs:
         run: |
           set -euo pipefail
           for variant in llama llama-cpu; do
-            engine="dist/linux-unpacked/resources/bin/$variant/llama-server"
+            engine="dist/linux-unpacked/resources/ogai-e/bin/$variant/llama-server"
             test -x "$engine"
             file "$engine" | grep -q 'ELF 64-bit.*x86-64'
             LD_LIBRARY_PATH="$(dirname "$engine")" ldd "$engine" | tee "$RUNNER_TEMP/$variant-ldd.txt"
@@ -322,7 +322,7 @@ jobs:
           done
           # The CUDA engines ship in the NVIDIA performance pack, not the installer
           # (electron-builder.yml leaves them out). Check the built copies the pack takes.
-          for folder in llama-cuda cuda-runtime whisper-cuda sd-cuda kev-runtime onnx-cuda; do
+          for folder in llama llama-cpu llama-cuda cuda-runtime whisper-cuda sd-cuda kev-runtime onnx-cuda; do
             test ! -e "dist/linux-unpacked/resources/bin/$folder"
           done
           test -x build/linux-bin/llama-cuda/llama-server

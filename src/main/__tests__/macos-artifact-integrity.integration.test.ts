@@ -270,7 +270,7 @@ describe('macOS artifact integrity', () => {
       }
     }
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
-      'installer input is missing required runtime: bin/llama/llama-server.exe'
+      'installer input is missing required runtime: ogai-e/bin/llama/llama-server.exe'
     )
   })
 
@@ -312,7 +312,7 @@ describe('macOS artifact integrity', () => {
       }
     }
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
-      'installer input is missing required runtime: bin/llama/llama-server'
+      'installer input is missing required runtime: ogai-e/bin/llama/llama-server'
     )
   })
 
@@ -323,7 +323,7 @@ describe('macOS artifact integrity', () => {
     const resources = path.join(appOutDir, 'resources')
     writeAsarArchive(path.join(resources, 'app.asar'), ['out/main/index.js'])
     for (const variant of ['llama', 'llama-cpu']) {
-      const server = path.join(resources, 'bin', variant, 'llama-server')
+      const server = path.join(resources, 'ogai-e', 'bin', variant, 'llama-server')
       fs.mkdirSync(path.dirname(server), { recursive: true })
       fs.writeFileSync(server, 'fixture')
     }
@@ -351,9 +351,9 @@ describe('macOS artifact integrity', () => {
     fs.writeFileSync(whisperCpu, 'fixture')
     // Each Vulkan engine carries its loader, so a desktop without libvulkan1 still starts it.
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
-      'installer input is missing required runtime: bin/llama/libvulkan.so.1'
+      'installer input is missing required runtime: ogai-e/bin/llama/libvulkan.so.1'
     )
-    fs.writeFileSync(path.join(resources, 'bin', 'llama', 'libvulkan.so.1'), 'fixture')
+    fs.writeFileSync(path.join(resources, 'ogai-e', 'bin', 'llama', 'libvulkan.so.1'), 'fixture')
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
       'installer input is missing required runtime: bin/ffmpeg'
     )
