@@ -5,6 +5,7 @@
     "key": "chat",
     "call": "run({ type: 'chat' })",
     "name": "Chat and photos",
+    "uses": "Chat, photos, Scribe, meeting notes, replay summaries",
     "desktop": {
      "lines": 1376,
      "files": 12,
@@ -23,7 +24,8 @@
    {
     "key": "search",
     "call": "run({ type: 'embed' })",
-    "name": "Searching documents",
+    "name": "Search",
+    "uses": "Documents, replay, memories, meetings",
     "desktop": {
      "lines": 429,
      "files": 3,
@@ -43,6 +45,7 @@
     "key": "image",
     "call": "run({ type: 'image' })",
     "name": "Pictures",
+    "uses": "Pictures you make, and first frames for video",
     "desktop": {
      "lines": 1140,
      "files": 6,
@@ -62,6 +65,7 @@
     "key": "video",
     "call": "run({ type: 'video' })",
     "name": "Video",
+    "uses": "Videos you make",
     "desktop": {
      "lines": 427,
      "files": 2,
@@ -81,6 +85,7 @@
     "key": "stt",
     "call": "run({ type: 'stt' })",
     "name": "Transcription",
+    "uses": "Dictation, meetings, voice notes, talking in chat",
     "desktop": {
      "lines": 1571,
      "files": 9,
@@ -91,7 +96,7 @@
     "phone": {
      "lines": 1074,
      "files": 4,
-     "engines": "Whisper and Qwen",
+     "engines": "Whisper, Qwen, and the phone’s own",
      "ogai": "new",
      "say": "Moves in"
     }
@@ -100,6 +105,7 @@
     "key": "tts",
     "call": "run({ type: 'tts' })",
     "name": "Voice",
+    "uses": "Reading replies aloud, voice mode, video voiceovers",
     "desktop": {
      "lines": 811,
      "files": 6,
@@ -108,9 +114,9 @@
      "say": "Has Kokoro. Piper moves in"
     },
     "phone": {
-     "lines": 2376,
-     "files": 13,
-     "engines": "Kokoro, OuteTTS, Qwen",
+     "lines": 3429,
+     "files": 21,
+     "engines": "Kokoro, OuteTTS, Qwen, and the phone’s own voices",
      "ogai": "new",
      "say": "Moves in"
     }
@@ -119,6 +125,7 @@
     "key": "more",
     "call": "run({ type: … })",
     "name": "Small jobs: scans, grammar, wake word, speakers",
+    "uses": "Scanned pages, Scribe grammar checks, the wake word, who’s speaking",
     "desktop": {
      "lines": 1553,
      "files": 13,
@@ -138,6 +145,7 @@
     "key": "host",
     "call": "Inside run()",
     "name": "Picking, starting and stopping",
+    "uses": "Everything above",
     "desktop": {
      "lines": 2985,
      "files": 9,

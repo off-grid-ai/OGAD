@@ -334,6 +334,7 @@ svg.focus .rib.on { stroke-opacity: .55; }
 .moves .og { background: var(--glass-2); display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; } .moves .og b { grid-column: 1 / -1; }
 .moves .og .ln { background: var(--k1); } .moves .og .none { color: var(--mark); }
 .moves .ar { display: grid; place-items: center; color: var(--k1); font-size: 20px; } .moves:not(.after) .ar { visibility: hidden; }
+.mc .uses { grid-column: 1 / -1; }
 .moves.after .side { background: none; color: var(--muted); }
 .moves .mfoot { grid-column: 1 / -1; color: var(--muted); font-size: 14px; margin: 8px 0 0; max-width: 90ch; } .moves .mfoot b { color: var(--fg); font-weight: 500; }
 @media (max-width: 860px) { .g-views { margin: 16px 16px 0; } .moves { grid-template-columns: minmax(0, 1fr); padding: 16px; } .moves .ar { display: none; } .moves .mh:nth-of-type(n) { margin-top: 8px; } .moves .mc::before { content: attr(data-at); display: block; font-size: 12px; color: var(--muted); } }
@@ -1376,7 +1377,7 @@ function renderMoves() {
     + head("OGAI-E", after ? "One call runs everything AI, with the engines bundled in both apps" : "What it already has") + `<span class="gap"></span>`
     + head("Phone app", after ? "Makes one call: run()" : `${num(sum("phone"))} lines that run engines`)
     + m.rows.map((r) => app(r, "desktop", "Computer app") + `<div class="ar" aria-hidden="true">→</div>`
-      + `<div class="mc og" data-at="OGAI-E"><b>${esc(r.name)}</b>${has(r, "desktop", "Computers")}${has(r, "phone", "Phones")}</div>`
+      + `<div class="mc og" data-at="OGAI-E"><b>${esc(r.name)}</b><small class="uses">${esc(r.uses)}</small>${has(r, "desktop", "Computers")}${has(r, "phone", "Phones")}</div>`
       + `<div class="ar" aria-hidden="true">←</div>` + app(r, "phone", "Phone app")).join("")
     + `<p class="mfoot"><b>${esc(m.stays)}</b> ${esc(m.split)}</p>`;
   return true;
