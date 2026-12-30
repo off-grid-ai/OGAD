@@ -917,7 +917,16 @@ export class LLMService {
   /** Build argv for the selected context and GPU layers ('auto': llama-server places them).
    *  `cpuOnly`: no device at all (a GPU fault's fallback, or the person's CPU choice). */
   private launchArgsFor(...launch: Parameters<LLMService['launchInputFor']>): string[] {
-    return buildLaunchArgs(this.launchInputFor(...launch))
+    const input = this.launchInputFor(...launch)
+    return buildLaunchArgs({
+      ...input,
+      // Unset, llama.cpp takes the host's physical cores; under a container CPU quota that
+      // oversubscribes it and every thread is throttled, so plan from the quota instead.
+      threads:
+        input.threads ??
+        (cpuQuota() === null ? undefined : Math.max(1, Math.floor(usableCpuCount() / 2))),
+      imageMinTokens: this.imageMinTokensForModel()
+    })
   }
 
   private launchInputFor(
@@ -942,11 +951,7 @@ export class LLMService {
       flashAttn: this.flashAttn,
       flashAttnOff: !this.flashAttn && this.userExplicit.has('flashAttn'),
       kvCacheType: this.kvCacheType,
-      // Unset, llama.cpp takes the host's physical cores; under a container CPU quota that
-      // oversubscribes it and every thread is throttled, so plan from the quota instead.
-      threads:
-        this.threads ??
-        (cpuQuota() === null ? undefined : Math.max(1, Math.floor(usableCpuCount() / 2))),
+      threads: this.threads,
       batchSize: this.batchSize,
       speculativeDraftMax: this.speculativeDraftMax,
       speculativeDecoding: useSelectedModelSpeculation
@@ -960,7 +965,6 @@ export class LLMService {
         : useRuntimeMtp
           ? this.mtpModelPath()
           : undefined,
-      imageMinTokens: this.imageMinTokensForModel(),
       reportModelPlacement: true,
       totalRamBytes: totalmem(),
       gatewayMode: this.effectiveGatewayMode(),

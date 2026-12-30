@@ -297,24 +297,22 @@ export function buildLaunchArgs(i: LaunchArgsInput): string[] {
   return args
 }
 
-/** The same launch inputs as the settings the OGAI-E SDK loads a llama.cpp model with (`ai.load`).
- *  The model, its projector, the port and the log level are not settings: OGAI-E sets those itself. */
+/** The same launch inputs as the settings the OGAI-E SDK loads a llama.cpp model with (`ai.load`). What is left out
+ *  here OGAI-E decides for this model and computer: its prompt cache, rewind points, threads in a container, picture
+ *  detail, and how far an MTP model writes ahead. */
 export function buildLoadSettings(i: LaunchArgsInput): LoadSettings {
   const plan = llmSlotPlan(slotInput(i))
   const team = (i.gatewayMode ?? 'single') === 'team'
   const kv = team ? plan.kv : { k: i.kvCacheType, v: i.kvCacheType }
   const packed = kv.k !== 'f16' || kv.v !== 'f16'
-  const cacheMiB = promptCacheMiB(i.totalRamBytes)
   const settings: LoadSettings = {
     context: plan.poolCtx,
     parallel: plan.slots,
     // Team mode: one pool, so a long chat can use what the others leave.
-    ...(plan.slots > 1 ? { shared_context: true } : {}),
-    checkpoint_step: CHECKPOINT_MIN_STEP
+    ...(plan.slots > 1 ? { shared_context: true } : {})
   }
   if (i.cpuOnly) Object.assign(settings, { device: 'cpu', gpu_layers: 0 })
   else if (typeof i.gpuLayers === 'number') settings.gpu_layers = i.gpuLayers
-  if (cacheMiB !== undefined) settings.prompt_cache_mib = cacheMiB
   if (packed) settings.kv_cache = kv
   if (i.flashAttn || packed) settings.flash_attention = true
   else if (i.flashAttnOff) settings.flash_attention = false
@@ -337,7 +335,7 @@ export function buildLoadSettings(i: LaunchArgsInput): LoadSettings {
   } else if (i.speculativeDecoding === 'mtp') {
     settings.speculative = {
       kind: 'mtp',
-      max: i.speculativeDraftMax || MTP_DRAFT_TOKENS,
+      ...(i.speculativeDraftMax ? { max: i.speculativeDraftMax } : {}),
       ...(i.draftModelPath ? { model: i.draftModelPath } : {})
     }
   } else if (
@@ -355,8 +353,6 @@ export function buildLoadSettings(i: LaunchArgsInput): LoadSettings {
       ...(i.speculativeDraftMax ? { max: i.speculativeDraftMax } : {})
     }
   }
-  if (i.mmProjPath && typeof i.imageMinTokens === 'number')
-    settings.image_min_tokens = i.imageMinTokens
   return settings
 }
 

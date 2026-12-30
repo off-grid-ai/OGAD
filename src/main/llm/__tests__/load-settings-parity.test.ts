@@ -1,13 +1,13 @@
 /**
  * A llama.cpp model loaded through OGAI-E gets the flags the app gives its own llama-server.
  * Checked at the terminal artifact, for every combination of what a person or a machine decides:
- * the app's argv on one side, and on the other the SDK's settings after OGAI-E's own translation.
+ * the app's argv on one side, and on the other the SDK's settings after OGAI-E's own rules and translation.
  *
  * Until the app stops starting llama-server itself, those choices are written in two places. This
  * test is what keeps them one; it goes when buildLaunchArgs does.
  */
 import { describe, expect, it } from 'vitest'
-import { loadOptions } from 'ogai-e'
+import { fillIn, loadOptions } from 'ogai-e'
 import { buildLaunchArgs, buildLoadSettings, type LaunchArgsInput } from '../settings-math'
 
 type Flags = Record<string, string>
@@ -31,7 +31,15 @@ function flagsOf(argv: string[]): Flags {
 
 /** The argv the engine service builds from OGAI-E's load options. */
 function engineArgv(input: LaunchArgsInput): string[] {
-  const settings = buildLoadSettings(input)
+  const settings = fillIn(buildLoadSettings(input), {
+    files: {
+      main: input.modelPath,
+      ...(input.mmProjPath ? { mmproj: input.mmProjPath } : {})
+    },
+    totalRamBytes: input.totalRamBytes ?? 32 * GB,
+    logicalCores: 16,
+    coreQuota: null
+  })
   const { ctx_size, parallel_requests, llamacpp_args, llamacpp_backend } = loadOptions(
     'llamacpp',
     settings
@@ -80,7 +88,16 @@ const CHOICES: Partial<LaunchArgsInput>[][] = [
   [{}, { flashAttn: true }, { flashAttnOff: true }],
   [{}, { kvCacheType: 'q8_0' }, { kvCacheType: 'q4_0', kvCacheTypeExplicit: true }],
   [{}, { batchSize: 0 }, { batchSize: 700.9 }, { spillBatch: 4096 }],
-  [{}, { threads: 0 }, { threads: 6, mmProjPath: '/models/eyes.gguf', imageMinTokens: 1024 }],
+  [
+    {},
+    { threads: 0 },
+    {
+      threads: 6,
+      modelPath: '/models/UI-TARS-7B.gguf',
+      mmProjPath: '/models/eyes.gguf',
+      imageMinTokens: 1024
+    }
+  ],
   [{}, { totalRamBytes: 8 * GB }, { totalRamBytes: 64 * GB }],
   [
     {},
