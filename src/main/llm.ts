@@ -237,8 +237,8 @@ export function parseOptionDecision(raw: string, optionCount: number): OptionDec
   const top = first?.top_probs ?? first?.top_logprobs ?? []
   const probabilities = Array.from({ length: optionCount }, () => 0)
   for (const item of top) {
-    const label = item.token?.trim()
-    const index = label ? DECISION_LABELS.indexOf(label) : -1
+    // The list can also hold words, and a letter after a space. Only the letter itself is an answer.
+    const index = item.token?.length === 1 ? DECISION_LABELS.indexOf(item.token) : -1
     if (index >= 0 && index < optionCount && typeof item.prob === 'number') {
       probabilities[index] = item.prob
     }

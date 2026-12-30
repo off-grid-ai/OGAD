@@ -265,6 +265,16 @@ describe('decision model lifecycle', () => {
     expect(deciderLaunches()).toHaveLength(2)
   })
 
+  it('takes the letter the model chose, whatever else the engine lists', async () => {
+    // As llama-server lists them: likeliest first, with words and spaced letters among them.
+    engine.reply(tokenProbabilities({ A: 0.6, B: 0.2, AB: 0.02, ' B': 0.01, ' A': 0.001 }))
+    const result = await withDecisionModel(() =>
+      decideWithDecisionModel('state', 'next?', ['A', 'B'])
+    )
+    expect(result.choice).toBe(0)
+    expect(result.confidence).toBeCloseTo(0.75)
+  })
+
   it('does not count deliberate memory swaps as crashes', async () => {
     await withDecisionModel(async () => {
       for (let i = 0; i < 3; i++) {
