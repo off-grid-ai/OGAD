@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { stageEngines } from '../../../scripts/stage-ogai-e.mjs'
+import stageOgaiE, { stageEngines } from '../../../scripts/stage-ogai-e.mjs'
 
 const roots: string[] = []
 afterEach(() => {
@@ -30,21 +30,27 @@ function unpackedPack(): { from: string; to: string } {
 describe('engines staged for an installer', () => {
   it('carries every program and names no model it leaves out', () => {
     const { from, to } = unpackedPack()
-    stageEngines(from, to)
+    stageEngines(from, to, 'b13740-ogai1')
     expect(fs.readFileSync(path.join(to, 'lemond'), 'utf8')).toBe('program')
     expect(fs.readlinkSync(path.join(to, 'bin', 'llama', 'libggml.so'))).toBe('libggml.so.0')
     expect(fs.existsSync(path.join(to, 'models'))).toBe(false)
     expect(JSON.parse(fs.readFileSync(path.join(to, 'engine.json'), 'utf8'))).toEqual({
       backend: 'vulkan',
+      version: 'b13740-ogai1',
       models: []
     })
+  })
+
+  it('stops the build of a system we ship when it has no engines', async () => {
+    const linux = { electronPlatformName: 'linux', arch: 1 }
+    await expect(stageOgaiE(linux, { schemaVersion: 1, packs: {} })).rejects.toThrow('linux-x64')
   })
 
   it('leaves nothing of an earlier build behind', () => {
     const { from, to } = unpackedPack()
     fs.mkdirSync(to)
     fs.writeFileSync(path.join(to, 'lemond.exe'), 'another platform')
-    stageEngines(from, to)
+    stageEngines(from, to, 'b13740-ogai1')
     expect(fs.existsSync(path.join(to, 'lemond.exe'))).toBe(false)
   })
 })
