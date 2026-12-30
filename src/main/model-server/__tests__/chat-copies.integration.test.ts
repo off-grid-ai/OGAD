@@ -9,7 +9,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CATALOG } from '@offgrid/models'
 import { installOgaiEngines } from '../../__tests__/harness/fake-ogai-engines'
 import { recordAIRequest, withRanOnCapture } from '../../ai-request-log'
-import { stopOgai } from '../../ogai'
+import { measuredMlx } from '../../llm/measured-mlx'
+import { stopOgai, takeMeasuredMlxFrom } from '../../ogai'
 import { configureRuntime } from '../../runtime-env'
 import { chatCopies } from '../chat-copies'
 import { handleRun } from '../engine-run'
@@ -55,6 +56,7 @@ function saveMlx(name: string): void {
 }
 
 beforeEach(async () => {
+  takeMeasuredMlxFrom(measuredMlx) // As the app does when it opens.
   Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
   Object.defineProperty(process, 'arch', { value: 'arm64', configurable: true })
   vi.spyOn(os, 'release').mockReturnValue('25.0.0')
