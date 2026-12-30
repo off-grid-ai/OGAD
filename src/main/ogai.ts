@@ -6,6 +6,7 @@ import path from 'node:path'
 import { Ogai } from '@ogai/sdk'
 import { serve, type RunningServer } from 'ogai-e'
 import { writeDiagnosticLog } from './diagnostics-log'
+import { shareMlx } from './llm/share-mlx'
 import { dataDir, ogaiEngineDir } from './runtime-env'
 
 interface Started {
@@ -36,9 +37,12 @@ async function start(): Promise<Started> {
   if (!engineDir) throw new Error('This build has no OGAI-E engines in it.')
   const apiKey = randomBytes(24).toString('hex')
   const nvidia = nvidiaChatEngine()
+  const home = path.join(dataDir(), 'ogai-e')
+  if (process.platform === 'darwin')
+    shareMlx(path.join(dataDir(), 'engine', 'cache'), path.join(home, 'lemonade', 'cache'))
   const server = await serve({
     engineDir,
-    home: path.join(dataDir(), 'ogai-e'),
+    home,
     port: 0,
     apiKey,
     vllm: 'off',
