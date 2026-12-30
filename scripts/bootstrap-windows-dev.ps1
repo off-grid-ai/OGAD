@@ -73,7 +73,6 @@ Sync-Repository "off-grid-ai/ogai-e" $ogai $Branch
 Sync-Repository "off-grid-ai/desktop-pro" $pro "main"
 
 & git -C $desktop lfs install
-& git -C $desktop lfs pull --include="resources/bin/kev-local-server.py" --exclude=""
 
 Write-Host "Preparing shared packages..."
 & npm --prefix $shared ci
@@ -97,7 +96,8 @@ if ($LASTEXITCODE -ne 0) {
 if ($LASTEXITCODE -ne 0) { throw "Windows runtime setup failed" }
 
 if ($WithKev) {
-  & powershell -ExecutionPolicy Bypass -File (Join-Path $desktop "scripts/build-kev-runtime.ps1")
+  $bash = Join-Path (Split-Path (Split-Path (Get-Command git.exe).Source)) "bin/bash.exe"
+  & $bash ("$ogai/packages/server/engines/build-kev.sh" -replace '\\', '/') ("$desktop/resources" -replace '\\', '/')
   if ($LASTEXITCODE -ne 0) { throw "Kev runtime setup failed" }
 }
 

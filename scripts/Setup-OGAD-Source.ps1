@@ -328,31 +328,10 @@ try {
         Run-Checked 'git.exe' @('-C', $desktop, 'submodule', 'update', '--init', 'pro')
     } finally { $env:GIT_LFS_SKIP_SMUDGE = $previousSmudge }
 
-    function Run-KevScript([string]$ScriptPath) {
-        # Older branch copies pass double quotes through Python -c, which fails
-        # under Windows PowerShell 5.1. Convert those calls to stdin in a temporary
-        # sibling file. Keep the original source and PSScriptRoot unchanged.
-        $fullPath = (Resolve-Path $ScriptPath).Path
-        $source = Get-Content -LiteralPath $fullPath -Raw
-        $pattern = '& \$(Python|KevPython) -c (''[^''\r\n]*'')'
-        $source = [regex]::Replace($source, $pattern, {
-            param($match)
-            $match.Groups[2].Value + ' | & $' + $match.Groups[1].Value + ' -'
-        })
-        $temporary = Join-Path (Split-Path $fullPath) ('.ogad-setup-' + [guid]::NewGuid() + '.ps1')
-        try {
-            Set-Content -LiteralPath $temporary -Value $source -Encoding UTF8
-            Run-Checked 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $temporary)
-        } finally {
-            Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
-        }
-    }
-
     Step '7 of 8: Build OGAD and check CUDA'
     Push-Location $desktop
     try {
         Run-Checked 'git.exe' @('lfs', 'install', '--local', '--skip-repo')
-        Run-Checked 'git.exe' @('lfs', 'pull', '--include=resources/bin/kev-local-server.py', '--exclude=')
         Run-Checked 'npm.cmd' @('--prefix', $ogaiE, 'run', 'install:server')
         Run-Checked 'npm.cmd' @('--prefix', $ogaiE, 'run', 'build:server')
         Run-Checked 'npm.cmd' @('--prefix', $shared, 'ci')
@@ -363,7 +342,8 @@ try {
         Run-Checked 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'scripts\fetch-win-binaries.ps1')
         # A checkpoint is written only after the complete runtime build succeeds.
         $runtimeStamp = Join-Path $script:SetupDir 'kev-build.sha256'
-        $runtimeHash = (Get-FileHash 'scripts\build-kev-runtime.ps1' -Algorithm SHA256).Hash
+        $kevBuild = Join-Path $ogaiE 'packages\server\engines\build-kev.sh'
+        $runtimeHash = (Get-FileHash $kevBuild -Algorithm SHA256).Hash
         $runtimePython = Join-Path $desktop 'resources\bin\kev-runtime\python\python.exe'
         $runtimeReady = $false
         # Recover a completed pip install if an older setup failed during cleanup.
@@ -375,10 +355,13 @@ try {
             }
         }
         if (-not $runtimeReady) {
-            Run-KevScript 'scripts\build-kev-runtime.ps1'
+            $bash = Join-Path (Split-Path (Split-Path (Get-Command git.exe).Source)) 'bin\bash.exe'
+            Run-Checked $bash @(($kevBuild -replace '\\', '/'), 'resources')
         }
-        Run-KevScript 'scripts\enable-win-kev-gpu.ps1'
-        Run-Checked $runtimePython @('resources\bin\kev-local-server.py', '--help')
+        # Use stdin to preserve Python quotes in Windows PowerShell 5.1.
+        'import torch; assert torch.cuda.is_available(), "CUDA is not available: check the NVIDIA driver"; torch.ones(8, device="cuda"); torch.cuda.synchronize(); print("Kev GPU ready:", torch.cuda.get_device_name(0))' | & $runtimePython -
+        if ($LASTEXITCODE -ne 0) { throw 'Kev GPU test failed. CPU fallback is not a successful GPU test.' }
+        Run-Checked $runtimePython @((Join-Path $ogaiE 'packages\server\kev\kev-server.py'), '--help')
         Run-Checked 'npm.cmd' @('run', 'build')
         Set-Content $runtimeStamp $runtimeHash
         Write-Host 'Dependencies, Kev server check, and CUDA operation passed. Model inference still needs an app test.' -ForegroundColor Green

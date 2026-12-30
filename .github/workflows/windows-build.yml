@@ -119,16 +119,6 @@ jobs:
             [ref]$errors
           ) | Out-Null
           if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
-      - name: Pull the Kev server launcher from LFS
-        shell: bash
-        run: |
-          set -euo pipefail
-          git lfs pull --include="resources/bin/kev-local-server.py" --exclude=""
-          if head -n 1 resources/bin/kev-local-server.py | grep -q '^version https://git-lfs.github.com/spec/'; then
-            echo "::error::Kev server launcher is still an LFS pointer"
-            exit 1
-          fi
-
       # Private pro source into pro/ → __OFFGRID_PRO__ true, so the exe bundles the
       # Pro layer (mirrors release.yml). Needed to exercise the Pro "coming soon"
       # gate on Windows. Pro stays license-gated at runtime; launch with
@@ -184,8 +174,8 @@ jobs:
         run: ./scripts/fetch-win-binaries.ps1
 
       - name: Build Kev server runtime (model weights excluded)
-        shell: pwsh
-        run: ./scripts/build-kev-runtime.ps1
+        shell: bash
+        run: bash ../ogai-e/packages/server/engines/build-kev.sh resources
 
       - name: Build (typecheck + bundle)
         run: npm run build
@@ -314,9 +304,8 @@ jobs:
 
       # Kev's CUDA Python runtime ships in the NVIDIA performance pack, not the installer
       # (electron-builder.yml leaves kev-runtime out). Check the built copy the pack takes.
-      - name: Verify Kev launcher and runtime
+      - name: Verify Kev runtime
         run: |
-          test -f dist/linux-unpacked/resources/bin/kev-local-server.py
           test ! -e dist/linux-unpacked/resources/bin/kev-runtime
           build/linux-bin/kev-runtime/python/bin/python3 -c 'import kev, torch, uvicorn; assert torch.version.cuda'
       - name: Verify Linux package inputs

@@ -246,22 +246,21 @@ jobs:
           mkdir -p resources/bin
           cp scripts/actions-helper/actions-helper resources/bin/actions-helper
           chmod +x resources/bin/actions-helper
-      # The Mac app no longer bundles Kev's runtime; it downloads the archive pinned in
-      # resources/kev-runtime-packs.json with a Kev model. Prove that archive is published,
-      # matches its pin, and runs the bundled Kev launcher.
+      # OGAI-E fetches Kev's runtime with the first Kev model. Prove that the archive it names is
+      # published, matches its pin, and runs its Kev server.
       - name: Verify the published macOS Kev runtime
         if: ${{ matrix.arch == 'arm64' }} # Kev's Mac runtime is MLX, which needs Apple silicon
         run: |
-          URL=$(node -p "require('./resources/kev-runtime-packs.json')['darwin-arm64'].url")
-          SHA=$(node -p "require('./resources/kev-runtime-packs.json')['darwin-arm64'].sha256")
-          BYTES=$(node -p "require('./resources/kev-runtime-packs.json')['darwin-arm64'].bytes")
+          URL=$(node -p "require('../ogai-e/packages/server/kev/runtimes.json')['darwin-arm64'].url")
+          SHA=$(node -p "require('../ogai-e/packages/server/kev/runtimes.json')['darwin-arm64'].sha256")
+          BYTES=$(node -p "require('../ogai-e/packages/server/kev/runtimes.json')['darwin-arm64'].bytes")
           curl -fL --retry 3 -o "$RUNNER_TEMP/kev-runtime.tar.gz" "$URL"
           test "$(stat -f %z "$RUNNER_TEMP/kev-runtime.tar.gz")" = "$BYTES"
           echo "$SHA  $RUNNER_TEMP/kev-runtime.tar.gz" | shasum -a 256 -c -
           mkdir -p "$RUNNER_TEMP/kev"
           tar -xzf "$RUNNER_TEMP/kev-runtime.tar.gz" -C "$RUNNER_TEMP/kev"
           "$RUNNER_TEMP/kev/kev-runtime/python/bin/python3" -c 'import kev, mlx_lm, torch, uvicorn'
-          "$RUNNER_TEMP/kev/kev-runtime/python/bin/python3" resources/bin/kev-local-server.py --help >/dev/null
+          "$RUNNER_TEMP/kev/kev-runtime/python/bin/python3" ../ogai-e/packages/server/kev/kev-server.py --help >/dev/null
       # Stamp the resolved version into package.json so electron-builder picks the
       # right channel. For stable this matches the committed bump (no-op); for beta
       # it applies the -beta.<run> version (no commit needed — this checkout is
@@ -353,7 +352,6 @@ jobs:
           APP="$(find dist -maxdepth 2 -type d -name 'Off Grid AI Desktop.app' -print -quit)"
           test -n "$APP"
           test -s "$APP/Contents/Resources/performance-packs.json"
-          test -s "$APP/Contents/Resources/kev-runtime-packs.json"
           test ! -e "$APP/Contents/Resources/bin/kev-runtime"
           node scripts/probe-packaged-tts.mjs "$APP" --synthesize
       # Squirrel.Mac downloads the update zip into one buffer that doubles as it grows; past
@@ -565,17 +563,8 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           ref: ${{ needs.version.outputs.sha }} # the exact bumped commit, same as build-mac
-          lfs: false # Pull only the cross-platform Kev launcher below, not the macOS LFS binaries
+          lfs: false # The LFS binaries are macOS ones
           persist-credentials: false # don't leave the token in .git/config for npm postinstall scripts
-      - name: Pull the Kev server launcher from LFS
-        shell: bash
-        run: |
-          set -euo pipefail
-          git lfs pull --include="resources/bin/kev-local-server.py" --exclude=""
-          if head -n 1 resources/bin/kev-local-server.py | grep -q '^version https://git-lfs.github.com/spec/'; then
-            echo "::error::Kev server launcher is still an LFS pointer"
-            exit 1
-          fi
       - name: Resolve pinned Pro source
         id: pro_source
         shell: bash
@@ -788,12 +777,6 @@ jobs:
           echo "$sha  $RUNNER_TEMP/linux-native.tar.gz" | sha256sum -c -
           mkdir -p build/linux-bin
           tar -xzf "$RUNNER_TEMP/linux-native.tar.gz" -C build/linux-bin --exclude 'whisper*' --exclude 'sd*' --exclude '*executorch-speech'
-          git lfs pull --include="resources/bin/kev-local-server.py" --exclude=""
-          if head -n 1 resources/bin/kev-local-server.py | grep -q '^version https://git-lfs.github.com/spec/'; then
-            echo 'Kev launcher is still an LFS pointer' >&2
-            exit 1
-          fi
-          install -Dm644 resources/bin/kev-local-server.py build/linux-bin/kev-local-server.py
       - name: Install Linux GPU runtime dependencies
         run: sudo apt-get update -qq && sudo apt-get install -y libgomp1 libvulkan1 libvulkan-dev glslc spirv-headers unzip
       - name: Stage Vulkan loaders beside cached Linux engines
@@ -841,7 +824,6 @@ jobs:
               printf '[ci] %s highest GLIBC: %s\n' "$binary" "${glibc:-none (static binary)}"
             fi
           done < <(find dist/linux-unpacked/resources/bin -type f -print0)
-          cmp resources/bin/kev-local-server.py dist/linux-unpacked/resources/bin/kev-local-server.py
           for folder in llama-cuda cuda-runtime sd sd-cpu sd-cuda whisper whisper-cpu whisper-cuda kev-runtime onnx-cuda; do
             test ! -e "dist/linux-unpacked/resources/bin/$folder"
           done

@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const [maximum = '13.0', ...requestedRoots] = process.argv.slice(2)
 if (!/^\d+(?:\.\d+){0,2}$/.test(maximum)) throw new Error('Expected a macOS version, e.g. 13.0')
-// Kev's runtime downloads with a Kev model (resources/kev-runtime-packs.json); the copy the
+// Kev's runtime downloads with a Kev model (OGAI-E's kev/runtimes.json); the copy the
 // engine archive puts here only serves the build's Python and never ships in the app.
 const unshipped = new Set(['kev-runtime'])
 const roots = requestedRoots.length

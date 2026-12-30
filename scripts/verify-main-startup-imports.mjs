@@ -30,10 +30,15 @@ let uploadsOff = false
 while (queue.length) {
   const file = queue.shift()
   // The build ships without line breaks; printed out again, each top-level statement has its own line.
-  const staticLines = transformSync(fs.readFileSync(file, 'utf8'), { logLevel: 'error' })
-    .code.split('\n')
+  const code = transformSync(fs.readFileSync(file, 'utf8'), { logLevel: 'error' }).code
+  const staticLines = code
+    .split('\n')
     .filter((line) => /^\S/.test(line) && !line.includes('Promise.resolve().then('))
-  uploadsOff ||= staticLines.some((line) => /^process\.env\.ORT_DISABLE_TELEMETRY = "1"/.test(line))
+  // `const off = { ORT_DISABLE_TELEMETRY: "1", ... }; Object.assign(process.env, off);`
+  const off = /([\w$]+) = \{\s*ORT_DISABLE_TELEMETRY: "1"/.exec(code)?.[1]
+  uploadsOff ||=
+    off !== undefined &&
+    staticLines.some((line) => line.includes(`Object.assign(process.env, ${off})`))
   const specs = staticLines.flatMap((line) =>
     [...line.matchAll(/\brequire\((["'])([^"']+)\1\)/g)].map((m) => m[2])
   )
@@ -54,9 +59,9 @@ while (queue.length) {
 
 if (!uploadsOff) {
   console.error(
-    'The app no longer sets ORT_DISABLE_TELEMETRY=1 at startup (src/main/bootstrap/no-telemetry.ts).'
+    "The app no longer switches off its libraries' own reports at startup (src/main/bootstrap/no-telemetry.ts)."
   )
-  console.error('Without it ONNX Runtime sends usage data to Microsoft from Linux and macOS.')
+  console.error('Without it ONNX Runtime sends usage data to Microsoft.')
   process.exit(1)
 }
 for (const failure of failures) console.error(failure)

@@ -113,7 +113,6 @@ GIT_LFS_SKIP_SMUDGE=1 git -C "$workspace/desktop" submodule update --init pro
 step '4 of 6: Install source dependencies'
 cd "$workspace/desktop"
 git lfs install --local --skip-repo
-git lfs pull --include='resources/bin/kev-local-server.py' --exclude=''
 npm --prefix "$workspace/ogai-e" run install:server
 npm --prefix "$workspace/ogai-e" run build:server
 npm --prefix "$workspace/shared" ci

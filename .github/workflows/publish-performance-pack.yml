@@ -7,7 +7,7 @@ name: Publish optional CUDA pack
 #                             the same staging the engine update channel publishes
 #   whisper-cuda / whisper    Linux scripts/build-voice-linux.sh, Windows scripts/fetch-win-binaries.ps1
 #   sd-cuda                   Linux scripts/build-image-cuda-linux.sh, Windows scripts/fetch-win-binaries.ps1
-#   kev-runtime               Linux scripts/build-kev-runtime-linux.sh, Windows scripts/build-kev-runtime.ps1
+#   kev-runtime               OGAI-E packages/server/engines/build-kev.sh
 #   onnx-cuda                 pinned NVIDIA wheels (+ ONNX Runtime release and our LFS addon on Windows)
 # Every source above is pinned by version and SHA-256 in those scripts. Windows runtimes that need
 # Windows to build (Kev's Python) are staged on a Windows runner and handed to the pack job.
@@ -67,17 +67,8 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           ref: ${{ inputs.ref || github.ref }}
-          lfs: false # Pull only the cross-platform Kev launcher below, not the macOS LFS binaries
+          lfs: false # The LFS binaries are macOS ones
           persist-credentials: false
-      - name: Pull the Kev server launcher from LFS
-        shell: bash
-        run: |
-          set -euo pipefail
-          git lfs pull --include="resources/bin/kev-local-server.py" --exclude=""
-          if head -n 1 resources/bin/kev-local-server.py | grep -q '^version https://git-lfs.github.com/spec/'; then
-            echo '::error::Kev server launcher is still an LFS pointer'
-            exit 1
-          fi
       - name: Clear macOS placeholders from the Windows Whisper folder
         shell: bash
         # resources/bin/whisper holds macOS LFS pointers in a checkout without LFS; the fetch below
@@ -90,10 +81,18 @@ jobs:
         # Also fetches the base Vulkan and CPU engines and a llama-cuda build; the pack job ignores
         # those and stages llama-cuda and cuda-runtime itself.
         run: ./scripts/fetch-win-binaries.ps1 -EnginesOnly
+      - name: Get OGAI-E, which builds Kev's Python
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: off-grid-ai/ogai-e
+          path: ogai-e
+          persist-credentials: false
       - name: Build Kev server runtime (model weights excluded)
+        shell: bash
+        run: bash ogai-e/packages/server/engines/build-kev.sh resources
+      - name: Put the Visual C++ runtime beside Kev's programs
         shell: pwsh
         run: |
-          ./scripts/build-kev-runtime.ps1
           . ./scripts/config/windows-vc-runtime.ps1
           Get-ChildItem resources/bin/kev-runtime -Recurse -File -Filter '*.exe' |
             Select-Object -ExpandProperty DirectoryName -Unique |
@@ -211,9 +210,18 @@ jobs:
       - name: Stage Linux image CUDA engine
         if: inputs.platform == 'linux'
         run: bash scripts/build-image-cuda-linux.sh
+      - name: Get OGAI-E, which builds Kev's Python
+        if: inputs.platform == 'linux'
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: off-grid-ai/ogai-e
+          path: ogai-e
+          persist-credentials: false
       - name: Build Linux Kev runtime (model weights excluded)
         if: inputs.platform == 'linux'
-        run: bash scripts/build-kev-runtime-linux.sh
+        run: |
+          bash ogai-e/packages/server/engines/build-kev.sh "$RUNNER_TEMP/kev"
+          mkdir -p build/linux-bin && mv "$RUNNER_TEMP/kev/bin/kev-runtime" build/linux-bin/
       - name: Add prebuilt ONNX CUDA libraries
         if: inputs.platform == 'linux'
         run: |

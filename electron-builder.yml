@@ -131,7 +131,7 @@ mac:
       to: bin
       filter:
         - '**/*'
-        # Kev's Python runtime downloads with a Kev model (resources/kev-runtime-packs.json).
+        # Kev's Python runtime downloads with a Kev model (OGAI-E's kev/runtimes.json).
         # Bundled, it pushed the update zip past the 1 GiB Squirrel.Mac can install.
         - '!kev-runtime/**'
         # CUDA ONNX Runtime arrives with the acceleration pack, never in an installer.

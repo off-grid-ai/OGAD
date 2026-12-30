@@ -56,7 +56,7 @@ E=$(node -p 'require("electron")'); OFFGRID_DATA_DIR=$(mktemp -d) ELECTRON_RUN_A
 **Shared fakes:**
 - `fake-mac-desktop.ts`: the Accessibility and capture helper executables, and `open`, `mdfind`, `mdls` and `PlistBuddy` at `node:child_process`.
 - `fake-input-device.ts`: nut.js through Node's module cache. It checks it is in place before anything acts, so no test moves this Mac's mouse or keyboard.
-- `fake-llama-engine.ts` with `useModelBrain`, `fake-kev-runtime.ts`, `fake-actions-helper.ts`, `fake-download-host.ts`, `decision-port-lock.ts`.
+- `fake-llama-engine.ts` with `useModelBrain`, `fake-kev-runtime.ts`, `fake-actions-helper.ts`, `fake-download-host.ts`.
 
 **Rows Pro's capture pipeline owns** (observations, frames, meetings, action items, entity facts and edges) go through one shared builder: `harness/capture-fixtures.ts`.
 - It mirrors Pro's production inserts: the same columns, defaults and statements.

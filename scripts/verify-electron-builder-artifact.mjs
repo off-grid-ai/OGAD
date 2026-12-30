@@ -43,8 +43,7 @@ export default async function verifyElectronBuilderArtifact(event) {
         path.join('ogai-e', 'bin', 'sd-cpu', 'sd-server.exe'),
         path.join('bin', 'ffmpeg.exe'),
         // Signs the AI label into exported videos: a release without it must fail.
-        path.join('bin', 'c2patool.exe'),
-        path.join('bin', 'kev-local-server.py')
+        path.join('bin', 'c2patool.exe')
       )
     }
     if (artifact.endsWith('.appimage') || artifact.endsWith('.deb')) {
@@ -62,7 +61,6 @@ export default async function verifyElectronBuilderArtifact(event) {
         path.join('bin', 'licenses', 'libgomp1.txt'),
         path.join('bin', 'licenses', 'libvulkan1.txt'),
         path.join('ogai-e', 'bin', 'executorch-speech', 'executorch-speech'),
-        path.join('bin', 'kev-local-server.py'),
         path.join('speech-assets', 'index.json')
       )
     }

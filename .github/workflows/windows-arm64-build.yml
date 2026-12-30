@@ -48,9 +48,6 @@ jobs:
           ref: ${{ inputs.build_ref || github.ref }}
           persist-credentials: false
           lfs: false
-      - name: Pull the Kev server launcher from LFS
-        shell: bash
-        run: git lfs pull --include="resources/bin/kev-local-server.py" --exclude=""
       # The arm image has only Visual Studio 2026, which npm's bundled node-gyp (11) cannot find, and
       # node-pre-gyp calls that bundled copy directly. Swap it for node-gyp 12.4 (the version
       # electron-rebuild already uses) in the same Node 22 that setup-desktop selects.
