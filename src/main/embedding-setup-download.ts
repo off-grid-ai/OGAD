@@ -269,17 +269,6 @@ export function installedEmbeddingModels(): InstalledEmbeddingModel[] {
   return installed
 }
 
-/** The installed search models with a complete set of files on disk, each with its model file. */
-export function installedEmbeddingFiles(): { id: string; file: string }[] {
-  return installedEmbeddingModels()
-    .map(({ id }) => ({ id, file: searchModelPath(id, path.join('onnx', 'model.onnx')) }))
-    .filter(({ id, file }) =>
-      [file, searchModelPath(id, 'config.json'), searchModelPath(id, 'tokenizer.json')].every(
-        (one) => fs.existsSync(one)
-      )
-    )
-}
-
 /** True when `id` is an embedding model on disk, so model deletion routes here. */
 export function isInstalledEmbeddingModel(id: string): boolean {
   return installedEmbeddingModels().some((model) => model.id === id)

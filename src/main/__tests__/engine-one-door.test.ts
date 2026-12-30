@@ -99,7 +99,6 @@ const RUNS_NO_AI = {
 const LEFT_STARTS = [
   'src/main/engine-updates.ts',
   'src/main/llm/gpu-device-probe.ts',
-  'src/main/model-server/lemonade-process.ts',
   'src/main/performance-pack.ts'
 ]
 

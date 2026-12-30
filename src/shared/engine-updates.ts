@@ -93,9 +93,6 @@ export interface EngineUpdateStatus {
   error?: string
 }
 
-/** The engine store's id for a Mac's MLX engine folder (lemond, serving MLX only). */
-export const MLX_ENGINE_ID = 'ogai-metal'
-
 /** MLX, which runs models saved in Apple's MLX format and is added on request. */
 export interface MlxEngineStatus {
   state: 'missing' | 'installing' | 'installed'

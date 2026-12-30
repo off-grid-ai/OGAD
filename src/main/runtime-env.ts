@@ -180,12 +180,6 @@ export function ogaiEngineDir(): string | null {
   return compareEngineOrder(engineAge(other), engineAge(shipped)) > 0 ? other : shipped
 }
 
-/** Which engine our API runs from. */
-export function apiBuild(): string | undefined {
-  const dir = engineFolderDir()
-  return dir ? engineBuild(dir) : undefined
-}
-
 /** Dirs to search for bundled binaries (binary lives under one of these). Our one-core engines lead; the
  *  app's other engines stay behind them as the fallback. */
 export function binRoots(): string[] {
