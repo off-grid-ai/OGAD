@@ -70,6 +70,7 @@ jobs:
       version: ${{ steps.bump.outputs.version }}
       sha: ${{ steps.bump.outputs.sha }}
       channel: ${{ steps.bump.outputs.channel }}
+      ogai_e: ${{ steps.ogai_e.outputs.commit }}
     steps:
       - name: Check the shared commit is a full sha
         env:
@@ -88,6 +89,10 @@ jobs:
         uses: ./.github/actions/setup-desktop
         with:
           workspace: 'false'
+      # Before anything is created: every platform builds this one OGAI-E commit.
+      - name: Resolve the pinned OGAI-E commit
+        id: ogai_e
+        run: bash scripts/resolve-ogai-e-commit.sh
       - name: Resolve channel + version
         id: bump
         run: |
@@ -183,6 +188,7 @@ jobs:
           ui-token: ${{ secrets.OPERATOR_UI_TOKEN }}
           pro-ref: ${{ steps.pro_source.outputs.ref }}
           shared-ref: ${{ inputs.shared_ref }}
+          ogai-ref: ${{ needs.version.outputs.ogai_e }}
           pro-token: ${{ secrets.PRO_REPO_TOKEN }}
           save-caches: 'false'
       - name: Drop nested .git from pro/
@@ -534,7 +540,13 @@ jobs:
           INTEL: ${{ steps.intel.outcome }}
         run: |
           if [ "$INTEL" != success ]; then
-            echo "::warning::This release has no Intel Mac app: its build failed. Intel Macs stay on their version."
+            echo "::warning title=No Intel Mac installer::This release has no Intel Mac app: its build failed. Intel Macs stay on their version."
+            {
+              echo '> [!WARNING]'
+              echo "> **No Intel Mac installer in $VERSION.** Its build failed. Every other installer is unaffected, and Intel Macs stay on their version."
+              echo '>'
+              echo "> See the \`build-mac (x64)\` job in [this run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})."
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           gh release download "v$VERSION" -p latest-mac.yml -D feed
@@ -581,6 +593,7 @@ jobs:
           ui-token: ${{ secrets.OPERATOR_UI_TOKEN }}
           pro-ref: ${{ steps.pro_source.outputs.ref }}
           shared-ref: ${{ inputs.shared_ref }}
+          ogai-ref: ${{ needs.version.outputs.ogai_e }}
           pro-token: ${{ secrets.PRO_REPO_TOKEN }}
           python-version: '3.12'
           save-caches: 'false'
@@ -760,6 +773,7 @@ jobs:
           ui-token: ${{ secrets.OPERATOR_UI_TOKEN }}
           pro-ref: ${{ steps.pro_source.outputs.ref }}
           shared-ref: ${{ inputs.shared_ref }}
+          ogai-ref: ${{ needs.version.outputs.ogai_e }}
           pro-token: ${{ secrets.PRO_REPO_TOKEN }}
           python-version: '3.12'
           save-caches: 'false'
