@@ -2,7 +2,7 @@
 # Convert a full SDXL .safetensors checkpoint into sd.cpp-loadable GGUFs (q8_0 + q4_K)
 # and emit an attributed, OpenRAIL model card — ready to publish under an Off Grid AI
 # HF org. The mis-exported community GGUFs of these finetunes don't load; converting
-# the official webui .safetensors with our bundled sd-cli produces correctly-named
+# the official webui .safetensors with our bundled sd-cli (put there by scripts/stage-ogai-e.mjs) produces correctly-named
 # GGUFs that DO load on-device.
 #
 # Usage:
@@ -16,7 +16,7 @@ NAME="${4:-$OUT}"; LICENSE="${5:-creativeml-openrail-m}"; ORIG_URL="${6:-https:/
 SAMPLE_PROMPT="${7:-a golden retriever on a beach, detailed, high quality}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SD="$ROOT/resources/bin/sd/sd-cli"
+SD="$ROOT/build/ogai-e/bin/sd/sd-cli"
 BUILD="$ROOT/build-sd-gguf/$OUT"
 mkdir -p "$BUILD"
 ST="$BUILD/$SRC"
@@ -40,7 +40,7 @@ convert() { # <type> <suffix>
   local suf="$2"
   local out="$BUILD/$OUT-$suf.gguf"
   echo "==> convert $type -> $(basename "$out")"
-  DYLD_LIBRARY_PATH="$ROOT/resources/bin/sd" "$SD" -M convert -m "$ST" -o "$out" --type "$type"
+  DYLD_LIBRARY_PATH="$ROOT/build/ogai-e/bin/sd" "$SD" -M convert -m "$ST" -o "$out" --type "$type"
   echo "==> verify $(basename "$out") is sd.cpp-loadable"
   python3 "$ROOT/scripts/verify-gguf-compat.py" "$out"
 }
@@ -56,7 +56,7 @@ case "$OUT" in
 esac
 echo "==> [4/5] generate sample with q8 (gate + card showcase)"
 SAMPLE="$BUILD/sample.png"; rm -f "$SAMPLE"
-DYLD_LIBRARY_PATH="$ROOT/resources/bin/sd" "$SD" -M img_gen -m "$BUILD/$OUT-Q8_0.gguf" \
+DYLD_LIBRARY_PATH="$ROOT/build/ogai-e/bin/sd" "$SD" -M img_gen -m "$BUILD/$OUT-Q8_0.gguf" \
   -p "$SAMPLE_PROMPT" -n "lowres, blurry, deformed, watermark, text" \
   -o "$SAMPLE" -W 768 -H 768 --steps "$S_STEPS" --cfg-scale "$S_CFG" --sampling-method "$S_SAMP" -t 6 -s 7 >/dev/null 2>&1 || true
 SSZ="$(stat -f%z "$SAMPLE" 2>/dev/null || echo 0)"
