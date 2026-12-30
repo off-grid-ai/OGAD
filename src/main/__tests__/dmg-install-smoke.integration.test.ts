@@ -31,7 +31,7 @@ esac
     'bin/llama/llama-server',
     'bin/computer-use-capture',
     'bin/ffmpeg',
-    'bin/whisper/whisper-cli',
+    'ogai-e/bin/whisper/whisper-cli',
     'bin/sd/sd-server',
     'bin/sd/sd-cli'
   ]) {

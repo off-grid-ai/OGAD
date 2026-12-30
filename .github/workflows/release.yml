@@ -166,7 +166,7 @@ jobs:
             # binaries below. Fetching everything (~200 MB) blew the org's monthly LFS
             # bandwidth budget and failed the release checkout ("exceeded its LFS budget").
       - name: Pull shipped LFS binaries
-        run: git lfs pull --exclude="resources/bin/llama,resources/bin/whisper,resources/bin/kev-runtime,resources/bin/sd"
+        run: git lfs pull --exclude="resources/bin/llama,resources/bin/kev-runtime,resources/bin/sd"
       # Private pro source into pro/ → __OFFGRID_PRO__ true, at the commit Core pins.
       - name: Resolve pinned Pro source
         id: pro_source
@@ -199,7 +199,7 @@ jobs:
           curl -fL --retry 3 -o "$RUNNER_TEMP/mac-native.tar.gz" \
             "https://github.com/off-grid-ai/OGAD/releases/download/$release/$name"
           echo "$sha  $RUNNER_TEMP/mac-native.tar.gz" | shasum -a 256 -c -
-          tar -xzf "$RUNNER_TEMP/mac-native.tar.gz" -C resources/bin
+          tar -xzf "$RUNNER_TEMP/mac-native.tar.gz" -C resources/bin --exclude 'whisper*'
       - name: macOS image engine
         uses: ./.github/actions/macos-image-engine
       - name: Verify cached macOS engines
@@ -208,9 +208,6 @@ jobs:
             test -x "resources/bin/$variant/llama-server"
             DYLD_LIBRARY_PATH="resources/bin/$variant" "resources/bin/$variant/llama-server" --help >/dev/null
           done
-          test -x resources/bin/whisper/whisper-cli
-          otool -l resources/bin/whisper/whisper-cli | grep -q LC_BUILD_VERSION
-          DYLD_LIBRARY_PATH=resources/bin/whisper resources/bin/whisper/whisper-cli --help >/dev/null
           test -x resources/bin/sd/sd-cli
           test -x resources/bin/sd/sd-server
           DYLD_LIBRARY_PATH=resources/bin/sd resources/bin/sd/sd-cli --version
@@ -616,9 +613,7 @@ jobs:
       - name: Drop nested .git from pro/
         shell: bash
         run: rm -rf pro/.git # don't nest a repo inside the build tree
-      - name: Windows Vulkan Whisper
-        uses: ./.github/actions/windows-whisper
-      - name: Fetch Windows native binaries (llama/whisper/sd/ffmpeg)
+      - name: Fetch Windows native binaries (llama/sd/ffmpeg)
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # raises the GitHub API rate limit
@@ -660,10 +655,10 @@ jobs:
         shell: bash
         run: |
           test -s dist/win-unpacked/resources/performance-packs.json
-          for binary in llama/llama-server.exe llama-cpu/llama-server.exe whisper-cpu/whisper-cli.exe whisper-vulkan/whisper-cli.exe whisper-vulkan/whisper-server.exe sd/sd-cli.exe sd-cpu/sd-cli.exe ffmpeg.exe; do
+          for binary in llama/llama-server.exe llama-cpu/llama-server.exe sd/sd-cli.exe sd-cpu/sd-cli.exe ffmpeg.exe; do
             test -s "dist/win-unpacked/resources/bin/$binary"
           done
-          for folder in llama-cuda cuda-runtime sd-cuda whisper kev-runtime onnx-cuda; do
+          for folder in llama-cuda cuda-runtime sd-cuda whisper whisper-cpu kev-runtime onnx-cuda; do
             test ! -e "dist/win-unpacked/resources/bin/$folder"
           done
       - name: Verify every Windows binary finds its DLLs on a clean install
@@ -809,7 +804,7 @@ jobs:
             "https://github.com/off-grid-ai/OGAD/releases/download/$release/$name"
           echo "$sha  $RUNNER_TEMP/linux-native.tar.gz" | sha256sum -c -
           mkdir -p build/linux-bin
-          tar -xzf "$RUNNER_TEMP/linux-native.tar.gz" -C build/linux-bin
+          tar -xzf "$RUNNER_TEMP/linux-native.tar.gz" -C build/linux-bin --exclude 'whisper*'
           git lfs pull --include="resources/bin/kev-local-server.py" --exclude=""
           if head -n 1 resources/bin/kev-local-server.py | grep -q '^version https://git-lfs.github.com/spec/'; then
             echo 'Kev launcher is still an LFS pointer' >&2
@@ -824,10 +819,8 @@ jobs:
         run: |
           source="$(ldconfig -p | awk '$1 == "libvulkan.so.1" && /x86-64/ && !found { found=$NF } END { print found }')"
           test -n "$source"
-          for folder in llama whisper; do
-            install -m 755 "$(readlink -f "$source")" "build/linux-bin/$folder/libvulkan.so.1"
-            test -s "build/linux-bin/$folder/libvulkan.so.1"
-          done
+          install -m 755 "$(readlink -f "$source")" build/linux-bin/llama/libvulkan.so.1
+          test -s build/linux-bin/llama/libvulkan.so.1
       - name: Typecheck Linux main process
         env:
           OFFGRID_FORCE_CORE: '0'
@@ -860,9 +853,7 @@ jobs:
             -path '*/onnxruntime-node/*' -name libonnxruntime_providers_cuda.so -type f -print -quit)"
           test -n "$provider"
           test -s "$provider"
-          for folder in llama whisper; do
-            test -s "dist/linux-unpacked/resources/bin/$folder/libvulkan.so.1"
-          done
+          test -s dist/linux-unpacked/resources/bin/llama/libvulkan.so.1
           while IFS= read -r -d '' binary; do
             if file "$binary" | grep -q 'ELF.*executable'; then
               glibc="$(objdump -T "$binary" | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1 || true)"
@@ -870,7 +861,7 @@ jobs:
             fi
           done < <(find dist/linux-unpacked/resources/bin -type f -print0)
           cmp resources/bin/kev-local-server.py dist/linux-unpacked/resources/bin/kev-local-server.py
-          for folder in llama-cuda cuda-runtime sd-cuda whisper-cuda kev-runtime onnx-cuda; do
+          for folder in llama-cuda cuda-runtime sd-cuda whisper whisper-cpu whisper-cuda kev-runtime onnx-cuda; do
             test ! -e "dist/linux-unpacked/resources/bin/$folder"
           done
           for variant in llama llama-cpu; do
@@ -884,7 +875,7 @@ jobs:
           for variant in llama; do
             test -f "dist/linux-unpacked/resources/bin/$variant/libggml-vulkan.so"
           done
-          for helper in whisper/whisper-cli whisper-cpu/whisper-cli ffmpeg; do
+          for helper in ffmpeg; do
             binary="dist/linux-unpacked/resources/bin/$helper"
             test -x "$binary"
             file "$binary" | grep -q 'ELF 64-bit.*x86-64'
@@ -892,8 +883,6 @@ jobs:
             if grep -q 'not found' "$RUNNER_TEMP/$(basename "$binary")-ldd.txt"; then exit 1; fi
           done
           dist/linux-unpacked/resources/bin/ffmpeg -version >/dev/null
-          dist/linux-unpacked/resources/bin/whisper/whisper-cli --help >/dev/null 2>&1
-          dist/linux-unpacked/resources/bin/whisper-cpu/whisper-cli --help >/dev/null 2>&1
           for helper in sd/sd-cli sd/sd-server executorch-speech; do
             binary="dist/linux-unpacked/resources/bin/$helper"
             test -x "$binary"
@@ -905,7 +894,6 @@ jobs:
             dist/linux-unpacked/resources/bin/sd/sd-cli --list-devices | grep -q '^CPU'
           dist/linux-unpacked/resources/bin/executorch-speech --probe
           test -f dist/linux-unpacked/resources/speech-assets/index.json
-          test -f dist/linux-unpacked/resources/bin/whisper/LICENSE
           test -f dist/linux-unpacked/resources/bin/licenses/ffmpeg.txt
           test -f dist/linux-unpacked/resources/bin/licenses/libgomp1.txt
           test -f dist/linux-unpacked/resources/bin/licenses/libvulkan1.txt
@@ -913,7 +901,7 @@ jobs:
           test -n "$(find dist -maxdepth 1 -name '*.deb' -print -quit)"
           test -n "$(find dist -maxdepth 1 -name '*-linux.yml' -print -quit)"
       - name: Smoke-test local Linux voice transcription
-        run: bash scripts/probe-linux-voice.sh dist/linux-unpacked/resources/bin
+        run: bash scripts/probe-linux-voice.sh dist/linux-unpacked/resources
       - name: Smoke-test local Linux voice output
         run: node scripts/probe-linux-tts.mjs
       - name: Verify packaged Linux native modules
@@ -955,7 +943,7 @@ jobs:
             test -n "$bundled"
             cmp "dist/linux-unpacked/resources/bin/$variant/llama-server" "$bundled"
           done
-          for helper in llama/libvulkan.so.1 whisper/libvulkan.so.1 whisper/whisper-cli whisper-cpu/whisper-cli whisper/LICENSE ffmpeg licenses/ffmpeg.txt sd/sd-cli sd/sd-server sd/libgomp.so.1 sd/libvulkan.so.1 executorch-speech licenses/libgomp1.txt licenses/libvulkan1.txt; do
+          for helper in llama/libvulkan.so.1 ffmpeg licenses/ffmpeg.txt sd/sd-cli sd/sd-server sd/libgomp.so.1 sd/libvulkan.so.1 executorch-speech licenses/libgomp1.txt licenses/libvulkan1.txt; do
             bundled="$(find "$extraction/squashfs-root" -path "*/resources/bin/$helper" -type f -print -quit)"
             test -n "$bundled"
             cmp "dist/linux-unpacked/resources/bin/$helper" "$bundled"
@@ -972,7 +960,7 @@ jobs:
             test -n "$bundled"
             cmp "dist/linux-unpacked/resources/bin/$variant/llama-server" "$bundled"
           done
-          for helper in llama/libvulkan.so.1 whisper/libvulkan.so.1 whisper/whisper-cli whisper-cpu/whisper-cli whisper/LICENSE ffmpeg licenses/ffmpeg.txt sd/sd-cli sd/sd-server sd/libgomp.so.1 sd/libvulkan.so.1 executorch-speech licenses/libgomp1.txt licenses/libvulkan1.txt; do
+          for helper in llama/libvulkan.so.1 ffmpeg licenses/ffmpeg.txt sd/sd-cli sd/sd-server sd/libgomp.so.1 sd/libvulkan.so.1 executorch-speech licenses/libgomp1.txt licenses/libvulkan1.txt; do
             bundled="$(find "$extraction/deb" -path "*/resources/bin/$helper" -type f -print -quit)"
             test -n "$bundled"
             cmp "dist/linux-unpacked/resources/bin/$helper" "$bundled"

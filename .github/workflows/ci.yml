@@ -268,14 +268,6 @@ jobs:
           ui-token: ${{ secrets.OPERATOR_UI_TOKEN }}
           speech-binary: 'false'
           python-version: ${{ runner.os == 'Windows' && '3.12' || '' }}
-      # The release's Windows Whisper, saved on main's push (see release-caches below).
-      - name: Windows Vulkan Whisper
-        if: ${{ runner.os == 'Windows' && github.event_name != 'pull_request' }}
-        continue-on-error: true # warming a release cache must not block the recording tests
-        uses: ./.github/actions/windows-whisper
-        with:
-          save: 'true'
-          lookup-only: 'true'
       - name: Install the virtual Linux desktop and media runtime
         if: runner.os == 'Linux'
         run: |
@@ -325,7 +317,7 @@ jobs:
           path: coverage-native-desktop/coverage-final.json
           if-no-files-found: error
 
-  # The heavy builds a release restores (.github/actions/macos-*, windows-whisper). A release runs
+  # The heavy builds a release restores (.github/actions/macos-*). A release runs
   # on dispatch and writes no cache, so main's push saves them here, and the first beta after a
   # merge restores them instead of building cold. Each looks up its key without downloading and
   # builds only on a miss, so a push that changed none of them costs one setup.

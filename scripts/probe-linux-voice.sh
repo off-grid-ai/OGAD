@@ -4,7 +4,7 @@ set -euo pipefail
 # Exercise the packaged chat-voice path: WebM/Opus -> 16 kHz WAV -> Whisper.
 # Pin both fixtures so a changed remote file cannot make the release check pass.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-BIN="${1:-$ROOT/build/linux-bin}"
+RESOURCES="${1:-$ROOT/dist/linux-unpacked/resources}"
 WORK="$(mktemp -d)"
 trap 'rm -rf -- "$WORK"' EXIT
 
@@ -26,11 +26,11 @@ download_fixture jfk.wav \
   59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e \
   https://raw.githubusercontent.com/ggml-org/whisper.cpp/8a9ad7844d6e2a10cddf4b92de4089d7ac2b14a9/samples/jfk.wav
 
-"$BIN/ffmpeg" -hide_banner -loglevel error -y \
+"$RESOURCES/bin/ffmpeg" -hide_banner -loglevel error -y \
   -i "$WORK/jfk.wav" -c:a libopus "$WORK/mic.webm"
-"$BIN/ffmpeg" -hide_banner -loglevel error -y \
+"$RESOURCES/bin/ffmpeg" -hide_banner -loglevel error -y \
   -i "$WORK/mic.webm" -vn -ar 16000 -ac 1 -f wav "$WORK/decoded.wav"
-"$BIN/whisper/whisper-cli" -m "$WORK/ggml-tiny.en.bin" -f "$WORK/decoded.wav" \
+"$RESOURCES/ogai-e/bin/whisper-cpu/whisper-cli" -m "$WORK/ggml-tiny.en.bin" -f "$WORK/decoded.wav" \
   -l en -np -nt -mc 0 -sns > "$WORK/transcript.txt"
 grep -qi 'ask not what your country can do for you' "$WORK/transcript.txt"
 echo '[probe-linux-voice] WebM decode and local transcription passed'

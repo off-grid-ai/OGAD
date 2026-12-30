@@ -179,10 +179,7 @@ jobs:
           }
           Write-Host "OK: computer-use addon present ($((Get-Item $addon).Length) bytes)"
 
-      - name: Windows Vulkan Whisper
-        uses: ./.github/actions/windows-whisper
-
-      - name: Fetch Windows native binaries (llama/whisper/sd/ffmpeg)
+      - name: Fetch Windows native binaries (llama/sd/ffmpeg)
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # raises the GitHub API rate limit
@@ -353,16 +350,13 @@ jobs:
             test -f "build/linux-bin/cuda-runtime/$library"
           done
           test -x build/linux-bin/whisper-cuda/whisper-cli
-          for helper in whisper/whisper-cli whisper-cpu/whisper-cli; do
-            test -x "dist/linux-unpacked/resources/bin/$helper"
-          done
           test -n "$(find dist -maxdepth 1 -name '*.AppImage' -print -quit)"
           test -n "$(find dist -maxdepth 1 -name '*.deb' -print -quit)"
           test -n "$(find dist -maxdepth 1 -name '*-linux.yml' -print -quit)"
 
       - name: Smoke-test local Linux voice
         run: |
-          bash scripts/probe-linux-voice.sh dist/linux-unpacked/resources/bin
+          bash scripts/probe-linux-voice.sh dist/linux-unpacked/resources
           node scripts/probe-linux-tts.mjs
 
       - name: Verify NVIDIA pack dependencies

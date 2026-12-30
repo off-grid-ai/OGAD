@@ -17,6 +17,10 @@ if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
 }
 
 const resources = path.join(app, 'Contents', 'Resources')
+// An Intel Mac's engines run on the processor, and are named for it.
+const whisper = ['whisper', 'whisper-cpu'].find((name) =>
+  fs.existsSync(path.join(resources, 'ogai-e', 'bin', name))
+)
 const probes = [
   {
     name: 'llama-server',
@@ -36,7 +40,7 @@ const probes = [
   },
   {
     name: 'Whisper',
-    relative: 'bin/whisper/whisper-cli',
+    relative: `ogai-e/bin/${whisper ?? 'whisper'}/whisper-cli`,
     args: ['--help'],
     output: /usage:.*whisper-cli[\s\S]*options:/i
   },

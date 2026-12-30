@@ -39,9 +39,8 @@ export default async function verifyElectronBuilderArtifact(event) {
     ]
     if (artifact.endsWith('.exe')) {
       required.push(
-        path.join('bin', 'whisper-cpu', 'whisper-cli.exe'),
-        path.join('bin', 'whisper-vulkan', 'whisper-cli.exe'),
-        path.join('bin', 'whisper-vulkan', 'whisper-server.exe'),
+        path.join('ogai-e', 'bin', 'whisper', 'whisper-server.exe'),
+        path.join('ogai-e', 'bin', 'whisper-cpu', 'whisper-server.exe'),
         path.join('bin', 'sd', 'sd-cli.exe'),
         path.join('bin', 'sd-cpu', 'sd-cli.exe'),
         path.join('bin', 'ffmpeg.exe'),
@@ -52,12 +51,9 @@ export default async function verifyElectronBuilderArtifact(event) {
     }
     if (artifact.endsWith('.appimage') || artifact.endsWith('.deb')) {
       required.push(
-        path.join('bin', 'whisper', 'whisper-cli'),
-        path.join('bin', 'whisper-cpu', 'whisper-cli'),
-        path.join('bin', 'whisper', 'LICENSE'),
-        ...['llama', 'whisper'].map((folder) =>
-          path.join('bin', folder, 'libvulkan.so.1')
-        ),
+        path.join('ogai-e', 'bin', 'whisper', 'whisper-server'),
+        path.join('ogai-e', 'bin', 'whisper-cpu', 'whisper-server'),
+        path.join('bin', 'llama', 'libvulkan.so.1'),
         path.join('bin', 'ffmpeg'),
         path.join('bin', 'licenses', 'ffmpeg.txt'),
         path.join('bin', 'c2patool'),
@@ -94,7 +90,8 @@ export default async function verifyElectronBuilderArtifact(event) {
       'cuda-runtime',
       'sd-cuda',
       'kev-runtime',
-      ...(artifact.endsWith('.exe') ? ['whisper'] : ['whisper-cuda'])
+      'whisper',
+      'whisper-cuda'
     ]
     for (const folder of optionalGpuFolders) {
       if (fs.existsSync(path.join(appOutDir, 'resources', 'bin', folder))) {

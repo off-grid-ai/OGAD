@@ -99,10 +99,6 @@ jobs:
           name: onnxruntime-node-win32-arm64-qnn
           path: ${{ runner.temp }}/qnn-binding
 
-      # The x64 Vulkan Whisper from main's cache (its key has no arch); it runs under Prism.
-      - name: Windows Vulkan Whisper
-        uses: ./.github/actions/windows-whisper
-
       - name: Fetch Windows engines (x64), without the CUDA builds
         shell: pwsh
         env:

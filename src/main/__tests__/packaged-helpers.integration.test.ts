@@ -77,16 +77,13 @@ describe.sequential('packaged helper artifact', () => {
     if (process.platform !== 'darwin') {
       // The external engine payload is synthetic. Actual electron-builder must
       // place it at the runtime's paths without fetching multi-GB native builds.
-      for (const helper of ['llama', 'whisper']) {
-        fs.mkdirSync(path.join(stagedBin, helper), { recursive: true })
-        fs.writeFileSync(
-          path.join(stagedBin, helper, `libfixture${librarySuffix}`),
-          Buffer.alloc(512, 7)
-        )
-      }
+      fs.mkdirSync(path.join(stagedBin, 'llama'), { recursive: true })
+      fs.writeFileSync(
+        path.join(stagedBin, 'llama', `libfixture${librarySuffix}`),
+        Buffer.alloc(512, 7)
+      )
       for (const relative of [
         `llama/llama-server${executableSuffix}`,
-        `whisper/whisper-cli${executableSuffix}`,
         `ffmpeg${executableSuffix}`
       ]) {
         fs.writeFileSync(
@@ -170,22 +167,20 @@ linux:
     if (sandbox) fs.rmSync(sandbox, { recursive: true, force: true })
   })
 
-  it('places llama-server, ffmpeg, and Whisper at the paths used by packaged runtime resolution', () => {
+  it('places llama-server and ffmpeg at the paths used by packaged runtime resolution', () => {
     const [binRoot] = binRoots()
     expect(binRoot).toBe(path.join(resourcesDir, 'bin'))
 
     const llamaServer = path.join(binRoot!, 'llama', `llama-server${executableSuffix}`)
-    const whisperCli = path.join(binRoot!, 'whisper', `whisper-cli${executableSuffix}`)
     const ffmpeg = path.join(binRoot!, `ffmpeg${executableSuffix}`)
 
     assertPackagedExecutable(llamaServer)
-    assertPackagedExecutable(whisperCli)
     assertPackagedExecutable(ffmpeg)
     expect(ffmpegBin()).toBe(ffmpeg)
   })
 
-  it('copies every staged llama and Whisper native library into the packaged runtime directories', () => {
-    for (const helper of ['llama', 'whisper']) {
+  it('copies every staged llama native library into the packaged runtime directory', () => {
+    for (const helper of ['llama']) {
       const stagedDir = path.join(stagedBin, helper)
       const packagedDir = path.join(resourcesDir, 'bin', helper)
       const stagedDylibs = filesNamed(stagedDir, librarySuffix)

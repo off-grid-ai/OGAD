@@ -322,25 +322,22 @@ describe('macOS artifact integrity', () => {
     }
 
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
-      'installer input is missing required runtime: bin/whisper/whisper-cli'
+      'installer input is missing required runtime: ogai-e/bin/whisper/whisper-server'
     )
-    const whisper = path.join(resources, 'bin', 'whisper', 'whisper-cli')
+    const whisper = path.join(resources, 'ogai-e', 'bin', 'whisper', 'whisper-server')
     fs.mkdirSync(path.dirname(whisper), { recursive: true })
     fs.writeFileSync(whisper, 'fixture')
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
-      'installer input is missing required runtime: bin/whisper-cpu/whisper-cli'
+      'installer input is missing required runtime: ogai-e/bin/whisper-cpu/whisper-server'
     )
-    const whisperCpu = path.join(resources, 'bin', 'whisper-cpu', 'whisper-cli')
+    const whisperCpu = path.join(resources, 'ogai-e', 'bin', 'whisper-cpu', 'whisper-server')
     fs.mkdirSync(path.dirname(whisperCpu), { recursive: true })
     fs.writeFileSync(whisperCpu, 'fixture')
-    fs.writeFileSync(path.join(resources, 'bin', 'whisper', 'LICENSE'), 'fixture')
     // Each Vulkan engine carries its loader, so a desktop without libvulkan1 still starts it.
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
       'installer input is missing required runtime: bin/llama/libvulkan.so.1'
     )
-    for (const folder of ['llama', 'whisper']) {
-      fs.writeFileSync(path.join(resources, 'bin', folder, 'libvulkan.so.1'), 'fixture')
-    }
+    fs.writeFileSync(path.join(resources, 'bin', 'llama', 'libvulkan.so.1'), 'fixture')
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
       'installer input is missing required runtime: bin/ffmpeg'
     )

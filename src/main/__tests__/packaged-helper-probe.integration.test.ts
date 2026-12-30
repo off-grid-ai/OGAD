@@ -10,7 +10,7 @@ const CAN_COMPILE_NATIVE = process.platform === 'darwin' && fs.existsSync('/usr/
 const HELPER_PATHS = [
   'bin/llama/llama-server',
   'bin/ffmpeg',
-  'bin/whisper/whisper-cli',
+  'ogai-e/bin/whisper/whisper-cli',
   'bin/computer-use-capture',
   'bin/sd/sd-server',
   'bin/sd/sd-cli'
@@ -131,12 +131,12 @@ describe.skipIf(!CAN_COMPILE_NATIVE)('packaged native helper execution probe', (
 
   it('rejects a missing mandatory helper before claiming the package is usable', () => {
     const { app } = createApp(root)
-    fs.rmSync(path.join(app, 'Contents', 'Resources', 'bin', 'whisper', 'whisper-cli'))
+    fs.rmSync(path.join(app, 'Contents', 'Resources', 'ogai-e', 'bin', 'whisper', 'whisper-cli'))
 
     const result = runProbe(app)
 
     expect(result.status).toBe(1)
-    expect(result.stderr).toContain('Whisper: missing bin/whisper/whisper-cli')
+    expect(result.stderr).toContain('Whisper: missing ogai-e/bin/whisper/whisper-cli')
   })
 
   it('rejects a helper that loads a build-host dependency', () => {
