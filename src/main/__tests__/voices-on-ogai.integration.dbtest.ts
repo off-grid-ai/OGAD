@@ -33,6 +33,8 @@ let log: typeof import('../ai-request-log')
 /** What Hugging Face has, by address. */
 const hub = new Map<string, string>()
 const fetched: string[] = []
+/** What OGAI-E was asked to speak. */
+const asked: { provider?: { prefer_devices?: string[] } }[] = []
 let gate: Promise<void> | undefined
 
 beforeAll(async () => {
@@ -45,6 +47,8 @@ beforeAll(async () => {
   const real = globalThis.fetch
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input)
+    if (url.endsWith('/v1/run') && typeof init?.body === 'string')
+      asked.push(JSON.parse(init.body) as (typeof asked)[number])
     if (!url.startsWith('https://huggingface.co/')) return real(input, init)
     fetched.push(url)
     await gate
@@ -158,6 +162,7 @@ it('speaks a Piper voice from its files, at its own sample rate', async () => {
   const said = bytesOf(await tts.synthesize('Guten Tag.', GERMAN.id))
   expect(said.readUInt32LE(24)).toBe(22_050)
   expect(engines.onnx.requests().at(-1)?.model).toBe(model)
+  expect(asked.at(-1)?.provider?.prefer_devices).toEqual(['cpu'])
   expect(fetched).toEqual([])
 })
 

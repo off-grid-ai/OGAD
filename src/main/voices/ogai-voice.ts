@@ -58,6 +58,8 @@ export function packedKokoroLeads(): boolean {
 
 /** The chip the person picked goes first. One that can't hold the voice gives way to the next. */
 function chosenChip(speaker: Speaker): Pick<RunRequest<'tts'>, 'provider'> {
+  // Piper has always spoken on the processor, whatever chip is picked for voices.
+  if (speaker === 'piper') return { provider: { prefer_devices: ['cpu'] } }
   const chosen = getBackendPreference('tts')
   if (chosen === 'auto' || speaker === 'executorch') return {}
   // On a Mac this setting has always meant Core ML for these voices, which is the Neural Engine to OGAI-E.
