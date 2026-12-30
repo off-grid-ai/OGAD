@@ -51,6 +51,8 @@ export const HOOKS = {
   mainWindowShown: 'app:mainWindowShown',
   /** (link: string) => void - a Vault share link arrived from the OS (https form); Pro shows it. */
   vaultShareLink: 'vault:shareLink',
+  /** (link: string) => boolean - a shared meeting's link arrived from the OS, as it came; Pro offers it. */
+  meetingShareLink: 'meeting:shareLink',
   /** (basePrompt: string, query: string) => Promise<string> — augment the chat
    *  system/context with captured memory + entity/observation context (pro). */
   chatAugmentContext: 'chat.augmentContext',

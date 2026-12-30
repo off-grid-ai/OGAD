@@ -56,6 +56,17 @@ import { mayUseIsolatedEvidenceInstance } from './bootstrap/isolated-evidence-in
  * is only partly headless - which is exactly the bug this fixes.
  */
 const windowPresentation = resolveWindowPresentation(process.env)
+
+/** A shared meeting's link opened a free profile: Meetings says what it is and how to get it. False until a
+ *  window has its screens up to show it (a locked database can hold the window back). */
+const showMeetings = (): boolean => {
+  const ready = BrowserWindow.getAllWindows().filter(
+    (win) =>
+      !win.isDestroyed() && win.webContents.getURL() !== '' && !win.webContents.isLoadingMainFrame()
+  )
+  for (const win of ready) win.webContents.send('navigate', 'meetings')
+  return ready.length > 0
+}
 import {
   initLicensing,
   refreshCachedProEntitlement,
@@ -356,10 +367,13 @@ if (!isolatedEvidenceInstance && !app.requestSingleInstanceLock()) {
   // and must not pull the main window over the app the person is in.
   app.on('second-instance', (_event, argv) => {
     if (!isBackgroundLaunch(argv)) focusExistingWindow()
-    handOverShareLink(argv.find((arg) => arg.startsWith('offgrid://')))
+    handOverShareLink(
+      argv.find((arg) => arg.startsWith('offgrid://')),
+      showMeetings
+    )
   })
   // offgrid:// opens or focuses the app (the browser extension's "Open Off Grid"). The only link that
-  // is read is a Vault share link (offgrid://share/<id>#<key>): it is shown to the person, who decides
+  // is read is a share link (a Vault item or a meeting, share-link.ts): it is shown to the person, who decides
   // whether to open and save it. Nothing is fetched or saved by the link itself, so a web page can still
   // do no more than bring the app forward and offer a share.
   // Only an installed build claims the scheme; a dev run would take it from the installed app.
@@ -367,7 +381,7 @@ if (!isolatedEvidenceInstance && !app.requestSingleInstanceLock()) {
   app.on('open-url', (event, url) => {
     event.preventDefault()
     focusExistingWindow()
-    handOverShareLink(url)
+    handOverShareLink(url, showMeetings)
   })
 }
 
@@ -451,7 +465,10 @@ app.whenReady().then(async () => {
     console.warn('[orphan] engine sweep failed', error)
   }
   // Windows and Linux start the app with the offgrid:// link as an argument.
-  handOverShareLink(process.argv.find((arg) => arg.startsWith('offgrid://')))
+  handOverShareLink(
+    process.argv.find((arg) => arg.startsWith('offgrid://')),
+    showMeetings
+  )
   // A Team-mode gateway keeps the machine awake while it serves clients.
   setGatewayPowerBlocker(powerSaveBlocker)
   // The gateway listens on the network or on this computer only, as the Gateway screen's switch says.
