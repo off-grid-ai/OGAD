@@ -29,6 +29,7 @@ const hub = new Map<string, string>()
 beforeAll(async () => {
   vi.stubEnv('OFFGRID_DATA_DIR', PROFILE)
   vi.stubEnv('OFFGRID_RESOURCE_DIR', undefined)
+  vi.stubEnv('OFFGRID_EMBEDDINGS_OFFLINE', undefined)
   installFakeLlamaEngine(path.join(PROFILE, 'bin'))
   engine = installFakeSearchEngine(path.join(PROFILE, 'bin'))
   const { configureRuntime } = await import('../runtime-env')

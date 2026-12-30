@@ -1,78 +1,51 @@
+import path from 'node:path'
+import { existsSync } from 'node:fs'
 import { withStorageDownload } from './model-storage-guard'
 import { beginRuntimeBackend, providerLabel } from './runtime-backends'
-import path from 'path'
-import { existsSync } from 'fs'
-import { clearHelperCrashes, forkHelper, type HelperProcess } from './onnx-host/utility-host'
-import { chosenModelsDir, modelsDir, ogaiEngineDir } from './runtime-env'
-import { modelReadDirectories } from './model-paths'
 import { DEFAULT_EMBEDDER, DOCUMENT_EMBEDDER, DOCUMENT_RERANKER } from './embedding-models'
 import { getResidencyMode } from './runtime-residency'
 import { recordAIRequest, type AIRequestHandle } from './ai-request-log'
-import type { EmbeddingRequest, EmbeddingResponse, EmbeddingWorkerInit } from './embeddings-worker'
-import { writeDiagnosticLog } from './diagnostics-log'
-import { onnxLadder } from './backend-facts'
-import { qnnPluginPath } from './onnx-qnn'
+import { getBackendPreference } from './backend-preferences'
 import { embedOnOgai, freeOnOgai, scoreOnOgai, type SearchAnswer } from './search/search-engine'
 import { searchModelFile } from './search/search-files'
-
-/**
- * The built worker, when there is one.
- *
- * Production and dev both run from out/main, where electron.vite.config.ts puts both entries side
- * by side. Running from SOURCE (tests) there is only the .ts, which a Worker cannot load - it gets
- * no TypeScript transform, so its own imports fail to resolve. Returning null there is deliberate:
- * the caller embeds in-process instead, using the same implementation.
- */
-const SERVICE_NAME = 'offgrid-search'
 
 /** The builds of each model search uses, best first: full precision for vectors, the small one for re-ranking. */
 const EMBEDDER_WEIGHTS = ['model.onnx', 'model_quantized.onnx']
 const RERANKER_WEIGHTS = ['model_quantized.onnx']
 
-/** OGAI-E runs search on the CPU so far. The chips only the app's own helper reaches (CUDA, DirectML, WebGPU and the
- *  Snapdragon NPU) keep that helper until OGAI-E's search engine has them too. */
-const runsOnOgai = (devices: readonly string[]): boolean =>
-  devices[0] === 'cpu' && ogaiEngineDir() !== null
-
-/** The in-process path loads transformers.js only when there is no helper to run it. */
-const core = (): Promise<typeof import('./embeddings-core')> => import('./embeddings-core')
-
+/** The old helper's entry, for the CUDA check the app's own voice engine still needs on Windows. */
 export function builtWorkerEntry(): string | null {
   const built = path.join(__dirname, 'embeddings-worker.js')
   return existsSync(built) ? built : null
 }
 
+/** The chip the person chose for search, or undefined to leave it to OGAI-E. */
+function chosenChip(): string | undefined {
+  const chosen = getBackendPreference('embeddings')
+  // On a Mac this setting has always meant Core ML for search, which is the Neural Engine to OGAI-E.
+  return chosen === 'auto' ? undefined : chosen === 'metal' ? 'ane' : chosen
+}
+
 /**
- * Text -> vector, executed in a worker thread (see embeddings-worker.ts for why).
+ * Text -> vector, and how well passages answer a question, on OGAI-E.
  *
- * Every embedding goes through embed(): memory records, document passages, /v1/embeddings, MCP and
- * tool routing. Requests are serialized onto one worker rather than issued concurrently, because
- * the ONNX runtime is already multi-threaded internally — firing several at once multiplies its
- * WASM threads and starves the UI, which is the behaviour this move exists to stop.
+ * Every embedding goes through embed(): memory records, document passages, /v1/embeddings, MCP and tool routing.
+ * Requests run one at a time, so that a search someone waits on goes ahead of the indexing queued before it.
  */
 class EmbeddingService {
-  private worker: HelperProcess | null = null
-  private nextId = 1
-  private readonly waiting = new Map<
-    number,
-    {
-      resolve: (response: EmbeddingResponse) => void
-      reject: (e: Error) => void
-      log: AIRequestHandle
-    }
-  >()
   /** Settles once every request scheduled so far has finished; shutdown waits on it. */
   private queue: Promise<unknown> = Promise.resolve()
-  /** Requests waiting for the worker, one at a time. Interactive ones (a search someone is waiting
+  /** Requests waiting their turn, one at a time. Interactive ones (a search someone is waiting
    *  on) go ahead of background indexing, which can queue hundreds. */
   private readonly pending: { interactive: boolean; start: () => void }[] = []
   private running = false
   /** When the last interactive request was scheduled or finished (ms epoch). */
   private lastInteractiveAt = 0
   private reportedDevice: string | null = null
-  /** Why the last answer ran on its device and not an earlier one on the ladder (the NPU did not start). */
+  /** Why the last answer ran on its chip and not on a better one or the one the person chose. */
   private reportedFallback: string | undefined
-  private shuttingDown = false
+  /** Aborted when the app closes: a model being fetched or loaded must not hold the quit. */
+  private readonly closing = new AbortController()
   /** What search shows as its engine while OGAI-E holds its models. */
   private ogaiBackend: ReturnType<typeof beginRuntimeBackend> | null = null
   /** The model files OGAI-E was given, to free them when search lets go of its memory. */
@@ -87,19 +60,24 @@ class EmbeddingService {
   ): Promise<T> {
     const backend = (this.ogaiBackend ??= beginRuntimeBackend('embeddings', model))
     try {
-      const file = await searchModelFile(model, weights)
+      const file = await searchModelFile(model, weights, this.closing.signal)
       this.ogaiFiles.add(file)
-      const { result, device } = await run(file)
-      backend.ready(providerLabel(device))
+      const { result, device, moved } = await run(file)
+      backend.ready(providerLabel(device), undefined, moved)
       backend.recordRequest(log)
       this.reportedDevice = device
-      this.reportedFallback = undefined
+      this.reportedFallback = moved
       return result
     } catch (error) {
       backend.fail(error)
       this.ogaiBackend = null
       throw error
     }
+  }
+
+  /** Whether search has a model in memory, for the check after the computer wakes. */
+  get isRunning(): boolean {
+    return this.ogaiFiles.size > 0
   }
 
   private async freeOgai(): Promise<void> {
@@ -110,110 +88,17 @@ class EmbeddingService {
     if (files.length) await freeOnOgai(files)
   }
 
-  /** Stop the worker before Electron destroys its Node environment, including a cold model load. */
+  /** Stops the request in progress and takes no more. OGAI-E frees its own models as the app closes. */
   async shutdown(): Promise<void> {
-    this.shuttingDown = true
-    const worker = this.worker
-    this.worker = null
-    if (worker) {
-      for (const pending of this.waiting.values()) {
-        pending.reject(new Error('Embedding runtime is shutting down.'))
-      }
-      this.waiting.clear()
-      await worker.terminate()
-    }
-    // Queued requests see shuttingDown and cannot start another worker. The source-only
-    // fallback has no worker to terminate, so let its active inference finish before disposal.
+    this.closing.abort(new Error('Embedding runtime is shutting down.'))
     await this.queue
-    // OGAI-E frees its own models as the app closes.
-    if (!worker && !this.ogaiFiles.size) await (await core()).disposeEmbeddingModel()
     this.reportedDevice = null
   }
 
-  private spawn(entry: string): HelperProcess {
-    if (this.worker) return this.worker
-    // Built entries sit side by side in out/main (electron.vite.config.ts), but tests and any
-    // run-from-source context have only the .ts next to this file. Resolve whichever EXISTS rather
-    // than assuming the built layout: assuming it made every embedding fail outside a packaged
-    // build, which silently demoted vector search to the FTS fallback instead of erroring.
-    const backendState = beginRuntimeBackend('embeddings', DEFAULT_EMBEDDER.model)
-    let worker: HelperProcess
-    try {
-      worker = forkHelper(
-        entry,
-        {
-          modelsDir: modelsDir(),
-          chosenModelsDir: chosenModelsDir(),
-          modelReadDirectories: modelReadDirectories(),
-          devices: onnxLadder('embeddings'),
-          qnnPluginPath: qnnPluginPath() ?? undefined
-        } satisfies EmbeddingWorkerInit,
-        { serviceName: SERVICE_NAME, label: 'Search' }
-      )
-    } catch (error) {
-      backendState.fail(error)
-      throw error
-    }
-    worker.on('message', (response: EmbeddingResponse) => {
-      if (response.ready && response.device) {
-        backendState.ready(providerLabel(response.device), undefined, response.fallbackReason)
-        this.reportedDevice = response.device
-        return
-      }
-      const pending = this.waiting.get(response.id)
-      if (!pending) return
-      this.waiting.delete(response.id)
-      backendState.recordRequest(pending.log)
-      if (response.device) this.reportedFallback = response.fallbackReason
-      if (response.device && response.device !== this.reportedDevice) {
-        this.reportedDevice = response.device
-        writeDiagnosticLog('embeddings', 'runtime.ready', {
-          backend: 'onnxruntime',
-          device: response.device
-        })
-      }
-      if (response.error) pending.reject(new Error(response.error))
-      else pending.resolve(response)
-    })
-    // A dead worker must not strand callers, and the next request should get a fresh one.
-    const fail = (error: Error): void => {
-      backendState.fail(error)
-      if (this.worker !== worker) return
-      this.reportedDevice = null
-      this.worker = null
-      for (const [, pending] of this.waiting) pending.reject(error)
-      this.waiting.clear()
-    }
-    worker.on('exit', (code) => {
-      if (this.worker !== worker) {
-        backendState.stop()
-        return
-      }
-      this.reportedDevice = null
-      if (code !== 0) fail(new Error(`The search helper stopped (exit code ${code}).`))
-      else {
-        backendState.stop()
-        this.worker = null
-      }
-    })
-    this.worker = worker
-    return worker
-  }
-
-  /** True while a search helper process is running. */
-  get isRunning(): boolean {
-    return this.worker !== null
-  }
-
-  /** Start the next request on a fresh helper with the current backend choice and environment,
-   *  after the requests already scheduled finish. */
+  /** Loads the models again, with the chip chosen now, after the requests already scheduled finish. */
   async restart(): Promise<void> {
-    clearHelperCrashes(SERVICE_NAME)
     await this.queue.catch(() => {})
-    const worker = this.worker
-    this.worker = null
     this.reportedDevice = null
-    if (worker) await worker.terminate()
     await this.freeOgai()
   }
 
@@ -223,8 +108,8 @@ class EmbeddingService {
   }
 
   /**
-   * Vectors for `texts`: the one embedding path. `model` is a sentence embedder from
-   * embeddings-core's EMBEDDERS (DEFAULT_EMBEDDER when omitted). `interactive`: someone is waiting
+   * Vectors for `texts`: the one embedding path. `model` is a sentence embedder
+   * (DEFAULT_EMBEDDER when omitted). `interactive`: someone is waiting
    * on it (a search), so it runs before background indexing that is already queued.
    */
   async embed(
@@ -249,8 +134,8 @@ class EmbeddingService {
   ): Promise<number[][]> {
     if (!texts.length) return []
     const model = opts.model ?? DEFAULT_EMBEDDER.model
-    // Read here, in the request: a /v1/run plan (device "npu") sets the ladder for this request only.
-    const devices = onnxLadder('embeddings')
+    // Read here, in the request: a /v1/run plan (device "npu") sets the chip for this request only.
+    const chip = chosenChip()
     const source =
       opts.source ??
       (texts.length > 1 ? 'Embedding batch' : texts[0] ? 'Embedding' : 'Embedding warm-up')
@@ -260,34 +145,10 @@ class EmbeddingService {
         texts.length === 1
           ? { text: texts[0], pooling: 'mean', normalize: true }
           : { passages: texts.length, characters: texts.reduce((sum, t) => sum + t.length, 0) },
-        (entry, log) => {
-          if (runsOnOgai(devices))
-            return this.onOgai(model, EMBEDDER_WEIGHTS, log, (file) => embedOnOgai(file, texts))
-          // No built worker means we are running from source. Embed here rather than failing: a
-          // failed embedding silently demotes every search to keyword only, which is a far worse
-          // outcome than briefly holding this thread in a context that has no UI to block.
-          return entry
-            ? this.post({ id: this.nextId++, texts, model, devices }, entry, log).then(
-                (r) => r.vectors ?? []
-              )
-            : core().then(({ embedTexts }) =>
-                embedTexts(
-                  texts,
-                  model,
-                  modelsDir(),
-                  (device, reason) => {
-                    this.reportedDevice = device
-                    beginRuntimeBackend('embeddings', model).ready(
-                      providerLabel(device),
-                      undefined,
-                      reason
-                    )
-                  },
-                  onnxLadder('embeddings'),
-                  modelReadDirectories()
-                )
-              )
-        },
+        (log) =>
+          this.onOgai(model, EMBEDDER_WEIGHTS, log, (file) =>
+            embedOnOgai(file, texts, { chip, signal: this.closing.signal })
+          ),
         opts.interactive === true,
         model,
         source,
@@ -296,7 +157,7 @@ class EmbeddingService {
     )
   }
 
-  /** Load a candidate model and check one vector. The helper keeps a pipeline per model, so a
+  /** Load a candidate model and check one vector. Each model is loaded by itself, so a
    *  failed check leaves the models in use untouched. Returns the vector's dimensions. */
   async probeModel(model: string): Promise<number> {
     const [vector] = await this.embed(['Off Grid AI embedding check'], {
@@ -332,7 +193,7 @@ class EmbeddingService {
     return vector ?? []
   }
 
-  /** Run `task` when the worker is free, interactive requests first, then in arrival order. */
+  /** Run `task` when no other is running, interactive requests first, then in arrival order. */
   private schedule<T>(task: () => Promise<T>, interactive: boolean): Promise<T> {
     if (interactive) this.lastInteractiveAt = Date.now()
     const result = new Promise<T>((resolve, reject) => {
@@ -363,22 +224,9 @@ class EmbeddingService {
     next.start()
   }
 
-  private post(
-    request: EmbeddingRequest,
-    entry: string,
-    log: AIRequestHandle
-  ): Promise<EmbeddingResponse> {
-    return new Promise<EmbeddingResponse>((resolve, reject) => {
-      const worker = this.spawn(entry)
-      this.waiting.set(request.id, { resolve, reject, log })
-      worker.postMessage(request)
-    })
-  }
-
   /** Long jobs (a document ingest) hold the model loaded between their requests. */
   private holds = 0
 
-  /** Keep the worker and models loaded until the returned release is called, even on demand. */
   /**
    * Resolve once no interactive request has run for `quietMs`. Background indexing waits on this
    * before each batch, so a search never queues behind a batch that started between its query
@@ -410,10 +258,6 @@ class EmbeddingService {
       return await run()
     } finally {
       if (getResidencyMode('embeddings') === 'on-demand' && !this.holds) {
-        const worker = this.worker
-        this.worker = null
-        if (worker) await worker.terminate()
-        else if (!this.ogaiFiles.size) await (await core()).disposeEmbeddingModel()
         await this.freeOgai()
         this.reportedDevice = null
       }
@@ -439,25 +283,16 @@ class EmbeddingService {
   /** Cross-encoder relevance of each passage to the query, same order. Someone is waiting on it. */
   async rerank(query: string, passages: string[]): Promise<number[]> {
     if (!passages.length) return []
-    const devices = onnxLadder('embeddings')
+    const chip = chosenChip()
     return withStorageDownload(() =>
       this.runModel(
         { query, passages: passages.length },
-        async (entry, log) => {
-          if (runsOnOgai(devices)) {
-            const scores = await this.onOgai(DOCUMENT_RERANKER, RERANKER_WEIGHTS, log, (file) =>
-              scoreOnOgai(file, query, passages)
-            )
-            // The engine gives the model's raw score; the app's scores run from 0 to 1.
-            return scores.map((score) => 1 / (1 + Math.exp(-score)))
-          }
-          if (entry) {
-            const id = this.nextId++
-            const request = { id, texts: passages, rerankQuery: query, devices }
-            return (await this.post(request, entry, log)).scores ?? []
-          }
-          const { rerankPassages } = await core()
-          return rerankPassages(query, passages, modelsDir(), devices, modelReadDirectories())
+        async (log) => {
+          const scores = await this.onOgai(DOCUMENT_RERANKER, RERANKER_WEIGHTS, log, (file) =>
+            scoreOnOgai(file, query, passages, { chip, signal: this.closing.signal })
+          )
+          // The engine gives the model's raw score; the app's scores run from 0 to 1.
+          return scores.map((score) => 1 / (1 + Math.exp(-score)))
         },
         true,
         DOCUMENT_RERANKER,
@@ -468,19 +303,19 @@ class EmbeddingService {
 
   private async runModel<T>(
     request: Record<string, unknown>,
-    run: (entry: string | null, log: AIRequestHandle) => Promise<T>,
+    run: (log: AIRequestHandle) => Promise<T>,
     interactive: boolean,
     model: string,
     source: string,
     metrics?: (result: T) => Record<string, number>
   ): Promise<T> {
-    if (this.shuttingDown) throw new Error('Embedding runtime is shutting down.')
+    this.closing.signal.throwIfAborted()
     return recordAIRequest({ modality: 'embedding', source, model, request }, async (log) => {
       const result = await this.schedule(
         () =>
           this.withResidency(() => {
-            if (this.shuttingDown) throw new Error('Embedding runtime is shutting down.')
-            return run(builtWorkerEntry(), log)
+            this.closing.signal.throwIfAborted()
+            return run(log)
           }),
         interactive
       )

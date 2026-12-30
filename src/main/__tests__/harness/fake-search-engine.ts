@@ -1,7 +1,7 @@
 // The search engine program (ort-server) for tests that run search through the real SDK, OGAI-E server and app. It is
 // a small script in the place of the real one, started by the engine service with a model file. Texts that share words
 // get close vectors, and a passage scores higher for each word it shares with the question, so a real search over it
-// finds what a person would expect.
+// finds what a person would expect. A picture sent to /read has the words the test put in `page` on it.
 //
 // The test steers it through files beside it: `hold` makes a request wait until it is gone, `fail` is an error that
 // answers the next request, once. `requests.log` has every request, with the model that answered it.
@@ -30,6 +30,13 @@ const vector = (text) => {
 }
 const routes = {
   '/health': () => ({ status: 'ok' }),
+  '/read': () => {
+    const text = fs.existsSync(at('page')) ? fs.readFileSync(at('page'), 'utf8') : ''
+    const blocks = text.split('\\n').filter(Boolean).map((line, i) => ({
+      text: line, confidence: 0.9, bounds: { x: 10, y: 20 + 40 * i, width: 10 * line.length, height: 30 }
+    }))
+    return { width: 800, height: 600, text, blocks }
+  },
   '/ran_on': () => ({ CPU: { type: 'CPU', ops: 1 } }),
   '/embeddings': ({ input }) => ({
     object: 'list',
@@ -52,7 +59,10 @@ http.createServer((req, res) => {
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
     const route = req.url.replace(/^\\/v1/, '')
     if (!routes[route]) return send(404, { error: 'not found' })
-    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {}
+    const sent = Buffer.concat(chunks)
+    const picture = route === '/read'
+    if (picture && sent.toString('latin1', 1, 4) !== 'PNG') return send(400, { error: 'not a picture' })
+    const body = chunks.length && !picture ? JSON.parse(sent.toString()) : {}
     if (req.method === 'POST') {
       fs.appendFileSync(at('requests.log'), JSON.stringify({ ...body, route, model }) + '\\n')
       while (fs.existsSync(at('hold'))) await new Promise((resolve) => setTimeout(resolve, 10))
@@ -76,8 +86,10 @@ export interface FakeSearchEngine {
   release(): void
   /** The next request fails with this, once. */
   fail(error: string): void
-  /** Every request with this text in it fails. */
-  failOn(text: string): void
+  /** Every request with this text in it fails, until it is told null. */
+  failOn(text: string | null): void
+  /** The words on every picture from now on, a line each. */
+  page(text: string): void
   /** Every request so far, oldest first. */
   requests(): {
     route: string
@@ -98,7 +110,11 @@ export function installFakeSearchEngine(binDir: string): FakeSearchEngine {
     hold: () => fs.writeFileSync(path.join(dir, 'hold'), ''),
     release: () => fs.rmSync(path.join(dir, 'hold'), { force: true }),
     fail: (error) => fs.writeFileSync(path.join(dir, 'fail'), error),
-    failOn: (text) => fs.writeFileSync(path.join(dir, 'fail-on'), text),
+    failOn: (text) =>
+      text === null
+        ? fs.rmSync(path.join(dir, 'fail-on'), { force: true })
+        : fs.writeFileSync(path.join(dir, 'fail-on'), text),
+    page: (text) => fs.writeFileSync(path.join(dir, 'page'), text),
     requests: () => {
       const log = path.join(dir, 'requests.log')
       if (!fs.existsSync(log)) return []

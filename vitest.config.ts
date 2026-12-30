@@ -64,7 +64,7 @@ export default defineConfig({
     // The session type is the host's, so a Wayland workstation sent capture through the portal
     // path the fakes do not cover while CI (no session) did not. Tests that exercise Wayland set
     // it themselves.
-    env: { XDG_SESSION_TYPE: 'x11', WAYLAND_DISPLAY: '' },
+    env: { XDG_SESSION_TYPE: 'x11', WAYLAND_DISPLAY: '', OFFGRID_EMBEDDINGS_OFFLINE: '1' },
     // The ui/* primitives come from @offgrid/operator-ui; inline it so the suite's
     // motion/react stub reaches those components as it reaches local ones.
     server: { deps: { inline: ['@offgrid/operator-ui'] } },

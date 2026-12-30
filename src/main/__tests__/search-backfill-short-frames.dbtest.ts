@@ -24,12 +24,6 @@ vi.mock('electron', () => ({
     decryptString: (value: Buffer) => value.toString()
   }
 }))
-vi.mock('@huggingface/transformers', () => ({
-  pipeline: async () => {
-    throw new Error('a short frame must not be embedded')
-  },
-  env: {}
-}))
 
 import { getDB } from '../database'
 import { runBackfill, searchStatus } from '../search'

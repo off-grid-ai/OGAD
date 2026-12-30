@@ -24,13 +24,6 @@ vi.mock('electron', () => ({
   }
 }))
 
-vi.mock('@huggingface/transformers', () => ({
-  env: {},
-  pipeline: async () => {
-    throw new Error('no embedding model in this journey')
-  }
-}))
-
 import { getDB, startIndexRebuilds, stopIndexRebuilds } from '../database'
 import { ensureRecordSchema, recordSearch } from '../records'
 import { writeMeeting, writeObservation } from './harness/capture-fixtures'

@@ -17,11 +17,11 @@ export default defineConfig({
     }
   },
   test: {
-    // The first tool turn can load the real local embedding backend. Give that
-    // integration path the same headroom as the product suite.
     testTimeout: 15000,
     // A linked OGAI-E runs as it does when installed: as built, not bundled again.
     server: { deps: { external: [/\/ogai-e\/packages\//] } },
+    // No test downloads a search model; the one about the download turns this off.
+    env: { OFFGRID_EMBEDDINGS_OFFLINE: '1' },
     include: [
       'integration-tests/*.dbtest.ts',
       'integration-tests/*.dbtest.tsx',

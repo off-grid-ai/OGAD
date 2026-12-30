@@ -24,13 +24,6 @@ vi.mock('electron', () => ({
   }
 }))
 
-vi.mock('@huggingface/transformers', () => ({
-  env: {},
-  pipeline: async () => {
-    throw new Error('embedding unavailable for fallback test')
-  }
-}))
-
 import { addRagMessage, createRagConversation, getDB } from '../database'
 import { configureRuntime } from '../runtime-env'
 import { ensureRagStoreSchema } from '../rag/store'

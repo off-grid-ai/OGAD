@@ -80,7 +80,11 @@ function weightFiles(id: string, weight: string): string[] {
  * The model's graph on this computer. `weights` are the builds that will do, best first; when none is here the first
  * one is downloaded. OFFGRID_EMBEDDINGS_OFFLINE=1 (tests about something else) uses only what is on disk.
  */
-export async function searchModelFile(id: string, weights: readonly string[]): Promise<string> {
+export async function searchModelFile(
+  id: string,
+  weights: readonly string[],
+  signal?: AbortSignal
+): Promise<string> {
   for (const weight of weights) {
     const folder = resolveTransformersPackage(id, weight)
     if (folder) return path.join(folder, 'onnx', weight)
@@ -91,9 +95,9 @@ export async function searchModelFile(id: string, weights: readonly string[]): P
   const weight = weights[0]!
   const here = (name: string): boolean => fs.existsSync(searchModelPath(id, name))
   for (const name of ['config.json', 'tokenizer.json', 'tokenizer_config.json'])
-    if (!here(name)) await fetchHubFile(id, { name })
+    if (!here(name)) await fetchHubFile(id, { name }, undefined, signal)
   // The graph comes last: with it in place the model counts as here.
   for (const name of [...weightFiles(id, weight), `onnx/${weight}`])
-    if (!here(name)) await fetchHubFile(id, { name })
+    if (!here(name)) await fetchHubFile(id, { name }, undefined, signal)
   return searchModelPath(id, `onnx/${weight}`)
 }

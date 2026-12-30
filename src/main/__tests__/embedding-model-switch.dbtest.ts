@@ -1,7 +1,7 @@
 /**
  * Changing the search embedding model, against the real profile database and the real record
- * store, embedding service and rebuild owner. Electron and the embedding model are the only
- * controlled boundaries (a bag-of-words embedder). A person picks a new model: every record is
+ * store, embedding service and rebuild owner. Electron and the search engine program are the only
+ * controlled boundaries. A person picks a new model: every record is
  * embedded again beside the live vectors and swapped in at the end; a cancel, a failure or a launch
  * after an interrupted change keeps the old index and the old choice.
  */
@@ -14,13 +14,6 @@ const PROFILE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-embedding-swi
 const originalDataDir = process.env.OFFGRID_DATA_DIR
 process.env.OFFGRID_DATA_DIR = PROFILE_DIR
 
-const model = vi.hoisted(() => ({
-  calls: 0,
-  texts: [] as string[],
-  failAfter: Infinity,
-  delayMs: 0
-}))
-
 vi.mock('electron', () => ({
   app: { getPath: () => PROFILE_DIR, isPackaged: false, getAppPath: () => process.cwd() },
   BrowserWindow: { getAllWindows: () => [] },
@@ -30,42 +23,6 @@ vi.mock('electron', () => ({
     decryptString: (value: Buffer) => value.toString()
   }
 }))
-
-vi.mock('@huggingface/transformers', () => {
-  const DIMENSIONS = 64
-  // One dimension per word (by a stable hash), normalized: shared words are what make texts near.
-  const embed = (text: string): number[] => {
-    const vector = new Array<number>(DIMENSIONS).fill(0)
-    const words = text
-      .replace(/^(query|passage): /, '')
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((word) => word.length > 2)
-    for (const word of words) {
-      let hash = 0
-      for (const char of word) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
-      vector[hash % DIMENSIONS]! += 1
-    }
-    const norm = Math.hypot(...vector) || 1
-    return vector.map((value) => value / norm)
-  }
-  return {
-    env: { backends: { onnx: { wasm: {} } } },
-    pipeline: async () => async (input: string | string[]) => {
-      const texts = Array.isArray(input) ? input : [input]
-      model.calls++
-      if (model.calls > model.failAfter) throw new Error('The embedding model stopped.')
-      if (model.delayMs) await new Promise((resolve) => setTimeout(resolve, model.delayMs))
-      model.texts.push(...texts)
-      const rows = texts.map(embed)
-      return {
-        data: Float32Array.from(rows.flat()),
-        dims: [rows.length, DIMENSIONS],
-        tolist: () => rows
-      }
-    }
-  }
-})
 
 import { getDB } from '../database'
 import { embedRecordBacklog, ensureRecordSchema, releaseRecordIndex } from '../records'
@@ -82,9 +39,26 @@ import {
   startEmbeddingIndexRebuild
 } from '../embedding-index-rebuild'
 import { writeObservation } from './harness/capture-fixtures'
+import { configureRuntime } from '../runtime-env'
+import { embeddings } from '../embeddings'
+import { stopOgai } from '../ogai'
+import { installFakeLlamaEngine } from './harness/fake-llama-engine'
+import { installFakeSearchEngine, writeSearchModel } from './harness/fake-search-engine'
 
 const DEFAULT_MODEL = 'Xenova/multilingual-e5-small'
 const NEW_MODEL = 'Xenova/bge-small-en-v1.5'
+
+installFakeLlamaEngine(path.join(PROFILE_DIR, 'bin'))
+const engine = installFakeSearchEngine(path.join(PROFILE_DIR, 'bin'))
+for (const id of [DEFAULT_MODEL, NEW_MODEL]) writeSearchModel(path.join(PROFILE_DIR, 'models'), id)
+let seen = 0
+/** The texts the engine was given since the last mark(). */
+const embedded = (): string[] =>
+  engine
+    .requests()
+    .slice(seen)
+    .flatMap(({ input = [] }) => input)
+const mark = (): void => void (seen = engine.requests().length)
 
 function moment(summary: string): void {
   writeObservation(getDB(), { summary, surface: 'Notes', ts: '2026-10-10 10:00:00' })
@@ -105,6 +79,7 @@ function choose(id: string): void {
 }
 
 beforeAll(async () => {
+  configureRuntime({ dataDir: PROFILE_DIR, modelsDir: path.join(PROFILE_DIR, 'models') })
   getDB().exec(`
     CREATE TABLE IF NOT EXISTS observations (
       id INTEGER PRIMARY KEY AUTOINCREMENT, summary TEXT NOT NULL, surface TEXT, surface_app TEXT,
@@ -122,14 +97,15 @@ beforeAll(async () => {
 
 beforeEach(() => {
   releaseRecordIndex()
-  model.calls = 0
-  model.texts.length = 0
-  model.failAfter = Infinity
-  model.delayMs = 0
+  mark()
+  engine.failOn(null)
+  engine.release()
 })
 
-afterAll(() => {
+afterAll(async () => {
   releaseRecordIndex()
+  await embeddings.shutdown()
+  await stopOgai()
   getDB().close()
   if (originalDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = originalDataDir
@@ -144,8 +120,9 @@ describe('changing the search embedding model', () => {
 
   it('keeps the old index and choice when the new model fails mid-rebuild', async () => {
     choose(NEW_MODEL)
-    model.failAfter = 1
-    await expect(startEmbeddingIndexRebuild()).rejects.toThrow('The embedding model stopped.')
+    // The first batches work; the model stops on the last record.
+    engine.failOn('Planning note 39')
+    await expect(startEmbeddingIndexRebuild()).rejects.toThrow('this text can not be read')
     expect(getEmbeddingRebuildStatus().phase).toBe('error')
     expect(getEmbeddingModelId()).toBe(DEFAULT_MODEL)
     expect(getIndexedEmbeddingModelId()).toBe(DEFAULT_MODEL)
@@ -166,11 +143,13 @@ describe('changing the search embedding model', () => {
 
   it('cancels between batches and keeps the old index', async () => {
     choose(NEW_MODEL)
-    // A slow model, so the cancel lands while records are still being embedded.
-    model.delayMs = 50
+    // The cancel lands while records are still being embedded.
+    engine.hold()
     const running = startEmbeddingIndexRebuild()
     await vi.waitFor(() => expect(getEmbeddingRebuildStatus().phase).toBe('rebuilding'))
-    expect(await cancelEmbeddingIndexRebuild()).toBe(true)
+    const cancelled = cancelEmbeddingIndexRebuild()
+    engine.release()
+    expect(await cancelled).toBe(true)
     await running
     expect(getEmbeddingModelId()).toBe(DEFAULT_MODEL)
     expect(vectorModels()).toEqual([DEFAULT_MODEL])
@@ -189,6 +168,7 @@ describe('changing the search embedding model', () => {
     expect(vectorModels()).toEqual([NEW_MODEL])
     expect(hasStagedRecordVectors()).toBe(false)
     // The new model has no E5 prefixes: passages were embedded without "passage: ".
-    expect(model.texts.every((text) => !text.startsWith('passage: '))).toBe(true)
+    expect(embedded()).toHaveLength(40)
+    expect(embedded().every((text) => !text.startsWith('passage: '))).toBe(true)
   })
 })
