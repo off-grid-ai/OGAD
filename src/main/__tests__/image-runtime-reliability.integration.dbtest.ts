@@ -282,6 +282,7 @@ describe('multimodal runtime reliability', () => {
       steps: 4
     })
     expect(image.dataUrl).toBe(`data:image/png;base64,${PNG_BASE64}`)
+    expect(image.computeBackend).toMatch(/^(Vulkan|Metal) \(Test card\)$/)
 
     expect(await llm.chat('after image')).toBe('chat recovered')
     expect(lineCount(fixture.llamaLog)).toBe(2)
@@ -300,7 +301,7 @@ describe('multimodal runtime reliability', () => {
         steps: 4
       })
       expect(image.dataUrl).toBe(`data:image/png;base64,${PNG_BASE64}`)
-      expect(image.computeBackend).toBe('CPU')
+      expect(image.computeBackend).toBe('SD runtime (CPU only)')
       const runs = paintedJobs(fixture.imageLog).slice(runsBefore)
       expect(runs.map(({ engine }) => engine)).toEqual(['sd', 'sd-cpu'])
     } finally {
@@ -365,6 +366,7 @@ describe('multimodal runtime reliability', () => {
     const encoder = 'Qwen3VL-8B-Instruct-Q4_K_M.gguf'
     const projector = 'mmproj-Qwen3VL-8B-Instruct-F16.gguf'
     const vae = 'qwen_image_2.1_vae.safetensors'
+    const { setResidencyMode } = await import('../runtime-residency')
     const source = path.join(fixture.root, 'edit-source.png')
     const companions = [model, encoder, projector, vae].map((name) => path.join(modelDir, name))
     const request = {
@@ -372,6 +374,7 @@ describe('multimodal runtime reliability', () => {
       model,
       initImage: source,
       enhancePrompt: false,
+      negativePrompt: 'blur',
       width: 512,
       height: 512,
       steps: 4
@@ -397,7 +400,13 @@ describe('multimodal runtime reliability', () => {
       expect(body.ref_images).toEqual([PNG_BASE64])
       // The fixture engine is no NVIDIA CUDA rung, so the GPU cannot be shown to hold the weights: they offload.
       expect(args).toContain('--offload-to-cpu')
+      // Its avoid text is read only while the model stays loaded.
+      expect(body.negative_prompt).toBe('')
+      setResidencyMode('image', 'resident')
+      await generateImage(request)
+      expect(paintedJobs(fixture.imageLog).at(-1)!.body.negative_prompt).toBe('blur')
     } finally {
+      setResidencyMode('image', 'on-demand')
       for (const companion of companions) fs.rmSync(companion, { force: true })
       fs.rmSync(source, { force: true })
     }

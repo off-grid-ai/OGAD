@@ -11,12 +11,12 @@ import {
 import { currentAIRequest } from '../ai-request-log'
 import { GenerationFailure } from '../generation-failure'
 import { filesMB } from '../model-footprint'
-import { chipName, ogai, ogaiRunning, useCurrentEngines } from '../ogai'
-import { chosenChip, listMediaModel } from '../ogai-media'
+import { ogai, ogaiRunning, useCurrentEngines } from '../ogai'
+import { cardLabel, chosenChip, listMediaModel } from '../ogai-media'
 import { beginRuntimeBackend } from '../runtime-backends'
 import { getResidencyMode } from '../runtime-residency'
 import { getVideoMemoryMode } from '../video-memory'
-import type { PictureModelFiles } from './model-files'
+import { readsAvoidText, type PictureModelFiles } from './model-files'
 
 export const BLANK_IMAGE_MESSAGE =
   'The image engine returned a blank picture (one flat colour). Try again, or pick another image model.'
@@ -52,7 +52,7 @@ function stepsOf(
 ): (progress: MediaProgress) => void {
   let first: { step: number; at: number } | undefined
   let last: ImageGenerationProgressContract | undefined
-  let loadingOn: string | undefined
+  let label: string | undefined
   const say = (next: ImageGenerationProgressContract): void => {
     last = next
     onProgress?.(next)
@@ -60,7 +60,7 @@ function stepsOf(
   return (progress) => {
     if (progress.phase === 'loading') {
       shown = beginRuntimeBackend('image', model)
-      loadingOn = progress.device
+      label = progress.device && cardLabel(progress.device, progress.backend_reported)
       return
     }
     if (progress.phase === 'moving') {
@@ -70,8 +70,8 @@ function stepsOf(
       })
       return
     }
-    if (loadingOn) shown?.ready(chipName(loadingOn))
-    loadingOn = undefined
+    if (label) shown?.ready(label)
+    label = undefined
     const { step, total, preview } = progress
     if (progress.phase === 'drawing' && step !== undefined && total !== undefined) {
       first ??= { step, at: Date.now() }
@@ -90,7 +90,7 @@ const asBase64 = async (file: string): Promise<string> =>
 export interface Picture {
   png: Buffer
   seed: number
-  /** The chip that made it. */
+  /** The card that made it. */
   chip: string
   steps?: number
   guidance?: number
@@ -123,7 +123,12 @@ export async function drawPicture(
         ...chosenChip('image'),
         input: {
           prompt: request.prompt,
-          negative_prompt: request.negativePrompt,
+          negative_prompt: readsAvoidText(
+            files.main,
+            getResidencyMode('image') === 'resident' && !loras.length
+          )
+            ? request.negativePrompt
+            : undefined,
           width: request.width,
           height: request.height,
           steps: request.steps,
@@ -144,10 +149,12 @@ export async function drawPicture(
       { signal, timeoutMs: 0, onProgress: stepsOf(files.main, onProgress) }
     )
     const [first] = reply.data
+    const { device, backend_reported: reported, build } = reply.ran_on
+    if (build) currentAIRequest()?.update({ metrics: { build } })
     return {
       png: Buffer.from(reply.image),
       seed: first?.seed ?? request.seed ?? -1,
-      chip: chipName(reply.ran_on.device),
+      chip: cardLabel(device, reported),
       steps: reply.steps,
       guidance: reply.guidance
     }

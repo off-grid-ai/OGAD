@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import path from 'node:path'
 import type { Ogai, RunRequest } from '@ogai/sdk'
 import { getBackendPreference } from './backend-preferences'
+import { chipName } from './ogai'
 
 /** A model's files by the names OGAI-E gives them. */
 export type MediaModelFiles = { main: string } & Record<string, string>
@@ -26,6 +27,14 @@ export async function listMediaModel(
     known.add(name)
   }
   return name
+}
+
+/** Where a picture or clip was made, by its card: `CUDA (NVIDIA RTX ...)`. `reported` is what OGAI-E says of it. */
+export function cardLabel(device: string, reported: string | undefined): string {
+  if (device === 'cpu') return 'SD runtime (CPU only)'
+  return reported?.includes('(')
+    ? reported
+    : `SD runtime (${chipName(device)} build; device unknown)`
 }
 
 /** The chip the person picked. One that can't do the work gives way to the next. */

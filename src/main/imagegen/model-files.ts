@@ -94,6 +94,12 @@ function packOf(base: string): SDImagePack | undefined {
   return family ? SD_IMAGE_PACKS.find((pack) => pack.family === family) : sdImagePackFor(base)
 }
 
+/** Whether the engine reads the avoid text. A pack's one-shot run never did; Qwen-Image does while it stays loaded. */
+export function readsAvoidText(model: string, staysLoaded: boolean): boolean {
+  const pack = packOf(path.basename(model))
+  return !pack || (pack.family === 'qwen-image-2.1' && staysLoaded)
+}
+
 /** Every file `model` loads with. `installed` are the image models on this computer, to suggest instead when this one
  *  can't be completed. Throws when a part is missing. */
 export function pictureModelFiles(
