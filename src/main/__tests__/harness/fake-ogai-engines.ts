@@ -142,6 +142,8 @@ const routes = {
       ...(ctx_size ? ['--ctx-size', String(ctx_size)] : []),
       ...(checkpoints.mmproj ? ['--mmproj', checkpoints.mmproj] : []),
       ...(checkpoints.draft ? ['-md', checkpoints.draft] : []),
+      // The count of chats is always said, as Lemonade says it: one, unless asked otherwise.
+      ...(llamacpp_args.includes('--parallel') ? [] : ['--parallel', String(options.parallel_requests || 1)]),
       ...llamacpp_args.split(' ').filter(Boolean)
     ]
     const child = spawn(llamacpp[chip + '_bin'], flags, { stdio: ['ignore', 'inherit', 'inherit'] })
