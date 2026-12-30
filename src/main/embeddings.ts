@@ -1,5 +1,3 @@
-import path from 'node:path'
-import { existsSync } from 'node:fs'
 import { withStorageDownload } from './model-storage-guard'
 import { beginRuntimeBackend, providerLabel } from './runtime-backends'
 import { DEFAULT_EMBEDDER, DOCUMENT_EMBEDDER, DOCUMENT_RERANKER } from './embedding-models'
@@ -12,12 +10,6 @@ import { searchModelFile } from './search/search-files'
 /** The builds of each model search uses, best first: full precision for vectors, the small one for re-ranking. */
 const EMBEDDER_WEIGHTS = ['model.onnx', 'model_quantized.onnx']
 const RERANKER_WEIGHTS = ['model_quantized.onnx']
-
-/** The old helper's entry, for the CUDA check the app's own voice engine still needs on Windows. */
-export function builtWorkerEntry(): string | null {
-  const built = path.join(__dirname, 'embeddings-worker.js')
-  return existsSync(built) ? built : null
-}
 
 /** The chip the person chose for search, or undefined to leave it to OGAI-E. */
 function chosenChip(): string | undefined {
@@ -115,22 +107,6 @@ class EmbeddingService {
   async embed(
     texts: string[],
     opts: { model?: string; interactive?: boolean; source?: string } = {}
-  ): Promise<number[][]> {
-    const vectors = await this.embedOnce(texts, opts)
-    if (texts.length) this.afterEmbedded?.()
-    return vectors
-  }
-
-  /** Runs after each embedding: once one has run, the search model is on disk (see index.ts). */
-  private afterEmbedded: (() => void) | null = null
-
-  onEmbedded(listener: () => void): void {
-    this.afterEmbedded = listener
-  }
-
-  private async embedOnce(
-    texts: string[],
-    opts: { model?: string; interactive?: boolean; source?: string }
   ): Promise<number[][]> {
     if (!texts.length) return []
     const model = opts.model ?? DEFAULT_EMBEDDER.model

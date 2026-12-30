@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // A code-split chunk runs from out/<target>/chunks/, so __dirname there is the chunk folder, not the folder
 // its source file sat beside. A path built from __dirname in a chunk that names a file which is not there
-// fails only at run time, and only on the path that loads it (the Windows ONNX CUDA check forked a
-// missing embeddings-worker.js for months; a window preload broke the same way before). This checks the
+// fails only at run time, and only on the path that loads it (a Windows check forked a
+// worker that was not there for months; a window preload broke the same way before). This checks the
 // built output: every __dirname path made of fixed strings, in every chunk, must exist.
 import fs from 'node:fs'
 import path from 'node:path'

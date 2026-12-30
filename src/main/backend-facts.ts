@@ -16,6 +16,7 @@ import {
   type NativeBackend,
   type OnnxDevice
 } from '@offgrid/models'
+import { onnxChipsHere } from 'ogai-e'
 import { binRoots, exe, ogaiEngineDir } from './runtime-env'
 import { gpuDeviceAvailable, sdDeviceAvailable } from './llm/gpu-device-probe'
 import { performancePackStatus, installedPerformancePackBin } from './performance-pack'
@@ -26,9 +27,7 @@ import {
   hasLinuxNvidiaDriver,
   hasWindowsNvidiaDriver
 } from './nvidia-driver'
-import { onnxCudaVerified } from './onnx-host/onnx-cuda-verified'
 import { cachedIntelNpuDriverVersion } from './intel-npu-driver'
-import { onnxQnnFact } from './onnx-qnn'
 
 /** The installed NVIDIA driver version, as last read (nvidia-driver.ts). */
 export function nvidiaDriverVersion(): string | null {
@@ -176,34 +175,48 @@ export function nativeBinaryInstalled(modality: BackendModality, binaryName: str
   return scanEngineCandidates(modality, binaryName).length > 0
 }
 
+/** Search and voices on the NVIDIA card: OGAI-E's engine says whether it can, and the driver has to be new enough. */
+function onnxCudaFact(
+  chips: readonly string[],
+  driver: string | null,
+  installed: boolean
+): BackendFacts['onnxCuda'] {
+  if (process.platform !== 'win32' && process.platform !== 'linux')
+    return { usable: false, reason: { code: 'no-device' } }
+  if (!chips.includes('cuda'))
+    return { usable: false, reason: { code: installed ? 'not-installed' : 'needs-pack' } }
+  const floors =
+    process.platform === 'win32' ? NVIDIA_DRIVER_FLOORS.cuda12 : NVIDIA_DRIVER_FLOORS.cuda13
+  const need = floors[process.platform]
+  return nvidiaDriverMeets(driver, need)
+    ? { usable: true }
+    : { usable: false, reason: { code: 'driver-too-old', have: driver ?? 'unknown', need } }
+}
+
+const onnxNpuFact = (chips: readonly string[]): BackendFacts['onnxQnn'] =>
+  chips.includes('hexagon')
+    ? { usable: true }
+    : { usable: false, reason: { code: 'not-installed' } }
+
 function runtimeFacts(): BackendFacts {
   const status = performancePackStatus()
   const packBin = installedPerformancePackBin()
   const installed = packBin !== null
   const driver = nvidiaDriverVersion()
-  const floor = NVIDIA_DRIVER_FLOORS.cuda13.linux
-  const libraries = !!packBin && fs.existsSync(path.join(packBin, 'onnx-cuda', 'libcublasLt.so.13'))
-  const onnxCuda: BackendFacts['onnxCuda'] =
-    process.platform === 'win32'
-      ? onnxCudaVerified()
-      : process.platform === 'linux'
-        ? !installed || !libraries
-          ? { usable: false, reason: { code: 'needs-pack' } }
-          : !nvidiaDriverMeets(driver, floor)
-            ? {
-                usable: false,
-                reason: { code: 'driver-too-old', have: driver ?? 'unknown', need: floor }
-              }
-            : { usable: true }
-        : { usable: false, reason: { code: 'no-device' } }
+  const engines = ogaiEngineDir()
+  const onnxChips = engines
+    ? onnxChipsHere(engines, packBin ? path.join(packBin, 'onnx-cuda') : undefined)
+    : (['cpu'] as const)
   return {
     platform: process.platform,
     arch: process.arch,
     engines: {},
     nvidiaDriver: driver,
     pack: { offered: status.phase !== 'unavailable' && status.phase !== 'not-needed', installed },
-    onnxCuda,
-    ...(process.platform === 'win32' && process.arch === 'arm64' ? { onnxQnn: onnxQnnFact() } : {}),
+    onnxCuda: onnxCudaFact(onnxChips, driver, installed),
+    ...(process.platform === 'win32' && process.arch === 'arm64'
+      ? { onnxQnn: onnxNpuFact(onnxChips) }
+      : {}),
     demoted
   }
 }

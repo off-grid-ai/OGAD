@@ -7,7 +7,6 @@
 // events, terminate), so the hosts keep their request queues and protocols unchanged.
 
 import { utilityProcess, type UtilityProcess } from 'electron'
-import { onnxHelperEnv } from './onnx-runtime-env'
 
 /** Crashes allowed per helper in CRASH_WINDOW_MS before it stays down until restarted. */
 const CRASH_LIMIT = 3
@@ -50,7 +49,7 @@ export function forkHelper(
   const child: UtilityProcess = utilityProcess.fork(entry, [], {
     serviceName: options.serviceName,
     // Uploads stay off whatever environment a caller hands over (bootstrap/no-telemetry.ts).
-    env: { ...(options.env ?? onnxHelperEnv()), ORT_DISABLE_TELEMETRY: '1' },
+    env: { ...(options.env ?? process.env), ORT_DISABLE_TELEMETRY: '1' },
     stdio: 'inherit',
     // ONNX Runtime and its execution providers are native libraries loaded at run time.
     ...(process.platform === 'darwin' ? { allowLoadingUnsignedLibraries: true } : {})

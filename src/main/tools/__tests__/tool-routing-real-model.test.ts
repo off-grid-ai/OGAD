@@ -1,10 +1,11 @@
 /**
  * Tool routing with the real MiniLM, on the requests people actually sent. The fake embedding in
  * tool-embedding-ranking.test.ts proves the ranking code; only the real model shows what a message
- * routes to. Runs where the model is on disk: point OFFGRID_ROUTING_MODEL_DIR at a folder holding
- * Xenova/all-MiniLM-L6-v2 (the app's models folder, or its .cache parent).
+ * routes to. Runs where the model and OGAI-E's engines are on disk: point OFFGRID_ROUTING_MODEL_DIR at a folder
+ * holding Xenova/all-MiniLM-L6-v2 (the app's models folder, or its .cache parent), and OFFGRID_ENGINE_FOLDER at the
+ * engines.
  */
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import path from 'node:path'
 
 vi.mock('electron', () => ({
@@ -17,18 +18,22 @@ vi.mock('electron', () => ({
 
 import { enabledToolSchemas } from '../../tools'
 import { contextualToolRoutingText, selectRelevantToolsSemantic } from '../tool-embedding-ranking'
-import { embedTexts } from '../../embeddings-core'
+import { embedOnOgai } from '../../search/search-engine'
+import { stopOgai } from '../../ogai'
 import { resolveTransformersPackage } from '../../model-paths'
 import { selectChatToolSchemas } from '../chat-tool-selection'
 
 const MODEL = 'Xenova/all-MiniLM-L6-v2'
 const root = process.env.OFFGRID_ROUTING_MODEL_DIR
-const onDisk = !!root && !!resolveTransformersPackage(MODEL, 'model.onnx', [path.resolve(root)])
+const folder = root && resolveTransformersPackage(MODEL, 'model.onnx', [path.resolve(root)])
+const onDisk = !!folder && !!process.env.OFFGRID_ENGINE_FOLDER
+
+const embed = async (text: string): Promise<number[]> =>
+  (await embedOnOgai(path.join(folder!, 'onnx', 'model.onnx'), [text])).result[0]!
+
+afterAll(() => stopOgai())
 
 async function routedTo(request: string): Promise<string[]> {
-  const dir = path.resolve(root!)
-  const embed = async (text: string): Promise<number[]> =>
-    (await embedTexts([text], MODEL, dir, undefined, ['cpu'], [dir]))[0]!
   const tools = (await enabledToolSchemas([])).map((tool) => tool.schema)
   const picked = await selectRelevantToolsSemantic(
     contextualToolRoutingText(request, []),
@@ -62,9 +67,6 @@ describe.skipIf(!onDisk)('tool routing with the real model', () => {
   }, 60_000)
 
   it('offers read_url to a chat message that links a page without asking to read it', async () => {
-    const dir = path.resolve(root!)
-    const embed = async (text: string): Promise<number[]> =>
-      (await embedTexts([text], MODEL, dir, undefined, ['cpu'], [dir]))[0]!
     const tools = (await enabledToolSchemas([])).map((tool) => tool.schema)
     // Sent to a remote model on 14 Dec 2026; the model got no tools and guessed the repository.
     const { tools: offered } = await selectChatToolSchemas(

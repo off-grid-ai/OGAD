@@ -10,7 +10,7 @@ const SEMANTIC_ROUTING_WAIT_MS = 2_000
 /** When MiniLM is already on disk the wait is only its load (a few seconds on a cold start). */
 const LOCAL_ROUTING_MODEL_WAIT_MS = 20_000
 
-// The routing model embeddings-core loads (Xenova/all-MiniLM-L6-v2, fp32 or quantized).
+// The routing model (Xenova/all-MiniLM-L6-v2, fp32 or quantized).
 async function routingModelOnDisk(): Promise<boolean> {
   const { resolveTransformersPackage } = await import('../model-paths')
   const id = 'Xenova/all-MiniLM-L6-v2'

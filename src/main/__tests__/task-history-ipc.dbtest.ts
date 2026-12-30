@@ -172,12 +172,9 @@ const settled = async (taskId: string): Promise<void> =>
 beforeAll(async () => {
   // Pairing a browser is a Pro feature; this journey pairs one.
   vi.stubGlobal('__OFFGRID_PRO__', true)
-  // Load the Web Use host while the platform is still this machine's: its native libraries
-  // (onnxruntime under transformers.js) pick their binary by platform, as they do in the app.
-  // Only the fake Mac desktop below needs darwin. The host loads transformers.js only when a run
-  // starts, so it loads here too, before the platform reads darwin.
+  // Load the Web Use host while the platform is still this machine's: native libraries pick their
+  // binary by platform, as they do in the app. Only the fake Mac desktop below needs darwin.
   await import('../browser/web-use-host')
-  await import('@huggingface/transformers')
   Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
   configureTaskExecutionDevice({ id: 'mac-1', name: 'My Mac' })
   desktop = await installFakeMacDesktop(bin)

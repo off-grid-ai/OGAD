@@ -255,18 +255,13 @@ export function setupIPC(): void {
     )
   })
   onPerformancePackInstalled(() => {
-    // Voice and search helpers restart onto the pack (Windows tests its ONNX CUDA addon first),
-    // and auto-managed settings move onto the CUDA engine.
+    // Voice and search load again onto the pack, and auto-managed settings move onto the CUDA engine.
     void (async () => {
-      const [{ invalidateBackendFacts }, { probeOnnxCuda }, { embeddings }, { ttsRuntime }] =
-        await Promise.all([
-          import('./backend-facts'),
-          import('./onnx-host/onnx-cuda-probe'),
-          import('./embeddings'),
-          import('./tts')
-        ])
-      invalidateBackendFacts()
-      await probeOnnxCuda()
+      const [{ invalidateBackendFacts }, { embeddings }, { ttsRuntime }] = await Promise.all([
+        import('./backend-facts'),
+        import('./embeddings'),
+        import('./tts')
+      ])
       invalidateBackendFacts()
       await Promise.all([embeddings.restart(), ttsRuntime.evict()])
     })().catch((error: unknown) => console.warn('[performance-pack] helper restart failed', error))

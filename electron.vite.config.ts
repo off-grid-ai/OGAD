@@ -135,13 +135,11 @@ export default defineConfig({
     build: {
       minify: coverageSourcemap ? false : 'esbuild',
       sourcemap: coverageSourcemap,
-      // The embedding worker is a SECOND main-process entry, bundled beside index.js so
-      // embeddings.ts can spawn it by path. It must not be folded into the main chunk: the point
-      // is that native ONNX inference runs off the thread that owns the window.
+      // Each worker is another main-process entry, bundled beside index.js so it can be started by path.
+      // It must not be folded into the main chunk: the point is that it runs off the thread that owns the window.
       rollupOptions: {
         input: {
           index: resolve('src/main/index.ts'),
-          'embeddings-worker': resolve('src/main/embeddings-worker.ts'),
           'documents-extract-worker': resolve('src/main/documents/extract-worker.ts'),
           'documents-scans-worker': resolve('src/main/documents/scans-worker.ts'),
           // Pro's Scribe grammar model runs in its own utility process.
