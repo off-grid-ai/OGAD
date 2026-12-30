@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-// Integration: the Text tab leads with Fast, Balanced and Best for this machine, chosen by the shared
+// Integration: the Text tab leads with Best, Balanced and Fast for this machine, the smartest first, chosen by the shared
 // rule from the models that fit with room. Real ModelsScreen and real @offgrid/models; only
 // window.api, the IPC line out of the renderer, is faked.
 import { cleanup, render, screen, within } from '@testing-library/react'
@@ -59,13 +59,13 @@ const pickNames = (): string[] =>
 describe('<ModelsScreen/> picks for this device', () => {
   afterEach(() => cleanup())
 
-  it('leads with Fast, Balanced and Best that fit with room, each shown once', async () => {
+  it('leads with Best, Balanced and Fast that fit with room, each shown once', async () => {
     ramGb = 16
     const { ModelsScreen } = await import('../ModelsScreen')
     render(<ModelsScreen />)
 
     await screen.findByRole('list', { name: /^Picks for this / })
-    const [fast, balanced, best] = pickNames()
+    const [best, balanced, fast] = pickNames()
     expect(fast).toContain('Two 2B')
     expect(fast).toContain('Fast')
     expect(balanced).toContain('Four 4B')

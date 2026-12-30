@@ -103,7 +103,9 @@ import {
   parseParamCount,
   CREDIBILITY_OPTIONS,
   HELPER_WORDS,
+  modelStanding,
   modelStory,
+  smartestThatFits,
   SORT_OPTIONS,
   determineCredibility,
   hasActiveFilters,
@@ -145,7 +147,8 @@ import {
 } from '../../../shared/engine-model-id'
 import { EngineTag } from './EngineTag'
 import { ModelSizes, type SizeState } from './ModelSizes'
-import { ModelStory, storyLine } from './ModelStory'
+import { ModelStory } from './ModelStory'
+import { storyLine } from '@renderer/lib/model-story-line'
 import { modelPage, modelSizes, type ModelSize } from '../lib/model-sizes'
 import { flow } from '@renderer/lib/analytics'
 import { useUiAnimations } from '@renderer/ui-animations'
@@ -1119,16 +1122,34 @@ export function ModelsScreen({
     [list]
   )
 
+  const ramTier = useCallback(
+    (m: { files?: ModelFile[]; params?: number; minRamGb?: number }): FitTier => {
+      const gb = estimatedBytes(m) / 1e9
+      return ramGb && gb ? catalogFitTier(gb, ramGb, m.minRamGb) : 'easy'
+    },
+    [ramGb]
+  )
+  /** Until someone asks for an order, chat models open on the smartest that runs well here. */
+  const inOpeningOrder = useCallback(
+    <T extends ModelEntry>(models: T[]): T[] =>
+      activeKind === 'text' && filterState.sort === 'recommended'
+        ? smartestThatFits(models, ramTier)
+        : models,
+    [activeKind, filterState.sort, ramTier]
+  )
+
   const displayedCatalog = useMemo(
     () =>
-      filterAndSort(
-        list.map((m) => ({
-          ...m,
-          org: m.org ?? '',
-          params: m.params ?? parseParamCount(m.name) ?? undefined,
-          credibility: determineCredibility((m.id || '').split('/')[0]!)
-        })),
-        filterState
+      inOpeningOrder(
+        filterAndSort(
+          list.map((m) => ({
+            ...m,
+            org: m.org ?? '',
+            params: m.params ?? parseParamCount(m.name) ?? undefined,
+            credibility: determineCredibility((m.id || '').split('/')[0]!)
+          })),
+          filterState
+        )
       )
         .filter((m) => hasEngine(m.id))
         .filter((m) => sizeBucket == null || totalBytes(m) <= sizeBucket * 1e9)
@@ -1143,14 +1164,15 @@ export function ModelsScreen({
             activeIds.has(x.id) ? 0 : installed.includes(x.id) ? 1 : 2
           return (
             rank(a) - rank(b) ||
-            // Asked for the smallest or the smartest, the list keeps that order.
-            (filterState.sort === 'recommended'
+            // Chat models are already smartest first; another order someone asked for is kept too.
+            (filterState.sort === 'recommended' && activeKind !== 'text'
               ? featureRank(a, recommendedImageId) - featureRank(b, recommendedImageId)
               : 0)
           )
         }),
     [
       list,
+      inOpeningOrder,
       filterState,
       sizeBucket,
       hasEngine,
@@ -1193,18 +1215,12 @@ export function ModelsScreen({
     failed: Object.values(progress).filter((p) => p.status === 'failed').length
   }
 
-  const ramTier = (m: { files?: ModelFile[]; params?: number; minRamGb?: number }): FitTier => {
-    const gb = estimatedBytes(m) / 1e9
-    return ramGb && gb ? catalogFitTier(gb, ramGb, m.minRamGb) : 'easy'
-  }
-
   // Fast, Balanced and Best for this device on every model tab (chat, image, voice, transcription),
   // from the models that fit with room (shared rule). Task models play roles, not tiers: no picks.
-  const picks = useMemo(() => {
-    if (activeKind === 'computer_use' || activeKind === 'storage') return []
+  const chosenPicks = useMemo(() => {
+    if (activeKind === 'computer_use' || activeKind === 'storage') return null
     // Image picks are set by product (shared rule): Off Grid AI's own models, one SDXL always among them.
-    const chosen =
-      activeKind === 'image'
+    return activeKind === 'image'
         ? desktopImagePicks(ramGb)
         : pickModelsForDevice(
       list
@@ -1230,19 +1246,23 @@ export function ModelsScreen({
         })),
       ramGb
     )
-    return (
-      [
-        ['Fast', chosen.fast],
-        ['Balanced', chosen.balanced],
-        ['Best', chosen.best]
-      ] as const
-    ).flatMap(([label, id]) => {
+  }, [list, ramGb, activeKind])
+  const bestModel = list.find((m) => m.id === chosenPicks?.best)
+  const picks = useMemo(() => {
+    if (!chosenPicks) return []
+    const slots: [string, string | null][] = [
+      ['Fast', chosenPicks.fast],
+      ['Balanced', chosenPicks.balanced],
+      ['Best', chosenPicks.best]
+    ]
+    // Chat leads with the smartest: it is the one most people should have.
+    return (activeKind === 'text' ? slots.reverse() : slots).flatMap(([label, id]) => {
       const model = list.find((m) => m.id === id)
       // A model already on this device lives under "On this device"; the picks are for getting one.
       const owned = list.some((m) => (m.quantOf ?? m.id) === id && installed.includes(m.id))
       return model && !owned ? [{ label, model }] : []
     })
-  }, [list, ramGb, activeKind, installed])
+  }, [list, chosenPicks, activeKind, installed])
   // A pick stands for its whole family (every quantization of it is one card).
   const pickIds = new Set(picks.map((pick) => pick.model.id))
   const isPick = (m: ModelEntry): boolean => pickIds.has(m.quantOf ?? m.id)
@@ -2096,7 +2116,13 @@ export function ModelsScreen({
             <Sel
               value={filterState.sort}
               onChange={(v) => setFilterState((s) => ({ ...s, sort: v as FilterState['sort'] }))}
-              options={SORT_OPTIONS}
+              options={
+                activeKind === 'text'
+                  ? SORT_OPTIONS.map((option) =>
+                      option.key === 'recommended' ? { ...option, label: 'Smartest' } : option
+                    )
+                  : SORT_OPTIONS
+              }
               prefix="Sort: "
             />
             <Segmented
@@ -2555,6 +2581,7 @@ export function ModelsScreen({
               ['Runs', ramGb && bytes > 0 ? fitLabel(catalogFitTier(bytes / 1e9, ramGb, m.minRamGb)) : null],
               ['Download', sizeLine(target)]
             ]
+            const standing = modelStanding(m.sourceModelId ?? m.id, bestModel?.id)
             return (
               <SidePanel
                 ariaLabel={`${m.name} details`}
@@ -2600,6 +2627,12 @@ export function ModelsScreen({
                       readsPhotos={m.kind === 'vision'}
                       paramsBillion={m.params}
                       description={m.description}
+                      bestHere={standing === 'best-here'}
+                      smarter={
+                        bestModel && standing === 'smarter-one-runs'
+                          ? { name: bestModel.name, onOpen: () => openDetail(bestModel) }
+                          : undefined
+                      }
                     />
                   ) : (
                     m.description && (

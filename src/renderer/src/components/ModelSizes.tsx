@@ -68,8 +68,8 @@ export function ModelSizes({
     <>
       {chooseEngine && engines.length > 1 && (
         <div className="mb-4">
-          <h3 className="mb-2 text-sm text-white">Best for this computer</h3>
-          <div role="radiogroup" aria-label="Best for this computer" className="space-y-2">
+          <h3 className="mb-2 text-sm text-white">Ways to run it</h3>
+          <div role="radiogroup" aria-label="Ways to run it" className="space-y-2">
             {stickers.map(({ engine: option, title, maker, bytes }) => (
               <button
                 key={option}

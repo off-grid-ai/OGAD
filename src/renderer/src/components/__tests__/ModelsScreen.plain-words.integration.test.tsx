@@ -57,7 +57,6 @@ const names = (): string[] =>
 
 describe('<ModelsScreen/> in plain words', () => {
   it.each([
-    ['Smartest', ['Qwen 3.5 4B', 'Qwen 3.5 0.8B', 'Mystery']],
     ['Smallest', ['Qwen 3.5 0.8B', 'Mystery', 'Qwen 3.5 4B']]
   ])('puts the %s first when asked', async (order, expected) => {
     const user = await open()
@@ -66,16 +65,26 @@ describe('<ModelsScreen/> in plain words', () => {
     await waitFor(() => expect(names()).toEqual(expected))
   })
 
-  it('says how a model we know compares with ChatGPT, and claims nothing for one we do not', async () => {
+  it('opens on the smartest that runs well here, whatever a model is tagged', async () => {
+    await open()
+    await waitFor(() => expect(names()[0]).toBe('Qwen 3.5 4B'))
+    expect(names().indexOf('Qwen 3.5 0.8B')).toBeGreaterThan(0)
+  })
+
+  it('says a small model is small, opens the smarter one, and claims nothing for one we do not know', async () => {
     const user = await open()
     const details = async (name: string): Promise<HTMLElement> => {
       const card = screen.getAllByRole('listitem').find((item) => item.textContent?.includes(name))!
       await user.click(within(card).getByRole('button', { name: 'Details' }))
       return screen.findByRole('dialog', { name: `${name} details` })
     }
-    expect((await details('Qwen 3.5 0.8B')).textContent).toMatch(/simpler than ChatGPT/)
+    const small = await details('Qwen 3.5 0.8B')
+    expect(small.textContent).toMatch(/small model.*often wrong/i)
+    await user.click(within(small).getByRole('button', { name: 'See Qwen 3.5 4B' }))
+    const best = await screen.findByRole('dialog', { name: 'Qwen 3.5 4B details' })
+    expect(best.textContent).toMatch(/smartest model your/i)
     cleanup()
     await open()
-    expect((await details('Mystery')).textContent).not.toMatch(/ChatGPT|Good for/)
+    expect((await details('Mystery')).textContent).not.toMatch(/Good for|smarter one/)
   })
 })

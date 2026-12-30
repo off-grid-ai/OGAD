@@ -1,19 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { Button } from '@renderer/components/ui/button'
+import { deviceNoun } from '@renderer/lib/device'
 import {
   findModelStory,
   HELPER_WORDS,
   modelStory,
   sizeExpectation,
+  standingWords,
   type ModelStory as Story
 } from '@offgrid/models'
-
-/** The one line a model's card says about it: what it is good at, or what it was made from. */
-export function storyLine(story: Story, readsPhotos: boolean): string | undefined {
-  if (story.kind === 'unknown') return undefined
-  if (story.kind === 'changed') return `Based on ${story.original}`
-  const words = HELPER_WORDS[story.level]
-  return readsPhotos ? words.goodForWithPhotos : words.goodFor
-}
 
 /** The names answer at once; Hugging Face may trace a changed model to its original. */
 function useModelStory(id: string, madeFrom?: string): Story {
@@ -35,15 +30,17 @@ function useModelStory(id: string, madeFrom?: string): Story {
 }
 
 /**
- * What a chat model is like, before anyone downloads it: how much it helps, beside ChatGPT, what it is good for and
- * what to check. The phone app says the same words. A model we have not tried gets facts and no promises.
+ * What a chat model is like, before anyone downloads it: how good its answers are, whether this device runs a
+ * smarter one, what it is good for and what to check. The phone app says the same words. A model we have not tried gets facts and no promises.
  */
 export function ModelStory({
   id,
   madeFrom,
   readsPhotos,
   paramsBillion,
-  description
+  description,
+  smarter,
+  bestHere
 }: {
   id: string
   madeFrom?: string
@@ -51,6 +48,10 @@ export function ModelStory({
   paramsBillion?: number
   /** What its maker or our catalog says about it. */
   description?: string
+  /** This device's best model is smarter than this one: say so, one click from it. */
+  smarter?: { name: string; onOpen: () => void }
+  /** This is that best model. */
+  bestHere?: boolean
 }): React.JSX.Element {
   const story = useModelStory(id, madeFrom)
   const words = story.kind === 'unknown' ? undefined : HELPER_WORDS[story.level]
@@ -60,7 +61,16 @@ export function ModelStory({
       {story.kind === 'known' && words && (
         <>
           <h3 className="text-base text-white">{words.name}</h3>
-          <p>{words.versus}</p>
+          <p>{words.expect}</p>
+          {smarter && (
+            <div className="space-y-2 pb-1">
+              <p className={lead}>{standingWords('smarter-one-runs', deviceNoun())}</p>
+              <Button size="sm" variant="outline" onClick={smarter.onOpen}>
+                {`See ${smarter.name}`}
+              </Button>
+            </div>
+          )}
+          {bestHere && <p className={lead}>{standingWords('best-here', deviceNoun())}</p>}
           <p>
             <span className={lead}>Good for: </span>
             {(readsPhotos ? words.goodForWithPhotos : words.goodFor).toLowerCase()}
@@ -77,7 +87,7 @@ export function ModelStory({
           <p>Someone changed it, so it may answer differently from the original.</p>
           <p>
             <span className={lead}>The original: </span>
-            {words.name.toLowerCase()}. {words.versus}
+            {words.name.toLowerCase()}. {words.expect}
           </p>
         </>
       )}
