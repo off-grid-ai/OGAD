@@ -103,7 +103,6 @@ import {
 } from './ax-state'
 import { fuseCandidates } from './ax-ranking'
 import { runBoxedOCR } from '../ocr'
-import { runWindowsOCR } from './windows-ocr'
 import { decisionRuntime, DecisionRuntimeError } from './decision-runtime'
 import { getResidencyMode } from '../runtime-residency'
 import { selectedGrounderModelId } from '../vision/grounder-loader'
@@ -713,10 +712,7 @@ class AxRailHost {
             // system dialog above its window. Always fuse visible text so the
             // decision layer can see screen-level blockers instead of acting on
             // controls that are present in AX but physically occluded.
-            const ocr =
-              process.platform === 'win32'
-                ? await runWindowsOCR(observationFrame.capture.path)
-                : await runBoxedOCR(observationFrame.capture.path)
+            const ocr = await runBoxedOCR(observationFrame.capture.path)
             const scaleX = windowBounds.width / (ocr.width || observationFrame.capture.width)
             const scaleY = windowBounds.height / (ocr.height || observationFrame.capture.height)
             const ocrBlocks = ocr.blocks.map((block) => ({

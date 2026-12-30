@@ -17,6 +17,11 @@ const { llamacpp, onnxruntime, executorch, whispercpp, sdcpp } = config
 const chips = ['cuda', 'metal', 'vulkan', 'cpu'].filter((chip) => llamacpp[chip + '_bin'])
 const models = new Map()
 const loaded = new Map()
+// The models that come with the engines, from the list OGAI-E writes for it.
+const list = path.join(args.at(-1), 'user_models.json')
+if (fs.existsSync(list))
+  for (const [id, { checkpoint, checkpoints = { main: checkpoint }, ...row }] of Object.entries(JSON.parse(fs.readFileSync(list, 'utf8'))))
+    models.set(id, { id, ...row, checkpoints, downloaded: true })
 const bare = (name) => name.replace(/^user\\./, '')
 const failed = { error: { message: 'llama-server failed to start', type: 'model_load_error' } }
 const freePort = () => new Promise((resolve) => {
