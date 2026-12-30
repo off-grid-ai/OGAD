@@ -506,6 +506,19 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
     docsUrl: 'https://www.postgresql.org/',
     ready: false
   },
+  {
+    id: 'zipline',
+    name: 'Zipline',
+    blurb: 'GitHub Actions runs, job logs, reruns',
+    category: 'Engineering',
+    color: '#FF40CC',
+    letter: 'Z',
+    transport: 'http',
+    url: 'https://zipline.fast/mcp',
+    auth: 'oauth',
+    docsUrl: 'https://zipline.fast/docs/mcp',
+    ready: false
+  },
 
   // ---------- Design ----------
   {
