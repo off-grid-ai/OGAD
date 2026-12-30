@@ -10,6 +10,7 @@ import { scoreOnOgai } from '../search/search-engine'
  * (local: a synced models folder, such as iCloud Drive, can offload a file the app reads on every
  * action), or else in the models folder:
  *   <data or models>/offgrid-web-ranker/{config.json, tokenizer.json, tokenizer_config.json, onnx/model.onnx}
+ * Runs on the processor.
  * Its tokenizer_config.json says how much of a line it was trained to read: 128 tokens.
  */
 export const WEB_RANKER_ID = 'offgrid-web-ranker'
@@ -30,5 +31,5 @@ export async function scoreWebLines(query: string, units: readonly string[]): Pr
   if (!units.length) return []
   const file = rankerFile()
   if (!file) throw new Error('The web page ranker is not on this computer.')
-  return (await scoreOnOgai(file, query, units)).result
+  return (await scoreOnOgai(file, query, units, { chip: 'cpu' })).result
 }
