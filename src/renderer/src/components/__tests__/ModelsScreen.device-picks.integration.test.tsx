@@ -71,7 +71,7 @@ describe('<ModelsScreen/> picks for this device', () => {
     expect(balanced).toContain('Four 4B')
     expect(balanced).toContain('Balanced')
     expect(best).toContain('Nine 9B')
-    expect(best).toContain('Best')
+    expect(best).toContain('Quality')
     // The card says what the model is for.
     expect(best).toContain('Nine 9B for everyday chat')
     // A pick is not repeated in the list below.

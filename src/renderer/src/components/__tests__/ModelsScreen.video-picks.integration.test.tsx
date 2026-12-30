@@ -37,8 +37,8 @@ function cardOf(badge: HTMLElement): HTMLElement {
 
 it('names Off Grid AI’s build of each model as the pick, BEST on its Wan 2.2', async () => {
   render(<ModelsScreen navigationSubroute="video" />)
-  // The badge reads BEST on screen (uppercase by style); its text is "Best".
-  const best = await screen.findByText('Best', {}, { timeout: 5000 })
+  // The badge reads QUALITY on screen (uppercase by style); its text is "Quality".
+  const best = await screen.findByText('Quality', {}, { timeout: 5000 })
   const card = cardOf(best)
   expect(within(card).getByText('Wan 2.2 (5B)')).toBeTruthy()
   expect(card.textContent).toContain('Off Grid AI')

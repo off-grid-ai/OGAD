@@ -57,7 +57,7 @@ const names = (): string[] =>
 
 describe('<ModelsScreen/> in plain words', () => {
   it.each([
-    ['Smallest', ['Qwen 3.5 0.8B', 'Mystery', 'Qwen 3.5 4B']]
+    ['Smaller first', ['Qwen 3.5 0.8B', 'Mystery', 'Qwen 3.5 4B']]
   ])('puts the %s first when asked', async (order, expected) => {
     const user = await open()
     await user.click(screen.getByRole('combobox', { name: 'Sort' }))
@@ -82,7 +82,7 @@ describe('<ModelsScreen/> in plain words', () => {
     expect(small.textContent).toMatch(/small model.*often wrong/i)
     await user.click(within(small).getByRole('button', { name: 'See Qwen 3.5 4B' }))
     const best = await screen.findByRole('dialog', { name: 'Qwen 3.5 4B details' })
-    expect(best.textContent).toMatch(/smartest model your/i)
+    expect(best.textContent).toMatch(/good match for your/i)
     cleanup()
     await open()
     expect((await details('Mystery')).textContent).not.toMatch(/Good for|smarter one/)

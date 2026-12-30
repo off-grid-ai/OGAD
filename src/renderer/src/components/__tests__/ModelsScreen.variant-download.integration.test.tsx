@@ -78,10 +78,10 @@ describe('<ModelsScreen/> Hugging Face variant download', () => {
     expect(
       await within(sizes).findByRole('button', { name: /^Download .*, Recommended$/ })
     ).toBeTruthy()
-    expect(within(sizes).queryByRole('button', { name: /Best quality$/ })).toBeNull()
+    expect(within(sizes).queryByRole('button', { name: /Higher quality$/ })).toBeNull()
     await user.click(within(sizes).getByRole('button', { name: 'More versions' }))
     expect(
-      within(sizes).getByRole('button', { name: /^Download .*, Best quality$/ })
+      within(sizes).getByRole('button', { name: /^Download .*, Higher quality$/ })
     ).toBeTruthy()
     await user.click(within(sizes).getByRole('button', { name: /^Download .*, Recommended$/ }))
     expect(downloadModel).toHaveBeenCalledWith(catalogRepo, 'Qwen3.5-9B-Q4_K_M.gguf')
@@ -125,7 +125,7 @@ describe('<ModelsScreen/> Hugging Face variant download', () => {
       expect(within(sizes).getAllByRole('button', { name: /^Download/ })).toHaveLength(1)
       await user.click(within(sizes).getByRole('button', { name: 'More versions' }))
       expect(within(sizes).getAllByRole('button', { name: /^Download/ })).toHaveLength(2)
-      await user.click(within(sizes).getByRole('button', { name: /^Download .*, Best quality$/ }))
+      await user.click(within(sizes).getByRole('button', { name: /^Download .*, Higher quality$/ }))
       expect((downloadModel.mock.calls as unknown[][])[0]?.[0]).toBe(engineVersions[1]!.id)
     } finally {
       delete bridge.getEngineVersions

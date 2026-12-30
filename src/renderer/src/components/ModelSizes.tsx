@@ -7,7 +7,7 @@ import {
   IconX
 } from '@tabler/icons-react'
 import { Button } from '@offgrid/operator-ui/operator/coss/button'
-import { ENGINE_MAKERS, type ChatEngine } from '@offgrid/models'
+import { CHAT_ENGINE_NAMES, type ChatEngine } from '@offgrid/models'
 import { IconTip } from './IconTip'
 import { type ModelPage, type ModelSize } from '../lib/model-sizes'
 
@@ -57,7 +57,8 @@ export function ModelSizes({
 
   const listAll = showAll || group.choices.length === 0
   // The recommended size, and any already here. Every other one waits under "More versions".
-  const isFirstLook = (size: ModelSize, word?: string): boolean => word === 'Recommended' || isHere(size)
+  const isFirstLook = (size: ModelSize, word?: string): boolean =>
+    word === 'Recommended' || isHere(size)
   const all: { size: ModelSize; title: string; word?: string }[] = [
     ...group.choices.map(({ item, word }) => ({ size: item, title: word as string, word })),
     ...group.rest.map((size) => ({ size, title: size.bits ?? size.format ?? 'Another size' }))
@@ -68,9 +69,9 @@ export function ModelSizes({
     <>
       {chooseEngine && engines.length > 1 && (
         <div className="mb-4">
-          <h3 className="mb-2 text-sm text-white">Ways to run it</h3>
-          <div role="radiogroup" aria-label="Ways to run it" className="space-y-2">
-            {stickers.map(({ engine: option, title, maker, bytes }) => (
+          <h3 className="mb-2 text-sm text-white">Pick the one that suits you</h3>
+          <div role="radiogroup" aria-label="Pick the one that suits you" className="space-y-2">
+            {stickers.map(({ engine: option, title, line, name, bytes }) => (
               <button
                 key={option}
                 type="button"
@@ -89,7 +90,7 @@ export function ModelSizes({
                   >
                     {title}
                   </span>
-                  <span className="mt-0.5 block text-xs text-neutral-500">{maker}</span>
+                  <span className="mt-0.5 block text-xs text-neutral-400">{line}</span>
                 </span>
                 {here.includes(option) && (
                   <IconDeviceDesktop
@@ -98,11 +99,10 @@ export function ModelSizes({
                     aria-label="on this computer"
                   />
                 )}
-                {bytes > 0 && (
-                  <span className="shrink-0 text-xs tabular-nums text-neutral-400">
-                    {formatSize(bytes)}
-                  </span>
-                )}
+                <span className="shrink-0 text-right text-xs tabular-nums">
+                  {bytes > 0 && <span className="block text-neutral-400">{formatSize(bytes)}</span>}
+                  <span className="mt-0.5 block text-neutral-500">{name}</span>
+                </span>
               </button>
             ))}
           </div>
@@ -112,7 +112,7 @@ export function ModelSizes({
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <h3 className="text-sm text-white">{listAll ? 'Every version' : 'Your download'}</h3>
         {chooseEngine && engines.length === 1 && (
-          <span className="text-xs text-neutral-500">{ENGINE_MAKERS[engine]}</span>
+          <span className="text-xs text-neutral-500">{CHAT_ENGINE_NAMES[engine]}</span>
         )}
       </div>
       <ul className="space-y-2">
@@ -125,11 +125,12 @@ export function ModelSizes({
               .filter(Boolean)
               .join(', ')}
             facts={[
-              formatSize(size.sizeBytes),
+              // A big GGUF comes in parts: its size is all of them, never the first part's few MB.
+              formatSize(size.partsBytes ?? size.sizeBytes),
               title === size.bits ? null : size.bits,
               listAll && title !== size.format ? size.format : null,
               size.fit === 'risky' ? 'Too big' : size.fit === 'tight' ? 'Tight' : null,
-              size.partsBytes === undefined ? null : `${formatSize(size.partsBytes)} in parts`
+              size.partsBytes === undefined ? null : 'in parts'
             ]}
             state={stateOf(size)}
             busy={busy}

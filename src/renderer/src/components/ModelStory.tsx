@@ -3,6 +3,7 @@ import { Button } from '@renderer/components/ui/button'
 import { deviceNoun } from '@renderer/lib/device'
 import {
   findModelStory,
+  givesGoodAnswers,
   HELPER_WORDS,
   modelStory,
   sizeExpectation,
@@ -49,7 +50,7 @@ export function ModelStory({
   /** What its maker or our catalog says about it. */
   description?: string
   /** This device's best model is smarter than this one: say so, one click from it. */
-  smarter?: { name: string; onOpen: () => void }
+  smarter?: { id: string; name: string; onOpen: () => void }
   /** This is that best model. */
   bestHere?: boolean
 }): React.JSX.Element {
@@ -57,20 +58,27 @@ export function ModelStory({
   const words = story.kind === 'unknown' ? undefined : HELPER_WORDS[story.level]
   const lead = 'text-neutral-100'
   return (
-    <section aria-label="What it's like" className="space-y-2 text-xs leading-relaxed text-neutral-300">
+    <section
+      aria-label="What it's like"
+      className="space-y-2 text-xs leading-relaxed text-neutral-300"
+    >
       {story.kind === 'known' && words && (
         <>
           <h3 className="text-base text-white">{words.name}</h3>
           <p>{words.expect}</p>
           {smarter && (
             <div className="space-y-2 pb-1">
-              <p className={lead}>{standingWords('smarter-one-runs', deviceNoun())}</p>
-              <Button size="sm" variant="outline" onClick={smarter.onOpen}>
+              <p className={lead}>
+                {standingWords('smarter-one-runs', deviceNoun(), givesGoodAnswers(smarter.id))}
+              </p>
+              <Button size="sm" variant="outline" className="w-full" onClick={smarter.onOpen}>
                 {`See ${smarter.name}`}
               </Button>
             </div>
           )}
-          {bestHere && <p className={lead}>{standingWords('best-here', deviceNoun())}</p>}
+          {bestHere && (
+            <p className={lead}>{standingWords('best-here', deviceNoun(), givesGoodAnswers(id))}</p>
+          )}
           <p>
             <span className={lead}>Good for: </span>
             {(readsPhotos ? words.goodForWithPhotos : words.goodFor).toLowerCase()}

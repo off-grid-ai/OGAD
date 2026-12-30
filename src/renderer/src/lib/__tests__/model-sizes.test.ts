@@ -48,7 +48,7 @@ describe("a model's sizes, grouped by engine", () => {
         'llama',
         'Small: 3-bit',
         'Recommended: 4-bit',
-        'Best quality: 8-bit',
+        'Higher quality: 8-bit',
         'rest: 6-bit',
         'rest: 16-bit'
       ]
@@ -69,7 +69,7 @@ describe("a model's sizes, grouped by engine", () => {
     ]
     expect(page(32, versions).map((row) => row.slice(0, 3))).toEqual([
       ['litert', 'Recommended: 8-bit'],
-      ['mlx', 'Recommended: 4-bit', 'Best quality: 8-bit'],
+      ['mlx', 'Recommended: 4-bit', 'Higher quality: 8-bit'],
       ['llama', 'Small: 3-bit', 'Recommended: 4-bit']
     ])
   })
