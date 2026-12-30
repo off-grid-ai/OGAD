@@ -131,6 +131,8 @@ export async function unloadRuntime(modality: Modality): Promise<boolean> {
     return false
   }
   await Promise.resolve(rt.evict())
+  // Freed for the person, not for another job: nothing will hand it back later, so it may load again right away.
+  await Promise.resolve(rt.release())
   return true
 }
 
