@@ -96,11 +96,7 @@ const RUNS_NO_AI = {
   'src/main/workspace/runner.ts': "the person's own commands",
   'src/main/workspace/sandbox.ts': "the box the person's commands run in"
 }
-const LEFT_STARTS = [
-  'src/main/engine-updates.ts',
-  'src/main/llm/gpu-device-probe.ts',
-  'src/main/performance-pack.ts'
-]
+const LEFT_STARTS = ['src/main/llm/gpu-device-probe.ts', 'src/main/performance-pack.ts']
 
 it('starts no engine: every program, worker and native module it runs is named here', () => {
   expect(saying(STARTS)).toEqual([...Object.keys(RUNS_NO_AI), ...LEFT_STARTS].sort())

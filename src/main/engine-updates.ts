@@ -11,8 +11,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import {
   engineFileUrl,
   engineFolderName,
@@ -37,10 +35,8 @@ import {
   type InstalledEngines
 } from './engine-record'
 import type { PerformancePackAsset } from '../shared/performance-pack'
-import { engineSpawnEnv } from './llm/spawn-env'
 import { WINDOWS_DLL_MISSING_REASON, windowsDllMissingExit } from './llama-error'
 
-const execFileAsync = promisify(execFile)
 const FIRST_CHECK_DELAY_MS = 60_000
 const CHECK_INTERVAL_MS = 6 * 60 * 60_000
 const INDEX_TIMEOUT_MS = 15_000
@@ -304,21 +300,10 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
   }
 
   async function smokeTest(folder: string, release: EngineRelease): Promise<void> {
-    const executable = path.join(folder, ...release.smokeTest.split('/'))
-    const env = {
-      ...process.env,
-      ...engineSpawnEnv({
-        platform: deps.platform,
-        binDir: path.dirname(executable),
-        currentEnv: process.env
-      })
-    }
     try {
-      await execFileAsync(executable, ['--version'], {
-        env,
-        timeout: SMOKE_TEST_TIMEOUT_MS,
-        windowsHide: true
-      })
+      // OGAI-E starts engines, this one too: once, before the app moves to it.
+      const { startsOnce } = await import('ogai-e')
+      await startsOnce(path.join(folder, ...release.smokeTest.split('/')), SMOKE_TEST_TIMEOUT_MS)
     } catch (err) {
       const code = (err as { code?: unknown } | null)?.code
       const detail = windowsDllMissingExit(typeof code === 'number' ? code : null)
