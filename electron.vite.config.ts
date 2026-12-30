@@ -129,7 +129,11 @@ export default defineConfig({
       __OFFGRID_GOOGLE_CLIENT_ID__: JSON.stringify(googleClientId),
       __OFFGRID_GOOGLE_CLIENT_SECRET__: JSON.stringify(googleClientSecret)
     },
+    // Shipped main code carries no comments or indentation (about a fifth of its size, all of which V8
+    // reads at startup). Names and code stay as written, so stacks and functions sent to a page still read.
+    esbuild: { minifyWhitespace: true, minifyIdentifiers: false, minifySyntax: false },
     build: {
+      minify: coverageSourcemap ? false : 'esbuild',
       sourcemap: coverageSourcemap,
       // The embedding worker is a SECOND main-process entry, bundled beside index.js so
       // embeddings.ts can spawn it by path. It must not be folded into the main chunk: the point
@@ -156,7 +160,12 @@ export default defineConfig({
     // vault recovery-phrase feature (pro/main/vault/vault-recovery.ts).
     plugins: [
       externalizeDepsPlugin({
-        exclude: ['@scure/bip39', '@noble/hashes', '@offgrid/executorch-speech', 'electron-context-menu']
+        exclude: [
+          '@scure/bip39',
+          '@noble/hashes',
+          '@offgrid/executorch-speech',
+          'electron-context-menu'
+        ]
       })
     ],
     resolve: {

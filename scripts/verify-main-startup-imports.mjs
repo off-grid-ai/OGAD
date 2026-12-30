@@ -12,6 +12,7 @@
 // Usage: node scripts/verify-main-startup-imports.mjs [out/main]
 import fs from 'node:fs'
 import path from 'node:path'
+import { transformSync } from 'esbuild'
 
 const DEFERRED = ['onnxruntime-node', '@huggingface/transformers', '@gutenye/ocr-node', 'kokoro-js']
 
@@ -27,9 +28,9 @@ const queue = [entry]
 const failures = []
 while (queue.length) {
   const file = queue.shift()
-  const staticLines = fs
-    .readFileSync(file, 'utf8')
-    .split('\n')
+  // The build ships without line breaks; printed out again, each top-level statement has its own line.
+  const staticLines = transformSync(fs.readFileSync(file, 'utf8'), { logLevel: 'error' })
+    .code.split('\n')
     .filter((line) => /^\S/.test(line) && !line.includes('Promise.resolve().then('))
   const specs = staticLines.flatMap((line) =>
     [...line.matchAll(/\brequire\((["'])([^"']+)\1\)/g)].map((m) => m[2])
