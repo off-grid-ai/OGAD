@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { IMAGE_CANCELLED_MESSAGE, ImageGenerationLifecycle } from '../generation-lifecycle'
 
 describe('ImageGenerationLifecycle', () => {
-  it('cancels memory reclamation before a native runtime can launch', async () => {
+  it('says it was cancelled at the next check after Stop', () => {
     const lifecycle = new ImageGenerationLifecycle()
     lifecycle.start()
-    const reclaim = lifecycle.waitForMemoryReclaim(2500, 5)
+    lifecycle.throwIfCancelled()
 
     expect(lifecycle.cancel()).toBe(true)
-    await expect(reclaim).rejects.toThrow(IMAGE_CANCELLED_MESSAGE)
+    expect(() => lifecycle.throwIfCancelled()).toThrow(IMAGE_CANCELLED_MESSAGE)
     expect(lifecycle.isCancelled()).toBe(true)
   })
 

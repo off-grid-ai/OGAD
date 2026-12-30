@@ -50,12 +50,4 @@ export class ImageGenerationLifecycle {
   throwIfCancelled(): void {
     if (this.isCancelled()) throw new Error(IMAGE_CANCELLED_MESSAGE)
   }
-
-  async waitForMemoryReclaim(reclaimMs = 2500, cancellationPollMs = 50): Promise<void> {
-    for (let elapsed = 0; elapsed < reclaimMs; elapsed += cancellationPollMs) {
-      this.throwIfCancelled()
-      await new Promise((resolve) => setTimeout(resolve, cancellationPollMs))
-    }
-    this.throwIfCancelled()
-  }
 }

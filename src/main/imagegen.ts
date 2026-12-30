@@ -3,7 +3,7 @@ import { nativeBinaryInstalled } from './backend-facts'
 import { recordManagedStorageFile } from './managed-storage-files'
 import { withStorageDownload } from './model-storage-guard'
 // On-device pictures: which model, the person's settings, the queue, and the gallery they are kept in.
-// OGAI-E makes them (imagegen/ogai-picture.ts); Core ML models still have their own helper.
+// OGAI-E makes them (imagegen/ogai-picture.ts).
 
 import path from 'path'
 import fs from 'fs'
@@ -31,7 +31,6 @@ import { dataDir, modelsDir, requireModelStorage, resourceDirs } from './runtime
 import { modelEntryNames, resolveModelAsset } from './model-paths'
 import { readDownloaded } from './downloaded-models'
 import { defaultImageModelFilename } from './image-default'
-import { cancelCoreML, isCoreMLModelDir, runCoreML } from './imagegen/coreml'
 import { pictureModelFiles, presentModelFiles } from './imagegen/model-files'
 import { drawPicture, freePicture, heldPictureMB, pictureMB } from './imagegen/ogai-picture'
 import {
@@ -52,12 +51,11 @@ import {
   type ImageGenerationRequestContract
 } from '../shared/image-generation-contract'
 
-/** All image models on disk: GGUFs, custom .safetensors checkpoints, Core ML dirs. */
+/** All image models on disk: GGUFs and custom .safetensors checkpoints. */
 export function listImageModels(): string[] {
   const ownedEntries = modelEntryNames()
     .map((name) => ({ name, filePath: resolveModelAsset(name) }))
     .filter((entry): entry is { name: string; filePath: string } => entry.filePath !== null)
-  const coreml = ownedEntries.filter((entry) => isCoreMLModelDir(entry.filePath)).map((e) => e.name)
   // A download recorded as an image model counts even when its filename names no known diffusion
   // family: a Hugging Face repo labelled text-to-image is recorded as image whatever its files are called.
   const recordedImages = new Set(
@@ -66,10 +64,9 @@ export function listImageModels(): string[] {
       .map((model) => model.files[0])
       .filter((name): name is string => !!name)
   )
-  const checkpoints = ownedEntries
+  return ownedEntries
     .filter((entry) => isImageModelFile(entry.name) || recordedImages.has(entry.name))
     .map((e) => e.name)
-  return [...coreml, ...checkpoints]
 }
 
 /** All generated images on disk, newest first (excludes step-preview files). */
@@ -311,8 +308,7 @@ export function imageGenStatus(): {
   const models = listImageModels()
   // The model an incoming request would actually load (the user's active pick,
   // else the resolver default) — so the composer can default its picker to it and
-  // match the Active-models panel, instead of guessing from a name heuristic (which
-  // used to land on the parked Core ML model).
+  // match the Active-models panel, instead of guessing from a name.
   const active = activeImageModel()
   if (!nativeBinaryInstalled('image', 'sd-server'))
     return { available: false, models, active, reason: 'no image runtime found' }
@@ -428,7 +424,6 @@ let drawing: AbortController | null = null
 const generationLifecycle = new ImageGenerationLifecycle()
 
 function stopRuntimes(): void {
-  cancelCoreML()
   drawing?.abort()
 }
 
@@ -445,11 +440,11 @@ export function cancelImageGen(): boolean {
 }
 
 /** What the image engine will hold once the given (or chosen) model is loaded, in MB. Undefined when there is no file
- *  to measure (no model, or an mlx/ ID, a virtual path): the job then takes the unconditional eviction instead of being
+ *  to measure (no model): the job then takes the unconditional eviction instead of being
  *  planned as if it needed no memory. */
 export function expectedImageResidentMB(preferred?: string): number | undefined {
   const model = resolveModel(preferred)
-  if (!model || isCoreMLModelDir(model)) return undefined
+  if (!model) return undefined
   return pictureMB(presentModelFiles(model)) || undefined
 }
 
@@ -681,40 +676,16 @@ async function runImageGen(
   const model = resolveModel(params.model)
   if (!model) throw new Error('No image model installed. Download one from Models.')
   const base = path.basename(model)
-  const seed = params.seed ?? -1
   const outDir = path.join(dataDir(), 'generated-images')
   const outPath = path.join(outDir, `img-${String(Date.now())}.png`)
-  const coreml = isCoreMLModelDir(model)
-  if (coreml && params.initImage)
-    throw new Error(
-      'The selected Core ML image model does not support image editing. Select a local image model that supports an init image.'
-    )
   const editing = Boolean(params.initImage ?? params.referenceImages?.length)
-  const files = coreml ? null : pictureModelFiles(model, editing, listImageModels)
+  const files = pictureModelFiles(model, editing, listImageModels)
 
   const controller = new AbortController()
   generationLifecycle.start(signal, stopRuntimes)
   drawing = controller
   try {
     await fs.promises.mkdir(outDir, { recursive: true })
-    if (!files) {
-      // Give the OS a moment to reclaim the freed chat model before this one's load spike.
-      await generationLifecycle.waitForMemoryReclaim()
-      const { prompt, steps, negativePrompt } = params
-      const made = await runCoreML(
-        { model, prompt, outPath, steps, seed, negativePrompt },
-        onProgress
-      )
-      generationLifecycle.throwIfCancelled()
-      const png = await fs.promises.readFile(outPath)
-      return {
-        dataUrl: `data:image/png;base64,${png.toString('base64')}`,
-        path: outPath,
-        seed: made.seed,
-        model: base,
-        computeBackend: 'Core ML runtime (device unknown)'
-      }
-    }
     const made = await drawPicture(
       files,
       params,

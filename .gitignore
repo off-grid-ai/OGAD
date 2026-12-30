@@ -21,13 +21,10 @@ build/ogai-packs/
 build/image-macos/
 
 # Swift build artifacts (embedded repos)
-electron/coreml-sd/.build/
-electron/coreml-sd/.swiftpm/
 electron/accessibility/ocr
 
 # Bundled runtime binaries live in Git LFS (see .gitattributes) so CI can bundle
 # them. Only the heavy optional runtimes we don't ship are excluded.
-resources/bin/coreml-sd/
 # Parakeet STT runtime: the sherpa-onnx pinned in resources/engine-pins.json, staged by
 # scripts/fetch-sherpa.mjs in every release job, not committed. Devs stage it with the same script.
 resources/bin/parakeet/
