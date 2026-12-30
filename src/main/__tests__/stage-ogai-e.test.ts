@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import stageOgaiE, { stageEngines } from '../../../scripts/stage-ogai-e.mjs'
+import stageOgaiE, { requireEngines, stageEngines } from '../../../scripts/stage-ogai-e.mjs'
 
 const roots: string[] = []
 afterEach(() => {
@@ -50,6 +50,18 @@ describe('engines staged for an installer', () => {
     const intel = { electronPlatformName: 'darwin', arch: 1 }
     const appleOnly = { schemaVersion: 1, packs: { 'darwin-arm64-metal': {} } }
     await expect(stageOgaiE(intel, appleOnly)).rejects.toThrow('darwin-x64-cpu')
+  })
+
+  it('stops the build when a pack lacks an engine the app relies on, and takes an Intel Mac pack', () => {
+    const { from } = unpackedPack()
+    const bin = path.join(from, 'bin')
+    fs.rmSync(bin, { recursive: true })
+    const add = (...names: string[]): void =>
+      names.forEach((name) => fs.mkdirSync(path.join(bin, name), { recursive: true }))
+    add('llama-cpu', 'sd-cpu', 'whisper-cpu', 'ort-server', 'espeak-ng')
+    expect(() => requireEngines(from)).toThrow('lacks sherpa-onnx.')
+    add('sherpa-onnx')
+    expect(() => requireEngines(from)).not.toThrow()
   })
 
   it('leaves nothing of an earlier build behind', () => {

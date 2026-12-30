@@ -33,6 +33,17 @@ export function stageEngines(from, to, version) {
   fs.writeFileSync(config, `${JSON.stringify({ ...engine, version, models: [] }, null, 2)}\n`)
 }
 
+/** What people had before an engine left the app itself. A pack without one of these would take that feature away. */
+const NEEDED = ['llama', 'sd', 'whisper', 'ort-server', 'sherpa-onnx', 'espeak-ng']
+
+/** Stops the build when the staged engines lack a program the app relies on. */
+export function requireEngines(dir) {
+  const there = fs.readdirSync(path.join(dir, 'bin'))
+  // A processor-only pack names its engine folders llama-cpu, sd-cpu and whisper-cpu.
+  const missing = NEEDED.filter((name) => !there.includes(name) && !there.includes(`${name}-cpu`))
+  if (missing.length) throw new Error(`The OGAI-E engine pack lacks ${missing.join(', ')}.`)
+}
+
 /** Runs the staged service and chat engine once, so a build with engines that can't start fails here. */
 function startOnce(dir) {
   const exe = process.platform === 'win32' ? '.exe' : ''
@@ -62,6 +73,7 @@ export default async function stageOgaiE(context, manifest = shippedManifest()) 
   const home = process.env.OFFGRID_ENGINE_PACK_CACHE || path.join(build, 'ogai-packs')
   const { engineDir } = await ensurePack(asset, home)
   stageEngines(engineDir, to, asset.version)
+  requireEngines(to)
   if (platform === process.platform && arch === process.arch) startOnce(to)
   console.log(`[ogai-e] staged ${asset.id} ${asset.version} for ${key}`)
 }
