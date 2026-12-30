@@ -10,10 +10,14 @@ import { targetOnnxRuntime } from './prune-onnx-runtime.mjs'
 
 const build = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'build')
 /** The one build of each platform that runs on every computer: NVIDIA's own is 2 GB and downloads where it helps. */
-const chipFor = (platform) => (platform === 'darwin' ? 'metal' : 'vulkan')
+const chipFor = (platform, arch) => {
+  if (platform !== 'darwin') return 'vulkan'
+  // An Intel Mac runs every engine on the processor: our Metal builds are for Apple silicon.
+  return arch === 'arm64' ? 'metal' : 'cpu'
+}
 
 /** What we ship. An installer for one of these never goes out without engines. */
-const SHIPPED = ['darwin-arm64', 'win32-x64', 'linux-x64']
+const SHIPPED = ['darwin-arm64', 'darwin-x64', 'win32-x64', 'linux-x64']
 
 /** Copies the engines without the search and voice models packed beside them (550 MB): with them, the Mac update
  *  is past the 1 GiB that macOS can install. Their `version` stays with them, so the app can tell a newer one. */
@@ -32,7 +36,10 @@ export function stageEngines(from, to, version) {
 /** Runs the staged service and chat engine once, so a build with engines that can't start fails here. */
 function startOnce(dir) {
   const exe = process.platform === 'win32' ? '.exe' : ''
-  for (const program of ['lemond', path.join('bin', 'llama', 'llama-server')])
+  // A processor-only pack names its engine folders llama-cpu, sd-cpu and whisper-cpu.
+  const chat = ['llama', 'llama-cpu'].find((name) => fs.existsSync(path.join(dir, 'bin', name)))
+  if (!chat) throw new Error(`The engines in ${dir} have no chat engine.`)
+  for (const program of ['lemond', path.join('bin', chat, 'llama-server')])
     execFileSync(path.join(dir, `${program}${exe}`), ['--version'], {
       stdio: 'pipe',
       timeout: 60_000
@@ -42,7 +49,7 @@ function startOnce(dir) {
 export default async function stageOgaiE(context, manifest = shippedManifest()) {
   const { platform, arch } = targetOnnxRuntime(context)
   const to = path.join(build, 'ogai-e')
-  const key = packKey(platform, arch, chipFor(platform))
+  const key = packKey(platform, arch, chipFor(platform, arch))
   const asset = manifest.packs[key]
   if (!asset) {
     if (SHIPPED.includes(`${platform}-${arch}`))

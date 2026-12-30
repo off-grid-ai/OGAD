@@ -46,6 +46,12 @@ describe('engines staged for an installer', () => {
     await expect(stageOgaiE(linux, { schemaVersion: 1, packs: {} })).rejects.toThrow('linux-x64')
   })
 
+  it('looks for processor-only engines for an Intel Mac, never the Apple silicon ones', async () => {
+    const intel = { electronPlatformName: 'darwin', arch: 1 }
+    const appleOnly = { schemaVersion: 1, packs: { 'darwin-arm64-metal': {} } }
+    await expect(stageOgaiE(intel, appleOnly)).rejects.toThrow('darwin-x64-cpu')
+  })
+
   it('leaves nothing of an earlier build behind', () => {
     const { from, to } = unpackedPack()
     fs.mkdirSync(to)

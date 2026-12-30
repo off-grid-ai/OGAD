@@ -34,7 +34,7 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/speech-runtime.tar
-        key: speech-macos-13.0-${{ inputs.speech-ref }}-${{ hashFiles('scripts/build-speech-macos.sh') }}
+        key: speech-macos-13.0-${{ runner.arch == 'X64' && 'x64-' || '' }}${{ inputs.speech-ref }}-${{ hashFiles('scripts/build-speech-macos.sh') }}
         lookup-only: ${{ inputs.lookup-only }}
     - name: Unpack the cached speech runtime
       if: ${{ inputs.lookup-only != 'true' && steps.speech_cache.outputs.cache-hit == 'true' }}
@@ -80,6 +80,13 @@ runs:
       if: ${{ steps.speech_cache.outputs.cache-hit != 'true' }}
       shell: bash
       run: |
+        # Kev's runtime is for Apple silicon. On an Intel Mac the same three packages come from PyPI.
+        if [ "$(uname -m)" = x86_64 ]; then
+          python3 -m venv "$RUNNER_TEMP/speech-python"
+          "$RUNNER_TEMP/speech-python/bin/python3" -m pip install torchgen pyyaml jinja2 typing_extensions
+          echo "OFFGRID_SPEECH_PYTHON=$RUNNER_TEMP/speech-python/bin/python3" >> "$GITHUB_ENV"
+          exit 0
+        fi
         url=$(node -p "require('./resources/kev-runtime-packs.json')['darwin-arm64'].url")
         sha=$(node -p "require('./resources/kev-runtime-packs.json')['darwin-arm64'].sha256")
         curl -fL --retry 3 -o "$RUNNER_TEMP/kev-runtime.tar.gz" "$url"

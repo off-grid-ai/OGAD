@@ -140,11 +140,19 @@ jobs:
               --notes 'Rolling nightly build. Pre-release.'
           fi
 
-  # Single build: pro code bundled, license-gated. Publishes to the default update
-  # channel (latest-mac.yml).
+  # One app per chip, with pro code bundled and license-gated. The Apple silicon build publishes the
+  # release and its update feed (latest-mac.yml). The Intel build only adds its files; mac-feed then
+  # names them in that feed. An Intel build that fails leaves the release as it was.
   build-mac:
     needs: version
-    runs-on: ${{ inputs.mac_runner == 'github' && 'macos-15' || 'ogai-release-mac' }} # Our own Mac by default; macos-15 when asked.
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    continue-on-error: ${{ matrix.arch == 'x64' }}
+    # Apple silicon: our own Mac by default, macos-15 when asked. Intel: a real Intel Mac from GitHub, so
+    # the app and its engines start once on the chip they are for.
+    runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || (inputs.mac_runner == 'github' && 'macos-15' || 'ogai-release-mac') }}
     env:
       MACOSX_DEPLOYMENT_TARGET: '13.0'
       SPEECH_REF: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # ExecuTorch 1.5.1 with Phonemis from our fork; the same commit on every platform
@@ -253,6 +261,7 @@ jobs:
       # resources/kev-runtime-packs.json with a Kev model. Prove that archive is published,
       # matches its pin, and runs the bundled Kev launcher.
       - name: Verify the published macOS Kev runtime
+        if: ${{ matrix.arch == 'arm64' }} # Kev's Mac runtime is MLX, which needs Apple silicon
         run: |
           URL=$(node -p "require('./resources/kev-runtime-packs.json')['darwin-arm64'].url")
           SHA=$(node -p "require('./resources/kev-runtime-packs.json')['darwin-arm64'].sha256")
@@ -319,6 +328,8 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           OFFGRID_REQUIRE_RELEASE_TRUST: '1'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARCH: ${{ matrix.arch }}
+          DMG_SUFFIX: ${{ matrix.arch == 'x64' && '-intel' || '' }}
         run: |
           # Signing walks the bundled Kev/PyTorch runtime in parallel. The macOS
           # runner's default soft limit can make electron-builder fail with EMFILE.
@@ -334,12 +345,12 @@ jobs:
           node scripts/check-macos-minos.mjs 13.0
           # Build every artifact with publication disabled. The artifact hook verifies
           # both the updater ZIP and DMG before this command can complete.
-          npx electron-builder --mac --arm64 \
-            -c.dmg.artifactName='OffGrid-${version}.${ext}' \
+          npx electron-builder --mac "--$ARCH" \
+            -c.dmg.artifactName="OffGrid-\${version}$DMG_SUFFIX.\${ext}" \
             --publish never
           # electron-builder notarizes the app before it creates the DMG. Submit the
           # completed, signed DMG too, then staple its ticket for offline Gatekeeper.
-          DMG="dist/OffGrid-$VERSION.dmg"
+          DMG="dist/OffGrid-$VERSION$DMG_SUFFIX.dmg"
           xcrun notarytool submit "$DMG" \
             --key "$APPLE_API_KEY" \
             --key-id "$APPLE_API_KEY_ID" \
@@ -391,12 +402,30 @@ jobs:
         if: ${{ inputs.artifact_only }}
         uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4
         with:
-          name: OffGrid-macOS-${{ needs.version.outputs.version }}
+          name: OffGrid-macOS-${{ matrix.arch }}-${{ needs.version.outputs.version }}
           path: dist/OffGrid-*.dmg
           if-no-files-found: error
           retention-days: 14
+      - name: Add the Intel files to the release
+        if: ${{ !inputs.artifact_only && matrix.arch == 'x64' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          node scripts/prepare-mac-release-assets.mjs dist/latest-mac.yml dist dist/release-assets "$VERSION"
+          mkdir -p dist/intel-feed
+          mv dist/release-assets/latest-mac.yml dist/intel-feed/latest-mac.yml
+          gh release upload "v$VERSION" dist/release-assets/* --clobber
+      - name: Hand the Intel feed to mac-feed
+        if: ${{ !inputs.artifact_only && matrix.arch == 'x64' }}
+        uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4
+        with:
+          name: mac-intel-feed
+          path: dist/intel-feed/latest-mac.yml
+          if-no-files-found: error
+          retention-days: 3
       - name: Stage verified update assets and publish the release
-        if: ${{ !inputs.artifact_only }}
+        if: ${{ !inputs.artifact_only && matrix.arch == 'arm64' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.version.outputs.version }}
@@ -424,7 +453,7 @@ jobs:
             gh release edit "$TAG" --draft=false --prerelease
           fi
       - name: Migrate legacy Pro update channel (publish pro-mac.yml)
-        if: ${{ !inputs.artifact_only }}
+        if: ${{ !inputs.artifact_only && matrix.arch == 'arm64' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.version.outputs.version }}
@@ -454,9 +483,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.version.outputs.version }}
+          DMG_SUFFIX: ${{ matrix.arch == 'x64' && '-intel' || '' }}
         run: |
-          cp "dist/OffGrid-$VERSION.dmg" dist/OffGrid-latest.dmg
-          gh release upload "v$VERSION" dist/OffGrid-latest.dmg --clobber
+          cp "dist/OffGrid-$VERSION$DMG_SUFFIX.dmg" "dist/OffGrid-latest$DMG_SUFFIX.dmg"
+          gh release upload "v$VERSION" "dist/OffGrid-latest$DMG_SUFFIX.dmg" --clobber
       # Constant nightly download link. /releases/latest EXCLUDES pre-releases, so it
       # can never point at a beta build (that is exactly what keeps the STABLE link
       # safe). Nightly therefore gets its own fixed-tag 'nightly' release whose dmg is
@@ -468,25 +498,64 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.version.outputs.version }}
+          DMG_SUFFIX: ${{ matrix.arch == 'x64' && '-intel' || '' }}
         run: |
-          cp "dist/OffGrid-$VERSION.dmg" dist/OffGrid-nightly.dmg
+          cp "dist/OffGrid-$VERSION$DMG_SUFFIX.dmg" "dist/OffGrid-nightly$DMG_SUFFIX.dmg"
           # Ensure the rolling 'nightly' pre-release exists (kept separate from the
           # versioned -beta.N releases electron-builder makes for the updater feed),
           # then clobber its dmg so the link always serves the freshest nightly.
           gh release view nightly >/dev/null 2>&1 || \
             gh release create nightly --prerelease --title "Nightly (rolling)" \
               --notes "Rolling nightly build, auto-updated on every change. Pre-release — expect rough edges. Stable: https://github.com/off-grid-ai/OGAD/releases/latest"
-          gh release upload nightly dist/OffGrid-nightly.dmg --clobber
+          gh release upload nightly "dist/OffGrid-nightly$DMG_SUFFIX.dmg" --clobber
       # electron-builder creates the GitHub release with empty notes; attach the notes
       # generated above. Runs for BOTH channels (beta + stable) — the notes file and the
       # v$VERSION tag exist for beta too, so beta/nightly releases get their changelog on
       # the release page, not just stable.
       - name: Attach release notes
-        if: ${{ !inputs.artifact_only && success() }}
+        if: ${{ !inputs.artifact_only && success() && matrix.arch == 'arm64' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.version.outputs.version }}
         run: gh release edit "v$VERSION" --notes-file release-notes.md
+
+  # Every Mac reads the one feed the Apple silicon build published. Name the Intel files in it once both
+  # builds are on the release. Without an Intel build there is nothing to add.
+  mac-feed:
+    needs: [version, build-mac]
+    if: ${{ !inputs.artifact_only }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          lfs: false
+          persist-credentials: false
+      - name: Take the Intel feed
+        id: intel
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: mac-intel-feed
+          path: intel-feed
+      - name: Name the Intel files in the update feed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+          CHANNEL: ${{ needs.version.outputs.channel }}
+          INTEL: ${{ steps.intel.outcome }}
+        run: |
+          if [ "$INTEL" != success ]; then
+            echo "::warning::This release has no Intel Mac app: its build failed. Intel Macs stay on their version."
+            exit 0
+          fi
+          gh release download "v$VERSION" -p latest-mac.yml -D feed
+          node scripts/merge-mac-update-feed.mjs feed/latest-mac.yml intel-feed/latest-mac.yml
+          gh release upload "v$VERSION" feed/latest-mac.yml --clobber
+          # Older Pro builds read a copy under this name (see build-mac).
+          cp feed/latest-mac.yml feed/pro-mac.yml
+          if [ "$CHANNEL" = stable ]; then TAG="v$VERSION"; else TAG=nightly; fi
+          gh release upload "$TAG" feed/pro-mac.yml --clobber
 
   # Windows release build. Mirrors build-mac: it consumes the SAME resolved version
   # + channel from the `version` job and publishes the NSIS installer plus the
@@ -976,7 +1045,7 @@ jobs:
   # channel and the Microsoft Store beta flight; stable → both stores' public listing. Branch
   # Builds packages the snap and the MSIX from this release's own .deb and Windows payload.
   stores:
-    needs: [version, build-mac, build-win, build-linux]
+    needs: [version, build-mac, mac-feed, build-win, build-linux]
     if: ${{ !inputs.artifact_only }}
     runs-on: ubuntu-latest
     permissions:
@@ -994,7 +1063,7 @@ jobs:
             -f store_build="${{ github.run_number }}"
 
   announce:
-    needs: [version, build-mac, build-win, build-linux]
+    needs: [version, build-mac, mac-feed, build-win, build-linux]
     if: ${{ !inputs.artifact_only }}
     runs-on: ubuntu-latest
     steps:
