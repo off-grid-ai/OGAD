@@ -57,10 +57,15 @@ import { mayUseIsolatedEvidenceInstance } from './bootstrap/isolated-evidence-in
  */
 const windowPresentation = resolveWindowPresentation(process.env)
 
-/** A shared meeting's link opened a free profile: Meetings says what it is and how to get it. */
-const showMeetings = (): void => {
-  for (const win of BrowserWindow.getAllWindows())
-    if (!win.isDestroyed()) win.webContents.send('navigate', 'meetings')
+/** A shared meeting's link opened a free profile: Meetings says what it is and how to get it. False until a
+ *  window has its screens up to show it (a locked database can hold the window back). */
+const showMeetings = (): boolean => {
+  const ready = BrowserWindow.getAllWindows().filter(
+    (win) =>
+      !win.isDestroyed() && win.webContents.getURL() !== '' && !win.webContents.isLoadingMainFrame()
+  )
+  for (const win of ready) win.webContents.send('navigate', 'meetings')
+  return ready.length > 0
 }
 import {
   initLicensing,
