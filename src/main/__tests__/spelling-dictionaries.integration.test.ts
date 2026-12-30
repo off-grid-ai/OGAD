@@ -3,14 +3,21 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { App, Session } from 'electron'
-import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, expect, it } from 'vitest'
 import { useOwnDictionaries } from '../spelling-dictionaries'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-spelling-'))
 const profile = path.join(root, 'profile')
 
+const resourcesPath = Object.getOwnPropertyDescriptor(process, 'resourcesPath')
+
 beforeAll(() => {
-  vi.stubGlobal('process', Object.assign(process, { resourcesPath: root }))
+  // Another test file in the same worker can leave this read-only, so it's defined, not assigned.
+  Object.defineProperty(process, 'resourcesPath', {
+    value: root,
+    configurable: true,
+    writable: true
+  })
   fs.mkdirSync(path.join(root, 'spelling'))
   for (const name of [
     'da-DK-3-0',
@@ -24,7 +31,8 @@ beforeAll(() => {
     fs.writeFileSync(path.join(root, 'spelling', `${name}.bdic`), name)
 })
 afterAll(() => {
-  vi.unstubAllGlobals()
+  if (resourcesPath) Object.defineProperty(process, 'resourcesPath', resourcesPath)
+  else Reflect.deleteProperty(process, 'resourcesPath')
   fs.rmSync(root, { recursive: true, force: true })
 })
 
