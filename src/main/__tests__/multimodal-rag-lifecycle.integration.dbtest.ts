@@ -190,7 +190,11 @@ beforeAll(async () => {
   )
   fs.chmodSync(whisper, 0o755)
   fs.writeFileSync(path.join(PROFILE_DIR, 'models', 'ggml-base.bin'), 'synthetic model boundary')
-  fs.writeFileSync(path.join(PROFILE_DIR, 'models', 'mmproj.gguf'), Buffer.from('gguf'))
+  // Complete by the app's rule (header and smallest size); a shorter one loads the model text-only.
+  fs.writeFileSync(
+    path.join(PROFILE_DIR, 'models', 'mmproj.gguf'),
+    Buffer.concat([Buffer.from('GGUF'), Buffer.alloc(2044)])
+  )
   fs.writeFileSync(
     path.join(PROFILE_DIR, 'models', 'active-model.json'),
     JSON.stringify({ primary: 'vision-model.gguf', mmproj: 'mmproj.gguf' })
