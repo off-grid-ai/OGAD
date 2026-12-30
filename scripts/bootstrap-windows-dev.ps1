@@ -64,11 +64,13 @@ if ($LASTEXITCODE -ne 0) {
 New-Item -ItemType Directory -Force -Path $Workspace | Out-Null
 $desktop = Join-Path $Workspace "desktop"
 $shared = Join-Path $Workspace "shared"
+$ogai = Join-Path $Workspace "ogai-e"
 $speech = Join-Path $Workspace "executorch-speech"
 $pro = Join-Path $desktop "pro"
 
 Sync-Repository "off-grid-ai/OGAD" $desktop $Branch
 Sync-Repository "off-grid-ai/shared" $shared $Branch
+Sync-Repository "off-grid-ai/ogai-e" $ogai $Branch
 Sync-Repository "off-grid-ai/executorch-speech" $speech "main"
 Sync-Repository "off-grid-ai/desktop-pro" $pro "main"
 
@@ -80,6 +82,12 @@ Write-Host "Preparing shared packages..."
 if ($LASTEXITCODE -ne 0) { throw "Shared dependency installation failed" }
 & npm --prefix $shared run build
 if ($LASTEXITCODE -ne 0) { throw "Shared package build failed" }
+
+Write-Host "Preparing OGAI-E..."
+& npm --prefix $ogai ci
+if ($LASTEXITCODE -ne 0) { throw "OGAI-E dependency installation failed" }
+& npm --prefix $ogai run build:server
+if ($LASTEXITCODE -ne 0) { throw "OGAI-E build failed" }
 
 Write-Host "Preparing Desktop..."
 $env:npm_config_python = (& py -3.12 -c "import sys; print(sys.executable)").Trim()

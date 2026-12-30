@@ -81,7 +81,7 @@ if ! gh auth status --hostname github.com >/dev/null 2>&1; then
 fi
 gh auth setup-git --hostname github.com
 gh api user --jq .login
-for repo in OGAD shared desktop-pro executorch-speech; do
+for repo in OGAD shared ogai-e desktop-pro executorch-speech; do
   gh repo view "off-grid-ai/$repo" --json nameWithOwner --jq .nameWithOwner
 done
 
@@ -108,6 +108,7 @@ sync_repo() {
 }
 sync_repo off-grid-ai/OGAD "$workspace/desktop" "$branch"
 sync_repo off-grid-ai/shared "$workspace/shared" "$branch"
+sync_repo off-grid-ai/ogai-e "$workspace/ogai-e" "$branch"
 GIT_LFS_SKIP_SMUDGE=1 git -C "$workspace/desktop" submodule update --init pro
 if [[ ! -e $workspace/executorch-speech ]]; then
   GIT_LFS_SKIP_SMUDGE=1 gh repo clone off-grid-ai/executorch-speech "$workspace/executorch-speech"
@@ -129,6 +130,8 @@ step '4 of 6: Install source dependencies'
 cd "$workspace/desktop"
 git lfs install --local --skip-repo
 git lfs pull --include='resources/bin/kev-local-server.py' --exclude=''
+npm --prefix "$workspace/ogai-e" ci
+npm --prefix "$workspace/ogai-e" run build:server
 npm --prefix "$workspace/shared" ci
 for package in models sync use automation speech ui rag design writing notes notes-editor; do
   npm --prefix "$workspace/shared/packages/$package" run build

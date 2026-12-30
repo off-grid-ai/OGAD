@@ -43,6 +43,10 @@ inputs:
     description: The shared ref to build against. Empty takes the branch that matches this run, else main.
     required: false
     default: ''
+  ogai-ref:
+    description: The OGAI-E ref to build against. Empty takes the branch that matches this run, else main.
+    required: false
+    default: ''
   speech-ref:
     description: The executorch-speech commit. Empty takes its default branch.
     required: false
@@ -91,6 +95,7 @@ runs:
         PRO: ${{ inputs.pro }}
         PRO_REF: ${{ inputs.pro-ref }}
         SHARED_REF: ${{ inputs.shared-ref }}
+        OGAI_REF: ${{ inputs.ogai-ref }}
         HEAD_REF: ${{ inputs.branch || github.head_ref || github.ref_name }}
         BASE_REF: ${{ github.base_ref || 'main' }}
       run: |
@@ -123,9 +128,15 @@ runs:
         else
           shared=$(pick "$TOKEN" shared "$HEAD_REF" "$BASE_REF" main)
         fi
+        if [ -n "$OGAI_REF" ]; then
+          ogai=$OGAI_REF
+        else
+          ogai=$(pick "$TOKEN" ogai-e "$HEAD_REF" "$BASE_REF" main)
+        fi
+        echo "ogai=$ogai" >> "$GITHUB_OUTPUT"
         echo "pro=$pro" >> "$GITHUB_OUTPUT"
         echo "shared=$shared" >> "$GITHUB_OUTPUT"
-        echo "pro: $pro, shared: $shared"
+        echo "pro: $pro, shared: $shared, ogai-e: $ogai"
 
     - name: Check out pro into ./pro
       if: ${{ inputs.workspace == 'true' && inputs.pro == 'true' }}
@@ -251,6 +262,25 @@ runs:
           ${{ steps.caches.outputs.shared_dir }}/packages/*/node_modules
           ${{ steps.caches.outputs.shared_dir }}/packages/*/dist
         key: ${{ steps.shared_cache.outputs.cache-primary-key }}
+
+    # The engine's server and SDK are file: dependencies on the sibling ogai-e checkout, like shared.
+    - name: Check out OGAI-E
+      if: ${{ inputs.workspace == 'true' }}
+      uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      with:
+        repository: off-grid-ai/ogai-e
+        token: ${{ inputs.cross-repo-token }}
+        path: _ogai
+        ref: ${{ steps.refs.outputs.ogai }}
+        persist-credentials: false
+    - name: Put OGAI-E beside this checkout and build it
+      if: ${{ inputs.workspace == 'true' }}
+      shell: bash
+      run: |
+        rm -rf ../ogai-e
+        mv _ogai ../ogai-e
+        npm --prefix ../ogai-e ci
+        npm --prefix ../ogai-e run build:server
 
     - name: Check out the private Desktop speech runtime
       if: ${{ inputs.workspace == 'true' }}
