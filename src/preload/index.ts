@@ -747,6 +747,8 @@ const offGridApi = {
   getModelVisionStatus: () => ipcRenderer.invoke('models:vision-status'),
   searchModels: (query: string, kind?: string) => ipcRenderer.invoke('models:search', query, kind),
   getModelFiles: (modelId: string) => ipcRenderer.invoke('models:files', modelId),
+  /** The same model for this computer's other engines (MLX, LiteRT). */
+  getEngineVersions: (modelId: string) => ipcRenderer.invoke('models:engine-versions', modelId),
   downloadModel: (modelId: string, fileName?: string) =>
     ipcRenderer.invoke('models:download', modelId, fileName),
   cancelModelDownload: (modelId: string) => ipcRenderer.invoke('models:cancel-download', modelId),

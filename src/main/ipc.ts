@@ -79,8 +79,7 @@ import {
   startPerformancePack
 } from './performance-pack'
 import { engineUpdater } from './engine-updates-service'
-import { MLX_ENGINE_ID, type MlxEngineStatus } from '../shared/engine-updates'
-import { storeAllowsDownloadedEngines, storeDistribution } from './store-distribution'
+import { addMlxEngine, mlxEngineStatus } from './model-server/mlx-engine'
 import { notifyRagConversationChanged } from './rag-conversation-events'
 import { keepTaskResultsLast } from './tasks/task-result-chat'
 // import { llm } from './llm'; // Moved to dynamic import to support ESM
@@ -293,22 +292,8 @@ export function setupIPC(): void {
   ipcMain.handle('engine-updates:set-enabled', (_event, enabled: unknown) =>
     engineUpdater.setEnabled(enabled !== false)
   )
-  const mlx = async (add: boolean): Promise<MlxEngineStatus | undefined> => {
-    if (!storeAllowsDownloadedEngines(storeDistribution())) return undefined
-    const { engineApi } = await import('./model-server/engine-api')
-    if (!add) return engineApi.mlx
-    // The Mac's MLX engine folder is on demand: adding MLX downloads it from the engine store first.
-    const changed = (): void =>
-      BrowserWindow.getAllWindows().forEach((window) =>
-        window.webContents.send('mlx-engine:changed', engineApi.mlx)
-      )
-    return engineApi.addMlx(
-      (percent, waiting) => engineUpdater.add(MLX_ENGINE_ID, percent, waiting),
-      changed
-    )
-  }
-  ipcMain.handle('mlx-engine:status', () => mlx(false))
-  ipcMain.handle('mlx-engine:install', () => mlx(true))
+  ipcMain.handle('mlx-engine:status', () => mlxEngineStatus())
+  ipcMain.handle('mlx-engine:install', () => addMlxEngine())
   engineUpdater.start()
   // Logged models are named with the desktop catalog and registries once models-manager is loaded.
   let nameModel: ((ref: string) => string | null) | null = null
@@ -900,6 +885,10 @@ export function setupIPC(): void {
   )
   ipcMain.handle('models:files', (_, modelId: string) =>
     import('./models-manager').then((m) => m.getModelFiles(modelId))
+  )
+
+  ipcMain.handle('models:engine-versions', (_, modelId: string) =>
+    import('./models/engine-versions').then((m) => m.listEngineVersions(modelId))
   )
 
   ipcMain.handle('models:download', async (_, modelId: string, fileName?: string) => {

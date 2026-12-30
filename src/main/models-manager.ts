@@ -113,6 +113,9 @@ import type {
   TransferableModelSource
 } from './models/transferable-model'
 import { setInstalledModelSource } from './model-server/engine-api'
+import { addMlxEngine } from './model-server/mlx-engine'
+import { engineVersionEntry } from './models/engine-versions'
+import { engineModelSource } from '../shared/engine-model-id'
 
 // Bonsai's PTQ1_0 packs run on the bundled llama.cpp. Keep this entry here: the shared catalog
 // also feeds Mobile, whose llama.rn runtime cannot load PTQ1_0 yet.
@@ -1214,7 +1217,12 @@ async function downloadModelInner(
   const { resolveHuggingFaceModel } = await import('@offgrid/models')
   const CATALOG = await desktopCatalog()
   const inCatalog = CATALOG.find((m) => m.id === modelId)
-  let entry = inCatalog ?? (await resolveHuggingFaceModel(modelId))
+  const otherEngine = engineModelSource(modelId)
+  let entry = otherEngine
+    ? ((await engineVersionEntry(modelId).catch(() => null)) as typeof inCatalog | null)
+    : (inCatalog ?? (await resolveHuggingFaceModel(modelId)))
+  if (otherEngine && !entry)
+    return publishRefusal(modelId, 'This version is no longer available.', onProgress)
   if (fileName && entry?.kind === 'video') {
     // The selected weights determine the encoder and VAE. Replacing only the
     // primary file can pair a Wan 2.2 variant with a Wan 2.1 default's VAE.
@@ -1421,6 +1429,9 @@ async function downloadModelInner(
         // A Kev model on a Mac also needs its Python runtime; it rides in the same job, so one
         // progress bar covers the weights and the runtime.
         const kevRuntime = kevRuntimeToDownload(modelId)
+        // The first MLX model brings MLX itself, side by side with its files.
+        const mlxReady = otherEngine?.format === 'mlx' ? addMlxEngine() : undefined
+        mlxReady?.catch(() => {})
         const plannedBytes = [
           ...pending.map((file) => file.sizeBytes ?? 0),
           ...(kevRuntime ? [kevRuntime.bytes] : [])
@@ -1605,6 +1616,8 @@ async function downloadModelInner(
           })
         }
         if (signal.aborted) return interruptedResult(signal)
+        const mlx = await mlxReady
+        if (mlx && mlx.state !== 'installed') throw new Error(mlx.error ?? 'MLX did not install.')
         if (kevRuntime) {
           await installKevRuntimeInJob(modelId, kevRuntime, signal, (written) =>
             reportTransfer('Kev runtime', pending.length, written, kevRuntime.bytes)
@@ -1643,11 +1656,15 @@ async function downloadModelInner(
             files: entry.files.map((file) => file.name)
           })
         } else if (!inCatalog) {
+          const openedBy = otherEngine ? primaryFileName(entry) : undefined
           recordDownloaded(dir, {
             id: modelId,
             name: entry.name,
             kind: resolvedKind,
-            files: entry.files.map((f) => f.name)
+            // The file a model is opened by leads the record, whatever order they came in.
+            files: entry.files
+              .map((f) => f.name)
+              .sort((a, b) => Number(b === openedBy) - Number(a === openedBy))
           })
         }
         // If this download added the projector for the active chat model, turn its
@@ -1769,6 +1786,15 @@ function deleteTransferredModel(context: TransferredDeletionContext): DeleteMode
       fs.rmSync(path.join(dir, `${name}.part`), { force: true })
     } catch {
       /* the installed package remains authoritative */
+    }
+  }
+  // An MLX model's own folder goes with its files. Only an empty one: anything else in it is not ours.
+  for (const folder of new Set(target.files.map((name) => path.dirname(name)))) {
+    if (folder === '.') continue
+    try {
+      fs.rmdirSync(path.join(dir, folder))
+    } catch {
+      /* not empty, or already gone */
     }
   }
   removeDownloaded(dir, target.id)

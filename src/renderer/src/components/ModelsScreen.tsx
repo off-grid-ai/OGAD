@@ -132,6 +132,8 @@ import offGridLogo from '@/assets/logo.png'
 import { useRendererEntitlement } from '../bootstrap/useRendererEntitlement'
 import { VideoProUpsell } from './VideoProUpsell'
 import { BoostPromo } from './BoostPromo'
+import { EngineVersionRow } from './EngineVersionRow'
+import { shownVersions, type EngineVersion } from '../../../shared/engine-model-id'
 import { flow } from '@renderer/lib/analytics'
 import { useUiAnimations } from '@renderer/ui-animations'
 
@@ -656,6 +658,8 @@ export function ModelsScreen({
   )
   const [detailFilesLoading, setDetailFilesLoading] = useState(false)
   const [detailFilesError, setDetailFilesError] = useState<string | null>(null)
+  /** The open model for this computer's other engines (MLX, LiteRT). */
+  const [engineVersions, setEngineVersions] = useState<EngineVersion[]>([])
   const [chosenVariants, setChosenVariants] = useState<Record<string, string>>({})
   const [filterState, setFilterState] = useState<FilterState>(initialFilterState)
   const [sizeBucket, setSizeBucket] = useState<number | null>(null)
@@ -663,6 +667,7 @@ export function ModelsScreen({
 
   const openDetail = useCallback((m: ShownModel) => {
     setAllFiles(false)
+    setEngineVersions([])
     setDetailFiles([])
     setDetailFilesError(null)
     setDetailFilesLoading(true)
@@ -698,6 +703,11 @@ export function ModelsScreen({
     setDetailFiles([])
     setDetailFilesError(null)
     setDetailFilesLoading(true)
+    // Beside the sizes, never in their way: with no answer the page simply lists the sizes.
+    if (detail.kind === 'text' || detail.kind === 'vision')
+      void Promise.resolve(api.getEngineVersions?.(detail.sourceModelId ?? detail.id))
+        .then((versions?: EngineVersion[]) => !cancelled && setEngineVersions(versions ?? []))
+        .catch(() => {})
     void Promise.resolve(api.getModelFiles?.(detail.id))
       .then((files: DownloadableModelFile[] | undefined) => {
         if (!cancelled)
@@ -2694,6 +2704,21 @@ export function ModelsScreen({
                               No downloadable sizes in this repository.
                             </p>
                           )}
+                        {shownVersions(engineVersions, allFiles).map((version) => (
+                          <EngineVersionRow
+                            key={version.id}
+                            version={version}
+                            size={formatSize(version.sizeBytes)}
+                            installed={installed.includes(version.id)}
+                            active={isActive(version.id)}
+                            progress={progress[version.id]}
+                            busy={!!switching}
+                            onDownload={() => download(version.id)}
+                            onCancel={() => cancelDownload(version.id)}
+                            onUse={() => void activateModel(version.id)}
+                            onDelete={() => void removeModel(version.id, version.name)}
+                          />
+                        ))}
                         <div className="space-y-2">
                           {detailFiles
                             // A video pack lists the pack files the main process can use, not GGUF sizes.
@@ -2762,17 +2787,18 @@ export function ModelsScreen({
                               )
                             })}
                         </div>
-                        {detailFileGuidance.size >
-                          detailFiles.filter(
-                            (file) => !!detailFileGuidance.get(file.fileName)?.labels.length
-                          ).length && (
+                        {(engineVersions.length > shownVersions(engineVersions, false).length ||
+                          detailFileGuidance.size >
+                            detailFiles.filter(
+                              (file) => !!detailFileGuidance.get(file.fileName)?.labels.length
+                            ).length) && (
                           <Button
                             size="xs"
                             variant="ghost"
                             onClick={() => setAllFiles((shown) => !shown)}
                             className="mt-2 text-xs text-neutral-500"
                           >
-                            {allFiles ? 'Fewer sizes' : `All files (${detailFileGuidance.size})`}
+                            {allFiles ? 'Fewer sizes' : `All files (${detailFileGuidance.size + engineVersions.length})`}
                           </Button>
                         )}
                       </section>
