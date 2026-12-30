@@ -43,12 +43,16 @@ export async function recommendChatModel(
   )
   const picked = pool.find((m) => m.id === pickForMode(picks, mode))
   if (picked) return { id: picked.id, name: picked.name }
-  // A machine too small for any pick still gets the smallest chat model that fits.
+  // A machine too small for any pick still gets the smallest chat model that fits. People expect to add
+  // a photo, so this one reads them too, like every pick.
   const { chooseChatModel, recommendedParamCeiling } = await import('./model-sizing')
   const maxParams = Math.min(recommendForRam(gb).maxParams, recommendedParamCeiling(gb, mode))
-  const pick = chooseChatModel(pool as never, gb, maxParams, recommendBudgetFraction(mode)) as {
-    id: string
-    name: string
-  } | null
+  const seesPhotos = pool.filter((m) => m.kind === 'vision')
+  const pick = chooseChatModel(
+    seesPhotos as never,
+    gb,
+    maxParams,
+    recommendBudgetFraction(mode)
+  ) as { id: string; name: string } | null
   return pick ? { id: pick.id, name: pick.name } : null
 }

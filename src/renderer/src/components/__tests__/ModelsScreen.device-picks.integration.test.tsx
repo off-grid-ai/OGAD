@@ -7,10 +7,16 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
 
-const model = (id: string, name: string, params: number, gb: number): Record<string, unknown> => ({
+const model = (
+  id: string,
+  name: string,
+  params: number,
+  gb: number,
+  kind = 'vision'
+): Record<string, unknown> => ({
   id,
   name,
-  kind: 'text',
+  kind,
   org: 'Acme',
   params,
   description: `${name} for everyday chat`,
@@ -37,7 +43,9 @@ const MODELS = [
   model('acme/two', 'Two 2B', 2, 1.9),
   model('acme/four', 'Four 4B', 4, 3.8),
   model('acme/nine', 'Nine 9B', 9, 5.9),
-  model('acme/big', 'Big 27B', 27, 18)
+  model('acme/big', 'Big 27B', 27, 18),
+  // Between Four and Nine, so only its missing eyes keep it out of the picks.
+  model('acme/blind', 'Blind 8B', 8, 5.8, 'text')
 ]
 
 let ramGb = 16
@@ -78,6 +86,9 @@ describe('<ModelsScreen/> picks for this device', () => {
     const available = screen.getByRole('list', { name: 'Models available to download' })
     expect(within(available).queryByText('Nine 9B')).toBeNull()
     expect(within(available).getByText('Tiny 0.8B')).toBeTruthy()
+    // A chat model that can't see photos is there to get, and never recommended.
+    expect(pickNames().join(' ')).not.toContain('Blind 8B')
+    expect(within(available).getByText('Blind 8B')).toBeTruthy()
   })
 
   it('steps aside once a filter says what the person wants', async () => {

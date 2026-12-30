@@ -16,7 +16,7 @@ const model = (
 ): Record<string, unknown> => ({
   id,
   name,
-  kind: 'text',
+  kind: 'vision',
   org: id.split('/')[0],
   params,
   tags,
