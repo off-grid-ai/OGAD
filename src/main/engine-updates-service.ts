@@ -27,11 +27,17 @@ export const engineUpdater = createEngineUpdater({
       ? hasWindowsNvidiaDriver()
       : process.platform === 'linux' && hasLinuxNvidiaDriver(),
   packBin: () => process.env.OFFGRID_PERFORMANCE_PACK_BIN ?? null,
-  // The app's own llama folder carries the Visual C++ runtime (scripts/fetch-win-binaries.ps1).
-  vcRuntimeDir: () =>
-    binRoots()
-      .map((root) => path.join(root, 'llama'))
-      .find((dir) => fs.existsSync(path.join(dir, 'VCRUNTIME140.dll'))) ?? null,
+  // The Visual C++ runtime comes with OGAI-E's search engine, and with the app's own llama while it has one
+  // (scripts/fetch-win-binaries.ps1).
+  vcRuntimeDir: () => {
+    const ogaiE = ogaiEngineDir()
+    return (
+      [
+        ...(ogaiE ? [path.join(ogaiE, 'bin', 'ort-server')] : []),
+        ...binRoots().map((root) => path.join(root, 'llama'))
+      ].find((dir) => fs.existsSync(path.join(dir, 'VCRUNTIME140.dll'))) ?? null
+    )
+  },
   onPerformancePack: offerPerformancePack,
   prove: async (engineDir) =>
     (await import('./prove-engine')).proveEngine(engineDir, ogaiEngineDir())
