@@ -13,6 +13,7 @@ import {
   verifyBundlePair,
   verifyZipArtifact
 } from '../../../scripts/lib/macos-artifact-integrity.mjs'
+import { macChatEngine } from '../../../scripts/lib/macos-app-trust.mjs'
 import verifyElectronBuilderArtifact from '../../../scripts/verify-electron-builder-artifact.mjs'
 
 // The pre-push hook runs tests in Electron's Node, whose fs reads any app.asar path as an archive.
@@ -34,8 +35,8 @@ function tempBundle(prefix: string): string {
   return path.join(root, 'Off Grid AI Desktop.app')
 }
 
-function writeBundleFixture(bundle: string): void {
-  for (const relative of REQUIRED_MAC_BUNDLE_FILES) {
+function writeBundleFixture(bundle: string, chatEngine = macChatEngine(bundle)): void {
+  for (const relative of [...REQUIRED_MAC_BUNDLE_FILES, chatEngine]) {
     const file = path.join(bundle, relative)
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.writeFileSync(file, `fixture:${relative}`)
@@ -93,6 +94,21 @@ describe('macOS artifact integrity', () => {
     expect(() => verifyBundlePair(packagedBundle, candidateBundle)).toThrow(
       `candidate bundle is missing required file: ${FRAMEWORK_EXECUTABLE}`
     )
+  })
+
+  it.each([
+    ['Apple silicon', 'llama'],
+    ['Intel', 'llama-cpu']
+  ])('blocks a %s app without a chat engine that can run', (_mac, folder) => {
+    const chatEngine = `Contents/Resources/ogai-e/bin/${folder}/llama-server`
+    const bundle = tempBundle('offgrid-chat-engine-')
+    writeBundleFixture(bundle, chatEngine)
+    expect(() => verifyBundlePair(bundle, bundle)).not.toThrow()
+
+    fs.chmodSync(path.join(bundle, chatEngine), 0o644)
+    expect(() => verifyBundlePair(bundle, bundle)).toThrow(`not executable: ${chatEngine}`)
+    fs.rmSync(path.join(bundle, chatEngine))
+    expect(() => verifyBundlePair(bundle, bundle)).toThrow(`missing required file: ${chatEngine}`)
   })
 
   it('blocks same-size required-file corruption that a manifest-only check would miss', () => {

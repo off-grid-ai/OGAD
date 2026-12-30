@@ -1,6 +1,6 @@
 /**
  * Real llama.cpp: a question that needs a tool runs it and answers, and a question about an attached
- * image is answered from the picture. No fakes: the bundled llama-server (resources/bin/llama) and a
+ * image is answered from the picture. No fakes: the bundled llama-server (build/ogai-e/bin/llama) and a
  * real vision model with its projector.
  *
  * Local only. It skips unless the model files are installed in the app's models folder; the profile
@@ -29,7 +29,7 @@ const MODEL = VISION_MODELS.find(
   ({ primary, mmproj }) =>
     fs.existsSync(path.join(REAL_MODELS, primary)) && fs.existsSync(path.join(REAL_MODELS, mmproj))
 )
-const ENGINE = path.resolve('resources/bin/llama/llama-server')
+const ENGINE = path.resolve('build/ogai-e/bin/llama/llama-server')
 
 let app: ElectronApplication | null = null
 let page: Page

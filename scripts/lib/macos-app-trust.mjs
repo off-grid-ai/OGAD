@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- Executed directly by Node during packaging; declarations live beside this file. */
 import { execFile } from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import electronFuses from '@electron/fuses'
@@ -22,11 +23,21 @@ const LOCAL_ARTIFACT_ENV = 'OFFGRID_ALLOW_LOCAL_ARTIFACT'
 export const OFFGRID_APPLE_TEAM_ID = '84V6KCAC49'
 export const CRITICAL_SIGNED_CODE = Object.freeze([
   'Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework',
-  'Contents/Resources/bin/llama/llama-server',
+  'Contents/Resources/ogai-e/lemond',
   'Contents/Resources/bin/meeting-recorder',
   'Contents/Resources/bin/computer-use-capture',
   'Contents/Resources/bin/dictation-hotkey'
 ])
+
+/** Where a Mac app keeps one of OGAI-E's engines. An Intel Mac's run on the processor, and are named for it. */
+export function macEngineFolder(bundle, name) {
+  const at = (folder) => `Contents/Resources/ogai-e/bin/${folder}`
+  const folders = [at(name), at(`${name}-cpu`)]
+  return folders.find((folder) => fs.existsSync(path.join(bundle, folder))) ?? folders[0]
+}
+
+/** llama.cpp in this app, the engine every chat needs. */
+export const macChatEngine = (bundle) => `${macEngineFolder(bundle, 'llama')}/llama-server`
 
 const systemBoundary = Object.freeze({
   execFile: runTrustCommand,
@@ -166,7 +177,9 @@ export async function verifyReleaseAppTrust(bundle, expectedTeamId, boundary = s
   await verifyStrictAppTrust(bundle, boundary)
   const signedCode = [
     bundle,
-    ...CRITICAL_SIGNED_CODE.map((relative) => path.join(bundle, relative))
+    ...[...CRITICAL_SIGNED_CODE, macChatEngine(bundle)].map((relative) =>
+      path.join(bundle, relative)
+    )
   ]
   let appDetails
   for (const code of signedCode) {

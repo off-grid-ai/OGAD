@@ -8,7 +8,7 @@ const REPO_ROOT = path.resolve(import.meta.dirname, '../../..')
 const PROBE = path.join(REPO_ROOT, 'scripts', 'probe-packaged-helpers.mjs')
 const CAN_COMPILE_NATIVE = process.platform === 'darwin' && fs.existsSync('/usr/bin/clang')
 const HELPER_PATHS = [
-  'bin/llama/llama-server',
+  'ogai-e/bin/llama/llama-server',
   'bin/ffmpeg',
   'ogai-e/bin/whisper/whisper-cli',
   'bin/computer-use-capture',

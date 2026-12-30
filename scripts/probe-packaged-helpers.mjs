@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { macEngineFolder } from './lib/macos-app-trust.mjs'
 
 const appArgument = process.argv[2]
 const app = appArgument ? path.resolve(appArgument) : undefined
@@ -17,13 +18,11 @@ if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
 }
 
 const resources = path.join(app, 'Contents', 'Resources')
-// An Intel Mac's engines run on the processor, and are named for it.
-const engine = (name) =>
-  `ogai-e/bin/${fs.existsSync(path.join(resources, 'ogai-e', 'bin', `${name}-cpu`)) ? `${name}-cpu` : name}`
+const engine = (name) => path.relative('Contents/Resources', macEngineFolder(app, name))
 const probes = [
   {
     name: 'llama-server',
-    relative: 'bin/llama/llama-server',
+    relative: `${engine('llama')}/llama-server`,
     args: ['--help'],
     // llama.cpp b9838+ dropped the "usage: llama-server [options]" banner; --help now leads
     // with "----- common params -----" and a flag list (e.g. the LLAMA_ARG_THREADS env note).

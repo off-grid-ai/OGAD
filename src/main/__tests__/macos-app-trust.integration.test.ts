@@ -8,6 +8,7 @@ import {
   assertGatekeeperAssessment,
   assertReleaseSignature,
   CRITICAL_SIGNED_CODE,
+  macChatEngine,
   OFFGRID_APPLE_TEAM_ID,
   parseCodeSignatureDetails,
   releaseTeamIdForEnvironment,
@@ -137,6 +138,7 @@ describe('macOS application trust', () => {
   it('runs strict signature, fuse, Developer ID, staple, distribution and Gatekeeper checks in one seam', async () => {
     const { boundary, commands } = trustedBoundary()
     const bundle = '/tmp/Off Grid AI Desktop.app'
+    const signedCode = [...CRITICAL_SIGNED_CODE, macChatEngine(bundle)]
 
     await expect(verifyReleaseAppTrust(bundle, TEAM_ID, boundary)).resolves.toMatchObject({
       teamIdentifier: TEAM_ID
@@ -145,15 +147,13 @@ describe('macOS application trust', () => {
       executable: '/usr/bin/codesign',
       args: ['--verify', '--deep', '--strict', bundle]
     })
-    expect(commands.slice(1, 2 + CRITICAL_SIGNED_CODE.length)).toEqual(
-      [bundle, ...CRITICAL_SIGNED_CODE.map((relative) => path.join(bundle, relative))].map(
-        (code) => ({
-          executable: '/usr/bin/codesign',
-          args: ['--display', '--verbose=4', code]
-        })
-      )
+    expect(commands.slice(1, 2 + signedCode.length)).toEqual(
+      [bundle, ...signedCode.map((relative) => path.join(bundle, relative))].map((code) => ({
+        executable: '/usr/bin/codesign',
+        args: ['--display', '--verbose=4', code]
+      }))
     )
-    expect(commands.slice(2 + CRITICAL_SIGNED_CODE.length)).toEqual([
+    expect(commands.slice(2 + signedCode.length)).toEqual([
       {
         executable: '/usr/bin/xcrun',
         args: ['stapler', 'validate', bundle]

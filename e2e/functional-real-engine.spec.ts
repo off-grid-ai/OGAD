@@ -34,7 +34,7 @@ const BORROWED_MODEL_PATHS = [
 
 const HAVE_ENGINES =
   BORROWED_MODEL_PATHS.every((modelPath) => fs.existsSync(path.join(REAL_MODELS, modelPath))) &&
-  fs.existsSync(path.resolve('resources/bin/llama/llama-server')) &&
+  fs.existsSync(path.resolve('build/ogai-e/bin/llama/llama-server')) &&
   fs.existsSync(path.resolve('resources/bin/whisper/whisper-cli')) &&
   fs.existsSync(path.resolve('build/ogai-e/bin/sd/sd-cli'))
 

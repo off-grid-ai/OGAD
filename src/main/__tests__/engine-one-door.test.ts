@@ -135,7 +135,7 @@ const PROGRAMS = [
   'meeting-recorder',
   'text-extractor'
 ]
-const LEFT_CARRIES = ['llama']
+
 /** Our own programs, built from these folders. */
 const NATIVE = [
   'keychain-bootstrap',
@@ -148,7 +148,7 @@ const NATIVE = [
 
 it('carries no engine and no engine source', () => {
   const carried = tracked('resources/bin').map((file) => file.split('/')[2]!)
-  expect([...new Set(carried)].sort()).toEqual([...PROGRAMS, ...LEFT_CARRIES].sort())
+  expect([...new Set(carried)].sort()).toEqual(PROGRAMS)
   const native = ['native', 'pro/native'].flatMap((dir) => {
     const at = path.join(APP, dir)
     return fs.existsSync(at) ? fs.readdirSync(at) : []

@@ -170,7 +170,7 @@ jobs:
             # binaries below. Fetching everything (~200 MB) blew the org's monthly LFS
             # bandwidth budget and failed the release checkout ("exceeded its LFS budget").
       - name: Pull shipped LFS binaries
-        run: git lfs pull --exclude="resources/bin/llama,resources/bin/kev-runtime"
+        run: git lfs pull --exclude="resources/bin/kev-runtime"
       # Private pro source into pro/ → __OFFGRID_PRO__ true, at the commit Core pins.
       - name: Resolve pinned Pro source
         id: pro_source
@@ -193,22 +193,6 @@ jobs:
           save-caches: 'false'
       - name: Drop nested .git from pro/
         run: rm -rf pro/.git # don't nest a repo inside the build tree
-      # The archive is built by build-native-engines.yml; its name and hash live in resources/engine-pins.json.
-      - name: Stage pinned macOS native engines
-        run: |
-          release=$(node -p "require('./resources/engine-pins.json').archives.release")
-          name=$(node -p "require('./resources/engine-pins.json').archives['mac-native'].name")
-          sha=$(node -p "require('./resources/engine-pins.json').archives['mac-native'].sha256")
-          curl -fL --retry 3 -o "$RUNNER_TEMP/mac-native.tar.gz" \
-            "https://github.com/off-grid-ai/OGAD/releases/download/$release/$name"
-          echo "$sha  $RUNNER_TEMP/mac-native.tar.gz" | shasum -a 256 -c -
-          tar -xzf "$RUNNER_TEMP/mac-native.tar.gz" -C resources/bin --exclude 'whisper*' --exclude 'sd*'
-      - name: Verify cached macOS engines
-        run: |
-          for variant in llama; do
-            test -x "resources/bin/$variant/llama-server"
-            DYLD_LIBRARY_PATH="resources/bin/$variant" "resources/bin/$variant/llama-server" --help >/dev/null
-          done
       # Compile the native meeting recorder (ScreenCaptureKit + AVFoundation) and stage
       # it into resources/bin so extraResources bundles it at Contents/Resources/bin —
       # the first path recorderBin() resolves in the packaged app (pro meeting-native.ts).

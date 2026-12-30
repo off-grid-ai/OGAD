@@ -447,7 +447,7 @@ async function judge(rows: Row[]): Promise<string> {
   let server: ReturnType<typeof spawn> | null = null
   let name = `${judgeUrl} (qwen38)`
   if (!(await reachable(url)) && judgeGguf) {
-    const bin = path.join(DESKTOP, 'resources', 'bin', 'llama', 'llama-server')
+    const bin = path.join(DESKTOP, 'build', 'ogai-e', 'bin', 'llama', 'llama-server')
     server = spawn(
       bin,
       ['-m', judgeGguf, '--port', '8096', '-c', '16384', '--jinja', '-ngl', '99'],

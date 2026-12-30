@@ -99,7 +99,12 @@ test('the bundled engine and helper binaries shipped inside the app', async () =
   // The @rpath/dylib-staging failures that shipped broken releases were invisible until a
   // user launched the app. Assert the binaries exist inside the signed bundle.
   const resources = path.join(APP_BUNDLE, 'Contents', 'Resources')
-  for (const relative of ['bin/llama/llama-server', 'bin/whisper/whisper-cli']) {
+  // An Intel Mac's engines run on the processor, and are named for it.
+  const built = (name: string): string =>
+    [`${name}-cpu`, name].find((dir) => fs.existsSync(path.join(resources, 'ogai-e/bin', dir))) ??
+    name
+  const chat = `ogai-e/bin/${built('llama')}/llama-server`
+  for (const relative of ['ogai-e/lemond', chat, `ogai-e/bin/${built('whisper')}/whisper-cli`]) {
     expect(
       fs.existsSync(path.join(resources, relative)),
       `${relative} missing from the bundle`
@@ -107,7 +112,7 @@ test('the bundled engine and helper binaries shipped inside the app', async () =
   }
   // Every @rpath library the engine loads must be a REAL file beside it (not a dangling
   // symlink) — this is the exact 0.0.28 regression.
-  const engine = path.join(resources, 'bin/llama/llama-server')
+  const engine = path.join(resources, chat)
   const otool = execFileSync('/usr/bin/otool', ['-L', engine], { encoding: 'utf8' })
   const rpathLibs = [...otool.matchAll(/@rpath\/([^\s]+\.dylib)/g)].map((m) => m[1])
   expect(rpathLibs.length).toBeGreaterThan(0)

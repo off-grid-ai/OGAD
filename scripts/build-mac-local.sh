@@ -30,7 +30,7 @@ export OFFGRID_LOCAL_PUBLISH_POLICY=never # kept in sync with both electron-buil
 
 # Guard against the bug that broke the last release: the runtime binaries in
 # resources/bin/ are stored in Git LFS. If they're still 131-byte pointer stubs,
-# the packaged app ships a broken llama-server/whisper/ffmpeg and "doesn't work".
+# the packaged app ships a broken ffmpeg and "doesn't work".
 check_lfs() {
   echo "==> Checking LFS binaries are hydrated (not pointer stubs)…"
   local stubs
@@ -48,11 +48,6 @@ check_lfs() {
 
 stage_native_helpers() {
   echo "==> Building native helpers through the production staging path…"
-  command -v cmake >/dev/null || {
-    echo "!! cmake is required to rebuild llama-server. Install it before continuing."
-    exit 1
-  }
-  bash scripts/build-llama.sh
   bash scripts/build-meeting-recorder.sh
   MACOS_DEPLOYMENT_TARGET=13.0 bash scripts/build-computer-use-capture.sh resources/bin
   bash scripts/build-dictation-hotkey.sh
