@@ -228,7 +228,7 @@
    "name": "4. Delete the old engine code",
    "state": "not started",
    "status": "todo",
-   "line": "A test already fails while the computer app starts any engine itself. It has to turn green."
+   "line": "A test passes today only because it lists what is still to move. It is done when both of its lists are empty."
   },
   {
    "name": "5. Updates",
