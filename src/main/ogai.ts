@@ -8,6 +8,7 @@ import { kevRunsHere, kevToFetch, serve, type KevSource, type RunningServer } fr
 import { writeDiagnosticLog } from './diagnostics-log'
 import { shareMlx } from './llm/share-mlx'
 import { engineAnswered, enginesRoot, leaveFailedEngine } from './engine-record'
+import { keptKevRuntimes } from './performance-pack'
 import { binRoots, dataDir, modelsDir, ogaiEngineDir, SHIPPED_ENGINE_PINS } from './runtime-env'
 import { ffmpegBin } from './transcription/bin-resolution'
 
@@ -47,6 +48,7 @@ function kevSource(): KevSource {
   const python = process.platform === 'win32' ? ['python.exe'] : ['bin', 'python3']
   const places = [
     ...binRoots().map((root) => path.join(root, 'kev-runtime', 'python', ...python)),
+    ...keptKevRuntimes().map((folder) => path.join(folder, 'python', ...python)),
     path.join(path.dirname(modelsDir()), 'decision-models/kev-source/.venv/bin/python')
   ]
   return { python: places.find((at) => existsSync(at)), runtimes: process.env.OFFGRID_KEV_RUNTIMES }

@@ -170,6 +170,32 @@ export function installedPerformancePackBin(): string | null {
   return activeBin(manifestAsset())
 }
 
+const KEV = 'kev-runtime'
+
+/** Folders that may hold the Python that Kev models run on, besides the active pack: what an older pack left here when
+ *  a newer one came without it, and a pack that is still waiting to be removed. */
+export function keptKevRuntimes(): string[] {
+  if (!packPlatform()) return []
+  return packParents().flatMap((parent) => {
+    const packs = fs.existsSync(parent)
+      ? fs
+          .readdirSync(parent)
+          .filter((name) => fs.existsSync(path.join(parent, name, 'verified.sha256')))
+          .map((name) => path.join(parent, name, 'bin', KEV))
+      : []
+    return [path.join(parent, KEV), ...packs]
+  })
+}
+
+/** Kev's Python is 7 GB, and a newer pack may come without it: it moves out of a pack before that is removed. */
+function keepKevRuntime(parent: string, pack: string, activeBin: string | null): void {
+  const from = path.join(pack, 'bin', KEV)
+  if (!fs.existsSync(path.join(pack, 'verified.sha256')) || !fs.existsSync(from)) return
+  if (activeBin && fs.existsSync(path.join(activeBin, KEV))) return
+  if (packParents().some((place) => fs.existsSync(path.join(place, KEV)))) return
+  fs.renameSync(from, path.join(parent, KEV))
+}
+
 /** Delete packs other than the active one and the current one's unfinished download. Runs before any
  *  engine starts, so no file in them is in use. */
 function pruneOldPacks(asset: PerformancePackAsset | null, bin: string | null): void {
@@ -189,6 +215,8 @@ function pruneOldPacks(asset: PerformancePackAsset | null, bin: string | null): 
         continue
       try {
         const target = path.join(parent, entry)
+        // When it can't be moved, the pack stays for another try.
+        keepKevRuntime(parent, target, bin)
         // The marker goes first, so a folder a locked file keeps half-deleted is never used again.
         // An unfinished download (`.tar.gz.part`) is a file and has no marker.
         if (fs.lstatSync(target).isDirectory())
