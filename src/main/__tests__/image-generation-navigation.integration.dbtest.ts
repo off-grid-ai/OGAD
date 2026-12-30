@@ -2,13 +2,13 @@
  * User journey: start an image, navigate away (detach the first renderer observer),
  * return (attach a second observer), and receive the same main-owned job/result.
  * Production image job service, imagegen, modality queue, settings, and filesystem
- * stay real. Only the bundled native sd-cli executable is controlled.
+ * stay real. Only the native sd-server program is controlled.
  */
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { PICTURE_PNG_BASE64 as PNG_BASE64 } from './harness/fake-picture'
+import { installFakePainter, PICTURE_PNG_BASE64 as PNG_BASE64 } from './harness/fake-picture'
 
 const fixture = (() => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-image-navigation-'))
@@ -47,18 +47,7 @@ beforeAll(async () => {
   fs.mkdirSync(models, { recursive: true })
   fs.writeFileSync(path.join(models, IMAGE_MODEL), 'image checkpoint')
 
-  const executable = path.join(fixture.binDir, 'sd', 'sd-cli')
-  fs.mkdirSync(path.dirname(executable), { recursive: true })
-  fs.writeFileSync(
-    executable,
-    `#!/usr/bin/env node
-const fs = require('node:fs')
-const args = process.argv.slice(2)
-const output = args[args.indexOf('-o') + 1]
-setTimeout(() => fs.writeFileSync(output, Buffer.from('${PNG_BASE64}', 'base64')), 350)
-`
-  )
-  fs.chmodSync(executable, 0o755)
+  installFakePainter(fixture.binDir, { draws: '() => ({ after: 350 })' })
 
   const database = await import('../database')
   database.saveSetting('enhanceImagePrompts', false)
@@ -70,10 +59,12 @@ setTimeout(() => fs.writeFileSync(output, Buffer.from('${PNG_BASE64}', 'base64')
 })
 
 afterAll(async () => {
+  await (await import('../ogai')).stopOgai()
   const { getDB } = await import('../database')
   if (getDB().open) getDB().close()
   delete process.env.OFFGRID_DATA_DIR
   delete process.env.OFFGRID_BIN_DIR
+  delete process.env.OFFGRID_RESOURCE_DIR
   fs.rmSync(fixture.root, { recursive: true, force: true })
 })
 

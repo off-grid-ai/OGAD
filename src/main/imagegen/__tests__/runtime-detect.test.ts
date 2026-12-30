@@ -1,11 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import {
-  hasMlmodelc,
-  isQwenImage21Model,
-  isZImageModel,
-  isQuantizedModel,
-  isMfluxModelId
-} from '../runtime-detect'
+import { isQuantizedModel, isQwenImage21Model, isZImageModel } from '@offgrid/models'
+import { hasMlmodelc, isMfluxModelId } from '../runtime-detect'
 
 describe('hasMlmodelc', () => {
   it('true when a directory listing contains a .mlmodelc resource', () => {
@@ -24,7 +19,9 @@ describe('hasMlmodelc', () => {
     expect(hasMlmodelc(['notes.mlmodelc.txt'])).toBe(false)
   })
   it('false for an ANEMLL chat model, whose meta.yaml sits beside its Core ML parts', () => {
-    expect(hasMlmodelc(['meta.yaml', 'qwen_embeddings.mlmodelc', 'qwen_lm_head_lut6.mlmodelc'])).toBe(false)
+    expect(
+      hasMlmodelc(['meta.yaml', 'qwen_embeddings.mlmodelc', 'qwen_lm_head_lut6.mlmodelc'])
+    ).toBe(false)
   })
 })
 

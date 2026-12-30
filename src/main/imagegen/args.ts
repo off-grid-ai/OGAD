@@ -1,20 +1,4 @@
-// Pure argv construction for each image-gen runtime. The sd.cpp builders (Z-Image, Qwen-Image,
-// standard checkpoints) live in @offgrid/models so Desktop and Mobile use one set of rules; the
-// Core ML helper below is Desktop-only. No fs / spawn / electron: the I/O shell (imagegen.ts)
-// resolves paths and passes them in.
-
-export {
-  DEFAULT_IMAGE_NEGATIVE as DEFAULT_NEGATIVE,
-  buildQwenImage21Args,
-  buildFluxKleinArgs,
-  buildStandardArgs,
-  buildZImageArgs,
-  qwenImageArgsForBackend,
-  type FluxKleinArgsInput,
-  type QwenImage21ArgsInput,
-  type StandardArgsInput,
-  type ZImageArgsInput
-} from '@offgrid/models'
+// The command line of our Core ML picture helper. No fs or spawn: imagegen/coreml.ts runs it.
 
 export interface CoreMLArgsInput {
   model: string

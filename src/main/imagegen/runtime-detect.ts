@@ -14,5 +14,3 @@ export { isMfluxModelId } from '../mflux'
 export function hasMlmodelc(entries: string[]): boolean {
   return !entries.includes('meta.yaml') && entries.some((f) => /\.mlmodelc$/i.test(f))
 }
-
-export { isQuantizedModel, isQwenImage21Model, isZImageModel } from '@offgrid/models'

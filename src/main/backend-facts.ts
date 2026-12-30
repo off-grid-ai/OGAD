@@ -71,13 +71,12 @@ function scanEngineCandidates(modality: BackendModality, binaryName?: string): E
     ? [binaryName]
     : llama
       ? ['llama-server']
-      : modality === 'image'
-        ? ['sd-server', 'sd-cli']
-        : modality === 'video'
-          ? ['sd-cli']
-          : ['whisper-server']
-  // Chat and Whisper run on OGAI-E's own engines, the ones that come with the app; the rest still look where theirs are.
-  const ogaiE = modality === 'llm' || modality === 'stt' ? ogaiEngineDir() : null
+      : modality === 'image' || modality === 'video'
+        ? ['sd-server']
+        : ['whisper-server']
+  // Chat, Whisper and pictures run on OGAI-E's own engines, the ones that come with the app; the rest still look where
+  // theirs are.
+  const ogaiE = ['llm', 'stt', 'image', 'video'].includes(modality) ? ogaiEngineDir() : null
   const roots = [...(ogaiE ? [path.join(ogaiE, 'bin')] : []), ...binRoots()]
   const candidates: EngineCandidate[] = []
   const driver = nvidiaDriverVersion()

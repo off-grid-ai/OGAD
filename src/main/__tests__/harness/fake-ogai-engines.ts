@@ -13,7 +13,7 @@ const { spawn } = require('node:child_process')
 const args = process.argv.slice(2)
 const port = Number(args[args.indexOf('--port') + 1])
 const config = JSON.parse(fs.readFileSync(path.join(args.at(-1), 'config.json'), 'utf8'))
-const { llamacpp, onnxruntime, whispercpp } = config
+const { llamacpp, onnxruntime, whispercpp, sdcpp } = config
 const chips = ['cuda', 'metal', 'vulkan', 'cpu'].filter((chip) => llamacpp[chip + '_bin'])
 const models = new Map()
 const loaded = new Map()
@@ -71,13 +71,36 @@ const startWhisper = async (id) => {
   }
   loaded.set(id, { model_name: id, recipe, backend_url: url, recipe_options: { whispercpp_backend: chip }, child })
 }
+// Pictures: a program for each chip, started on the chip the load names.
+const painters = ['cuda', 'metal', 'vulkan', 'cpu'].filter((chip) => fs.existsSync(sdcpp?.[chip + '_bin'] ?? ''))
+const startPainter = async (id, { 'sd-cpp_backend': chip = painters[0], sdcpp_args = '' }) => {
+  const at = await freePort()
+  const { recipe, checkpoints } = models.get(id)
+  const parts = checkpoints.vae
+    ? ['--diffusion-model', checkpoints.main, ...(checkpoints.text_encoder ? ['--llm', checkpoints.text_encoder] : []), '--vae', checkpoints.vae]
+    : ['-m', checkpoints.main]
+  const own = [...sdcpp_args.matchAll(/"([^"]*)"|(\\S+)/g)].map(([, quoted, plain]) => quoted ?? plain)
+  const child = spawn(sdcpp[chip + '_bin'], ['--listen-port', String(at), ...parts, ...own], { stdio: ['ignore', 'inherit', 'inherit'] })
+  const url = 'http://127.0.0.1:' + at
+  while (!(await fetch(url + '/sdcpp/v1/capabilities').then((reply) => reply.ok, () => false))) {
+    if (child.exitCode !== null || child.signalCode !== null) return [500, { error: { message: 'sd-server failed to start', type: 'model_load_error' } }]
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  loaded.set(id, { model_name: id, recipe, backend_url: url + '/v1', recipe_options: { 'sd-cpp_backend': chip, sdcpp_args }, child })
+  child.once('exit', (code, signal) => {
+    if (loaded.get(id)?.child !== child) return
+    loaded.delete(id)
+    console.log('sd-server had exited with code ' + (signal === 'SIGKILL' ? 137 : code))
+  })
+  return { status: 'success' }
+}
 const routes = {
   'GET /internal/config': () => config,
   'POST /api/v1/embeddings': search('/embeddings'),
   'POST /api/v1/rerank': search('/rerank'),
   'GET /api/v1/health': () => ({ status: 'ok', all_models_loaded: [...loaded.values()].map(({ child, ...row }) => ({ ...row, pid: child.pid })) }),
   'GET /api/v1/models': () => ({ data: [...models.values()] }),
-  'GET /api/v1/system-info': () => ({ recipes: { llamacpp: { default_backend: chips[0], backends: Object.fromEntries(chips.map((chip) => [chip, { state: 'installed', devices: [chip] }])) }, ...(listeners.length ? { whispercpp: { default_backend: listeners[0], backends: Object.fromEntries(listeners.map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } : {}), ...(onnxruntime ? { onnxruntime: { default_backend: 'cpu', backends: { cpu: { state: 'installed', devices: ['cpu'] } } } } : {}) } }),
+  'GET /api/v1/system-info': () => ({ recipes: { llamacpp: { default_backend: chips[0], backends: Object.fromEntries(chips.map((chip) => [chip, { state: 'installed', devices: [chip] }])) }, ...(listeners.length ? { whispercpp: { default_backend: listeners[0], backends: Object.fromEntries(listeners.map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } : {}), ...(painters.length ? { 'sd-cpp': { default_backend: painters[0], backends: Object.fromEntries(painters.map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } : {}), ...(onnxruntime ? { onnxruntime: { default_backend: 'cpu', backends: { cpu: { state: 'installed', devices: ['cpu'] } } } } : {}) } }),
   'POST /api/v1/pull': ({ model_name, checkpoint, checkpoints = { main: checkpoint }, recipe, labels = [] }) => {
     const id = bare(model_name)
     const known = models.get(id)
@@ -99,6 +122,7 @@ const routes = {
     // Settings that are saved stay on the model's row, which is how OGAI-E knows someone chose them.
     if (options.save_options) models.get(id).recipe_options = { ...options, ctx_size, llamacpp_args }
     await free(id)
+    if (recipe === 'sd-cpp') return startPainter(id, options)
     if (recipe === 'whispercpp') return startWhisper(id).then(() => ({ status: 'success' }))
     const at = await freePort()
     const flags = [

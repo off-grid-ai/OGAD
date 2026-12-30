@@ -21,8 +21,8 @@ interface Started {
   nvidia: string
 }
 
-/** An NVIDIA engine from the performance pack the person downloaded: chat's or Whisper's. */
-function nvidiaEngine(name: 'llama' | 'whisper'): string | undefined {
+/** An NVIDIA engine from the performance pack the person downloaded: chat's, Whisper's, or the picture one. */
+function nvidiaEngine(name: 'llama' | 'whisper' | 'sd'): string | undefined {
   const pack = process.env.OFFGRID_PERFORMANCE_PACK_BIN
   if (!pack) return undefined
   const program = path.join(
@@ -35,7 +35,7 @@ function nvidiaEngine(name: 'llama' | 'whisper'): string | undefined {
 
 function nvidiaPrograms(): Record<string, Record<string, string>> {
   const programs: Record<string, Record<string, string>> = {}
-  for (const name of ['llama', 'whisper'] as const) {
+  for (const name of ['llama', 'whisper', 'sd'] as const) {
     const cuda = nvidiaEngine(name)
     if (cuda) programs[name] = { cuda }
   }
@@ -129,7 +129,8 @@ export async function leaveNewEngines(why: string): Promise<boolean> {
 }
 
 /** Starts it again if the engines on this computer changed since: a performance pack that arrived or went. Asked before
- *  a chat model loads. While anything runs, a picture or a transcription, the engines stay as they are: the load goes
+ *  a chat model loads or a picture is made. While anything runs, a picture or a transcription, the engines stay as they
+ *  are: the load goes
  *  ahead on them, and a later one gets the new ones. */
 export async function useCurrentEngines(): Promise<void> {
   if (!up || up.server.gateway.busy) return

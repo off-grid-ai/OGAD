@@ -1,6 +1,6 @@
 /**
  * Team gateway mode across runtimes, over real HTTP. The fakes sit only at the native process
- * boundary: Whisper, ffmpeg and sd-cli are small scripts that log when each run starts
+ * boundary: Whisper, ffmpeg and sd-server are small scripts that log when each run starts
  * and ends, and llama-server is a loopback server on its production port. Everything between (the
  * gateway, transcription and image orchestration, the modality queue, the limiters) is real.
  *
@@ -15,9 +15,8 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
-import { createHash } from 'node:crypto'
 import { LLAMA_SERVER_PORT } from '../../shared/ports'
-import { PICTURE_PNG_BASE64 as PNG_BASE64 } from './harness/fake-picture'
+import { installFakePainter, paintedJobs, painterLog } from './harness/fake-picture'
 import {
   installFakeWhisper,
   spokenWav,
@@ -28,6 +27,8 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-gateway-team-runtime
 const dataDir = path.join(root, 'data')
 const binDir = path.join(root, 'bin')
 const runLog = path.join(root, 'runs.log')
+/** How long the next picture takes. */
+const runMs = path.join(root, 'run-ms')
 
 vi.mock('electron', () => ({
   app: {
@@ -45,50 +46,15 @@ vi.mock('electron', () => ({
 
 const IMAGE_MODEL = 'team-image-fixture.safetensors'
 
-/** A native-process fake: logs start and end with the run's kind, takes `ms`, then does `finish`. */
-function installProcess(relative: string, kind: string, ms: number, finish: string): void {
-  const file = path.join(binDir, relative)
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(
-    file,
-    `#!/usr/bin/env node
-const fs = require('node:fs')
-const args = process.argv.slice(2)
-const value = (flag) => args[args.indexOf(flag) + 1]
-const id = Math.random().toString(36).slice(2)
-fs.appendFileSync(${JSON.stringify(runLog)}, '${kind} start ' + id + ' ' + Date.now() + '\\n')
-// The picture an image run was handed, by content (image-to-image).
-if (args.includes('-i'))
-  fs.appendFileSync(${JSON.stringify(runLog)}, 'init ' + require('node:crypto').createHash('sha256').update(fs.readFileSync(value('-i'))).digest('hex') + '\\n')
-setTimeout(() => {
-  fs.appendFileSync(${JSON.stringify(runLog)}, '${kind} end ' + id + ' ' + Date.now() + '\\n')
-  ${finish}
-}, Number(process.env.OFFGRID_FAKE_RUN_MS || ${ms}))
-`
-  )
-  fs.chmodSync(file, 0o755)
-}
-
-/** The most runs of `kind` that were in progress at the same moment. */
-function peak(kind: string): number {
-  if (!fs.existsSync(runLog)) return 0
+/** The most pictures that were being made at the same moment. */
+function peak(): number {
   let running = 0
   let most = 0
-  for (const line of fs.readFileSync(runLog, 'utf8').trim().split('\n')) {
-    const [k, event] = line.split(' ')
-    if (k !== kind) continue
+  for (const { event } of painterLog(runLog)) {
     running += event === 'start' ? 1 : -1
     most = Math.max(most, running)
   }
   return most
-}
-
-function runs(kind: string): number {
-  if (!fs.existsSync(runLog)) return 0
-  return fs
-    .readFileSync(runLog, 'utf8')
-    .split('\n')
-    .filter((line) => line.startsWith(`${kind} end`)).length
 }
 
 let whisper: FakeWhisperEngine
@@ -136,11 +102,6 @@ function edit(picture: Buffer): Promise<{ status: number; body: string }> {
   }).then(async (response) => ({ status: response.status, body: await response.text() }))
 }
 
-function logLines(prefix: string): string[] {
-  if (!fs.existsSync(runLog)) return []
-  return fs.readFileSync(runLog, 'utf8').split('\n').filter((line) => line.startsWith(prefix))
-}
-
 async function waitFor(check: () => boolean, what: string, ms = 5_000): Promise<void> {
   const deadline = Date.now() + ms
   while (!check()) {
@@ -172,12 +133,11 @@ beforeAll(async () => {
   fs.copyFileSync(path.resolve('e2e/fixtures/copy-ffmpeg.sh'), path.join(binDir, 'ffmpeg'))
   fs.chmodSync(path.join(binDir, 'ffmpeg'), 0o755)
   whisper = installFakeWhisper(binDir, 'Book a table by the river')
-  installProcess(
-    'sd/sd-cli',
-    'image',
-    300,
-    `fs.writeFileSync(value('-o'), Buffer.from('${PNG_BASE64}', 'base64'))`
-  )
+  installFakePainter(binDir, {
+    log: runLog,
+    draws: `() => ({ after: Number(fs.readFileSync(${JSON.stringify(runMs)}, 'utf8')) })`
+  })
+  fs.writeFileSync(runMs, '300')
 
   // llama-server: one chat stream that stays open until the test lets it end.
   upstream = http.createServer((req, res) => {
@@ -205,7 +165,7 @@ beforeAll(async () => {
 afterEach(() => {
   whisper.release()
   fs.rmSync(runLog, { force: true })
-  delete process.env.OFFGRID_FAKE_RUN_MS
+  fs.writeFileSync(runMs, '300')
 })
 
 afterAll(async () => {
@@ -231,7 +191,7 @@ describe('single mode keeps every runtime as it is today', () => {
     await llm.setSettings({ gatewayMode: 'single' })
     const results = await Promise.all([image(), image()])
     expect(results.map((r) => r.status)).toEqual([200, 200])
-    expect(peak('image')).toBe(1)
+    expect(peak()).toBe(1)
   })
 
   it('hands each of two same-size image edits its own picture', async () => {
@@ -252,8 +212,8 @@ describe('single mode keeps every runtime as it is today', () => {
     const pictures = [pad(red), pad(blue)]
     const results = await Promise.all(pictures.map((picture) => edit(picture)))
     expect(results.map((r) => r.status)).toEqual([200, 200])
-    const handed = logLines('init ').map((line) => line.split(' ')[1])
-    const sent = pictures.map((picture) => createHash('sha256').update(picture).digest('hex'))
+    const handed = paintedJobs(runLog).map(({ body }) => body.init_image)
+    const sent = pictures.map((picture) => picture.toString('base64'))
     expect(handed.sort()).toEqual(sent.sort())
   })
 })
@@ -328,24 +288,24 @@ describe('team mode', () => {
     await llm.setSettings({ gatewayMode: 'team' })
     const results = await Promise.all([image(), image(), image()])
     expect(results.map((r) => r.status)).toEqual([200, 200, 200])
-    expect(peak('image')).toBe(1)
+    expect(peak()).toBe(1)
   })
 
   it('a client that leaves stops its image, and the next request takes the turn', async () => {
     await llm.setSettings({ gatewayMode: 'team' })
-    process.env.OFFGRID_FAKE_RUN_MS = '4000'
+    fs.writeFileSync(runMs, '4000')
     const leaving = new AbortController()
     const first = image(leaving.signal).catch((error: unknown) => error)
-    await waitFor(() => logLines('image start').length === 1, 'the first image to start')
+    await waitFor(() => paintedJobs(runLog).length === 1, 'the first image to start')
     leaving.abort()
     await first
-    process.env.OFFGRID_FAKE_RUN_MS = '200'
+    fs.writeFileSync(runMs, '200')
     const startedAt = Date.now()
     const next = await image()
     expect(next.status).toBe(200)
     // It did not wait out the first image's four seconds.
     expect(Date.now() - startedAt).toBeLessThan(3_000)
-    expect(runs('image')).toBe(1)
+    expect(painterLog(runLog).filter(({ event }) => event === 'end')).toHaveLength(1)
   })
 
   it('transcribes while a chat stream is still open', async () => {

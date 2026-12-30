@@ -120,7 +120,7 @@ async function placementFor(modality: PlacedModality): Promise<ModalityPlacement
         : {})
     }
   }
-  const [first] = await nativeLadder(modality, modality === 'video' ? 'sd-cli' : undefined)
+  const [first] = await nativeLadder(modality)
   if (!first) return null
   if (!first.cpuOnly) return { modality, place: 'gpu', engine: NATIVE_ENGINE[modality] }
   const blocked = backendChoicesFor(modality, await backendFacts(modality)).find(

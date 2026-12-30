@@ -10,7 +10,7 @@ import { runtimeBackendSnapshot } from './runtime-backends'
 import os from 'os'
 import { videoPackError } from '@offgrid/models'
 import { totalBytes } from './model-sizing'
-import { hasSdBinary } from './imagegen/sd-runtime'
+import { nativeBinaryInstalled } from './backend-facts'
 import { ffmpegBin } from './transcription/bin-resolution'
 import { getEmbeddingSetupModel, downloadEmbeddingModel } from './embedding-setup-download'
 import { modalityForKind } from './active-models-logic'
@@ -357,7 +357,7 @@ export async function getSetupPlan(mode?: RecMode): Promise<SetupPlan> {
   }
 
   const missingRuntime = [
-    !hasSdBinary('sd-cli') ? 'video engine' : null,
+    !nativeBinaryInstalled('video', 'sd-server') ? 'video engine' : null,
     !ffmpegBin() ? 'video encoder' : null
   ].filter(Boolean)
   const videoRuntimeIssue = missingRuntime.length

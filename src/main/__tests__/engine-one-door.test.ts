@@ -39,7 +39,6 @@ const STILL_REACHES = [
 const STILL_STARTS = [
   'src/main/documents/ocr.ts',
   'src/main/embeddings.ts',
-  'src/main/imagegen.ts',
   'src/main/llm/llama-server.ts',
   'src/main/mflux.ts',
   'src/main/model-server/keep-loaded.ts',

@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { PICTURE_PNG_BASE64 as PNG_BASE64 } from './harness/fake-picture'
+import { installFakePainter, PICTURE_PNG_BASE64 as PNG_BASE64 } from './harness/fake-picture'
 import { installFakeWhisper, spokenWav } from './harness/fake-whisper-engine'
 
 const originalDataDir = process.env.OFFGRID_DATA_DIR
@@ -111,17 +111,7 @@ function installRuntimeBoundaries(): void {
     ].join('\n')
   )
   installFakeWhisper(binDir, 'fresh setup transcription ready', resourceDir)
-  executable(
-    path.join(binDir, 'sd', 'sd-cli'),
-    [
-      '#!/usr/bin/env node',
-      "const fs = require('node:fs')",
-      'const args = process.argv.slice(2)',
-      "const outputIndex = args.indexOf('-o')",
-      'if (outputIndex < 0) process.exit(64)',
-      `fs.writeFileSync(args[outputIndex + 1], Buffer.from('${PNG_BASE64}', 'base64'))`
-    ].join('\n')
-  )
+  installFakePainter(binDir, { resources: resourceDir })
   executable(
     path.join(resourceDir, 'bin', 'executorch-speech'),
     [
