@@ -1,6 +1,6 @@
 // The same chat model saved for this computer's other engines, found on Hugging Face by the lookup the phone app uses
 // too (@offgrid/models findModelVersions).
-import { findModelVersions, modelVersionAt, type ModelVersion, type ModelVersionFile } from '@offgrid/models'
+import { findModelVersions, modelVersionAt, readableModelName, type ModelVersion, type ModelVersionFile } from '@offgrid/models'
 import { engineModelId, engineModelSource, type EngineFormat, type EngineVersion } from '../../shared/engine-model-id'
 import { engineFolderDir } from '../runtime-env'
 import { engineFolder, extraEngines } from '../model-server/lemonade-process'
@@ -24,13 +24,15 @@ async function enginesHere(): Promise<EngineFormat[]> {
 
 export async function listEngineVersions(modelId: string): Promise<EngineVersion[]> {
   const formats = await enginesHere()
-  if (!formats.length || !/^[\w.-]+\/[\w.-]+$/.test(modelId)) return []
-  const versions = await findModelVersions(modelId, { formats, platform })
+  // A version already here has its own id; its page lists the family of the repo it came from.
+  const repo = engineModelSource(modelId)?.repoId ?? modelId
+  if (!formats.length || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return []
+  const versions = await findModelVersions(repo, { formats, platform })
   return versions.map((version) => ({
     id: engineModelId(version),
     format: version.format,
     org: version.org,
-    name: version.name.replace(/\.litertlm$/i, ''),
+    name: readableModelName(undefined, version.repoId),
     sizeBytes: version.sizeBytes,
     recommended: version.recommended,
     ...(version.quant ? { quant: version.quant } : {})
@@ -63,7 +65,7 @@ export async function engineVersionEntry(modelId: string): Promise<CatalogEntry 
   if (!version?.files.length) return null
   return {
     id: modelId,
-    name: version.name.replace(/\.litertlm$/i, ''),
+    name: readableModelName(undefined, version.repoId),
     kind: 'text',
     org: version.org,
     files: filesOf(version)

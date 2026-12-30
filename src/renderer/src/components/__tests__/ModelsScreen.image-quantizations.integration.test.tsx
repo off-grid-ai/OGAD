@@ -149,8 +149,10 @@ describe('<ModelsScreen/> image quantizations', () => {
     // A search result opens its panel; the sizes are listed there.
     await user.click(within(row as HTMLElement).getByRole('button', { name: 'Download' }))
     const panel = await screen.findByRole('dialog', { name: /Chroma-GGUF details/ })
+    // Chat engines are a chat model's choice, never a picture model's.
+    expect(within(panel).queryByRole('radiogroup', { name: 'Engine' })).toBeNull()
     await user.click(
-      await within(panel).findByRole('button', { name: 'Download chroma-unlocked-v50-Q4_K_M.gguf' })
+      await within(panel).findByRole('button', { name: /^Download Chroma-GGUF, / })
     )
     await waitFor(() =>
       expect(downloads).toEqual([{ id: HF_REPO, fileName: 'chroma-unlocked-v50-Q4_K_M.gguf' }])

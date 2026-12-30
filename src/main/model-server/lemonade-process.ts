@@ -92,7 +92,7 @@ function pathWithFfmpeg(current = ''): string {
 const isProjector = (name: string): boolean => /mmproj/i.test(name)
 
 /** Engines an engine folder may carry beside the core ones: they run models the core has no form of. */
-const EXTRA_ENGINES = {
+export const EXTRA_ENGINES = {
   onnxruntime: 'ort-server',
   executorch: 'executorch-speech',
   anemll: 'anemll-server',

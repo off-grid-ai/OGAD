@@ -1,0 +1,248 @@
+import React, { useState } from 'react'
+import {
+  IconCircleCheck,
+  IconDeviceDesktop,
+  IconDownload,
+  IconTrash,
+  IconX
+} from '@tabler/icons-react'
+import { Button } from '@offgrid/operator-ui/operator/coss/button'
+import {
+  CHAT_ENGINE_NAMES,
+  CHAT_ENGINE_NOTES,
+  openingEngine,
+  type ChatEngine
+} from '@offgrid/models'
+import { IconTip } from './IconTip'
+import { sizeGroups, type ModelSize } from '../lib/model-sizes'
+
+export interface SizeState {
+  installed: boolean
+  active: boolean
+  progress?: { percent: number; status?: string; error?: string }
+}
+
+/**
+ * A chat model's page: which engine runs it is the first choice, and under it are that engine's sizes only, in words.
+ * The phone app lays its page out the same way, from the same shared rule.
+ */
+export function ModelSizes({
+  modelName,
+  chooseEngine,
+  sizes,
+  ggufInstalled,
+  stateOf,
+  formatSize,
+  busy,
+  canDownload,
+  onDownload,
+  onCancel,
+  onUse,
+  onDelete
+}: {
+  modelName: string
+  /** A chat model has an engine to choose; a picture, voice or search model is only its sizes. */
+  chooseEngine: boolean
+  sizes: readonly ModelSize[]
+  /** The model's GGUF is on this computer, in one size or another. */
+  ggufInstalled: boolean
+  stateOf: (size: ModelSize) => SizeState
+  formatSize: (bytes: number) => string
+  busy: boolean
+  canDownload: boolean
+  onDownload: (size: ModelSize) => void
+  onCancel: (size: ModelSize) => void
+  onUse: (size: ModelSize) => void
+  onDelete: (size: ModelSize) => void
+}): React.JSX.Element | null {
+  const [picked, setPicked] = useState<ChatEngine | null>(null)
+  const [showAll, setShowAll] = useState(false)
+  const groups = sizeGroups(sizes)
+  const isHere = (size: ModelSize): boolean => {
+    const { installed, progress } = stateOf(size)
+    return installed || (!!progress && progress.status !== 'completed')
+  }
+  const engines = groups.map((group) => group.engine)
+  const here = engines.filter(
+    (engine) =>
+      (engine === 'llama' && ggufInstalled) ||
+      sizes.some((size) => size.engine === engine && isHere(size))
+  )
+  const engine =
+    picked && engines.includes(picked)
+      ? picked
+      : openingEngine(engines, { here, recommended: 'llama' })
+  const group = groups.find((candidate) => candidate.engine === engine)
+  if (!engine || !group) return null
+
+  const listAll = showAll || group.choices.length === 0
+  const others = group.rest.filter((size) => listAll || isHere(size))
+  const shown = [
+    ...group.choices.map(({ item, word }) => ({ size: item, title: word as string })),
+    ...others.map((size) => ({ size, title: size.bits ?? size.format ?? 'Another size' }))
+  ]
+
+  return (
+    <>
+      {chooseEngine && (
+        <div className="mb-4">
+          <h3 className="mb-2 text-[11px] uppercase tracking-wide text-neutral-400">Engine</h3>
+          <div role="radiogroup" aria-label="Engine" className="flex gap-2">
+            {engines.map((option) => (
+              <button
+                key={option}
+                type="button"
+                role="radio"
+                aria-checked={option === engine}
+                onClick={() => setPicked(option)}
+                className={`flex min-h-8 flex-1 items-center justify-center gap-1 rounded border px-3 py-2 text-xs transition-colors duration-150 ${
+                  option === engine
+                    ? 'border-green-500/60 bg-green-500/5 text-green-500'
+                    : 'border-neutral-800 text-neutral-300 hover:border-neutral-600'
+                }`}
+              >
+                {CHAT_ENGINE_NAMES[option]}
+                {here.includes(option) && (
+                  <IconDeviceDesktop
+                    className="h-3.5 w-3.5"
+                    role="img"
+                    aria-label="on this computer"
+                  />
+                )}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-neutral-500">{CHAT_ENGINE_NOTES[engine]}</p>
+        </div>
+      )}
+
+      <h3 className="mb-2 text-[11px] uppercase tracking-wide text-neutral-400">Sizes</h3>
+      <ul className="space-y-2">
+        {shown.map(({ size, title }) => (
+          <SizeRow
+            key={size.key}
+            size={size}
+            title={title}
+            label={[modelName, title, showAll && title === size.bits ? size.format : null]
+              .filter(Boolean)
+              .join(', ')}
+            facts={[
+              formatSize(size.sizeBytes),
+              title === size.bits ? null : size.bits,
+              listAll && title !== size.format ? size.format : null,
+              size.fit === 'risky' ? 'Too big' : size.fit === 'tight' ? 'Tight' : null,
+              size.partsBytes === undefined ? null : `${formatSize(size.partsBytes)} in parts`
+            ]}
+            state={stateOf(size)}
+            busy={busy}
+            canDownload={canDownload}
+            onDownload={() => onDownload(size)}
+            onCancel={() => onCancel(size)}
+            onUse={() => onUse(size)}
+            onDelete={() => onDelete(size)}
+          />
+        ))}
+      </ul>
+      {group.choices.length > 0 && group.rest.some((size) => !isHere(size)) && (
+        <Button
+          size="xs"
+          variant="ghost"
+          onClick={() => setShowAll((all) => !all)}
+          className="mt-2 text-xs text-neutral-500"
+        >
+          {showAll ? 'Fewer sizes' : 'All sizes'}
+        </Button>
+      )}
+    </>
+  )
+}
+
+function SizeRow({
+  title,
+  label,
+  facts,
+  state: { installed, active, progress },
+  busy,
+  canDownload,
+  onDownload,
+  onCancel,
+  onUse,
+  onDelete
+}: {
+  size: ModelSize
+  title: string
+  label: string
+  facts: (string | null | undefined)[]
+  state: SizeState
+  busy: boolean
+  canDownload: boolean
+  onDownload: () => void
+  onCancel: () => void
+  onUse: () => void
+  onDelete: () => void
+}): React.JSX.Element {
+  const failed = progress?.status === 'failed'
+  const downloading = !!progress && !failed && progress.status !== 'completed'
+  const iconButton = (
+    action: string,
+    icon: React.ReactNode,
+    onClick: () => void,
+    disabled = false
+  ): React.JSX.Element => (
+    <IconTip label={action}>
+      <Button
+        size="icon-xs"
+        variant="ghost"
+        onClick={onClick}
+        disabled={disabled}
+        aria-label={`${action} ${label}`}
+        className="shrink-0 text-neutral-300 hover:text-green-500 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        {icon}
+      </Button>
+    </IconTip>
+  )
+  return (
+    <li className="flex items-center justify-between gap-2 rounded border border-neutral-800 px-3 py-2">
+      <div className="min-w-0">
+        <p className="text-xs text-neutral-200">{title}</p>
+        <p className="mt-0.5 text-xs text-neutral-500">
+          {[...facts, downloading ? `${Math.round(progress.percent)}%` : null]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+        {failed && progress.error && (
+          <p role="alert" className="mt-0.5 text-xs text-red-400">
+            {progress.error}
+          </p>
+        )}
+      </div>
+      <div className="flex shrink-0 items-center gap-1">
+        {downloading ? (
+          iconButton('Cancel', <IconX className="h-3.5 w-3.5" />, onCancel)
+        ) : installed ? (
+          <>
+            {active ? (
+              <span className="flex items-center gap-1 text-xs text-green-500">
+                <IconCircleCheck className="h-4 w-4" /> Active
+              </span>
+            ) : (
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={onUse}
+                disabled={busy}
+                aria-label={`Use ${label}`}
+              >
+                Use
+              </Button>
+            )}
+            {iconButton('Delete', <IconTrash className="h-3.5 w-3.5" />, onDelete)}
+          </>
+        ) : (
+          iconButton('Download', <IconDownload className="h-3.5 w-3.5" />, onDownload, !canDownload)
+        )}
+      </div>
+    </li>
+  )
+}

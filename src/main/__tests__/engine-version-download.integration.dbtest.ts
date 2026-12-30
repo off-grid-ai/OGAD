@@ -77,7 +77,7 @@ afterAll(() => {
 describe('a version for another engine', () => {
   it("is listed on the GGUF model's page when this computer has that engine", async () => {
     expect(await listEngineVersions(GGUF_REPO)).toMatchObject([
-      { id: ID, format: 'litert', quant: 'INT8', sizeBytes: bytes.length }
+      { id: ID, format: 'litert', name: 'Qwen 3.5 0.8B', quant: 'INT8', sizeBytes: bytes.length }
     ])
   })
 
@@ -90,6 +90,9 @@ describe('a version for another engine', () => {
   it('downloads by its id, becomes the chat model on its own engine, and leaves nothing behind', async () => {
     expect(await manager.downloadModel(ID)).toEqual({ success: true })
     expect(await manager.listInstalled()).toContain(ID)
+    // Every list names it as the model it is, never as its file.
+    const { models } = (await manager.getCatalog()) as { models: { id: string; name: string }[] }
+    expect(models.find(({ id }) => id === ID)?.name).toBe('Qwen 3.5 0.8B')
     expect((await manager.activateModel(ID)).success).toBe(true)
     expect(llm.engineModel()).toMatchObject({ format: 'litert', name: FILE })
 

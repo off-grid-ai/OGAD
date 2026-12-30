@@ -114,6 +114,7 @@ import {
   desktopImagePicks,
   baseModelKey,
   mtpHeadForModel,
+  CHAT_ENGINE_NAMES,
   modelDisplayName,
   type FilterState,
   type Credibility,
@@ -132,8 +133,14 @@ import offGridLogo from '@/assets/logo.png'
 import { useRendererEntitlement } from '../bootstrap/useRendererEntitlement'
 import { VideoProUpsell } from './VideoProUpsell'
 import { BoostPromo } from './BoostPromo'
-import { EngineVersionRow } from './EngineVersionRow'
-import { shownVersions, type EngineVersion } from '../../../shared/engine-model-id'
+import {
+  chatEngineOfModel,
+  engineModelSource,
+  type EngineVersion
+} from '../../../shared/engine-model-id'
+import { EngineTag } from './EngineTag'
+import { ModelSizes } from './ModelSizes'
+import { modelSizes } from '../lib/model-sizes'
 import { flow } from '@renderer/lib/analytics'
 import { useUiAnimations } from '@renderer/ui-animations'
 
@@ -637,7 +644,6 @@ export function ModelsScreen({
   // id → the tab it was downloaded from, which decides the slot it takes.
   const switchWhenReady = useRef(new Map<string, string>())
   const [ready, setReady] = useState<{ id: string; name: string; chat: boolean } | null>(null)
-  const [allFiles, setAllFiles] = useState(false)
   const [hfResults, setHfResults] = useState<
     ({
       id: string
@@ -666,7 +672,6 @@ export function ModelsScreen({
   const SIZE_BUCKETS = [2, 4, 6, 8, 16] as const
 
   const openDetail = useCallback((m: ShownModel) => {
-    setAllFiles(false)
     setEngineVersions([])
     setDetailFiles([])
     setDetailFilesError(null)
@@ -708,7 +713,8 @@ export function ModelsScreen({
       void Promise.resolve(api.getEngineVersions?.(detail.sourceModelId ?? detail.id))
         .then((versions?: EngineVersion[]) => !cancelled && setEngineVersions(versions ?? []))
         .catch(() => {})
-    void Promise.resolve(api.getModelFiles?.(detail.id))
+    // A version for another engine has no GGUF sizes of its own.
+    void Promise.resolve(engineModelSource(detail.id) ? [] : api.getModelFiles?.(detail.id))
       .then((files: DownloadableModelFile[] | undefined) => {
         if (!cancelled)
           setDetailFiles(
@@ -869,6 +875,10 @@ export function ModelsScreen({
     } finally {
       setDeleting(null)
     }
+  }
+  const downloadSize = (id: string, fileName: string): void => {
+    setChosenVariants((chosen) => ({ ...chosen, [id]: fileName }))
+    download(id, fileName)
   }
   const activateModel = async (id: string): Promise<void> => {
     if (switching) return
@@ -1360,6 +1370,7 @@ export function ModelsScreen({
       m.files.some((file) => file.role === 'aux' && /(?:^|[-_.])(mtp|dflash)(?:[-_.]|$)/i.test(file.name))
     const newer = m.newer ?? m.supersededBy
     const otherUploads = m.variants?.length ?? 0
+    const engine = chatEngineOfModel(m)
     const facts: Array<{ label: string; title: string; tone: 'good' | 'muted' | 'warn' }> = [
       ...(isInstalled && vs?.unsupported
         ? [{ label: "Can't run here", title: MODEL_UNSUPPORTED_REASON, tone: 'warn' as const }]
@@ -1424,6 +1435,7 @@ export function ModelsScreen({
         >
           {displayName}
         </button>
+        {isInstalled && engine && <EngineTag engine={engine} />}
         {pickLabel && pickChip(pickLabel)}
         {/* What the model can do, as icons with tooltips: the shared capability rule. */}
         <span className="flex shrink-0 items-center gap-1"><ModelCapabilityIcons model={m} /></span>
@@ -2405,7 +2417,8 @@ export function ModelsScreen({
           (() => {
             const m = detail
             const isLocal = m.id.startsWith('local:')
-            const hfRepo = huggingFaceRepoFor(m.sourceModelId ?? m.id)
+            const hfRepo =
+              engineModelSource(m.id)?.repoId ?? huggingFaceRepoFor(m.sourceModelId ?? m.id)
             const hfUrl =
               !isLocal && hfRepo.includes('/') ? `https://huggingface.co/${hfRepo}` : null
             const bytes = totalBytes(m)
@@ -2550,7 +2563,7 @@ export function ModelsScreen({
                         if (!models.some((catalogModel) => catalogModel.id === m.id)) {
                           // A search result downloads its recommended size; the list above offers the rest.
                           const recommended = detailFiles.find((file) =>
-                            detailFileGuidance.get(file.fileName)?.labels.includes('Recommended')
+                            detailFileGuidance.get(file.fileName)?.recommended
                           )
                           if (!recommended) return
                           setChosenVariants((chosen) => ({
@@ -2566,7 +2579,7 @@ export function ModelsScreen({
                       disabled={
                         !models.some((catalogModel) => catalogModel.id === m.id) &&
                         !detailFiles.some((file) =>
-                          detailFileGuidance.get(file.fileName)?.labels.includes('Recommended')
+                          detailFileGuidance.get(file.fileName)?.recommended
                         )
                       }
                       className="flex items-center gap-1 rounded border border-neutral-700 px-3 py-2 text-xs text-white transition-all duration-150 hover:border-green-500 hover:text-emerald-500 active:scale-95"
@@ -2682,12 +2695,9 @@ export function ModelsScreen({
                     (['text', 'vision', 'computer_use'].includes(m.kind) ||
                       !models.some((catalogModel) => catalogModel.id === m.id)) && (
                       <section
-                        aria-label="Available model files"
+                        aria-label="Engines and sizes"
                         className="mt-3 border-t border-neutral-800 pt-3"
                       >
-                        <h3 className="mb-2 text-[11px] uppercase tracking-wide text-neutral-400">
-                          Sizes
-                        </h3>
                         {detailFilesLoading && (
                           <p className="text-xs text-neutral-500">Loading available files…</p>
                         )}
@@ -2698,108 +2708,67 @@ export function ModelsScreen({
                         )}
                         {!detailFilesLoading &&
                           !detailFilesError &&
-                          (m.kind === 'video' ? detailFiles.length : detailFileGuidance.size) ===
-                            0 && (
+                          (m.kind === 'video'
+                            ? detailFiles.length
+                            : detailFileGuidance.size + engineVersions.length) === 0 && (
                             <p className="text-xs text-neutral-500">
                               No downloadable sizes in this repository.
                             </p>
                           )}
-                        {shownVersions(engineVersions, allFiles).map((version) => (
-                          <EngineVersionRow
-                            key={version.id}
-                            version={version}
-                            size={formatSize(version.sizeBytes)}
-                            installed={installed.includes(version.id)}
-                            active={isActive(version.id)}
-                            progress={progress[version.id]}
-                            busy={!!switching}
-                            onDownload={() => download(version.id)}
-                            onCancel={() => cancelDownload(version.id)}
-                            onUse={() => void activateModel(version.id)}
-                            onDelete={() => void removeModel(version.id, version.name)}
-                          />
-                        ))}
-                        <div className="space-y-2">
-                          {detailFiles
-                            // A video pack lists the pack files the main process can use, not GGUF sizes.
-                            .filter((file) => m.kind === 'video' || isModelWeightFile(file))
-                            .filter(
-                              (file) =>
-                                m.kind === 'video' ||
-                                allFiles ||
-                                !!detailFileGuidance.get(file.fileName)?.labels.length
-                            )
-                            .sort(
-                              (a, b) =>
-                                Number(!!detailFileGuidance.get(b.fileName)?.labels.length) -
-                                Number(!!detailFileGuidance.get(a.fileName)?.labels.length)
-                            )
-                            .map((file) => {
-                              const guidance = detailFileGuidance.get(file.fileName)
-                              return (
-                                <div
-                                  key={file.fileName}
-                                  className="flex items-start justify-between gap-2 rounded border border-neutral-800 px-3 py-2"
-                                >
-                                  <div className="min-w-0">
-                                    {/* The size in words leads; the file name is for the curious. */}
-                                    <p className="text-xs text-neutral-200">
-                                      {guidance?.labels.join(' · ') || formatSize(file.sizeBytes)}
-                                    </p>
-                                    <p className="mt-0.5 text-xs text-neutral-500">
-                                      {[
-                                        guidance?.labels.length ? formatSize(file.sizeBytes) : null,
-                                        guidance?.fit === 'risky'
-                                          ? 'Too big'
-                                          : guidance?.fit === 'tight'
-                                            ? 'Tight'
-                                            : null,
-                                        guidance?.split && guidance.weightBytes !== null
-                                          ? `${formatSize(guidance.weightBytes)} in parts`
-                                          : null
-                                      ]
-                                        .filter(Boolean)
-                                        .join(' · ')}
-                                    </p>
-                                    <p className="mt-0.5 break-all text-xs text-neutral-600">
-                                      {file.fileName}
-                                    </p>
-                                  </div>
-                                  <IconTip label="Download">
-                                    <Button
-                                      size="icon-xs"
-                                      variant="ghost"
-                                      onClick={() => {
-                                        setChosenVariants((chosen) => ({
-                                          ...chosen,
-                                          [m.id]: file.fileName
-                                        }))
-                                        download(m.id, file.fileName)
-                                      }}
-                                      disabled={comingSoon || !!downloading || !!detailFilesError}
-                                      aria-label={`Download ${file.fileName}`}
-                                      className="shrink-0 text-neutral-300 hover:text-green-500 disabled:cursor-not-allowed disabled:opacity-40"
-                                    >
-                                      <IconDownload className="h-3.5 w-3.5" />
-                                    </Button>
-                                  </IconTip>
-                                </div>
-                              )
+                        {m.kind === 'video' ? (
+                          <ul className="space-y-2">
+                            {detailFiles.map((file) => (
+                              <li
+                                key={file.fileName}
+                                className="flex items-center justify-between gap-2 rounded border border-neutral-800 px-3 py-2"
+                              >
+                                <p className="min-w-0 text-xs text-neutral-200">
+                                  {[file.quant, formatSize(file.sizeBytes)].filter(Boolean).join(' · ')}
+                                </p>
+                                <IconTip label="Download">
+                                  <Button
+                                    size="icon-xs"
+                                    variant="ghost"
+                                    onClick={() => downloadSize(m.id, file.fileName)}
+                                    disabled={comingSoon || !!downloading || !!detailFilesError}
+                                    aria-label={`Download ${m.name}, ${file.quant || formatSize(file.sizeBytes)}`}
+                                    className="shrink-0 text-neutral-300 hover:text-green-500 disabled:cursor-not-allowed disabled:opacity-40"
+                                  >
+                                    <IconDownload className="h-3.5 w-3.5" />
+                                  </Button>
+                                </IconTip>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <ModelSizes
+                            key={m.id}
+                            modelName={m.name}
+                            chooseEngine={m.kind === 'text' || m.kind === 'vision'}
+                            sizes={modelSizes(detailFiles, detailFileGuidance, engineVersions, ramGb)}
+                            ggufInstalled={isInstalled && !engineModelSource(m.id)}
+                            // The panel's own row above says how the GGUF is doing: it goes by the model, not the size.
+                            stateOf={({ version }) => ({
+                              installed: !!version && installed.includes(version.id),
+                              active: !!version && isActive(version.id),
+                              progress: version && progress[version.id]
                             })}
-                        </div>
-                        {(engineVersions.length > shownVersions(engineVersions, false).length ||
-                          detailFileGuidance.size >
-                            detailFiles.filter(
-                              (file) => !!detailFileGuidance.get(file.fileName)?.labels.length
-                            ).length) && (
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            onClick={() => setAllFiles((shown) => !shown)}
-                            className="mt-2 text-xs text-neutral-500"
-                          >
-                            {allFiles ? 'Fewer sizes' : `All files (${detailFileGuidance.size + engineVersions.length})`}
-                          </Button>
+                            formatSize={formatSize}
+                            busy={!!switching}
+                            canDownload={!comingSoon && !downloading && !detailFilesError}
+                            onDownload={({ version, file }) =>
+                              version ? download(version.id) : file && downloadSize(m.id, file)
+                            }
+                            onCancel={({ version }) => version && cancelDownload(version.id)}
+                            onUse={({ version }) => version && void activateModel(version.id)}
+                            onDelete={({ version }) =>
+                              version &&
+                              void removeModel(
+                                version.id,
+                                `${m.name} (${CHAT_ENGINE_NAMES[version.format]})`
+                              )
+                            }
+                          />
                         )}
                       </section>
                     )}

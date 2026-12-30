@@ -1070,8 +1070,10 @@ export async function searchModels(query: string, kind?: string): Promise<unknow
       const { searchEmbeddingModels } = await import('./embedding-hub')
       return await searchEmbeddingModels(query)
     }
-    const { searchHuggingFace } = await import('@offgrid/models')
-    return await searchHuggingFace(query, { limit: 30, kind: kind as never })
+    const { searchHuggingFace, readableModelName } = await import('@offgrid/models')
+    const found = await searchHuggingFace(query, { limit: 30, kind: kind as never })
+    // A repo's name ("Qwen3.5-9B-MLX-4bit") is for machines; the card says who published it.
+    return found.map((model) => ({ ...model, name: readableModelName(model.name, model.id) }))
   } catch (err) {
     console.error('[models] HF search failed:', err)
     return []

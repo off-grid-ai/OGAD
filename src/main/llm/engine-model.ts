@@ -2,7 +2,8 @@
 // chat reaches it over the same connection a model server uses.
 import fs from 'node:fs'
 import path from 'node:path'
-import { ENGINE_NAMES, type EngineFormat } from '../../shared/engine-model-id'
+import { CHAT_ENGINE_NAMES } from '@offgrid/models'
+import type { EngineFormat } from '../../shared/engine-model-id'
 import { GenerationFailure } from '../generation-failure'
 import type { RemoteTextModelConnection } from './remote-chat-types'
 import { detectThinkingDialect } from './thinking-dialect'
@@ -70,7 +71,7 @@ export function engineConnection(model: EngineModel): RemoteTextModelConnection 
     endpoint: '',
     model: model.name,
     apiKey: '',
-    computeBackend: ENGINE_NAMES[model.format],
+    computeBackend: CHAT_ENGINE_NAMES[model.format],
     thinkingDialect:
       model.format === 'mlx' ? detectThinkingDialect(chatTemplate(model.path)) : 'enable-thinking'
   }
