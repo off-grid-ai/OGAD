@@ -337,11 +337,19 @@ describe('multimodal import, scoped answer, deletion, and reopen', () => {
     expect(documentNames(answer)).not.toContain('other.md')
     const prompt = JSON.stringify(fake.requests.at(-1)?.messages ?? [])
     expect(prompt).toContain('IMAGE_AURORA shows the signed launch architecture diagram')
-    expect(prompt).toContain('AUDIO_AURORA confirms the narrated release review is complete.')
-    expect(prompt).toContain('DOCX_AURORA records the signed accessibility decision')
-    expect(prompt).toContain('VIDEO_AURORA shows the emerald release status board.')
-    expect(prompt).toContain('FAIL_EMBED_AURORA')
     expect(prompt).not.toContain('OTHER_AURORA')
+    // Only the passages that speak to a question go with it, so every kind of file is asked about by name.
+    for (const [question, passage] of [
+      ['What does AUDIO_AURORA confirm?', 'AUDIO_AURORA confirms the narrated release review is complete.'],
+      ['What does DOCX_AURORA record?', 'DOCX_AURORA records the signed accessibility decision'],
+      ['What does VIDEO_AURORA show?', 'VIDEO_AURORA shows the emerald release status board.'],
+      ['What is FAIL_EMBED_AURORA?', 'FAIL_EMBED_AURORA']
+    ] as const) {
+      await askProject(selectedProject, conversationId, question, 'Noted.')
+      const asked = JSON.stringify(fake.requests.at(-1)?.messages ?? [])
+      expect(asked.replaceAll(question, ''), question).toContain(passage)
+      expect(asked).not.toContain('OTHER_AURORA')
+    }
     await invoke('rag:add-message', conversationId, 'user', 'What does IMAGE_AURORA show?')
     await invoke('rag:add-message', conversationId, 'assistant', answer.answer)
 
