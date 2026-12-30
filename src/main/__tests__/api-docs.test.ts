@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Unit tests for the self-hosted gateway docs (api-docs.ts).
 //
 // All three exports are pure string/object builders parameterised by the live
@@ -63,6 +64,24 @@ describe('docsHtml', () => {
 
   it('points the Scalar reference at the port-specific openapi.json', () => {
     expect(docsHtml(7878)).toContain('data-url="http://127.0.0.1:7878/openapi.json"')
+  })
+
+  it('can send nothing to anyone but this gateway', () => {
+    const page = new DOMParser().parseFromString(docsHtml(7878), 'text/html')
+    const policy = page.querySelector('meta[http-equiv="Content-Security-Policy"]')
+    expect(policy?.getAttribute('content')).toContain("default-src 'none'")
+    expect(policy?.getAttribute('content')).toContain("connect-src 'self' http://127.0.0.1:7878;")
+    // Scalar's chat uploads the API document, and its tools advertise its paid hosting.
+    const settings = page.getElementById('api-reference')?.getAttribute('data-configuration')
+    expect(JSON.parse(settings ?? '{}')).toMatchObject({
+      agent: { disabled: true },
+      telemetry: false,
+      showDeveloperTools: 'never'
+    })
+    const outside = [...page.querySelectorAll('script[src]')]
+    expect(outside).toHaveLength(1)
+    expect(outside[0]?.getAttribute('src')).toMatch(/@\d+\.\d+\.\d+\//)
+    expect(outside[0]?.getAttribute('integrity')).toMatch(/^sha256-/)
   })
 
   it('applies the Off Grid AI brand tokens (Menlo + emerald)', () => {
