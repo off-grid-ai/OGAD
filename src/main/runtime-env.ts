@@ -157,6 +157,12 @@ export function engineBuild(program: string): string {
   return ref ? `${folder}-${ref}` : 'app'
 }
 
+/** The engines OGAI-E runs: the ones every installer carries for it. Apart from engineFolderDir(), so that a kind of
+ *  model changes engine when its code moves to the SDK, not on the day the installer brings the folder. */
+export function ogaiEngineDir(): string | null {
+  return process.env.OFFGRID_ENGINE_FOLDER ?? resourceFile('ogai-e') ?? engineFolderDir()
+}
+
 /** Which engine our API runs from. */
 export function apiBuild(): string | undefined {
   const dir = engineFolderDir()

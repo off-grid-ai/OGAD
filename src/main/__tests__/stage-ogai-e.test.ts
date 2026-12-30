@@ -1,0 +1,50 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { stageEngines } from '../../../scripts/stage-ogai-e.mjs'
+
+const roots: string[] = []
+afterEach(() => {
+  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true })
+})
+
+/** An engine pack as OGAI-E unpacks it: programs, their library links, and models beside them. */
+function unpackedPack(): { from: string; to: string } {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ogad-stage-ogai-'))
+  roots.push(root)
+  const from = path.join(root, 'engine')
+  fs.mkdirSync(path.join(from, 'bin', 'llama'), { recursive: true })
+  fs.mkdirSync(path.join(from, 'models'))
+  fs.writeFileSync(path.join(from, 'lemond'), 'program', { mode: 0o755 })
+  fs.writeFileSync(path.join(from, 'bin', 'llama', 'libggml.so.0'), 'library')
+  fs.symlinkSync('libggml.so.0', path.join(from, 'bin', 'llama', 'libggml.so'))
+  fs.writeFileSync(path.join(from, 'models', 'search.gguf'), 'weights')
+  fs.writeFileSync(
+    path.join(from, 'engine.json'),
+    JSON.stringify({ backend: 'vulkan', models: [{ id: 'search', files: ['search.gguf'] }] })
+  )
+  return { from, to: path.join(root, 'ogai-e') }
+}
+
+describe('engines staged for an installer', () => {
+  it('carries every program and names no model it leaves out', () => {
+    const { from, to } = unpackedPack()
+    stageEngines(from, to)
+    expect(fs.readFileSync(path.join(to, 'lemond'), 'utf8')).toBe('program')
+    expect(fs.readlinkSync(path.join(to, 'bin', 'llama', 'libggml.so'))).toBe('libggml.so.0')
+    expect(fs.existsSync(path.join(to, 'models'))).toBe(false)
+    expect(JSON.parse(fs.readFileSync(path.join(to, 'engine.json'), 'utf8'))).toEqual({
+      backend: 'vulkan',
+      models: []
+    })
+  })
+
+  it('leaves nothing of an earlier build behind', () => {
+    const { from, to } = unpackedPack()
+    fs.mkdirSync(to)
+    fs.writeFileSync(path.join(to, 'lemond.exe'), 'another platform')
+    stageEngines(from, to)
+    expect(fs.existsSync(path.join(to, 'lemond.exe'))).toBe(false)
+  })
+})

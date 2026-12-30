@@ -5,7 +5,7 @@ import path from 'node:path'
 import { Ogai } from '@ogai/sdk'
 import { serve, type RunningServer } from 'ogai-e'
 import { writeDiagnosticLog } from './diagnostics-log'
-import { dataDir, engineFolderDir } from './runtime-env'
+import { dataDir, ogaiEngineDir } from './runtime-env'
 
 interface Started {
   server: RunningServer
@@ -17,7 +17,7 @@ let running: Promise<Started> | null = null
 let up: Started | null = null
 
 async function start(): Promise<Started> {
-  const engineDir = engineFolderDir()
+  const engineDir = ogaiEngineDir()
   if (!engineDir) throw new Error('This build has no OGAI-E engines in it.')
   const apiKey = randomBytes(24).toString('hex')
   const server = await serve({
