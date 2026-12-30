@@ -6,10 +6,11 @@
 # native binary (macOS 13) so it launches on the versions the app advertises.
 set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$ROOT_DIR/lib/swiftc-universal.sh"
 SRC="$ROOT_DIR/actions-helper/main.swift"
 OUT="$ROOT_DIR/actions-helper/actions-helper"
 INFO_PLIST="$ROOT_DIR/actions-helper-Info.plist"
-swiftc -O -target arm64-apple-macos13.0 -emit-executable "$SRC" -o "$OUT" \
+swiftc_universal "$OUT" "$SRC" \
   -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$INFO_PLIST"
 # swiftc adds a linker signature, but Core Location needs a verifiable designated
 # requirement in development builds. Release packaging replaces this ad-hoc signature.

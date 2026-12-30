@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUTPUT_DIR="${1:-$ROOT/electron/accessibility}"
-TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
+. "$ROOT/scripts/lib/swiftc-universal.sh"
 mkdir -p "$OUTPUT_DIR"
-swiftc -O -target "arm64-apple-macos${TARGET}" -framework Vision -framework AppKit -framework PDFKit \
-  "$ROOT/electron/accessibility/ocr.swift" -o "$OUTPUT_DIR/ocr"
+swiftc_universal "$OUTPUT_DIR/ocr" -framework Vision -framework AppKit -framework PDFKit \
+  "$ROOT/electron/accessibility/ocr.swift"

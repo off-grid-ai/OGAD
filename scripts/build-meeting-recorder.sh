@@ -4,7 +4,8 @@
 # copies it into the packaged app's resources/bin.
 set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$ROOT_DIR/lib/swiftc-universal.sh"
 SRC="$ROOT_DIR/meeting-recorder/main.swift"
 OUT="$ROOT_DIR/meeting-recorder/meeting-recorder"
-swiftc -O -target arm64-apple-macos13.0 -emit-executable "$SRC" -o "$OUT"
+swiftc_universal "$OUT" "$SRC"
 echo "built $OUT"

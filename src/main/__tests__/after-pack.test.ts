@@ -54,7 +54,47 @@ function fatHeader(file: string): Buffer {
   return header
 }
 
+/** A file that starts with a single-chip Mach-O header. */
+function machO(file: string, cpuType: number): void {
+  const header = Buffer.alloc(32)
+  header.writeUInt32LE(0xfeedfacf, 0)
+  header.writeUInt32LE(cpuType, 4)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, header)
+}
+const ARM64 = 0x0100000c
+const X86_64 = 0x01000007
+
 describe('packaged app afterPack', () => {
+  it('stops the Intel build when a program inside is for Apple silicon only', async () => {
+    const context = packContext('darwin', 1)
+    onnxRuntimes(context, ['darwin/x64'])
+    const resources = packagedResourcesDir(context)
+    machO(path.join(resources, 'bin', 'ffmpeg'), X86_64)
+    machO(path.join(resources, 'bin', 'meeting-recorder'), ARM64)
+    machO(path.join(resources, 'bin', 'text-extractor'), ARM64)
+
+    await expect(afterPack(context)).rejects.toThrow(
+      `Not built for x86_64: ${path.join('bin', 'meeting-recorder')} (arm64), ${path.join('bin', 'text-extractor')} (arm64)`
+    )
+  })
+
+  it('packs the Intel app when every program is for Intel, whatever npm packages carry', async () => {
+    const context = packContext('darwin', 1)
+    const runtimeRoot = onnxRuntimes(context, ['darwin/arm64', 'darwin/x64'])
+    const resources = packagedResourcesDir(context)
+    machO(path.join(resources, 'bin', 'meeting-recorder'), X86_64)
+    machO(
+      path.join(resources, 'app.asar.unpacked/node_modules/pkg/prebuilds/darwin-arm64/a.node'),
+      ARM64
+    )
+
+    await afterPack(context)
+
+    expect(fs.existsSync(path.join(runtimeRoot, 'darwin/x64/runtime.bin'))).toBe(true)
+    expect(fs.existsSync(path.join(runtimeRoot, 'darwin/arm64'))).toBe(false)
+  })
+
   it('prunes a Mac app to its ONNX Runtime and leaves files that are not Mach-O alone', async () => {
     const context = packContext('darwin', 3)
     const runtimeRoot = onnxRuntimes(context, ['darwin/arm64', 'darwin/x64', 'linux/x64'])

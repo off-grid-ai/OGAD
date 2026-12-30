@@ -13,12 +13,12 @@
 # binary (it is git-LFS tracked and shipped prebuilt, see release.yml).
 set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "$ROOT_DIR/scripts/lib/swiftc-universal.sh"
 SRC="$ROOT_DIR/scripts/text-extractor"
 TARGET="13.0"
 OUT="$ROOT_DIR/resources/bin/text-extractor"
 
-swiftc -emit-executable -O \
-  -target "arm64-apple-macos${TARGET}" \
+MACOSX_DEPLOYMENT_TARGET="$TARGET" swiftc_universal "$OUT" \
   "$SRC/main.swift" \
   "$ROOT_DIR/scripts/text-extractor.swift" \
   "$SRC/common.swift" \
@@ -27,11 +27,10 @@ swiftc -emit-executable -O \
   "$SRC/generic.swift" \
   "$SRC/chatgpt.swift" \
   "$SRC/gemini.swift" \
-  "$SRC/elements.swift" \
-  -o "$OUT"
+  "$SRC/elements.swift"
 
 # Gate: minos must not exceed the target, or older macOS silently can't launch it.
-MINOS="$(vtool -show-build "$OUT" 2>/dev/null | awk '/minos/{print $2; exit}')"
+MINOS="$(vtool -show-build "$OUT" 2>/dev/null | awk '/minos/{print $2}' | sort -V | tail -1)"
 if [ -z "$MINOS" ]; then
   echo "[build-text-extractor] FATAL: no minos in the built binary"; exit 1
 fi
