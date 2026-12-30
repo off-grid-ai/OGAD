@@ -11,6 +11,7 @@ import { defaultBrowserTarget } from './accessibility/ax-host'
 import { listBridgeBrowsers, removeBridgeBrowser } from './extension-bridge/bridge-electron'
 import { setupAIRequestLogIPC } from './ai-request-log-ipc'
 import { modelDisplayName } from '@offgrid/models'
+import { withAIRequestPurpose } from './ai-request-log'
 import { setupChatNextActionIpc } from './chat-next-action'
 import { setupGuideAskIpc, setupGuideEmbedIpc } from './guide-ask'
 import { setupArtifactPreviewIpc } from './artifact-preview-ipc'
@@ -153,7 +154,10 @@ async function streamAnswer(
     // the slot even if fn throws, so we let errors propagate from inside.
     return modalityQueue.run(CHAT_JOB, async () => {
       const { result, modelName } = await runChatWithFallback(
-        () => llm.chatStream(prompt, images, () => {}, { thinking }),
+        () =>
+          withAIRequestPurpose('chat', () =>
+            llm.chatStream(prompt, images, () => {}, { thinking })
+          ),
         deviceFallbackNotices(event?.sender, streamId)
       )
       const response = toResponseGenerationResult(result)
@@ -174,18 +178,20 @@ async function streamAnswer(
     return await modalityQueue.run(CHAT_JOB, async () => {
       const { result, modelName } = await runChatWithFallback(
         () =>
-          llm.chatStream(
-            prompt,
-            images,
-            (text, kind) => {
-              noteChatStreamDelta(streamId, text, kind)
-              try {
-                sender.send('rag:stream', { streamId, type: kind, text })
-              } catch {
-                /* window gone */
-              }
-            },
-            { thinking, signal: controller.signal }
+          withAIRequestPurpose('chat', () =>
+            llm.chatStream(
+              prompt,
+              images,
+              (text, kind) => {
+                noteChatStreamDelta(streamId, text, kind)
+                try {
+                  sender.send('rag:stream', { streamId, type: kind, text })
+                } catch {
+                  /* window gone */
+                }
+              },
+              { thinking, signal: controller.signal }
+            )
           ),
         {
           signal: controller.signal,
@@ -1571,7 +1577,10 @@ export function setupIPC(): void {
     if (!streamId) {
       return modalityQueue.run(CHAT_JOB, async () => {
         const { result, modelName } = await runChatWithFallback(
-          (attempt) => toolChat(query, history || [], { ...(opts || {}), ...attempt }),
+          (attempt) =>
+            withAIRequestPurpose('chat', () =>
+              toolChat(query, history || [], { ...(opts || {}), ...attempt })
+            ),
           deviceFallbackNotices(sender, streamId)
         )
         return modelName ? { ...result, metrics: { ...result.metrics, modelName } } : result
@@ -1610,65 +1619,67 @@ export function setupIPC(): void {
       const { result, modelName } = await modalityQueue.run(CHAT_JOB, () =>
         runChatWithFallback(
           (attempt) =>
-            toolChat(query, history || [], {
-              ...opts,
-              ...attempt,
-              thinking: opts.thinking,
-              signal: controller.signal,
-              askUser,
-              onLiveOutput: sendWorkspace,
-              onDelta: (text, kind) => {
-                noteChatStreamDelta(streamId, text, kind)
-                try {
-                  sender.send('rag:stream', { streamId, type: kind, text })
-                } catch {
-                  /* window gone */
-                }
-              },
-              onStep: (call) => {
-                toolStarted = true
-                noteChatStreamToolStarted(streamId, call.name)
-                try {
-                  sender.send('rag:stream', {
-                    streamId,
-                    type: 'step',
-                    step: { kind: 'running_tool', name: call.name }
-                  })
-                } catch {
-                  /* window gone */
-                }
-              },
-              onActivity: (activity) => {
-                if (activity.kind === 'answer_discarded') resetChatStreamPartial(streamId)
-                try {
-                  sender.send('rag:stream', { streamId, type: 'step', step: activity })
-                } catch {
-                  /* window gone */
-                }
-              },
-              onToolResult: (call) => {
-                toolStarted = true
-                noteChatStreamToolCompleted(streamId, call.name, call.result, call.status)
-                try {
-                  sender.send('rag:stream', { streamId, type: 'tool_result', call })
-                } catch {
-                  /* window gone */
-                }
-              },
-              // A remote image server can start each picture while the model writes the next.
-              ...(imageGenerationRunsBesideChat()
-                ? {
-                    onImageRequest: (request: { prompt: string; enhancePrompt?: boolean }) => {
-                      toolStarted = true
-                      try {
-                        sender.send('rag:stream', { streamId, type: 'image_request', request })
-                      } catch {
-                        /* window gone */
+            withAIRequestPurpose('chat', () =>
+              toolChat(query, history || [], {
+                ...opts,
+                ...attempt,
+                thinking: opts.thinking,
+                signal: controller.signal,
+                askUser,
+                onLiveOutput: sendWorkspace,
+                onDelta: (text, kind) => {
+                  noteChatStreamDelta(streamId, text, kind)
+                  try {
+                    sender.send('rag:stream', { streamId, type: kind, text })
+                  } catch {
+                    /* window gone */
+                  }
+                },
+                onStep: (call) => {
+                  toolStarted = true
+                  noteChatStreamToolStarted(streamId, call.name)
+                  try {
+                    sender.send('rag:stream', {
+                      streamId,
+                      type: 'step',
+                      step: { kind: 'running_tool', name: call.name }
+                    })
+                  } catch {
+                    /* window gone */
+                  }
+                },
+                onActivity: (activity) => {
+                  if (activity.kind === 'answer_discarded') resetChatStreamPartial(streamId)
+                  try {
+                    sender.send('rag:stream', { streamId, type: 'step', step: activity })
+                  } catch {
+                    /* window gone */
+                  }
+                },
+                onToolResult: (call) => {
+                  toolStarted = true
+                  noteChatStreamToolCompleted(streamId, call.name, call.result, call.status)
+                  try {
+                    sender.send('rag:stream', { streamId, type: 'tool_result', call })
+                  } catch {
+                    /* window gone */
+                  }
+                },
+                // A remote image server can start each picture while the model writes the next.
+                ...(imageGenerationRunsBesideChat()
+                  ? {
+                      onImageRequest: (request: { prompt: string; enhancePrompt?: boolean }) => {
+                        toolStarted = true
+                        try {
+                          sender.send('rag:stream', { streamId, type: 'image_request', request })
+                        } catch {
+                          /* window gone */
+                        }
                       }
                     }
-                  }
-                : {})
-            }),
+                  : {})
+              })
+            ),
           {
             signal: controller.signal,
             canRetry: () => !toolStarted,
