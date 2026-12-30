@@ -82,7 +82,7 @@ import {
   historyContentForModel,
   LAUNCH_CLAIM_RETRY_INSTRUCTION
 } from './tools/task-launch-history'
-import { ANSWER_NOW_INSTRUCTION, emptyAnswerReason } from '../shared/empty-answer'
+import { askForAnswerNow, emptyAnswerReason } from '../shared/empty-answer'
 
 /** What a project chat's system prompt says about its knowledge base (Settings → Project knowledge). */
 function projectKnowledgeHint(mode: ProjectDocumentsMode | undefined): string {
@@ -670,7 +670,9 @@ export async function runTool(
     // registered extension counts, switched on or off (a connector with Connectors off is still a
     // real tool, refused here); a name no tool has gets the unknown-tool answer below.
     const known =
-      ext || TOOLS.some((t) => t.name === name) || getToolExtensions().some((e) => e.canHandle(name))
+      ext ||
+      TOOLS.some((t) => t.name === name) ||
+      getToolExtensions().some((e) => e.canHandle(name))
     if (available !== 'unrestricted' && known) {
       const offered = offeredToolDecision(name, available)
       if (offered.action === 'refuse') return { text: offered.message, status: 'failed' }
@@ -1763,7 +1765,7 @@ export async function toolChat(
     if (!answerFrom(content).trim() && !opts.signal?.aborted) {
       // Finished with nothing to say (often reasoning used the whole allowance): ask once more
       // for an answer from what is already here, then say why if there is still none.
-      const retryMessages = [...messages, { role: 'system', content: ANSWER_NOW_INSTRUCTION }]
+      const retryMessages = askForAnswerNow(messages)
       const retry = await withAIRequestMetrics(breakdownOf(retryMessages, []), () =>
         llm.streamChat(retryMessages, onDelta, {
           temperature: 0.3,

@@ -51,6 +51,10 @@ function enqueueReactiveAfterEmptyPlan(...turns: FakeTurn[]): void {
   fake.enqueue(...turns)
 }
 
+/** Who speaks in each message the model was sent, in order. */
+const rolesOf = (request: Record<string, unknown> | undefined): string[] =>
+  (request?.messages as { role: string }[]).map((message) => message.role)
+
 beforeAll(async () => {
   fake = await startFakeLlamaServer()
   // The engine is faked at its socket. The app's chat, the SDK and OGAI-E in front of it are real.
@@ -116,6 +120,17 @@ describe('agentic tool loop — real toolChat + real LLMService over a fake llam
     )
     expect((await toolChat('what did Morgan send me?', [])).answer).toBe('Here is what I found.')
     expect(fake.requests).toHaveLength(2)
+    // Qwen's template refuses a system message after the first, and others want turns to alternate.
+    expect(rolesOf(fake.requests[1])).toEqual(['system', 'user'])
+
+    fake.reset()
+    enqueueReactiveAfterEmptyPlan(
+      { toolCalls: [{ name: 'calculator', args: { expression: '2+2' } }] },
+      { content: '', finishReason: 'stop' },
+      { content: 'It is 4.' }
+    )
+    expect((await toolChat('calculator: what is 2+2', [])).answer).toBe('It is 4.')
+    expect(rolesOf(fake.requests[2])).toEqual(['system', 'user', 'assistant', 'tool', 'user'])
 
     fake.reset()
     enqueueReactiveAfterEmptyPlan(
