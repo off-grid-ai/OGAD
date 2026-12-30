@@ -30,9 +30,12 @@ function nvidiaChatEngine(): string | undefined {
 }
 
 let running: Promise<Started> | null = null
+let stopping: Promise<unknown> = Promise.resolve()
 let up: Started | null = null
 
 async function start(): Promise<Started> {
+  // Two servers would write to one folder.
+  await stopping
   const engineDir = ogaiEngineDir()
   if (!engineDir) throw new Error('This build has no OGAI-E engines in it.')
   const apiKey = randomBytes(24).toString('hex')
@@ -66,9 +69,11 @@ async function started(): Promise<Started> {
 }
 
 /** Starts it again if the engines on this computer changed since: a performance pack that arrived or went. Asked before
- *  a chat model loads, never while one is answering. */
+ *  a chat model loads. While anything runs, a picture or a transcription, the engines stay as they are: the load goes
+ *  ahead on them, and a later one gets the new ones. */
 export async function useCurrentEngines(): Promise<void> {
-  if (up && (up.nvidia !== nvidiaChatEngine() || up.engineDir !== ogaiEngineDir())) await stopOgai()
+  if (!up || up.server.gateway.busy) return
+  if (up.nvidia !== nvidiaChatEngine() || up.engineDir !== ogaiEngineDir()) await stopOgai()
 }
 
 /** The SDK, started on first use. A failed start is tried again by the next caller. */
@@ -85,5 +90,7 @@ export async function stopOgai(): Promise<void> {
   const was = running
   running = null
   up = null
-  await (await was?.catch(() => undefined))?.server.stop()
+  const stopped = was?.catch(() => undefined).then((it) => it?.server.stop())
+  if (stopped) stopping = Promise.allSettled([stopping, stopped])
+  await stopped
 }
