@@ -685,6 +685,17 @@ jobs:
         run: |
           node scripts/verify-windows-dll-imports.mjs dist/win-unpacked
           node scripts/verify-main-startup-imports.mjs out/main
+      # A person can install the app and open it on a plane: the engines are in the package, so with a model in the
+      # folder it must answer. The packaged app itself is started, with every request to the internet refused.
+      - name: The packaged app answers with no internet
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          models="$RUNNER_TEMP/offline-models"; mkdir -p "$models"
+          curl -fsSL --retry 3 -o "$models/LFM3-1.7B-Q4_K_M.gguf" \
+            https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/main/LFM3-1.7B-Q4_K_M.gguf
+          node scripts/update-test.mjs --offline-only --new dist/win-unpacked \
+            --models "$models" --work "$RUNNER_TEMP/offline-test" || { tail -n 60 "$RUNNER_TEMP/offline-test/app.log"; exit 1; }
       - name: Report Windows native payload sizes
         shell: bash
         run: du -sh resources/bin/* | sort -h | tail -20
