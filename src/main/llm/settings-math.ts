@@ -124,9 +124,6 @@ export interface LaunchArgsInput {
   /** 'auto' passes no -ngl, so llama-server's `--fit` places layers and MoE experts itself.
    *  A number is a manual count (0 = CPU only). */
   gpuLayers?: number | 'auto'
-  /** Batch and micro-batch for an MoE that spills its experts to the CPU under Auto (see
-   *  spillBatchSize in @offgrid/models). The person's own batch size wins. */
-  spillBatch?: number | null
   flashAttn: boolean
   /** The person switched Flash Attention off themselves. A preset's `false` sends nothing and
    *  leaves llama.cpp on auto, which turns it on where the backend supports it. */
@@ -254,9 +251,6 @@ export function buildLaunchArgs(i: LaunchArgsInput): string[] {
   // reached the settings, from a sync or an old value, falls back to the default batch instead.
   if (typeof i.batchSize === 'number' && Number.isFinite(i.batchSize) && i.batchSize >= 1) {
     args.push('-b', String(Math.floor(i.batchSize)))
-  } else if (i.spillBatch) {
-    // Experts on the CPU: a wide batch keeps prompt reading on the GPU busy.
-    args.push('-b', String(i.spillBatch), '-ub', String(i.spillBatch))
   } else if (team) {
     // Team mode batches prefill wider (one shared rule for every backend); the person's own
     // batch size always wins.
@@ -298,7 +292,7 @@ export function buildLaunchArgs(i: LaunchArgsInput): string[] {
 }
 
 /** The same launch inputs as the settings the OGAI-E SDK loads a llama.cpp model with (`ai.load`). What is left out
- *  here OGAI-E decides for this model and computer: its prompt cache, rewind points, threads in a container, picture
+ *  here OGAI-E decides for this model and computer: how it reads a big mixture of experts, its prompt cache, rewind points, threads in a container, picture
  *  detail, how far an MTP model writes ahead, and how many chats a team shares it with. */
 export function buildLoadSettings(i: LaunchArgsInput): LoadSettings {
   const team = (i.gatewayMode ?? 'single') === 'team'
@@ -317,8 +311,6 @@ export function buildLoadSettings(i: LaunchArgsInput): LoadSettings {
   if (typeof i.threads === 'number' && i.threads > 0) settings.threads = i.threads
   if (typeof i.batchSize === 'number' && Number.isFinite(i.batchSize) && i.batchSize >= 1) {
     settings.batch = Math.floor(i.batchSize)
-  } else if (i.spillBatch) {
-    Object.assign(settings, { batch: i.spillBatch, micro_batch: i.spillBatch })
   }
   if (i.speculativeDecoding === 'ngram') {
     settings.speculative = { kind: 'ngram' }

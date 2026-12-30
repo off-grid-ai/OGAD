@@ -101,7 +101,7 @@ const CHOICES: Partial<LaunchArgsInput>[][] = [
     { kvCacheType: 'q8_0', kvCacheTypeExplicit: true },
     { kvCacheType: 'q4_0', kvCacheTypeExplicit: true }
   ],
-  [{}, { batchSize: 0 }, { batchSize: 700.9 }, { spillBatch: 4096 }],
+  [{}, { batchSize: 0 }, { batchSize: 700.9 }],
   [
     {},
     { threads: 0 },

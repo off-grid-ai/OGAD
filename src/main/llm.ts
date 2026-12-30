@@ -41,14 +41,10 @@ import {
   type NativeBackend,
   isGatewayMode,
   llmSlotPlan,
-  modelFitsGpu,
   mtpHeadForPrimaryFile,
-  spillBatchSize,
-  METAL_WORKING_SET_SHARE,
   type GatewayMode,
   type GpuPlacement,
   type LlmSlotPlan,
-  type SpeedDeviceClass,
   modelThinkingOf,
   thinkingSupportOf,
   withModelThinking,
@@ -745,43 +741,6 @@ export class LLMService {
     return this.gpuPlacement === 'auto' ? 'auto' : this.gpuLayers
   }
 
-  /** The kind of chip chat runs on here, for the shared fastest-settings table. */
-  private speedDevice(): SpeedDeviceClass {
-    if (process.platform === 'darwin') return process.arch === 'arm64' ? 'mac' : 'cpu'
-    return this.lastPlacedBackend?.includes('CUDA') ? 'cuda' : 'vulkan'
-  }
-
-  /** GPU memory the model may use, in GB: the Metal working set on a Mac, the card's VRAM
-   *  elsewhere, null when the engine did not report it. */
-  private gpuMemoryGb(device: SpeedDeviceClass): number | null {
-    if (device === 'mac') return (totalmem() / 1024 ** 3) * METAL_WORKING_SET_SHARE
-    if (device === 'cpu') return null
-    const totalMB = device === 'cuda' ? cudaVramMB()?.totalMB : undefined
-    return totalMB === undefined ? null : totalMB / 1024
-  }
-
-  /** Under Auto, an MoE whose experts will not fit the GPU gets a wide batch (see spillBatchSize). */
-  private spillBatchFor(effectiveCtxSize: number, gpuLayers: number | 'auto'): number | null {
-    if (gpuLayers !== 'auto' || !this.modelPath) return null
-    if (readGgufExpertCount(this.modelPath, fs) <= 0) return null
-    const device = this.speedDevice()
-    const gpuMemoryGb = this.gpuMemoryGb(device)
-    return spillBatchSize({
-      device,
-      gpuPlacement: 'auto',
-      isMoe: true,
-      fitsGpu:
-        gpuMemoryGb === null
-          ? null
-          : modelFitsGpu({
-              gpuMemoryGb,
-              weightsGb: this.localWeightsGb(),
-              ctxSize: effectiveCtxSize,
-              kvCacheType: this.kvCacheType
-            })
-    })
-  }
-
   /** Build argv for the selected context and GPU layers ('auto': llama-server places them).
    *  `cpuOnly`: no device at all (a GPU fault's fallback, or the person's CPU choice). */
   private launchArgsFor(...launch: Parameters<LLMService['launchInputFor']>): string[] {
@@ -820,7 +779,6 @@ export class LLMService {
       port: LLAMA_SERVER_PORT,
       effectiveCtxSize,
       gpuLayers,
-      spillBatch: this.spillBatchFor(effectiveCtxSize, gpuLayers),
       cpuOnly,
       flashAttn: this.flashAttn,
       flashAttnOff: !this.flashAttn && this.userExplicit.has('flashAttn'),
@@ -2701,10 +2659,10 @@ export class LLMService {
   }
 
   /** The settings a chat model that was just added would load with now, for work done before its first load. What was
-   *  worked out for the chat model in use (its batch, its helper model) is left out. */
+   *  worked out for the chat model in use (its helper model) is left out. */
   settingsForNewModel(): LoadSettings {
     const input = this.launchInputFor(this.ctxSize, this.placedGpuLayers())
-    return buildLoadSettings({ ...input, spillBatch: null, speculativeDecoding: 'off' })
+    return buildLoadSettings({ ...input, speculativeDecoding: 'off' })
   }
 
   /** Loads the model on the device this request asked for. It is not freed first: while the Intel NPU still

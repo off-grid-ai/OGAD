@@ -162,6 +162,8 @@ const routes = {
       ...(llamacpp_args.includes('--parallel') ? [] : ['--parallel', String(options.parallel_requests || 1)]),
       ...llamacpp_args.split(' ').filter(Boolean)
     ]
+    // Said for an engine that keeps quiet about it: one that names its own layers does so after this.
+    console.log('load_tensors: offloaded ' + (chip === 'cpu' ? 0 : 25) + '/25 layers to GPU')
     const child = spawn(llamacpp[chip + '_bin'], flags, { stdio: ['ignore', 'inherit', 'inherit'] })
     const url = 'http://127.0.0.1:' + at
     for (;;) {
@@ -170,7 +172,6 @@ const routes = {
       if (up) break
       await new Promise((resolve) => setTimeout(resolve, 20))
     }
-    console.log('load_tensors: offloaded ' + (chip === 'cpu' ? 0 : 25) + '/25 layers to GPU')
     loaded.set(id, { model_name: id, recipe, backend_url: url + '/v1', recipe_options: { ...options, ctx_size, llamacpp_args, llamacpp_backend: chip }, child })
     child.once('exit', () => { if (loaded.get(id)?.child === child) loaded.delete(id) })
     return { status: 'success' }
