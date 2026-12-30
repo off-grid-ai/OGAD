@@ -17,7 +17,7 @@ const chipFor = (platform, arch) => {
 }
 
 /** What we ship. An installer for one of these never goes out without engines. */
-const SHIPPED = ['darwin-arm64', 'darwin-x64', 'win32-x64', 'linux-x64']
+const SHIPPED = ['darwin-arm64', 'darwin-x64', 'win32-x64', 'win32-arm64', 'linux-x64']
 
 /** Copies the engines without the search and voice models packed beside them (550 MB): with them, the Mac update
  *  is past the 1 GiB that macOS can install. Their `version` stays with them, so the app can tell a newer one. */
