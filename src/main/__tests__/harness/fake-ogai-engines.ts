@@ -14,7 +14,9 @@ const args = process.argv.slice(2)
 const port = Number(args[args.indexOf('--port') + 1])
 const config = JSON.parse(fs.readFileSync(path.join(args.at(-1), 'config.json'), 'utf8'))
 const { llamacpp, onnxruntime, executorch, whispercpp, sdcpp } = config
-const chips = ['cuda', 'metal', 'vulkan', 'cpu'].filter((chip) => llamacpp[chip + '_bin'])
+// A Mac has one program for its graphics chip and the processor, and Lemonade offers it for the graphics chip only.
+const onMac = llamacpp.backend === 'metal'
+const chips = (onMac ? ['metal'] : ['cuda', 'vulkan', 'cpu']).filter((chip) => llamacpp[chip + '_bin'])
 const models = new Map()
 const loaded = new Map()
 // The models that come with the engines, from the list OGAI-E writes for it.
@@ -63,20 +65,19 @@ const search = (route) => async (body) => {
   return [reply.status, await reply.json()]
 }
 // Whisper: its own program for each model, started when the model is first asked for.
-const listeners = ['cuda', 'metal', 'vulkan', 'cpu'].filter((chip) => fs.existsSync(whispercpp?.[chip + '_bin'] ?? ''))
+const listeners = (onMac ? ['metal'] : ['cuda', 'vulkan', 'cpu']).filter((chip) => fs.existsSync(whispercpp?.[chip + '_bin'] ?? ''))
 const leaving = new (require('node:async_hooks').AsyncLocalStorage)()
 const hearing = {}
-const startWhisper = async (id) => {
+const startWhisper = async (id, { whispercpp_backend: chip = listeners[0], whispercpp_args = '' } = {}) => {
   const at = await freePort()
   const { recipe, checkpoints } = models.get(id)
-  const chip = listeners[0]
-  const child = spawn(whispercpp[chip + '_bin'], ['-m', checkpoints.main, '--port', String(at)], { stdio: ['ignore', 'inherit', 'inherit'] })
+  const child = spawn(whispercpp[chip + '_bin'], ['-m', checkpoints.main, '--port', String(at), ...whispercpp_args.split(' ').filter(Boolean)], { stdio: ['ignore', 'inherit', 'inherit'] })
   const url = 'http://127.0.0.1:' + at
   while (!(await fetch(url + '/health').then((reply) => reply.ok, () => false))) {
     if (child.exitCode !== null) throw new Error('whisper-server failed to start')
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
-  loaded.set(id, { model_name: id, recipe, backend_url: url, recipe_options: { whispercpp_backend: chip }, child })
+  loaded.set(id, { model_name: id, recipe, backend_url: url, recipe_options: { whispercpp_backend: chip, whispercpp_args }, child })
 }
 // Pictures: a program for each chip, started on the chip the load names.
 const painters = ['cuda', 'metal', 'vulkan', 'cpu'].filter((chip) => fs.existsSync(sdcpp?.[chip + '_bin'] ?? ''))
@@ -139,11 +140,16 @@ const routes = {
     return [reply.status, await reply.json()]
   },
   'POST /api/v1/delete': ({ model_name }) => (models.delete(bare(model_name)) ? { status: 'success' } : [404, { error: 'Model not found' }]),
-  'POST /api/v1/load': async ({ model_name, ctx_size, llamacpp_backend: chip = chips[0], llamacpp_args = '', ...options }) => {
+  'POST /api/v1/load': async ({ model_name, ctx_size, llamacpp_backend: chip = chips[0], llamacpp_args = '', llamacpp_device: device = 'auto', ...options }) => {
     const id = bare(model_name)
     const { recipe, checkpoints } = models.get(id)
     // Settings that are saved stay on the model's row, which is how OGAI-E knows someone chose them.
     if (options.save_options) models.get(id).recipe_options = { ...options, ctx_size, llamacpp_args }
+    if (recipe === 'llamacpp' && !chips.includes(chip)) return [500, failed]
+    // Whisper is loaded for each recording: the same chip and flags again change nothing.
+    const { whispercpp_backend: listener = listeners[0], whispercpp_args: flagged = '' } = options
+    const before = loaded.get(id)?.recipe_options
+    if (recipe === 'whispercpp' && before?.whispercpp_backend === listener && before.whispercpp_args === flagged) return { status: 'success' }
     await free(id)
     if (['mlx', 'litert', 'anemll'].includes(recipe)) {
       loaded.set(id, { model_name: id, recipe, recipe_options: options })
@@ -151,11 +157,12 @@ const routes = {
     }
     if (recipe === 'sd-cpp') return startPainter(id, options)
     if (recipe === 'onnxruntime' || recipe === 'executorch') return startSearch(id, options[recipe + '_backend']).then(() => ({ status: 'success' }))
-    if (recipe === 'whispercpp') return startWhisper(id).then(() => ({ status: 'success' }))
+    if (recipe === 'whispercpp') return startWhisper(id, options).then(() => ({ status: 'success' }))
     const at = await freePort()
     const flags = [
       ...['-m', checkpoints.main, '--port', String(at)],
       ...(ctx_size ? ['--ctx-size', String(ctx_size)] : []),
+      ...(device !== 'auto' ? ['--device', device] : onMac ? ['--device', 'MTL0'] : []),
       ...(checkpoints.mmproj ? ['--mmproj', checkpoints.mmproj] : []),
       ...(checkpoints.draft ? ['-md', checkpoints.draft] : []),
       // The count of chats is always said, as Lemonade says it: one, unless asked otherwise.
@@ -163,7 +170,7 @@ const routes = {
       ...llamacpp_args.split(' ').filter(Boolean)
     ]
     // Said for an engine that keeps quiet about it: one that names its own layers does so after this.
-    console.log('load_tensors: offloaded ' + (chip === 'cpu' ? 0 : 25) + '/25 layers to GPU')
+    console.log('load_tensors: offloaded ' + (chip === 'cpu' || device === 'none' ? 0 : 25) + '/25 layers to GPU')
     const child = spawn(llamacpp[chip + '_bin'], flags, { stdio: ['ignore', 'inherit', 'inherit'] })
     const url = 'http://127.0.0.1:' + at
     for (;;) {
@@ -172,7 +179,7 @@ const routes = {
       if (up) break
       await new Promise((resolve) => setTimeout(resolve, 20))
     }
-    loaded.set(id, { model_name: id, recipe, backend_url: url + '/v1', recipe_options: { ...options, ctx_size, llamacpp_args, llamacpp_backend: chip }, child })
+    loaded.set(id, { model_name: id, recipe, backend_url: url + '/v1', recipe_options: { ...options, ctx_size, llamacpp_args, llamacpp_backend: chip, llamacpp_device: device }, child })
     child.once('exit', () => { if (loaded.get(id)?.child === child) loaded.delete(id) })
     return { status: 'success' }
   },
