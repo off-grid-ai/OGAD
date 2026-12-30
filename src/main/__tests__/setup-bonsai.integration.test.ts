@@ -63,6 +63,35 @@ describe('setup recommends from the recommended catalog', () => {
     }
   })
 
+  it('an Intel Mac with plenty of memory is offered a chat model its processor runs well', async () => {
+    const setup = await import('../setup')
+    const manager = await import('../models-manager')
+    const { quickOnProcessor, toPickCandidate } = await import('@offgrid/models')
+    const { totalBytes } = await import('../model-sizing')
+    const totalmem = vi.spyOn(os, 'totalmem').mockReturnValue(32e9)
+    const { platform, arch } = process
+    const offered = async (chip: string): Promise<boolean[]> => {
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
+      Object.defineProperty(process, 'arch', { value: chip })
+      const catalog = await manager.desktopCatalog()
+      const picks = await Promise.all(
+        (['conservative', 'balanced', 'extreme'] as const).map((m) => setup.recommendChatModel(m))
+      )
+      return picks.map((pick) => {
+        const model = catalog.find((m) => m.id === pick?.id)!
+        return quickOnProcessor(toPickCandidate(model, totalBytes(model as never)))
+      })
+    }
+    try {
+      expect(await offered('x64')).toEqual([true, true, true])
+      expect(await offered('arm64')).toContain(false)
+    } finally {
+      Object.defineProperty(process, 'platform', { value: platform })
+      Object.defineProperty(process, 'arch', { value: arch })
+      totalmem.mockRestore()
+    }
+  })
+
   it('Bonsai is still listed, and a model the catalog JSON lists can be a pick', async () => {
     const manager = await import('../models-manager')
     expect((await manager.desktopCatalog()).some((m) => m.id === BONSAI)).toBe(true)

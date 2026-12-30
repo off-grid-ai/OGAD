@@ -39,7 +39,7 @@ import type {
 } from '../shared/ipc-contracts'
 import type { RecMode } from './models/setup-types'
 import { getNativeHelperHealth } from './native-helper-health'
-import { recommendChatModel, settingsMode } from './chat-recommendation'
+import { processorOnly, recommendChatModel, settingsMode } from './chat-recommendation'
 import { baselineExtras, totalDownloadGb, fitMessage } from './models/setup-logic'
 
 export type ComponentStatus = SystemHealthComponentStatusContract
@@ -180,7 +180,13 @@ export async function getSystemHealth(): Promise<SystemHealth> {
     ...getNativeHelperHealth()
   ]
 
-  return { ramGb: ramGb(), activeModel, activeModelName: displayModelName(activeModel), components }
+  return {
+    ramGb: ramGb(),
+    processorOnly: processorOnly(),
+    activeModel,
+    activeModelName: displayModelName(activeModel),
+    components
+  }
 }
 
 /** Choose the best chat/vision model that fits this machine's RAM. Prefers a

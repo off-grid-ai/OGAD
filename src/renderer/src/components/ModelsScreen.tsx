@@ -116,6 +116,7 @@ import {
   isOffGridHfRepo,
   pickMediaForDevice,
   pickModelsForDevice,
+  quickOnProcessor,
   desktopImagePicks,
   baseModelKey,
   mtpHeadForModel,
@@ -567,6 +568,7 @@ export function ModelsScreen({
   const [switching, setSwitching] = useState<string | null>(null)
   const [switchError, setSwitchError] = useState<string | null>(null)
   const [ramGb, setRamGb] = useState<number | null>(null)
+  const [processorOnly, setProcessorOnly] = useState(false)
   const [importing, setImporting] = useState(false)
   const [checkingCatalog, setCheckingCatalog] = useState(false)
   const [embeddingChoices, setEmbeddingChoices] = useState<{
@@ -820,7 +822,10 @@ export function ModelsScreen({
   useEffect(() => {
     api
       .systemHealth?.()
-      .then((h: { ramGb?: number }) => setRamGb(h.ramGb ?? null))
+      .then((h: { ramGb?: number; processorOnly?: boolean }) => {
+        setRamGb(h.ramGb ?? null)
+        setProcessorOnly(h.processorOnly === true)
+      })
       .catch(() => {})
     const catalog = api.getModelCatalog?.()
     if (!catalog) setCatalogLoaded(true)
@@ -1281,10 +1286,11 @@ export function ModelsScreen({
           sourceModelId: m.sourceModelId,
           minRamGb: m.minRamGb,
           kind: m.kind
-        })),
+        }))
+        .filter((m) => activeKind !== 'text' || !processorOnly || quickOnProcessor(m)),
       ramGb
     )
-  }, [list, ramGb, activeKind])
+  }, [list, ramGb, processorOnly, activeKind])
   const bestModel = list.find((m) => m.id === chosenPicks?.best)
   const picks = useMemo(() => {
     if (!chosenPicks) return []

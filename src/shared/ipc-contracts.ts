@@ -132,6 +132,8 @@ export interface SystemHealthComponentContract {
 
 export interface SystemHealthContract {
   ramGb: number
+  /** An Intel Mac, where every engine runs on the processor: the picks stay small. */
+  processorOnly: boolean
   activeModel: string | null
   /** The name a person reads for `activeModel`. Screens show this, never the id. */
   activeModelName: string | null
