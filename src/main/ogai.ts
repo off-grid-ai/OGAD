@@ -6,6 +6,7 @@ import path from 'node:path'
 import { Ogai } from '@ogai/sdk'
 import { kevRunsHere, kevToFetch, serve, type KevSource, type RunningServer } from 'ogai-e'
 import { writeDiagnosticLog } from './diagnostics-log'
+import { measuredMlx } from './llm/measured-mlx'
 import { shareMlx } from './llm/share-mlx'
 import { engineAnswered, enginesRoot, leaveFailedEngine } from './engine-record'
 import { keptKevRuntimes } from './performance-pack'
@@ -126,6 +127,7 @@ async function start(): Promise<Started> {
     apiKey,
     vllm: 'off',
     ...added,
+    mlxKnown: await measuredMlx(),
     ffmpeg: ffmpegBin() ?? undefined,
     log: (line) => writeDiagnosticLog('engine', 'ogai_e', { line })
   })

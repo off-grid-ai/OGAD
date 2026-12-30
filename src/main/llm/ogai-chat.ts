@@ -12,6 +12,9 @@ export async function ogaiChat(): Promise<ChatRun> {
       {
         type: 'chat',
         model: model as string,
+        // The copy the person chose, on any chip. Only our API's /v1/run moves to a faster MLX copy of it.
+        engine: 'llama.cpp',
+        provider: { allow_fallbacks: true },
         input: { messages: messages as [] },
         params,
         stream: true
