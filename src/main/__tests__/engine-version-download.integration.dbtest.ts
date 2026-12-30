@@ -14,7 +14,6 @@ process.env.OFFGRID_ENGINE_FOLDER = engineDir
 
 const manager = await import('../models-manager')
 const { listEngineVersions } = await import('../models/engine-versions')
-const { EXTRA_ENGINES } = await import('../model-server/lemonade-process')
 const { llm } = await import('../llm')
 const { ogai, stopOgai } = await import('../ogai')
 const { startModelServer, stopModelServer } = await import('../model-server')
@@ -101,7 +100,7 @@ require('http').createServer((req, res) => {
 }
 
 beforeEach(() => {
-  const engine = path.join(engineDir, 'bin', EXTRA_ENGINES.litert)
+  const engine = path.join(engineDir, 'bin', 'litert-server')
   fs.mkdirSync(engine, { recursive: true })
   fs.writeFileSync(path.join(engineDir, 'engine.json'), JSON.stringify({ backend: 'cpu' }))
   fs.writeFileSync(

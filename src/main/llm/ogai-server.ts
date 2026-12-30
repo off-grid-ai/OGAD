@@ -108,11 +108,17 @@ function listedName({ path: file, projector = '' }: ChatModelFiles, role: string
   return `${path.basename(file, path.extname(file))}-${files}`
 }
 
-/** Tells OGAI-E about a model's files, and gives the name it goes by there. */
-export async function listOnOgai(ai: Ogai, files: ChatModelFiles, role = ''): Promise<string> {
+/** Tells OGAI-E about a model's files, and gives the name it goes by there. `names` are others it is known by. */
+export async function listOnOgai(
+  ai: Ogai,
+  files: ChatModelFiles,
+  role = '',
+  names?: string[]
+): Promise<string> {
   const model = listedName(files, role)
   await ai.pull(model, {
     recipe: 'llamacpp',
+    ...(names ? { names } : {}),
     ...(files.projector
       ? { labels: ['vision'], checkpoints: { main: files.path, mmproj: files.projector } }
       : { checkpoint: files.path })

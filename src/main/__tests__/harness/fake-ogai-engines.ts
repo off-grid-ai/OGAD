@@ -33,7 +33,7 @@ const free = (id) => new Promise((resolve) => {
   if (stuck()) return
   const one = loaded.get(id)
   loaded.delete(id)
-  if (!one || one.child.exitCode !== null || one.child.signalCode !== null) return resolve()
+  if (!one?.child || one.child.exitCode !== null || one.child.signalCode !== null) return resolve()
   one.child.once('exit', resolve)
   one.child.kill('SIGTERM')
 })
@@ -101,14 +101,26 @@ const startPainter = async (id, { 'sd-cpp_backend': chip = painters[0], sdcpp_ar
   })
   return { status: 'success' }
 }
+// A model folder with a file called "broken" in it does not run.
+const answerAs = ({ id, recipe, checkpoints }, { messages }) => {
+  if (fs.existsSync(path.join(checkpoints.main, 'broken'))) return [500, { error: { message: recipe + ' could not load the model' } }]
+  const chip = loaded.get(id)?.recipe_options[recipe + '_backend'] ?? { mlx: 'metal', litert: 'gpu', anemll: 'ane' }[recipe]
+  loaded.set(id, { model_name: id, recipe, recipe_options: { [recipe + '_backend']: chip } })
+  return [200, { model: id, choices: [{ message: { role: 'assistant', content: recipe + ' on ' + chip + ': ' + messages.at(-1).content } }] }]
+}
+const extra = Object.fromEntries(Object.entries({ litert: ['gpu', 'cpu'], anemll: ['ane'] }).filter(([recipe]) => config[recipe]))
+// MLX is put in its cache, beside its settings. It looks again when it is told to.
+const lookForMlx = () => { if (fs.existsSync(path.join(path.dirname(args.at(-1)), 'cache', 'bin', 'mlx', 'metal', 'active.json'))) extra.mlx = ['metal'] }
+lookForMlx()
+process.on('SIGHUP', lookForMlx)
 const routes = {
   'GET /internal/config': () => config,
   'POST /api/v1/embeddings': search('/embeddings'),
   'POST /api/v1/rerank': search('/rerank'),
   'POST /api/v1/audio/speech': search('/audio/speech'),
-  'GET /api/v1/health': () => ({ status: 'ok', all_models_loaded: [...loaded.values()].map(({ child, ...row }) => ({ ...row, pid: child.pid })) }),
+  'GET /api/v1/health': () => ({ status: 'ok', all_models_loaded: [...loaded.values()].map(({ child, ...row }) => ({ ...row, pid: child?.pid })) }),
   'GET /api/v1/models': () => ({ data: [...models.values()] }),
-  'GET /api/v1/system-info': () => ({ recipes: { llamacpp: { default_backend: chips[0], backends: Object.fromEntries(chips.map((chip) => [chip, { state: 'installed', devices: [chip] }])) }, ...(listeners.length ? { whispercpp: { default_backend: listeners[0], backends: Object.fromEntries(listeners.map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } : {}), ...(painters.length ? { 'sd-cpp': { default_backend: painters[0], backends: Object.fromEntries(painters.map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } : {}), ...(onnxruntime ? { onnxruntime: { default_backend: 'cpu', backends: { cpu: { state: 'installed', devices: ['cpu'] } } } } : {}), ...(executorch ? { executorch: { default_backend: 'cpu', backends: { cpu: { state: 'installed', devices: ['cpu'] } } } } : {}) } }),
+  'GET /api/v1/system-info': () => ({ 'OS Version': process.env.FAKE_OS, recipes: { ...Object.fromEntries(Object.entries(extra).map(([recipe, on]) => [recipe, { backends: Object.fromEntries(on.map((chip) => [chip, { state: 'installed', devices: [chip] }])) }])), llamacpp: { default_backend: chips[0], backends: Object.fromEntries(chips.map((chip) => [chip, { state: 'installed', devices: [chip] }])) }, ...(listeners.length ? { whispercpp: { default_backend: listeners[0], backends: Object.fromEntries(listeners.map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } : {}), ...(painters.length ? { 'sd-cpp': { default_backend: painters[0], backends: Object.fromEntries(painters.map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } : {}), ...(onnxruntime ? { onnxruntime: { default_backend: 'cpu', backends: { cpu: { state: 'installed', devices: ['cpu'] } } } } : {}), ...(executorch ? { executorch: { default_backend: 'cpu', backends: { cpu: { state: 'installed', devices: ['cpu'] } } } } : {}) } }),
   'POST /api/v1/pull': ({ model_name, checkpoint, checkpoints = { main: checkpoint }, recipe, labels = [] }) => {
     const id = bare(model_name)
     // As the real one: it takes no voice or listener on these engines.
@@ -133,6 +145,10 @@ const routes = {
     // Settings that are saved stay on the model's row, which is how OGAI-E knows someone chose them.
     if (options.save_options) models.get(id).recipe_options = { ...options, ctx_size, llamacpp_args }
     await free(id)
+    if (['mlx', 'litert', 'anemll'].includes(recipe)) {
+      loaded.set(id, { model_name: id, recipe, recipe_options: options })
+      return { status: 'success' }
+    }
     if (recipe === 'sd-cpp') return startPainter(id, options)
     if (recipe === 'onnxruntime' || recipe === 'executorch') return startSearch(id).then(() => ({ status: 'success' }))
     if (recipe === 'whispercpp') return startWhisper(id).then(() => ({ status: 'success' }))
@@ -180,7 +196,16 @@ const server = http.createServer((req, res) => {
     const { pathname } = new URL(req.url, 'http://localhost')
     const words = /^\\/api\\/v1(\\/(?:chat\\/)?completions)$/.exec(pathname)
     if (words) {
-      const one = loaded.get(bare(JSON.parse(raw.toString()).model))
+      const asked = JSON.parse(raw.toString())
+      const other = models.get(bare(asked.model))
+      // MLX, LiteRT and ANEMLL are not llama-server: they load at the first question, and say who they are.
+      if (['mlx', 'litert', 'anemll'].includes(other?.recipe)) {
+        const [status, said] = answerAs(other, asked)
+        if (!asked.stream || status !== 200) return res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(said))
+        res.writeHead(200, { 'content-type': 'text/event-stream' })
+        return res.end('data: ' + JSON.stringify({ choices: [{ delta: said.choices[0].message }] }) + '\\n\\ndata: [DONE]\\n\\n')
+      }
+      const one = loaded.get(bare(asked.model))
       if (!one) return res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { message: 'model not loaded' } }))
       const pass = http.request(one.backend_url + words[1], { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': raw.length } }, (reply) => {
         res.writeHead(reply.statusCode, reply.headers)

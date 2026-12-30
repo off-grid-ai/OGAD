@@ -1,4 +1,4 @@
-import { videoDefaultsHere, videoGenerationStatus } from './generated-videos/status'
+import { videoGenerationStatus } from './generated-videos/status'
 import { dispatchGatewayRoute, proGatewayFeature } from './gateway-routes'
 // Off Grid AI local inference gateway — ONE OpenAI-compatible endpoint for every
 // modality, on :7878. Any local tool (IDE, app, script) points here and gets the
@@ -38,7 +38,6 @@ import path from 'path'
 import { randomUUID, randomBytes, createHash } from 'crypto'
 import { getSecret, setSecret, listSecretKeys } from './secrets'
 import { getSetting, saveSetting } from './database'
-import { resolveImageDimensions, type ImageDimensionStore } from '../shared/image-dimensions'
 import { authorizeBearer } from './mcp-auth-logic'
 import { GATEWAY_HEALTH_COMPUTER_ID } from '@offgrid/sync'
 import type { GatewayApiKeyContract, GatewayApiKeySettingsContract } from '../shared/ipc-contracts'
@@ -46,13 +45,11 @@ import { getActiveTranscription } from './transcription/select'
 import { NoTranscriptionModelError } from './transcription/types'
 import { transcriptionRequestOptions } from './model-server/transcription-request'
 import * as tts from './tts'
-import { kokoroCoreInput } from './tts-espeak'
 import {
   generateImage,
   imageGenStatus,
   activeImageModel,
   listImageModels,
-  maybeEnhancePrompt,
   imageRequestTakesReferences,
   type ImageGenParams
 } from './imagegen'
@@ -69,12 +66,15 @@ import type { LoadedAt } from './llm/ogai-server'
 import {
   handleEngines,
   handleRun,
-  handleRunVideo,
   type ChatSteps,
   type EngineRunDeps
 } from './model-server/engine-run'
-import type { LemonadeHost } from './model-server/lemonade-host'
-import { engineApi, onAppEngines, startEngineApi } from './model-server/engine-api'
+import { chatCopies } from './model-server/chat-copies'
+import { runWhole } from './model-server/run-whole'
+import { isTimedFormat, timedTranscript } from './model-server/timed-transcript'
+import { mlxEngineStatus } from './model-server/mlx-engine'
+import { extraEngineModels, hasExtraEngine } from './llm/extra-engine-models'
+import type { LemonadeSystemInfo } from '@offgrid/models'
 import { backendFacts } from './backend-facts'
 import {
   getBackendPreference,
@@ -1528,11 +1528,31 @@ async function handleSpecialistChat(
   return true
 }
 
-/** What /v1/run needs from the gateway: the engine scan and the existing handler for each type. */
-/** What the engine report needs: the backend scan, plus Lemonade when it runs beside the app. */
-export async function engineReportDeps(): Promise<Pick<EngineRunDeps, 'facts' | 'lemonade'>> {
-  const { facts, lemonade } = await engineRunDeps()
-  return { facts, ...(lemonade ? { lemonade } : {}) }
+/** What the engine report needs: the backend scan, and the engines beside the core ones. */
+export function engineReportDeps(): Pick<EngineRunDeps, 'facts' | 'extraEngines'> {
+  return { facts: () => backendFacts(), extraEngines: extraEnginesHere }
+}
+
+/** MLX, LiteRT and ANEMLL, in the terms OGAI-E's own report uses. */
+async function extraEnginesHere(): Promise<LemonadeSystemInfo> {
+  const installed = { state: 'installed' }
+  const mlx = await mlxEngineStatus()
+  return {
+    ...(process.platform === 'darwin' ? { 'OS Version': 'macOS' } : {}),
+    recipes: {
+      ...(hasExtraEngine('litert')
+        ? { litert: { backends: { gpu: installed, cpu: installed } } }
+        : {}),
+      ...(hasExtraEngine('anemll') ? { anemll: { backends: { ane: installed } } } : {}),
+      ...(mlx
+        ? {
+            mlx: {
+              backends: { metal: mlx.state === 'installed' ? installed : { state: 'installable' } }
+            }
+          }
+        : {})
+    }
+  }
 }
 
 /** Call a registered gateway route in process and keep its JSON reply (/v1/run's video jobs). */
@@ -1561,25 +1581,13 @@ async function gatewayJson(
   return answered ? reply : null
 }
 
-/** Lemonade: one already running at an address given by hand, else the app's own. */
-async function lemonadeHost(): Promise<LemonadeHost | undefined> {
-  const url = process.env.OFFGRID_LEMONADE_URL
-  return url ? { url, key: process.env.OFFGRID_LEMONADE_KEY } : engineApi.ensure()
-}
-
-/** Run a /v1/run route once the engines are known; a failure to find them is answered, not left hanging. */
-async function withEngines(
-  res: http.ServerResponse,
-  route: (deps: EngineRunDeps) => Promise<void> | void
-): Promise<void> {
-  let deps: EngineRunDeps
-  try {
-    deps = await engineRunDeps()
-  } catch (error) {
-    json(res, 500, errBody(`Could not list the engines: ${(error as Error).message}`))
-    return
-  }
-  await route(deps)
+/** A failure to find the engines is answered, not left hanging. */
+function orSayWhy(res: http.ServerResponse, work: Promise<void>): Promise<void> {
+  return work.catch((error: unknown) => {
+    if (!res.headersSent)
+      json(res, 500, errBody(`Could not list the engines: ${(error as Error).message}`))
+    else res.end()
+  })
 }
 
 /** Our build of the chat engine counts the steps each chip does; an engine that keeps no count says nothing. */
@@ -1590,53 +1598,31 @@ async function chatSteps(): Promise<ChatSteps | undefined> {
   return { engine: llm.enginePid(), steps: Object.fromEntries(steps) }
 }
 
-async function engineRunDeps(): Promise<EngineRunDeps> {
+/** What /v1/run needs from the gateway: the engine scan and the existing handler for each type. */
+function engineRunDeps(): EngineRunDeps {
   return {
-    facts: () => backendFacts(),
+    ...engineReportDeps(),
     handlers: {
       chat: handleChat,
       embed: (req, res, rid) => handleEmbeddings(req, res, rid, true),
-      rerank: handleRerank,
+      rerank: (req, res, rid) => handleRerank(req, res, rid, true),
       image: handleImagesUnified,
-      stt: handleTranscription,
+      stt: (req, res, rid) => handleTranscription(req, res, rid, true),
       tts: handleSpeech
     },
     gatewayJson,
     chatSteps,
     chatBackend: () => (llm.isReady() ? (llm.gpuBackend() ?? 'cpu') : undefined),
     readJson,
-    // The app's own handlers here are the engines /v1/run chose instead of the API.
-    captureRanOn: (sink, fn) => withRanOnCapture(sink, () => onAppEngines(fn)),
+    captureRanOn: withRanOnCapture,
     userPreference: getBackendPreference,
     withPreference: withRequestBackendPreference,
-    lemonade: await lemonadeHost(),
-    lemonadeDown: engineApi.down,
-    // MLX is only on Apple chips: elsewhere no model has an MLX form to choose.
-    ...(process.platform === 'darwin' && process.arch === 'arm64'
-      ? await (
-          await import('./model-server/mlx-twins')
-        ).mlxChoiceFor(lemonadeHost, () => engineApi.mlxLm())
-      : {}),
-    speechInput: kokoroCoreInput,
+    chatCopies,
+    runWhole,
     prepareChat: async (chat, model) => {
       await prepareChatBody(chat, () => modelThinkingDialect(model))
       applyLocalChatThinking(chat, await modelThinkingDialect(model))
-    },
-    fetchImage,
-    // The chat model looks at the starting picture too, from a file, as in our own picture engine.
-    enhanceImagePrompt: async (prompt, start) => {
-      if (!start) return maybeEnhancePrompt(prompt)
-      const file = path.join(os.tmpdir(), `offgrid-imgref-${randomUUID()}.png`)
-      await fs.promises.writeFile(file, start)
-      try {
-        return await maybeEnhancePrompt(prompt, undefined, undefined, [file])
-      } finally {
-        await fs.promises.rm(file, { force: true })
-      }
-    },
-    imageDefaults: (model) =>
-      resolveImageDimensions({ id: model }, getSetting<ImageDimensionStore>('imageParams', {})),
-    videoDefaults: videoDefaultsHere
+    }
   }
 }
 
@@ -2331,9 +2317,10 @@ async function handleEmbeddings(
 async function handleRerank(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  rid: string
+  rid: string,
+  viaRun = false
 ): Promise<void> {
-  const { query, documents, model } = await readJson(req)
+  const { query, documents, model, top_n } = await readJson(req)
   if (typeof query !== 'string' || !Array.isArray(documents) || !documents.length) {
     json(
       res,
@@ -2352,6 +2339,7 @@ async function handleRerank(
     const results = scores
       .map((score, index) => ({ index, relevance_score: Math.log(score / (1 - score)) }))
       .sort((a, b) => b.relevance_score - a.relevance_score)
+      .slice(0, viaRun && typeof top_n === 'number' && top_n > 0 ? top_n : undefined)
     jsonWithId(res, rid, { object: 'list', model: DOCUMENT_RERANKER, results })
   } catch (error) {
     json(res, 500, errBody((error as Error).message))
@@ -2532,7 +2520,6 @@ async function handleModelsList(
     )
   }
   // Chat models only another engine runs (an ANEMLL, MLX or LiteRT folder): listed so a request can name one.
-  const { extraEngineModels } = await import('./model-server/lemonade-process')
   const listed = new Set(text.map((entry) => entry.id))
   for (const { id, recipe } of extraEngineModels(llm.getModelsDir()))
     if (!listed.has(id)) text.push(modelEntry(id, 'chat', now, { engine: recipe }))
@@ -2578,7 +2565,8 @@ async function handleModelsList(
 async function handleTranscription(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  rid: string
+  rid: string,
+  viaRun = false
 ): Promise<void> {
   const ct = req.headers['content-type'] || ''
   if (!ct.includes('multipart/form-data')) {
@@ -2612,13 +2600,19 @@ async function handleTranscription(
     return
   }
   await selectRequestedModal('transcription', fields.model)
+  const format = (fields.response_format || '').toLowerCase()
+  const timed = viaRun && isTimedFormat(format) ? format : undefined
   const run = async (signal?: AbortSignal): Promise<unknown> => {
     try {
       await fs.promises.writeFile(tmp, file.data)
       // Team mode: the client leaving (signal) stops the transcription.
-      const options = signal ? { ...transcriptionOptions, signal } : transcriptionOptions
-      const text = (await getActiveTranscription().transcribe({ path: tmp }, options)).text.trim()
-      return { text }
+      const options = {
+        ...transcriptionOptions,
+        ...(signal ? { signal } : {}),
+        ...(timed ? { timestamps: true } : {})
+      }
+      const heard = await getActiveTranscription().transcribe({ path: tmp }, options)
+      return timed ? timedTranscript(heard, timed) : { text: heard.text.trim() }
     } catch (error) {
       // Like chat and image: no model is a 409 that names the one to download, not a 500.
       if (!(error instanceof NoTranscriptionModelError)) throw error
@@ -2632,7 +2626,7 @@ async function handleTranscription(
       fs.promises.unlink(tmp).catch(() => {})
     }
   }
-  const wantsText = (fields.response_format || '').toLowerCase() === 'text'
+  const wantsText = format === 'text' || timed === 'srt' || timed === 'vtt'
   await serve(
     res,
     rid,
@@ -3137,7 +3131,6 @@ export async function startModelServer(
   )
 ): Promise<void> {
   await startGateway(port, false)
-  startEngineApi()
 }
 
 /** Start the gateway on `port`, or on the next free port above it unless `exactPort` holds it to
@@ -3466,12 +3459,9 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
 
         // OGAI-E: one request shape for every type, routed by the shared engine router.
         if (url === '/v1/run' && method === 'POST')
-          return void withEngines(res, (deps) => handleRun(req, res, rid, deps))
-        const clip = /^\/v1\/run\/videos\/([\w-]+)\/content$/.exec(url)
-        if (clip && method === 'GET')
-          return void withEngines(res, (deps) => handleRunVideo(clip[1]!, res, deps))
+          return void orSayWhy(res, handleRun(req, res, rid, engineRunDeps()))
         if (url === '/v1/engines' && method === 'GET')
-          return void withEngines(res, (deps) => handleEngines(res, deps))
+          return void orSayWhy(res, handleEngines(res, engineRunDeps()))
         if (url === '/v1/embeddings' && method === 'POST')
           return void handleEmbeddings(req, res, rid)
         if (url === '/v1/audio/transcriptions' && method === 'POST')
@@ -3783,7 +3773,6 @@ export async function rebindModelServer(): Promise<void> {
 export function stopModelServer(): void {
   rebindPort = null
   shutdownKeepLoaded()
-  void engineApi.stop()
   server?.close()
   server = null
   keepAwake?.release()

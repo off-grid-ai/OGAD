@@ -14,8 +14,7 @@ import {
   type EngineFormat,
   type EngineVersion
 } from '../../shared/engine-model-id'
-import { engineFolderDir } from '../runtime-env'
-import { engineFolder, extraEngines } from '../model-server/lemonade-process'
+import { hasExtraEngine } from '../llm/extra-engine-models'
 import { mlxEngineStatus } from '../model-server/mlx-engine'
 import type { CatalogEntry } from './catalog-logic'
 
@@ -27,9 +26,8 @@ const platform = PLATFORMS[process.platform] ?? 'linux'
 
 /** The engines beside llama.cpp that this computer has, or can add with one press. */
 async function enginesHere(): Promise<EngineFormat[]> {
-  const folder = engineFolder(engineFolderDir())
   return [
-    ...(folder && extraEngines(folder).litert ? (['litert'] as const) : []),
+    ...(hasExtraEngine('litert') ? (['litert'] as const) : []),
     ...((await mlxEngineStatus()) ? (['mlx'] as const) : [])
   ]
 }

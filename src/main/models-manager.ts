@@ -112,7 +112,6 @@ import type {
   TransferableModelFile,
   TransferableModelSource
 } from './models/transferable-model'
-import { setInstalledModelSource } from './model-server/engine-api'
 import { addMlxEngine } from './model-server/mlx-engine'
 import { engineVersionEntry } from './models/engine-versions'
 import { engineModelSource } from '../shared/engine-model-id'
@@ -2545,13 +2544,6 @@ export async function getTransferableModel(
     files
   }
 }
-
-// The engine API lists what is installed, without importing this module or chat (it sits below both).
-setInstalledModelSource({
-  models: async () => Promise.all((await listInstalled()).map((id) => getTransferableModel(id))),
-  chatArgs: () => (llm.hasTextModel() ? llm.launchArgs() : []),
-  chatModel: () => llm.engineModel()
-})
 
 /**
  * Register model files only after the transfer owner has checksum-verified and atomically promoted
