@@ -303,6 +303,33 @@ describe('engine updates', () => {
     expect((await engines.check()).installed).toEqual({ 'ogai-metal': 'lemonade-2' })
   })
 
+  it('leaves an Intel Mac on the engines that came with the app: the store’s Mac engines are for Apple silicon', async () => {
+    publish([{ version: 'b11551', server: engineScript('b11551') }])
+    const intel = createEngineUpdater({
+      platform: 'darwin',
+      arch: 'x64',
+      dataDir: () => dataDir,
+      appVersion: () => '0.0.56',
+      enabled: () => true,
+      setEnabled: () => {},
+      hasNvidiaGpu: () => false,
+      packBin: () => null,
+      indexUrl: () => `${base}/index.json`,
+      fileUrl: (hash) => `${base}/files/${hash}`,
+      publicKey
+    })
+    expect((await intel.check()).phase).toBe('unsupported')
+    expect(requested).toEqual([])
+
+    // A profile moved over from an Apple silicon Mac brings that Mac's engines with it.
+    const engines = path.join(dataDir, 'engines')
+    const folder = 'darwin-ogai-metal-r1'
+    fs.mkdirSync(path.join(engines, folder), { recursive: true })
+    const record = { platform: 'darwin', engines: { 'ogai-metal': { version: 'r1', folder } } }
+    fs.writeFileSync(path.join(engines, 'installed.json'), JSON.stringify(record))
+    expect(intel.activeRoots()).toEqual([])
+  })
+
   it('says so when a person adds an engine the store does not have', async () => {
     publish([])
     await expect(updater().add('ogai-metal')).rejects.toThrow('no such engine')

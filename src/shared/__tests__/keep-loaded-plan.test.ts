@@ -171,8 +171,18 @@ describe('keepLoadedGpuMemory', () => {
 
   it('shares memory on a Mac and has no GPU when no engine found one', () => {
     expect(
-      keepLoadedGpuMemory({ ...linux, platform: 'darwin', reportedGpuGb: null, totalRamGb: 64 })
+      keepLoadedGpuMemory({
+        ...linux,
+        platform: 'darwin',
+        arch: 'arm64',
+        reportedGpuGb: null,
+        totalRamGb: 64
+      })
     ).toEqual({ gpuMemoryGb: 48, unifiedMemory: true })
+    // An Intel Mac runs its engines on the processor.
+    expect(
+      keepLoadedGpuMemory({ ...linux, platform: 'darwin', reportedGpuGb: null, totalRamGb: 64 })
+    ).toEqual({ gpuMemoryGb: null, unifiedMemory: false })
     expect(keepLoadedGpuMemory({ ...linux, gpuPresent: false, reportedGpuGb: null })).toEqual({
       gpuMemoryGb: null,
       unifiedMemory: false

@@ -71,7 +71,9 @@ export function keepLoadedGpuMemory(input: {
   totalRamGb: number
 }): Pick<KeepLoadedMachine, 'gpuMemoryGb' | 'unifiedMemory'> {
   const shared = { gpuMemoryGb: input.totalRamGb * METAL_WORKING_SET_SHARE, unifiedMemory: true }
-  if (input.platform === 'darwin') return shared
+  // An Intel Mac keeps its models in RAM: its engines run on the processor.
+  if (input.platform === 'darwin')
+    return input.arch === 'arm64' ? shared : { gpuMemoryGb: null, unifiedMemory: false }
   if (!input.gpuPresent) return { gpuMemoryGb: null, unifiedMemory: false }
   if (input.reportedGpuGb === null)
     return input.platform === 'linux' && input.arch === 'arm64'

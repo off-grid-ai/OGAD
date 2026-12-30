@@ -50,6 +50,8 @@ const SMOKE_TEST_TIMEOUT_MS = 30_000
 /** Everything outside this module the updater touches, injectable for tests. */
 export interface EngineUpdaterDeps {
   platform: NodeJS.Platform
+  /** The app's chip. The store's Mac engines are for Apple silicon, so an Intel Mac keeps the app's own. */
+  arch?: string
   /** The folder that holds `engines/`. */
   dataDir: () => string
   appVersion: () => string
@@ -128,8 +130,10 @@ async function sha256Of(file: string): Promise<string> {
 
 export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
   const doFetch = deps.fetch ?? fetch
-  const platform: EnginePlatform | null =
-    deps.platform === 'darwin' || deps.platform === 'linux' || deps.platform === 'win32'
+  const intelMac = deps.platform === 'darwin' && deps.arch === 'x64'
+  const platform: EnginePlatform | null = intelMac
+    ? null
+    : deps.platform === 'darwin' || deps.platform === 'linux' || deps.platform === 'win32'
       ? deps.platform
       : null
   const root = (): string => enginesRoot(deps.dataDir())

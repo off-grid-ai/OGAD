@@ -14,6 +14,7 @@ const KEEP_ENGINES_UPDATED = 'keepEnginesUpdated'
 
 export const engineUpdater = createEngineUpdater({
   platform: process.platform,
+  arch: process.arch,
   dataDir,
   appVersion: () => app.getVersion(),
   shippedPins: SHIPPED_ENGINE_PINS,
