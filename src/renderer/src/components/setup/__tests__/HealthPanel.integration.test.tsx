@@ -216,16 +216,17 @@ describe('<HealthPanel/> production status integration', () => {
     fs.rmSync(whisperPath)
     await user.click(screen.getByRole('button', { name: 'Refresh' }))
 
-    await waitFor(() =>
-      expect(latestComponent('permission-screen-recording').status).toBe('granted')
-    )
+    // Off a Mac the permissions read the same before and after, so the helper says when the new answer is here.
+    await waitFor(() => {
+      expect(latestComponent('helper-whisper').status).toBe('not_installed')
+      expectRenderedRecord('helper-whisper')
+    })
+    expect(latestComponent('permission-screen-recording').status).toBe('granted')
     expectRenderedRecord('permission-screen-recording')
     expect(latestComponent('permission-accessibility').status).toBe(
       process.platform === 'darwin' ? 'denied' : 'granted'
     )
     expectRenderedRecord('permission-accessibility')
-    expect(latestComponent('helper-whisper').status).toBe('not_installed')
-    expectRenderedRecord('helper-whisper')
 
     if (process.platform === 'darwin') {
       tccBoundary.error = new Error('TCC database unavailable')
