@@ -1,6 +1,6 @@
 /** Electron IPC payloads shared by main, preload, and renderer type-checks. */
 import type { GenerationMetrics } from './generation-metrics'
-import type { KeepLoadedPlan } from './keep-loaded-plan'
+import type { TogetherPlan } from '@ogai/sdk'
 
 export interface UserProfileContract {
   role?: string
@@ -179,16 +179,15 @@ export interface KeepLoadedModelStatusContract {
   status: 'loaded' | 'loading' | 'unloaded' | 'failed'
 }
 
-/** The gateway's "keep loaded" set: the saved models, their memory plan and the router's state. */
+/** The gateway's "keep loaded" set: the saved models, how they fit in memory and how they are doing. */
 export interface KeepLoadedStateContract {
   selected: string[]
   candidates: KeepLoadedCandidateContract[]
-  plan: KeepLoadedPlan
+  plan: TogetherPlan
   router: {
     state: 'off' | 'starting' | 'running' | 'error'
     message: string | null
-    port: number | null
-    /** A newer llama.cpp is installed; the router moves to it when restarted. */
+    /** Newer engines are installed; the kept models move to them when restarted. */
     engineUpdateReady: boolean
   }
   models: KeepLoadedModelStatusContract[]

@@ -99,7 +99,7 @@ import { errBody, errBodyFor, errMeta, noModelInstalled } from './model-server/e
 import {
   applyKeepLoaded,
   keepLoadedLimiter,
-  keepLoadedPort,
+  keepLoadedAt,
   keepLoadedContextLength,
   keepLoadedServes,
   keptModelIds,
@@ -172,7 +172,6 @@ import {
 } from './model-server/team-runtimes'
 import type { GatewayRuntime } from '@offgrid/models'
 import { pipeline, Readable, type Duplex } from 'stream'
-import { routerModelName } from '../shared/keep-loaded-plan'
 import { remoteTextVision } from '../shared/model-settings-rules'
 import {
   remoteNativeToolCapability,
@@ -194,10 +193,11 @@ async function upstreamFor(target: number | LocalChatTarget | undefined): Promis
   return at
 }
 
-/** The same request for an engine that holds more than one model: its name goes in the address, or in a chat's body. */
+/** The same request for an engine that holds more than one model: its name goes in the address, or in the body. */
+const ENGINE_ONLY_ROUTES = new Set(['/props', '/apply-template'])
 const namedPath = (path: string, model: string | undefined): string =>
   model ? `${path}${path.includes('?') ? '&' : '?'}model=${encodeURIComponent(model)}` : path
-const namedChat = (body: Buffer, model: string | undefined): Buffer =>
+const namedBody = (body: Buffer, model: string | undefined): Buffer =>
   model ? Buffer.from(JSON.stringify({ ...JSON.parse(body.toString('utf8')), model })) : body
 
 /** Where a local model answers, when that is not llama-server: MLX and LiteRT models on the engine API. */
@@ -662,7 +662,10 @@ function proxyToLlama(
    *  prompt or a router loading the model can take minutes. */
   early?: EarlyStream | null
 ): void {
-  const chat = typeof target === 'object' || req.url?.split('?')[0] === '/v1/chat/completions'
+  const route = req.url?.split('?')[0] ?? '/'
+  const chat =
+    (typeof target === 'object' && !ENGINE_ONLY_ROUTES.has(route)) ||
+    route === '/v1/chat/completions'
   let responded = false
   // Team mode: a client that leaves while llama-server is still reading the prompt cancels the
   // upstream request at once, so the slot goes to the next request in line.
@@ -679,7 +682,7 @@ function proxyToLlama(
   // on a connection error (the only transient failure this proxy retries).
   const attempt = async (): Promise<void> => {
     const at = await upstreamFor(target)
-    const sent = bodyOverride && chat ? namedChat(bodyOverride, at.model) : bodyOverride
+    const sent = bodyOverride && namedBody(bodyOverride, at.model)
     const headers = { ...req.headers, host: `${UPSTREAM_HOST}:${at.port}` }
     delete headers.authorization
     if (at.key) headers.authorization = `Bearer ${at.key}`
@@ -1292,7 +1295,7 @@ function callLlamaJson(
   // an HTTP-error or parse rejection is tagged `fatal` so it is not replayed.
   const attempt = async (): Promise<unknown> => {
     const at = await upstreamFor(target)
-    const payload = namedChat(body, at.model)
+    const payload = namedBody(body, at.model)
     return new Promise((resolve, reject) => {
       const upstream = http.request(
         {
@@ -1854,7 +1857,7 @@ async function handleChat(
 
 // ─── Kept-loaded models ──────────────────────────────────────────────────────
 
-/** A request for a model the gateway keeps loaded goes to the model router, one at a time per
+/** A request for a model the gateway keeps loaded goes to its own engine, one at a time per
  *  model, with no model swap and no wait behind the chat engine. */
 async function handleKeptModelChat(
   req: http.IncomingMessage,
@@ -1864,7 +1867,7 @@ async function handleKeptModelChat(
   buf: Buffer
 ): Promise<void> {
   const model = body.model as string
-  const port = keepLoadedPort()
+  const at = await keepLoadedAt(model)
   let early: EarlyStream | null = null
   const waitingStream = (): EarlyStream | null =>
     body.stream === true && !isAsync(req, body) ? (early ??= openEarlyStream(res, rid)) : null
@@ -1876,8 +1879,7 @@ async function handleKeptModelChat(
   } catch {
     // Image fetch failed — forward the request as it is so the model returns its own error.
   }
-  // The router knows the model by its router name.
-  forward = Buffer.from(JSON.stringify({ ...body, model: routerModelName(model) }))
+  forward = Buffer.from(JSON.stringify(body))
   if (!res.headersSent) res.setHeader('X-Request-Id', rid)
   const activity = new AIRequestHandle({
     modality: 'text',
@@ -1885,10 +1887,10 @@ async function handleKeptModelChat(
     model,
     request: body
   })
-  activity.update({ effectiveRequest: body, backend: 'Model router' })
-  if (port === null) {
-    activity.finish(undefined, new Error('The model router is not running.'))
-    json(res, 503, errBody('The model router is not running.'))
+  activity.update({ effectiveRequest: body, backend: at?.backend })
+  if (!at) {
+    activity.finish(undefined, new Error('This kept model is still loading.'))
+    json(res, 503, errBody('This kept model is still loading.'))
     return
   }
   if (isAsync(req, body)) {
@@ -1901,12 +1903,7 @@ async function handleKeptModelChat(
       async () => {
         const release = await keepLoadedLimiter(model).acquire()
         try {
-          const result = await callLlamaJson(
-            { ...body, model: routerModelName(model) },
-            Date.now() + 45_000,
-            port,
-            true
-          )
+          const result = await callLlamaJson(body, Date.now() + 45_000, at, true)
           activity.finish(result)
           return result
         } catch (error) {
@@ -1922,7 +1919,7 @@ async function handleKeptModelChat(
   }
   const release = await admitTeamRequest(keepLoadedLimiter(model), res, 0, 'caller', waitingStream)
   if (!release) return
-  proxyToLlama(req, res, forward, Date.now() + 45_000, activity, port, true, release, early)
+  proxyToLlama(req, res, forward, Date.now() + 45_000, activity, at, true, release, early)
 }
 
 // ─── Team-mode chat ──────────────────────────────────────────────────────────
@@ -2540,7 +2537,7 @@ async function handleModelsList(
   for (const { id, recipe } of extraEngineModels(llm.getModelsDir()))
     if (!listed.has(id)) text.push(modelEntry(id, 'chat', now, { engine: recipe }))
   text = text.filter((entry) => typeof entry.id !== 'string' || !cannotRun.has(entry.id))
-  // A kept model runs with the window its router plan gave it, not this Mac's engine setting.
+  // A kept model runs with the window its plan gave it, not this Mac's engine setting.
   text = text.map((entry) => {
     const kept = typeof entry.id === 'string' ? keepLoadedContextLength(entry.id) : null
     return kept === null ? entry : { ...entry, context_length: kept }
@@ -3193,7 +3190,7 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
     setDecisionGatewayModeSource(() => llm.gatewayMode())
   )
 
-  // The models the person keeps loaded start with the gateway, in their own router.
+  // The models the person keeps loaded start with the gateway.
   void applyKeepLoaded().catch((error) => console.error('[keep-loaded] start failed:', error))
 
   // Each request runs in its own scope, so the records it starts can name its API key.
@@ -3636,18 +3633,20 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
           return
         }
         // A kept model's /props (its chat template, so a client knows its thinking controls) comes
-        // from the router that serves it; without this a client asking about it gets the local
+        // from its own engine; without this a client asking about it gets the local
         // llama-server's 502 and drops thinking and its budget.
         if (url === '/props' && method === 'GET') {
           const model = new URLSearchParams(req.url?.split('?')[1]).get('model')
-          const port = keepLoadedPort()
-          if (model && port !== null && keepLoadedServes(model)) {
-            req.url = `/props?model=${encodeURIComponent(routerModelName(model))}`
-            return proxyToLlama(req, res, undefined, 0, undefined, port)
+          if (model && keepLoadedServes(model)) {
+            req.url = '/props'
+            void keepLoadedAt(model).then((at) =>
+              proxyToLlama(req, res, undefined, 0, undefined, at ?? undefined)
+            )
+            return
           }
         }
         // Rendering a kept model's prompt (a client checking how its template opens thinking) goes to
-        // the router too; the model is named in the body.
+        // that engine too; the model is named in the body.
         if (url === '/apply-template' && method === 'POST') {
           void (async () => {
             let bytes: Buffer
@@ -3662,14 +3661,15 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
             } catch {
               model = undefined
             }
-            const port = keepLoadedPort()
-            if (typeof model === 'string' && port !== null && keepLoadedServes(model)) {
-              const named = JSON.parse(bytes.toString('utf8')) as Record<string, unknown>
-              const routed = Buffer.from(
-                JSON.stringify({ ...named, model: routerModelName(model) })
+            if (typeof model === 'string' && keepLoadedServes(model))
+              return proxyToLlama(
+                req,
+                res,
+                bytes,
+                0,
+                undefined,
+                (await keepLoadedAt(model)) ?? undefined
               )
-              return proxyToLlama(req, res, routed, 0, undefined, port)
-            }
             proxyToLlama(req, res, bytes)
           })()
           return

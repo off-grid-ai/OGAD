@@ -100,9 +100,24 @@ interface Loaded {
 
 /** One name for each set of files: OGAI-E keeps a listed model's files as they were, so a moved model, or one that got
  *  its vision file, is another model to it. */
-function listedName({ path: file, projector = '' }: ChatModelFiles): string {
-  const files = createHash('sha256').update(`${file}\n${projector}`).digest('hex').slice(0, 8)
+function listedName({ path: file, projector = '' }: ChatModelFiles, role: string): string {
+  const files = createHash('sha256')
+    .update(`${file}\n${projector}${role && `\n${role}`}`)
+    .digest('hex')
+    .slice(0, 8)
   return `${path.basename(file, path.extname(file))}-${files}`
+}
+
+/** Tells OGAI-E about a model's files, and gives the name it goes by there. */
+export async function listOnOgai(ai: Ogai, files: ChatModelFiles, role = ''): Promise<string> {
+  const model = listedName(files, role)
+  await ai.pull(model, {
+    recipe: 'llamacpp',
+    ...(files.projector
+      ? { labels: ['vision'], checkpoints: { main: files.path, mmproj: files.projector } }
+      : { checkpoint: files.path })
+  })
+  return model
 }
 
 /** OGAI-E's refusal in the terms chat already acts on: too long, refused, GPU fault, or not answering. */
@@ -140,7 +155,11 @@ export class OgaiServer {
   /** How many loads there have been: the engine's own counts start again with each. */
   private loads = 0
 
-  constructor(private readonly events: EngineEvents) {}
+  /** `role` tells two copies of one model apart, so that each comes and goes by itself. */
+  constructor(
+    private readonly events: EngineEvents,
+    private readonly role = ''
+  ) {}
 
   /** Changes whenever another engine process holds the model. */
   get pid(): number | undefined {
@@ -158,7 +177,7 @@ export class OgaiServer {
 
   /** Loads the model on the best chip that can hold it. Null when none could, or when it was stopped meanwhile. */
   async start(files: ChatModelFiles, settings: LoadSettings): Promise<Loaded | null> {
-    const model = listedName(files)
+    const model = listedName(files, this.role)
     if (this.model !== null && this.model !== model) this.kill()
     // The same model again, somewhere else: this load says from here on when it stops.
     this.watching?.abort()
@@ -175,12 +194,7 @@ export class OgaiServer {
       await this.freeing
       await useCurrentEngines()
       const ai = await ogai()
-      await ai.pull(model, {
-        recipe: 'llamacpp',
-        ...(files.projector
-          ? { labels: ['vision'], checkpoints: { main: files.path, mmproj: files.projector } }
-          : { checkpoint: files.path })
-      })
+      await listOnOgai(ai, files, this.role)
       if (!this.isCurrent(load)) return null
       const loaded = await ai.load(
         model,
@@ -319,7 +333,7 @@ export class OgaiServer {
     throw new ModelServerError('unavailable', 'The chat model is not loaded.')
   }
 
-  async address(): Promise<LoadedAt | null> {
+  async address(): Promise<Required<Omit<LoadedAt, 'id'>> | null> {
     const { model } = this
     if (!model || !this.ready) return null
     const { url, key } = await ogaiAddress()
