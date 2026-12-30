@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Button } from '@renderer/components/ui/button'
+import { track } from '@renderer/lib/analytics'
 import { deviceNoun } from '@renderer/lib/device'
 import {
   findModelStory,
@@ -57,6 +58,12 @@ export function ModelStory({
   const story = useModelStory(id, madeFrom)
   const words = story.kind === 'unknown' ? undefined : HELPER_WORDS[story.level]
   const lead = 'text-neutral-100'
+  // The offer shows only for a model we know.
+  const offerFrom = story.kind === 'known' && smarter ? story.level : undefined
+  useEffect(() => {
+    if (offerFrom)
+      track('step_up', { moment: 'model_page', action: 'shown', from_level: offerFrom })
+  }, [offerFrom])
   return (
     <section
       aria-label="What it's like"
@@ -71,7 +78,20 @@ export function ModelStory({
               <p className={lead}>
                 {standingWords('smarter-one-runs', deviceNoun(), givesGoodAnswers(smarter.id))}
               </p>
-              <Button size="sm" variant="outline" className="w-full" onClick={smarter.onOpen}>
+              <Button
+                size="sm"
+                variant="outline"
+                className="w-full"
+                data-action="model-smarter-open"
+                onClick={() => {
+                  track('step_up', {
+                    moment: 'model_page',
+                    action: 'open',
+                    from_level: story.level
+                  })
+                  smarter.onOpen()
+                }}
+              >
                 {`See ${smarter.name}`}
               </Button>
             </div>

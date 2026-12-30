@@ -155,10 +155,14 @@ describe('shared value rules', () => {
 
   it('reports the reason the chat and image engines give, by its code', async () => {
     const { sdJobFailure } = await import('../../sd-server')
-    expect(generationErrorCode(sdJobFailure('ggml_vulkan: Device memory allocation failed to allocate 4096 MB'))).toBe(
-      'out_of_memory'
+    expect(
+      generationErrorCode(
+        sdJobFailure('ggml_vulkan: Device memory allocation failed to allocate 4096 MB')
+      )
+    ).toBe('out_of_memory')
+    expect(generationErrorCode(sdJobFailure('line 3, column 1: sampler stopped'))).toBe(
+      'engine_crashed'
     )
-    expect(generationErrorCode(sdJobFailure('line 3, column 1: sampler stopped'))).toBe('engine_crashed')
   })
 
   it('knows its own settings keys', () => {
@@ -179,6 +183,10 @@ describe('model names', () => {
   it('sends a public repo only for a download, and custom for anything else', () => {
     expect(modelRef('someone/Some-Model-GGUF', true).model).toBe('someone/Some-Model-GGUF')
     expect(modelRef('someone/Some-Model-GGUF').model).toBe('custom')
+    expect(modelRef('mlx:mlx-community/Some-4bit', true).model).toBe('mlx-community/Some-4bit')
+    expect(modelRef('litert:someone/Some-LiteRT/private.litertlm', true).model).toBe(
+      'someone/Some-LiteRT'
+    )
     expect(modelRef('/Users/alice/Private-Q4_K_M.gguf')).toEqual({
       model: 'custom',
       quant: 'Q4_K_M'

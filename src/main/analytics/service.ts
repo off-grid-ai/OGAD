@@ -13,6 +13,9 @@ import {
   PALETTE_COMMANDS,
   SCROLL_BUCKETS,
   SHORTCUTS,
+  STEP_UP_ACTIONS,
+  STEP_UP_LEVELS,
+  STEP_UP_MOMENTS,
   THEME_MODES,
   UI_ACTION_ID,
   type ScrollBucket,
@@ -78,6 +81,19 @@ const SCREEN_NAME = /^[a-z0-9][a-z0-9:_-]{0,47}$/
 const ERROR_CODE = /^[a-z0-9_]{1,40}$/
 const CATALOG_OR_CUSTOM = /^(custom|[A-Za-z0-9][\w.-]{0,63}(?:\/[\w.-]{1,96})?)$/
 
+/** A finished chat reply or picture that follows the first message (never one an API client asked for). */
+function isFirstReply(
+  remaining: readonly string[],
+  properties: Record<string, AnalyticsValue | undefined>
+): boolean {
+  return (
+    remaining[0] === 'first_reply' &&
+    properties.outcome === 'done' &&
+    properties.source === 'app' &&
+    (properties.purpose === 'chat' || properties.modality === 'image')
+  )
+}
+
 type CrashEvent = '$exception' | 'unclean_exit' | 'llama_server_crashed'
 
 interface CountInput {
@@ -107,6 +123,8 @@ export class AnalyticsService {
   private sessionsEnded = 0
   /** Promo surfaces already reported as seen in this session. */
   private readonly promoShown = new Set<string>()
+  /** Offers of a smarter model already reported as seen in this session. */
+  private readonly stepUpShown = new Set<string>()
   private persistedAt = 0
   private firstMessageSent = false
   private appearanceState: Record<string, AnalyticsValue> | null = null
@@ -201,6 +219,7 @@ export class AnalyticsService {
     this.onboardingSteps = null
     this.session = null
     this.promoShown.clear()
+    this.stepUpShown.clear()
     try {
       this.deps.settings.delete(ANALYTICS_SETTING_KEYS.pendingSession)
     } catch {
@@ -254,7 +273,7 @@ export class AnalyticsService {
     if (!this.client || !this.consent().usage) return
     if (event === 'feature_used' && this.recentlyUsed(String(properties.feature))) return
     this.send(event, withoutUndefined(properties))
-    this.observeForFlows(event)
+    this.observeForFlows(event, properties)
     if (event === 'screen_viewed' && typeof properties.screen === 'string')
       this.session?.screenViewed(properties.screen, this.now())
     if (event === 'message_sent') this.noteFirstMessage()
@@ -375,6 +394,9 @@ export class AnalyticsService {
         this.capture(event, { surface })
         return
       }
+      case 'step_up':
+        this.captureStepUp(props)
+        return
       case 'onboarding_picks':
         this.capture('onboarding_picks', {
           groups: knownIds(props.groups, ONBOARDING_GROUPS),
@@ -518,6 +540,21 @@ export class AnalyticsService {
     this.deps.onPrompt(kind)
   }
 
+  /** The offer of a smarter model, from the fixed lists only; seen once per session. */
+  private captureStepUp(props: Record<string, unknown>): void {
+    const known = (list: readonly string[], value: unknown): string | null =>
+      typeof value === 'string' && list.includes(value) ? value : null
+    const moment = known(STEP_UP_MOMENTS, props.moment)
+    const action = known(STEP_UP_ACTIONS, props.action)
+    const level = known(STEP_UP_LEVELS, props.from_level)
+    if (!moment || !action || !level) return
+    if (action === 'shown') {
+      if (!this.usageOn() || this.stepUpShown.has(moment)) return
+      this.stepUpShown.add(moment)
+    }
+    this.capture('step_up', { moment, action, from_level: level })
+  }
+
   // --- flows --------------------------------------------------------------------------------
 
   /** A flow report from either process. Unknown flows, steps and codes are ignored. */
@@ -582,7 +619,10 @@ export class AnalyticsService {
     this.onboardingSteps = FLOW_STEPS.onboarding.slice(1)
   }
 
-  private observeForFlows(event: string): void {
+  private observeForFlows(
+    event: string,
+    properties: Record<string, AnalyticsValue | undefined>
+  ): void {
     const remaining = this.onboardingSteps
     if (!remaining?.length) return
     const step =
@@ -594,11 +634,14 @@ export class AnalyticsService {
             ? 'model_loaded'
             : event === 'message_sent'
               ? 'first_message'
-              : null
+              : event === 'generation_finished' && isFirstReply(remaining, properties)
+                ? 'first_reply'
+                : null
     if (!step || !remaining.includes(step)) return
     this.onboardingSteps = remaining.slice(remaining.indexOf(step) + 1)
     this.stepFlow('onboarding', step)
-    if (step === 'first_message') this.finishFlow('onboarding', 'done')
+    // Setup ends at the first reply, not at the message: a message can wait on a model that never comes.
+    if (step === 'first_reply') this.finishFlow('onboarding', 'done')
   }
 
   // --- in-flight work -----------------------------------------------------------------------
@@ -672,6 +715,7 @@ export class AnalyticsService {
     this.session = null
     this.sessionsEnded += 1
     this.promoShown.clear()
+    this.stepUpShown.clear()
     const now = this.now()
     session.background(now)
     if (this.usageOn()) {
