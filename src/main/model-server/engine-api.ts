@@ -11,8 +11,7 @@ import { AIRequestHandle } from '../ai-request-log'
 import type { AIModality } from '../../shared/ai-request-log'
 import { getBackendPreference } from '../backend-preferences'
 import { writeDiagnosticLog } from '../diagnostics-log'
-import { llm } from '../llm'
-import { dataDir, engineFolderDir } from '../runtime-env'
+import { dataDir, engineFolderDir, modelsDir } from '../runtime-env'
 import { installedVideoPacks } from '../generated-videos/status'
 import type { TransferableModel } from '../models/transferable-model'
 import { askEngine, type EngineReply, type LemonadeBody, type LemonadeHost } from './lemonade-host'
@@ -28,25 +27,31 @@ export const KOKORO_ON_EXECUTORCH = 'kokoro-executorch'
 
 const folder = (): ReturnType<typeof engineFolder> => engineFolder(engineFolderDir())
 
-/** The installed models the engine API lists. The models manager hands in its list when it loads. */
-let installedModels: () => Promise<(TransferableModel | null)[]> = async () => []
+/** The installed models the engine API lists, and how the app starts its chat model (nothing with no chat model). */
+interface InstalledModelSource {
+  models: () => Promise<(TransferableModel | null)[]>
+  chatArgs: () => string[]
+}
 
-export function setInstalledModelSource(source: () => Promise<(TransferableModel | null)[]>): void {
-  installedModels = source
+/** The models manager hands this in when it loads. Chat runs models on this API, so nothing here imports chat. */
+let installed: InstalledModelSource = { models: async () => [], chatArgs: () => [] }
+
+export function setInstalledModelSource(source: InstalledModelSource): void {
+  installed = source
 }
 
 /** The app's one engine API, for the gateway and for the app's own screens. */
 export const engineApi = new LemonadeProcess(
   folder,
   async () => {
-    const models = await installedModels()
+    const models = await installed.models()
     const videos = installedVideoPacks().flatMap(({ name, pack }) => {
       const checkpoints = lemonadeVideoFiles(pack)
       return checkpoints ? [{ id: name, kind: 'video', files: [], checkpoints }] : []
     })
     // A video pack is listed once, with its parts named.
     const others = models.filter((model) => model !== null).filter(({ kind }) => kind !== 'video')
-    const argv = llm.hasTextModel() ? llm.launchArgs() : []
+    const argv = installed.chatArgs()
     const chat = others.map((model) =>
       argv.length && (model.kind === 'text' || model.kind === 'vision')
         ? {
@@ -70,7 +75,7 @@ export const engineApi = new LemonadeProcess(
     const voices = checkpoints
       ? [{ id: KOKORO_ON_EXECUTORCH, kind: 'voice', files: [], checkpoints }]
       : []
-    return [...chat, ...videos, ...search, ...voices, ...extraEngineModels(llm.getModelsDir())]
+    return [...chat, ...videos, ...search, ...voices, ...extraEngineModels(modelsDir())]
   },
   () => path.join(dataDir(), 'engine')
 )

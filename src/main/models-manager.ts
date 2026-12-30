@@ -2640,10 +2640,11 @@ export async function getTransferableModel(
   }
 }
 
-// The engine API lists what is installed, without importing this module (it sits below it).
-setInstalledModelSource(async () =>
-  Promise.all((await listInstalled()).map((id) => getTransferableModel(id)))
-)
+// The engine API lists what is installed, without importing this module or chat (it sits below both).
+setInstalledModelSource({
+  models: async () => Promise.all((await listInstalled()).map((id) => getTransferableModel(id))),
+  chatArgs: () => (llm.hasTextModel() ? llm.launchArgs() : [])
+})
 
 /**
  * Register model files only after the transfer owner has checksum-verified and atomically promoted
