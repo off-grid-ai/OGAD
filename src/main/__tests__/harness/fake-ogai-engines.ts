@@ -129,6 +129,10 @@ const routes = {
     const one = loaded.get(bare(model_name))
     if (one) one.pinned = pinned
     return { status: 'success' }
+  },
+  'POST /internal/set': (changes) => {
+    Object.assign(config, changes)
+    return { status: 'success' }
   }
 }
 const server = http.createServer((req, res) => {
