@@ -49,7 +49,6 @@ const STILL_STARTS = [
   'src/main/npu-compile.ts',
   'src/main/onnx-host/utility-host.ts',
   'src/main/sd-server.ts',
-  'src/main/transcription/whisper-server.ts',
   'src/main/tts-onnx.ts'
 ]
 /** They start a recorder and a key listener, and only name an engine. */
