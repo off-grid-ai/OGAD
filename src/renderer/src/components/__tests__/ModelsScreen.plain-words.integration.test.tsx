@@ -81,7 +81,7 @@ describe('<ModelsScreen/> in plain words', () => {
     }
     const small = await details('Qwen 3.5 0.8B')
     expect(small.textContent).toMatch(/very small model.*often gets things wrong/i)
-    await user.click(within(small).getByRole('button', { name: 'See Qwen 3.5 4B' }))
+    await user.click(within(small).getByRole('button', { name: /smarter one.*Qwen 3\.5 4B/i }))
     const best = await screen.findByRole('dialog', { name: 'Qwen 3.5 4B details' })
     expect(best.textContent).toMatch(/good for emails/i)
     expect(best.textContent).not.toMatch(/very small model/i)

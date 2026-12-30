@@ -2,12 +2,15 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Button } from '@renderer/components/ui/button'
 import { track } from '@renderer/lib/analytics'
 import { deviceNoun } from '@renderer/lib/device'
+import { IconChevronRight } from '@tabler/icons-react'
 import {
+  biggerElsewhere,
   findModelStory,
   givesGoodAnswers,
   goodForLine,
   HELPER_WORDS,
   modelStory,
+  popularityLine,
   sizeExpectation,
   standingWords,
   type ModelStory as Story
@@ -34,13 +37,15 @@ function useModelStory(id: string, madeFrom?: string): Story {
 
 /**
  * What a chat model is like, before anyone downloads it: what it is good for, where it falls short, and whether this
- * device runs a smarter one. The phone app says the same words. A model we have not tried gets facts and no promises.
+ * device runs a smarter one. The phone app says the same words. A model no benchmark covers shows how much it is used.
  */
 export function ModelStory({
   id,
   madeFrom,
   readsPhotos,
   paramsBillion,
+  downloads,
+  likes,
   description,
   smarter,
   bestHere
@@ -49,6 +54,9 @@ export function ModelStory({
   madeFrom?: string
   readsPhotos: boolean
   paramsBillion?: number
+  /** From Hugging Face: what we can say about one no benchmark covers. */
+  downloads?: number
+  likes?: number
   /** What its maker or our catalog says about it. */
   description?: string
   /** This device's best model is smarter than this one: say so, one click from it. */
@@ -59,6 +67,12 @@ export function ModelStory({
   const story = useModelStory(id, madeFrom)
   const words = story.kind === 'unknown' ? undefined : HELPER_WORDS[story.level]
   const lead = 'text-neutral-100'
+  const unknown = [
+    popularityLine(downloads, likes),
+    sizeExpectation(paramsBillion),
+    readsPhotos ? 'It can see photos.' : undefined
+  ].filter(Boolean)
+  if (unknown.length === 0) unknown.push('New on Hugging Face')
   // The offer shows only for a model we know.
   const offerFrom = story.kind === 'known' && smarter ? story.level : undefined
   useEffect(() => {
@@ -76,13 +90,9 @@ export function ModelStory({
           <p>{words.limit}</p>
           {smarter && (
             <div className="space-y-2 pb-1">
-              <p className={lead}>
-                {standingWords('smarter-one-runs', deviceNoun(), givesGoodAnswers(smarter.id))}
-              </p>
               <Button
-                size="sm"
                 variant="outline"
-                className="w-full"
+                className="h-auto w-full justify-between gap-3 border-primary/60 px-3 py-2 text-left whitespace-normal"
                 data-action="model-smarter-open"
                 onClick={() => {
                   track('step_up', {
@@ -93,8 +103,15 @@ export function ModelStory({
                   smarter.onOpen()
                 }}
               >
-                {`See ${smarter.name}`}
+                <span className="min-w-0">
+                  <span className="block text-primary">
+                    {standingWords('smarter-one-runs', deviceNoun(), givesGoodAnswers(smarter.id))}
+                  </span>
+                  <span className="block text-neutral-400">{smarter.name}</span>
+                </span>
+                <IconChevronRight className="size-4 shrink-0 text-primary" />
               </Button>
+              {givesGoodAnswers(smarter.id) === false && <p>{biggerElsewhere(deviceNoun())}</p>}
             </div>
           )}
           {bestHere && (
@@ -114,12 +131,8 @@ export function ModelStory({
       )}
       {story.kind === 'unknown' && (
         <>
-          <h3 className="text-base text-white">We haven’t tried this one</h3>
-          <p>
-            {[sizeExpectation(paramsBillion), readsPhotos ? 'It can read photos.' : undefined]
-              .filter(Boolean)
-              .join(' ') || 'Try it with something small first.'}
-          </p>
+          <h3 className="text-base text-white">{unknown[0]}</h3>
+          {unknown.length > 1 && <p>{unknown.slice(1).join(' ')}</p>}
         </>
       )}
       {description && story.kind !== 'known' && <p className="text-neutral-500">{description}</p>}

@@ -254,7 +254,12 @@ interface SearchExtras {
   madeFrom?: string
 }
 /** A card's model: one catalog entry, with every quantization of it when there is more than one. */
-type ShownModel = ModelEntry & { quantOptions?: ModelEntry[]; madeFrom?: string }
+type ShownModel = ModelEntry & {
+  quantOptions?: ModelEntry[]
+  madeFrom?: string
+  downloads?: number
+  likes?: number
+}
 
 const isChatKind = (kind: ModelKind): boolean => kind === 'text' || kind === 'vision'
 
@@ -1273,7 +1278,8 @@ export function ModelsScreen({
           nonCommercial: m.nonCommercial,
           org: m.org,
           sourceModelId: m.sourceModelId,
-          minRamGb: m.minRamGb
+          minRamGb: m.minRamGb,
+          kind: m.kind
         })),
       ramGb
     )
@@ -2763,6 +2769,8 @@ export function ModelsScreen({
                       madeFrom={m.madeFrom}
                       readsPhotos={m.kind === 'vision'}
                       paramsBillion={m.params}
+                      downloads={m.downloads}
+                      likes={m.likes}
                       description={m.description}
                       bestHere={standing === 'best-here'}
                       smarter={

@@ -490,10 +490,10 @@ async function activateChat(
   return null
 }
 
-/** The first chat model a new person gets on "Start chatting": LFM3 1.7B. A 1.1 GB download, so
- *  chat works in minutes, and still smart (reasoning and tool use). The model sized to this computer
+/** The first chat model a new person gets on "Start chatting": LFM3 VL 2B. A 1.5 GB download, so
+ *  chat works in minutes, and it can see photos. The model sized to this computer
  *  stays one click away in Set up your local AI. Mobile starts on the same model. */
-export const STARTER_CHAT_MODEL_ID = 'LiquidAI/LFM3-1.7B-GGUF'
+export const STARTER_CHAT_MODEL_ID = 'LiquidAI/LFM3-VL-2B-GGUF'
 
 /** Quick start: download the starter chat model and make it active. Does nothing when a chat model is
  *  already active (local or remote), so it never replaces a choice someone made. */
@@ -508,7 +508,7 @@ export async function quickStart(
     }
   }
   if (getActiveModalities().text) return { success: true }
-  // The e2e suite walks onboarding many times a run: it never downloads 1.1 GB unless a spec asks.
+  // The e2e suite walks onboarding many times a run: it never downloads 1.5 GB unless a spec asks.
   if (process.env.OFFGRID_E2E_HEADLESS === '1' && process.env.OFFGRID_E2E_QUICK_START !== '1') {
     return { success: true }
   }
