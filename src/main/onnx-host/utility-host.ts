@@ -7,6 +7,7 @@
 // events, terminate), so the hosts keep their request queues and protocols unchanged.
 
 import { utilityProcess, type UtilityProcess } from 'electron'
+import { REPORTS_OFF } from '../bootstrap/no-telemetry'
 
 /** Crashes allowed per helper in CRASH_WINDOW_MS before it stays down until restarted. */
 const CRASH_LIMIT = 3
@@ -48,8 +49,8 @@ export function forkHelper(
   if (stopped) throw new Error(`${options.label} stopped: ${stopped}`)
   const child: UtilityProcess = utilityProcess.fork(entry, [], {
     serviceName: options.serviceName,
-    // Uploads stay off whatever environment a caller hands over (bootstrap/no-telemetry.ts).
-    env: { ...(options.env ?? process.env), ORT_DISABLE_TELEMETRY: '1' },
+    // Reports stay off whatever environment a caller hands over.
+    env: { ...(options.env ?? process.env), ...REPORTS_OFF },
     stdio: 'inherit',
     // ONNX Runtime and its execution providers are native libraries loaded at run time.
     ...(process.platform === 'darwin' ? { allowLoadingUnsignedLibraries: true } : {})

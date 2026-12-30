@@ -37,7 +37,7 @@ fs.writeFileSync(
 process.on('message', (message) => {
   if (message.type === 'init') { init = message.data; return; }
   if (message === 'crash') process.exit(3);
-  process.send({ reply: message, init, uploadsOff: process.env.ORT_DISABLE_TELEMETRY });
+  process.send({ reply: message, init, uploadsOff: process.env.ORT_DISABLE_TELEMETRY, uploadsOffOnWindows: process.env.ORT_RUNNING_UNIT_TESTS });
 });
 `
 )
@@ -103,7 +103,7 @@ describe('helper processes', () => {
       open.push(search)
       const reply = new Promise((resolve) => search.on('message', resolve))
       search.postMessage('ping')
-      expect(await reply).toMatchObject({ uploadsOff: '1' })
+      expect(await reply).toMatchObject({ uploadsOff: '1', uploadsOffOnWindows: '1' })
     }
   })
 
