@@ -1,0 +1,128 @@
+// OGAI-E's engine folder for tests, as every installer carries it: `engine.json`, the engines under `bin`, and `lemond`,
+// which is a small script here. It starts the engine program for the chip it is told, as Lemonade does, and passes
+// requests on to it. The app, the SDK and OGAI-E's server in front of it are the real ones.
+import fs from 'node:fs'
+import path from 'node:path'
+
+const SCRIPT = `#!${process.execPath}
+const fs = require('node:fs')
+const http = require('node:http')
+const net = require('node:net')
+const path = require('node:path')
+const { spawn } = require('node:child_process')
+const args = process.argv.slice(2)
+const port = Number(args[args.indexOf('--port') + 1])
+const { llamacpp } = JSON.parse(fs.readFileSync(path.join(args.at(-1), 'config.json'), 'utf8'))
+const chips = ['cuda', 'metal', 'vulkan', 'cpu'].filter((chip) => llamacpp[chip + '_bin'])
+const models = new Map()
+const loaded = new Map()
+const bare = (name) => name.replace(/^user\\./, '')
+const failed = { error: { message: 'llama-server failed to start', type: 'model_load_error' } }
+const freePort = () => new Promise((resolve) => {
+  const probe = net.createServer().listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)) })
+})
+// Lemonade waits for as long as the engine lives, and one stuck in the kernel outlives even a forced end.
+const stuck = () => fs.existsSync(path.join(path.dirname(path.dirname(llamacpp[chips[0] + '_bin'])), 'stuck'))
+const free = (id) => new Promise((resolve) => {
+  if (stuck()) return
+  const one = loaded.get(id)
+  loaded.delete(id)
+  if (!one || one.child.exitCode !== null || one.child.signalCode !== null) return resolve()
+  one.child.once('exit', resolve)
+  one.child.kill('SIGTERM')
+})
+const routes = {
+  'GET /api/v1/health': () => ({ status: 'ok', all_models_loaded: [...loaded.values()].map(({ child, ...row }) => ({ ...row, pid: child.pid })) }),
+  'GET /api/v1/models': () => ({ data: [...models.values()] }),
+  'GET /api/v1/system-info': () => ({ recipes: { llamacpp: { default_backend: chips[0], backends: Object.fromEntries(chips.map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } }),
+  'POST /api/v1/pull': ({ model_name, checkpoint, checkpoints = { main: checkpoint }, recipe, labels = [] }) => {
+    const id = bare(model_name)
+    const known = models.get(id)
+    if (known && JSON.stringify(known.checkpoints) !== JSON.stringify(checkpoints)) return [500, { error: 'already registered with different model metadata' }]
+    models.set(id, { id, recipe, labels: ['custom', ...labels], checkpoints, downloaded: true })
+    return { status: 'success' }
+  },
+  'POST /api/v1/delete': ({ model_name }) => (models.delete(bare(model_name)) ? { status: 'success' } : [404, { error: 'Model not found' }]),
+  'POST /api/v1/load': async ({ model_name, ctx_size, llamacpp_backend: chip = chips[0], llamacpp_args = '', ...options }) => {
+    const id = bare(model_name)
+    const { recipe, checkpoints } = models.get(id)
+    await free(id)
+    const at = await freePort()
+    const flags = [
+      ...['-m', checkpoints.main, '--port', String(at)],
+      ...(ctx_size ? ['--ctx-size', String(ctx_size)] : []),
+      ...(checkpoints.mmproj ? ['--mmproj', checkpoints.mmproj] : []),
+      ...(checkpoints.draft ? ['-md', checkpoints.draft] : []),
+      ...llamacpp_args.split(' ').filter(Boolean)
+    ]
+    const child = spawn(llamacpp[chip + '_bin'], flags, { stdio: ['ignore', 'inherit', 'inherit'] })
+    const url = 'http://127.0.0.1:' + at
+    for (;;) {
+      if (child.exitCode !== null || child.signalCode !== null) return [500, failed]
+      const up = await fetch(url + '/health').then((reply) => reply.ok, () => false)
+      if (up) break
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    console.log('load_tensors: offloaded ' + (chip === 'cpu' ? 0 : 25) + '/25 layers to GPU')
+    loaded.set(id, { model_name: id, recipe, backend_url: url + '/v1', recipe_options: { ...options, ctx_size, llamacpp_args, llamacpp_backend: chip }, child })
+    child.once('exit', () => { if (loaded.get(id)?.child === child) loaded.delete(id) })
+    return { status: 'success' }
+  },
+  'POST /api/v1/unload': async ({ model_name }) => {
+    await Promise.all((model_name ? [bare(model_name)] : [...loaded.keys()]).map(free))
+    return { status: 'success' }
+  },
+  'POST /internal/pin': ({ model_name, pinned }) => {
+    const one = loaded.get(bare(model_name))
+    if (one) one.pinned = pinned
+    return { status: 'success' }
+  }
+}
+const server = http.createServer((req, res) => {
+  const chunks = []
+  req.on('data', (chunk) => chunks.push(chunk)).on('end', async () => {
+    const raw = Buffer.concat(chunks)
+    const { pathname } = new URL(req.url, 'http://localhost')
+    if (pathname === '/api/v1/chat/completions') {
+      const one = loaded.get(bare(JSON.parse(raw.toString()).model))
+      if (!one) return res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { message: 'model not loaded' } }))
+      const pass = http.request(one.backend_url + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': raw.length } }, (reply) => {
+        res.writeHead(reply.statusCode, reply.headers)
+        reply.on('aborted', () => res.destroy()).on('error', () => res.destroy())
+        reply.pipe(res)
+      })
+      pass.on('error', () => res.destroy())
+      res.on('close', () => { if (!res.writableEnded) pass.destroy() })
+      return pass.end(raw)
+    }
+    const answer = (await routes[req.method + ' ' + pathname]?.(raw.length ? JSON.parse(raw.toString()) : {})) ?? [404, { error: 'not found' }]
+    const [status, body] = Array.isArray(answer) ? answer : [200, answer]
+    res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+  })
+})
+server.listen(port, '127.0.0.1')
+const quit = async () => {
+  if (stuck()) for (const { child } of loaded.values()) child.kill('SIGKILL')
+  if (stuck()) process.exit(0)
+  await Promise.all([...loaded.keys()].map(free))
+  process.exit(0)
+}
+process.on('SIGTERM', quit)
+process.on('SIGINT', quit)
+// The app holds the other end: when it goes, however it goes, so do the engines.
+if (args.includes('--watchdog-fd')) new net.Socket({ fd: 3 }).on('close', quit).on('error', quit).resume()
+`
+
+/** Put the folder at `dir`, with the engine programs in `binDir`. */
+export function installOgaiEngines(dir: string, binDir: string): void {
+  fs.mkdirSync(dir, { recursive: true })
+  const chip = fs.existsSync(path.join(binDir, 'llama-cuda'))
+    ? 'cuda'
+    : process.platform === 'darwin'
+      ? 'metal'
+      : 'vulkan'
+  fs.writeFileSync(path.join(dir, 'engine.json'), JSON.stringify({ backend: chip, models: [] }))
+  if (!fs.existsSync(path.join(dir, 'bin')))
+    fs.symlinkSync(binDir, path.join(dir, 'bin'), 'junction')
+  fs.writeFileSync(path.join(dir, 'lemond'), SCRIPT, { mode: 0o755 })
+}

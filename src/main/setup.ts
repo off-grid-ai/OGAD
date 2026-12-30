@@ -14,7 +14,6 @@ import { hasSdBinary } from './imagegen/sd-runtime'
 import { ffmpegBin } from './transcription/whisper-cli'
 import { getEmbeddingSetupModel, downloadEmbeddingModel } from './embedding-setup-download'
 import { modalityForKind } from './active-models-logic'
-import * as http from 'http'
 import { llm } from './llm'
 import { decideChatStatus } from './chat-health'
 import {
@@ -51,35 +50,6 @@ import type { SetupItem, SetupPlan, SetupProgress } from '../shared/setup-contra
 export type { SetupItem, SetupPlan, SetupProgress } from '../shared/setup-contract'
 export type SetupProgressCb = (p: SetupProgress) => void
 
-/** GET a localhost endpoint, parse JSON, with a short timeout. null on any failure. */
-function pingJson(port: number, path = '/health', timeoutMs = 1500): Promise<unknown | null> {
-  return new Promise((resolve) => {
-    const req = http.get({ host: '127.0.0.1', port, path, timeout: timeoutMs }, (res) => {
-      if (!res.statusCode || res.statusCode >= 400) {
-        res.resume()
-        resolve(null)
-        return
-      }
-      let body = ''
-      res.on('data', (c) => {
-        body += c
-      })
-      res.on('end', () => {
-        try {
-          resolve(JSON.parse(body))
-        } catch {
-          resolve(body ? {} : null)
-        }
-      })
-    })
-    req.on('error', () => resolve(null))
-    req.on('timeout', () => {
-      req.destroy()
-      resolve(null)
-    })
-  })
-}
-
 function ramGb(): number {
   return Math.round(os.totalmem() / 1e9)
 }
@@ -91,7 +61,7 @@ function ramGb(): number {
 export async function getChatHealth(): Promise<HealthComponent> {
   const activeModel = getActiveModel()
   const modelsExist = llm.modelsExist()
-  const llamaHealth = await pingJson(llm.getPort())
+  const answers = await llm.healthCheck()
   const { getActiveRemoteVisionServer } = await import('./vision/remote-vision-server')
   const remote = getActiveRemoteVisionServer()
   const { status, detail } = decideChatStatus({
@@ -99,7 +69,7 @@ export async function getChatHealth(): Promise<HealthComponent> {
       ? `${displayModelName(remoteVisionModelId(remote.id, remote.model)) ?? remote.model} · ${remote.name}`
       : null,
     // A healthy socket is not sufficient: another app/profile can own this port.
-    healthy: llm.isReady() && (!!llamaHealth || !!llm.engineModel()),
+    healthy: llm.isReady() && (answers || !!llm.engineModel()),
     loading: llm.isStarting(),
     modelsExist,
     activeModel: displayModelName(activeModel),
@@ -484,7 +454,7 @@ async function activateChat(
   await llm.restart()
   emit({ phase: 'verify', message: 'Verifying...', modelId: item.id })
   // Another engine's model is up once restart() returns; llama-server has nothing to answer for it.
-  if (!llm.engineModel() && !(await pingJson(llm.getPort(), '/health', 3000))) {
+  if (!llm.engineModel() && !(await llm.healthCheck())) {
     return `${item.name} is installed, but the local server is not ready.`
   }
   return null

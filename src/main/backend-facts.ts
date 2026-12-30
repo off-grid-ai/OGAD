@@ -16,7 +16,7 @@ import {
   type NativeBackend,
   type OnnxDevice
 } from '@offgrid/models'
-import { binRoots, exe } from './runtime-env'
+import { binRoots, exe, ogaiEngineDir } from './runtime-env'
 import { gpuDeviceAvailable, sdDeviceAvailable } from './llm/gpu-device-probe'
 import { performancePackStatus, installedPerformancePackBin } from './performance-pack'
 import { getBackendPreference } from './backend-preferences'
@@ -79,10 +79,13 @@ function scanEngineCandidates(modality: BackendModality, binaryName?: string): E
         : modality === 'video'
           ? ['sd-cli']
           : ['whisper-cli', 'whisper-server']
+  // Chat runs on OGAI-E's own engines, the ones that come with the app; the rest still look where theirs are.
+  const ogaiE = modality === 'llm' ? ogaiEngineDir() : null
+  const roots = [...(ogaiE ? [path.join(ogaiE, 'bin')] : []), ...binRoots()]
   const candidates: EngineCandidate[] = []
   const driver = nvidiaDriverVersion()
   for (const [folder, backend] of folders) {
-    for (const root of binRoots()) {
+    for (const root of roots) {
       for (const name of names) {
         const id = path.resolve(root, folder, exe(name))
         if (!fs.existsSync(id) || candidates.some((candidate) => candidate.id === id)) continue

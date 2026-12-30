@@ -14,6 +14,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
+import { installOgaiEngines } from './fake-ogai-engines'
 
 const SCRIPT = `#!/usr/bin/env node
 const fs = require('node:fs')
@@ -103,6 +104,8 @@ export interface FakeLlamaEngine {
   outOfMemory(folder: string, whenArgsInclude?: string): void
   /** The JSON body the engine answers every POST with. */
   reply(body: unknown): void
+  /** The chat engine can no longer be ended, as one stuck in a GPU driver call. */
+  stuck(): void
   /** Make the OpenVINO build's compiled model cache write fail. */
   noCacheWrite(): void
   /** Every server start so far, oldest first; device probes are in probes(). */
@@ -118,7 +121,8 @@ function launchOf(line: string): { folder: string; pid: number; args: string[] }
   return { folder, pid: Number(pid), args }
 }
 
-/** Install the fake as `<binDir>/<folder>/llama-server` for each engine folder given. */
+/** Install the fake as `<binDir>/<folder>/llama-server` for each engine folder given, and as OGAI-E's engines, which
+ *  chat runs on. */
 export function installFakeLlamaEngine(
   binDir: string,
   folders: string[] = ['llama'],
@@ -130,6 +134,10 @@ export function installFakeLlamaEngine(
     fs.writeFileSync(executable, SCRIPT)
     fs.chmodSync(executable, 0o755)
   }
+  // An installed app carries OGAI-E's engines among its resources.
+  const resources = path.join(binDir, 'resources')
+  installOgaiEngines(path.join(resources, 'ogai-e'), binDir)
+  process.env.OFFGRID_RESOURCE_DIR = resources
   const read = (name: string): string[] => {
     try {
       return fs.readFileSync(path.join(binDir, name), 'utf8').split('\n').filter(Boolean)
@@ -144,6 +152,7 @@ export function installFakeLlamaEngine(
     outOfMemory: (folder, whenArgsInclude = '') =>
       fs.writeFileSync(path.join(binDir, `${folder}.oom`), whenArgsInclude),
     reply: (body) => fs.writeFileSync(path.join(binDir, 'reply.json'), JSON.stringify(body)),
+    stuck: () => fs.writeFileSync(path.join(binDir, 'stuck'), ''),
     noCacheWrite: () => fs.writeFileSync(path.join(binDir, 'no-cache-write'), ''),
     launches: () => read('launches.log').map(launchOf),
     probes: () => read('probes.log').map(launchOf),

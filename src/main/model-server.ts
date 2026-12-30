@@ -64,6 +64,7 @@ import { docsText, docsHtml, openApiSpec } from './api-docs'
 import { handleMcpRequest } from './mcp-server'
 import { logActionTokenForDev } from './mcp-auth'
 import { llm, type LlmSettings } from './llm'
+import type { LoadedAt } from './llm/ogai-server'
 import {
   handleEngines,
   handleRun,
@@ -122,7 +123,6 @@ import type { ThinkingDialect } from './llm/thinking-dialect'
 import { readGgufTemplateTraits } from './models/gguf-metadata'
 import { parseMultipart } from './model-server/multipart'
 import {
-  tagLlmEntries,
   modelEntry,
   ollamaMirror,
   specialistModelEntries,
@@ -183,18 +183,25 @@ import {
 } from './llm/remote-chat'
 
 const UPSTREAM_HOST = '127.0.0.1'
-// The upstream llama-server port is LIVE, not fixed: llm.getPort() moves off LLAMA_SERVER_PORT when
-// another app owns it (see llm.prepareModelPort). Read it per-request so the gateway always proxies
-// to wherever the engine actually bound. (LLAMA_SERVER_PORT stays the PREFERRED default in llm.)
-const upstreamPort = (): number => llm.getPort()
+
+/** Where one attempt at a request goes: the engine it was given, or wherever the loaded chat model answers right now.
+ *  Asked again at each attempt, because the model can move between them (a reload, another port). */
+async function upstreamFor(target: number | LocalChatTarget | undefined): Promise<LoadedAt> {
+  if (typeof target === 'number') return { port: target, base: '/v1' }
+  const at = target ?? (await llm.loadedAt())
+  if (!at) throw new Error('No chat model is loaded.')
+  return at
+}
+
+/** The same request for an engine that holds more than one model: its name goes in the address, or in a chat's body. */
+const namedPath = (path: string, model: string | undefined): string =>
+  model ? `${path}${path.includes('?') ? '&' : '?'}model=${encodeURIComponent(model)}` : path
+const namedChat = (body: Buffer, model: string | undefined): Buffer =>
+  model ? Buffer.from(JSON.stringify({ ...JSON.parse(body.toString('utf8')), model })) : body
 
 /** Where a local model answers, when that is not llama-server: MLX and LiteRT models on the engine API. */
-interface LocalChatTarget {
-  port: number
-  /** The path its API sits under, before /chat/completions. */
-  base: string
+interface LocalChatTarget extends LoadedAt {
   key: string
-  /** What its server calls the model. */
   model: string
   backend?: string
 }
@@ -651,16 +658,8 @@ function proxyToLlama(
    *  prompt or a router loading the model can take minutes. */
   early?: EarlyStream | null
 ): void {
-  const engine = typeof target === 'object' ? target : undefined
-  const port = (): number => (typeof target === 'number' ? target : engine?.port) ?? upstreamPort()
-  const headers = { ...req.headers, host: `${UPSTREAM_HOST}:${port()}` }
+  const chat = typeof target === 'object' || req.url?.split('?')[0] === '/v1/chat/completions'
   let responded = false
-  delete headers.authorization
-  if (engine?.key) headers.authorization = `Bearer ${engine.key}`
-  if (bodyOverride) {
-    headers['content-length'] = String(bodyOverride.length)
-    delete headers['transfer-encoding']
-  }
   // Team mode: a client that leaves while llama-server is still reading the prompt cancels the
   // upstream request at once, so the slot goes to the next request in line.
   let upstreamRequest: http.ClientRequest | null = null
@@ -674,16 +673,25 @@ function proxyToLlama(
     })
   // One attempt: resolves once the upstream response is piped through, rejects
   // on a connection error (the only transient failure this proxy retries).
-  const attempt = (): Promise<void> =>
-    new Promise<void>((resolve, reject) => {
+  const attempt = async (): Promise<void> => {
+    const at = await upstreamFor(target)
+    const sent = bodyOverride && chat ? namedChat(bodyOverride, at.model) : bodyOverride
+    const headers = { ...req.headers, host: `${UPSTREAM_HOST}:${at.port}` }
+    delete headers.authorization
+    if (at.key) headers.authorization = `Bearer ${at.key}`
+    if (sent) {
+      headers['content-length'] = String(sent.length)
+      delete headers['transfer-encoding']
+    }
+    return new Promise<void>((resolve, reject) => {
       const proxyReq = http.request(
         {
           hostname: UPSTREAM_HOST,
-          port: port(),
-          path: engine ? `${engine.base}/chat/completions` : req.url,
+          port: at.port,
+          path: chat ? `${at.base}/chat/completions` : namedPath(req.url ?? '/', at.model),
           method: req.method,
           headers,
-          ...(pooled ? { agent: localAgent(port()) } : {})
+          ...(pooled ? { agent: localAgent(at.port) } : {})
         },
         (proxyRes) => {
           // The engine is up but still loading the model: wait for it, as for a reload.
@@ -777,12 +785,13 @@ function proxyToLlama(
           proxyReq.destroy(new Error('llama-server went quiet.'))
         )
       upstreamRequest = proxyReq
-      if (bodyOverride) {
-        proxyReq.end(bodyOverride)
+      if (sent) {
+        proxyReq.end(sent)
       } else {
         req.pipe(proxyReq)
       }
     })
+  }
   // Piped requests aren't replayable, so they fail fast (replayable=false).
   retryWithDeadline(attempt, {
     deadlineMs: retryUntil,
@@ -1272,25 +1281,25 @@ function callLlamaJson(
   target?: number | LocalChatTarget,
   pooled = false
 ): Promise<unknown> {
-  const engine = typeof target === 'object' ? target : undefined
-  const port = (): number => (typeof target === 'number' ? target : engine?.port) ?? upstreamPort()
-  const payload = Buffer.from(JSON.stringify({ ...bodyObj, stream: false }))
+  const body = Buffer.from(JSON.stringify({ ...bodyObj, stream: false }))
   // One attempt. A connection ('error') rejection is left un-tagged (transient);
   // an HTTP-error or parse rejection is tagged `fatal` so it is not replayed.
-  const attempt = (): Promise<unknown> =>
-    new Promise((resolve, reject) => {
+  const attempt = async (): Promise<unknown> => {
+    const at = await upstreamFor(target)
+    const payload = namedChat(body, at.model)
+    return new Promise((resolve, reject) => {
       const upstream = http.request(
         {
           hostname: UPSTREAM_HOST,
-          port: port(),
-          path: `${engine?.base ?? '/v1'}/chat/completions`,
+          port: at.port,
+          path: `${at.base}/chat/completions`,
           method: 'POST',
           headers: {
             'content-type': 'application/json',
             'content-length': String(payload.length),
-            ...(engine?.key ? { authorization: `Bearer ${engine.key}` } : {})
+            ...(at.key ? { authorization: `Bearer ${at.key}` } : {})
           },
-          ...(pooled ? { agent: localAgent(port()) } : {})
+          ...(pooled ? { agent: localAgent(at.port) } : {})
         },
         (resp) => {
           const chunks: Buffer[] = []
@@ -1317,6 +1326,7 @@ function callLlamaJson(
       upstream.on('error', reject)
       upstream.end(payload)
     })
+  }
   return retryWithDeadline(attempt, {
     deadlineMs: retryUntil,
     isTransient: (err) => !(err as { fatal?: boolean }).fatal
@@ -1564,16 +1574,10 @@ async function withEngines(
 
 /** Our build of the chat engine counts the steps each chip does; an engine that keeps no count says nothing. */
 async function chatSteps(): Promise<ChatSteps | undefined> {
-  if (!llm.llamaServerReady()) return undefined
-  try {
-    const answer = await fetch(`http://${UPSTREAM_HOST}:${upstreamPort()}/ran_on`)
-    if (!answer.ok) return undefined
-    const chips = (await answer.json()) as Record<string, { ops?: number }>
-    const steps = Object.entries(chips).map(([chip, { ops }]) => [chip, ops ?? 0] as const)
-    return { engine: llm.enginePid(), steps: Object.fromEntries(steps) }
-  } catch {
-    return undefined
-  }
+  const chips = (await askLoadedModel('/ran_on')) as Record<string, { ops?: number }> | null
+  if (!chips) return undefined
+  const steps = Object.entries(chips).map(([chip, { ops }]) => [chip, ops ?? 0] as const)
+  return { engine: llm.enginePid(), steps: Object.fromEntries(steps) }
 }
 
 async function engineRunDeps(): Promise<EngineRunDeps> {
@@ -2356,31 +2360,22 @@ async function handleRerank(
 // then it's offloaded — models never co-reside in RAM (that's why long calls hand
 // back a request id to poll). Text, vision and image list every installed model so a
 // client can choose one per request; speech and transcription report the active pick.
-// llama-server's own /v1/models only knows the loaded text/vision LLM; we fetch
-// that and fold in the image, speech (TTS), and transcription (STT) models.
+// The loaded chat model leads; we fold in the image, speech (TTS), and transcription (STT) models.
 // Each entry carries a non-standard `kind` (chat/vision/image/speech/transcription).
-function fetchUpstreamModels(route = '/v1/models'): Promise<Record<string, unknown>> {
-  // Only this app's own running engine. Until it starts, the port may be another app's (an installed
-  // app beside a copy on a throwaway profile both prefer 8439), and its models are not ours to list.
-  if (!llm.llamaServerReady()) return Promise.resolve({})
-  return new Promise((resolve) => {
-    const r = http.request(
-      { hostname: UPSTREAM_HOST, port: upstreamPort(), path: route, method: 'GET' },
-      (pr) => {
-        let b = ''
-        pr.on('data', (d) => (b += d))
-        pr.on('end', () => {
-          try {
-            resolve(JSON.parse(b))
-          } catch {
-            resolve({})
-          }
-        })
-      }
-    )
-    r.on('error', () => resolve({}))
-    r.end()
-  })
+/** What the engine that holds the chat model says of it. Null when no model is loaded, or it does not say. */
+async function askLoadedModel(route: string): Promise<Record<string, unknown> | null> {
+  // Until its own engine starts, the port may be another app's, and what it says is not about our model.
+  if (!llm.llamaServerReady()) return null
+  try {
+    const at = await llm.loadedAt()
+    if (!at) return null
+    const answer = await fetch(`http://${UPSTREAM_HOST}:${at.port}${namedPath(route, at.model)}`, {
+      headers: at.key ? { authorization: `Bearer ${at.key}` } : {}
+    })
+    return answer.ok ? ((await answer.json()) as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
 }
 
 async function handleModelsList(
@@ -2388,10 +2383,8 @@ async function handleModelsList(
   outputModalities?: string
 ): Promise<void> {
   const now = Math.floor(Date.now() / 1000)
-  const upstream = await fetchUpstreamModels()
-  const upData = Array.isArray(upstream.data) ? (upstream.data as Record<string, unknown>[]) : []
-  // Tag the LLM entries chat vs vision from their advertised capabilities.
-  let text: Record<string, unknown>[] = tagLlmEntries(upData)
+  const loaded = llm.llamaServerReady() ? llm.activeModelInfo() : null
+  let text = loaded ? [modelEntry(loaded.id, loaded.vision ? 'vision' : 'chat', now)] : []
   const activeRemote = getActiveRemoteVisionServer()
   if (activeRemote) {
     const reasoning = await remoteReasoningCapability(activeRemote)
@@ -2524,8 +2517,8 @@ async function handleModelsList(
     const downloaded = installedTextModelEntries(catalog, installed, now)
     if (downloaded.length) text = downloaded
     // Only the model llama-server is serving has known capabilities; the rest stay unknown.
-    const loadedId = upData.length ? llm.activeModelInfo()?.id : undefined
-    const props = loadedId ? await fetchUpstreamModels('/props') : null
+    const loadedId = loaded?.id
+    const props = loadedId ? await askLoadedModel('/props') : null
     const liveCaps = props ? liveChatCapabilities(props) : null
     text = leadWithActiveChatModel(
       text,

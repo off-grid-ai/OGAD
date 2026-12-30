@@ -132,6 +132,7 @@ async function measureOn(
 ): Promise<EngineMeasure> {
   let url: string
   let key: string | undefined
+  let named = model
   if (engine === 'mlx') {
     const api = await host()
     if (!api) throw new Error('The engine API is not running.')
@@ -140,12 +141,16 @@ async function measureOn(
   } else {
     if (llm.activeModelInfo()?.id !== model)
       throw new Error(`${model} is not the loaded chat model.`)
-    url = `http://127.0.0.1:${llm.getPort()}/v1/chat/completions`
+    const at = await llm.loadedAt()
+    if (!at) throw new Error(`${model} is not loaded.`)
+    url = `http://127.0.0.1:${at.port}${at.base}/chat/completions`
+    key = at.key
+    named = at.model ?? model
   }
   const right: boolean[] = []
   for (const { question, answer } of MLX_CHECKS)
-    right.push(answer.test((await chatOnce(url, key, model, question, 64)).text))
-  const turn = await chatOnce(url, key, model, TURN_PROMPT, TURN_TOKENS)
+    right.push(answer.test((await chatOnce(url, key, named, question, 64)).text))
+  const turn = await chatOnce(url, key, named, TURN_PROMPT, TURN_TOKENS)
   return { right, turnSeconds: turn.seconds, replyTokens: turn.tokens }
 }
 

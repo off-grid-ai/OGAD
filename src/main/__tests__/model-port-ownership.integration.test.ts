@@ -306,8 +306,11 @@ describe('model port ownership', () => {
     )
     expect(chatHealth).toMatchObject({ status: 'ready', port: llm.getPort() })
     expect(chatHealth?.detail).not.toBe(conflict)
-    // Its own engine is running now, on its own port: the gateway lists what that engine serves.
-    expect(await gatewayModelIds(gateway)).toContain(EXPECTED_MODEL_ID)
+    // Its own engine is running now, on its own port: the gateway lists the model that engine holds,
+    // and still nothing of the other app's.
+    const listed = await gatewayModelIds(gateway)
+    expect(listed[0]).toBe(llm.activeModelInfo()?.id)
+    expect(listed).not.toContain(EXPECTED_MODEL_ID)
 
     // Tear down the second engine this test started (the first owner is cleaned up in afterAll).
     await llm.unload()

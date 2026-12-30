@@ -215,6 +215,7 @@ describe('task execution plan service', () => {
     fs.rmSync(path.join(ROOT, 'reports'), { recursive: true, force: true })
     // No chat engine is installed, so the reasoner cannot answer.
     process.env.OFFGRID_BIN_DIR = fs.mkdtempSync(path.join(ROOT, 'no-engines-'))
+    process.env.OFFGRID_RESOURCE_DIR = process.env.OFFGRID_BIN_DIR
     llm.stop()
     const run = telemetry()
 

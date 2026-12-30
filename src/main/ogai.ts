@@ -1,6 +1,7 @@
 // Everything AI in this app goes through one call: ogai().run({ type, model, input }). OGAI-E picks the engine and
 // the chip, loads the model, runs it and frees it. This file only starts it and says where our engines are.
 import { randomBytes } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { Ogai } from '@ogai/sdk'
 import { serve, type RunningServer } from 'ogai-e'
@@ -11,6 +12,20 @@ interface Started {
   server: RunningServer
   client: Ogai
   apiKey: string
+  engineDir: string
+  nvidia: string | undefined
+}
+
+/** The NVIDIA chat engine, from the performance pack the person downloaded. */
+function nvidiaChatEngine(): string | undefined {
+  const pack = process.env.OFFGRID_PERFORMANCE_PACK_BIN
+  if (!pack) return undefined
+  const program = path.join(
+    pack,
+    'llama-cuda',
+    `llama-server${process.platform === 'win32' ? '.exe' : ''}`
+  )
+  return existsSync(program) ? program : undefined
 }
 
 let running: Promise<Started> | null = null
@@ -20,15 +35,17 @@ async function start(): Promise<Started> {
   const engineDir = ogaiEngineDir()
   if (!engineDir) throw new Error('This build has no OGAI-E engines in it.')
   const apiKey = randomBytes(24).toString('hex')
+  const nvidia = nvidiaChatEngine()
   const server = await serve({
     engineDir,
     home: path.join(dataDir(), 'ogai-e'),
     port: 0,
     apiKey,
     vllm: 'off',
+    ...(nvidia ? { programs: { llama: { cuda: nvidia } } } : {}),
     log: (line) => writeDiagnosticLog('engine', 'ogai_e', { line })
   })
-  up = { server, client: new Ogai({ baseURL: server.url, apiKey }), apiKey }
+  up = { server, client: new Ogai({ baseURL: server.url, apiKey }), apiKey, engineDir, nvidia }
   return up
 }
 
@@ -42,6 +59,12 @@ async function started(): Promise<Started> {
     throw error
   })
   return running
+}
+
+/** Starts it again if the engines on this computer changed since: a performance pack that arrived or went. Asked before
+ *  a chat model loads, never while one is answering. */
+export async function useCurrentEngines(): Promise<void> {
+  if (up && (up.nvidia !== nvidiaChatEngine() || up.engineDir !== ogaiEngineDir())) await stopOgai()
 }
 
 /** The SDK, started on first use. A failed start is tried again by the next caller. */
