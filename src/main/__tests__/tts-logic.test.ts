@@ -1,16 +1,8 @@
 /**
- * Unit tests for the pure TTS helpers: voice selection and Kokoro's phonemes.
+ * Unit tests for the pure TTS helpers: voice selection and Kokoro's languages.
  */
 import { describe, it, expect } from 'vitest'
-import {
-  joinPhonemeSegments,
-  kokoroEspeakVoice,
-  kokoroPhonemes,
-  onnxSpeaksLanguage,
-  phonemeSegments,
-  chooseVoice,
-  DEFAULT_VOICE
-} from '../tts-logic'
+import { onnxSpeaksLanguage, chooseVoice, DEFAULT_VOICE } from '../tts-logic'
 
 // Note: markdown -> speakable text moved to the renderer (src/renderer/.../speakable.ts),
 // which parses with the chat UI's real markdown AST. Its tests live beside it. This
@@ -50,39 +42,6 @@ describe('non-English Kokoro voices on the ONNX engine', () => {
       expect(onnxSpeaksLanguage(language)).toBe(true)
     for (const language of ['de', 'pl', 'ja', 'zh'])
       expect(onnxSpeaksLanguage(language)).toBe(false)
-    expect(kokoroEspeakVoice('fr')).toBe('fr')
-    expect(kokoroEspeakVoice('pt')).toBe('pt-br')
-    expect(kokoroEspeakVoice('en-us')).toBeUndefined()
-  })
-
-  it("turns eSpeak's phonemes into Kokoro's symbols, without flags or hyphens", () => {
-    expect(kokoroPhonemes('b_ɔ̃_ʒ_ˈu_ʁ\nʒ_ə- s_y_ˌi')).toBe('bɔ̃ʒˈuʁ ʒə syˌi')
-    expect(kokoroPhonemes('tʃ_ˈa_o b_ˈeɪ_ŋ d_ʒ_a')).toBe('ʧˈao bˈAŋ dʒa')
-    expect(kokoroPhonemes('(en)_l_ə__(hi) n_ˈɔː')).toBe('lə nˈɔː')
-  })
-
-  it('keeps the punctuation eSpeak drops, opening marks before their words', () => {
-    expect(phonemeSegments('¿Cómo estás? «Bien», dijo (él).')).toEqual([
-      { lead: '¿', words: 'Cómo estás', punctuation: '?' },
-      { lead: '«', words: 'Bien', punctuation: '»,' },
-      { lead: '', words: 'dijo', punctuation: '' },
-      { lead: '«', words: 'él', punctuation: '».' }
-    ])
-    // A number keeps its decimal comma, so eSpeak says "trois virgule quatorze".
-    expect(phonemeSegments('Il coûte 3,14 euros, ou 1.000 au total.')).toEqual([
-      { lead: '', words: 'Il coûte 3,14 euros', punctuation: ',' },
-      { lead: '', words: 'ou 1.000 au total', punctuation: '.' }
-    ])
-    // Marks after a space still close the words before them.
-    expect(phonemeSegments('Bonjour!  ?')).toEqual([
-      { lead: '', words: 'Bonjour', punctuation: '!?' }
-    ])
-    expect(
-      joinPhonemeSegments([
-        { lead: '', phonemes: 'bɔ̃ʒˈuʁ', punctuation: ',' },
-        { lead: '¿', phonemes: 'kˈomo', punctuation: '?' }
-      ])
-    ).toBe('bɔ̃ʒˈuʁ, ¿kˈomo?')
   })
 })
 
