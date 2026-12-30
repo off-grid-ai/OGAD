@@ -39,6 +39,15 @@ export function createDemoApi(overrides: Record<string, unknown> = {}): Record<s
       setExcluded: async (): Promise<void> => undefined,
       onProgress: eventSubscription
     },
+    // Get faster answers (preload `fasterAnswers`): nothing to offer.
+    fasterAnswers: {
+      status: async () => ({ phase: 'none' }),
+      accept: async () => ({ phase: 'none' }),
+      turnOn: async () => ({ phase: 'none' }),
+      time: async () => ({ phase: 'none' }),
+      close: async () => ({ phase: 'none' }),
+      freeSpace: async () => ({ phase: 'none' })
+    },
     platform: 'darwin',
     getPermissionStatus: async () => ({
       accessibility: true,
