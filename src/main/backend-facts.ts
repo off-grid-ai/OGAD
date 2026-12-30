@@ -73,9 +73,8 @@ function scanEngineCandidates(modality: BackendModality, binaryName?: string): E
       : modality === 'image' || modality === 'video'
         ? ['sd-server']
         : ['whisper-server']
-  // Chat, Whisper and pictures run on OGAI-E's own engines, the ones that come with the app; the rest still look where
-  // theirs are.
-  const ogaiE = ['llm', 'stt', 'image', 'video'].includes(modality) ? ogaiEngineDir() : null
+  // OGAI-E's own engines, the ones that come with the app, then the ones an engine pack brought.
+  const ogaiE = ogaiEngineDir()
   const roots = [...(ogaiE ? [path.join(ogaiE, 'bin')] : []), ...binRoots()]
   const candidates: EngineCandidate[] = []
   const driver = nvidiaDriverVersion()
