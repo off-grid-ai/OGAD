@@ -102,6 +102,8 @@ import {
   filterAndSort,
   parseParamCount,
   CREDIBILITY_OPTIONS,
+  HELPER_WORDS,
+  modelStory,
   SORT_OPTIONS,
   determineCredibility,
   hasActiveFilters,
@@ -114,8 +116,11 @@ import {
   desktopImagePicks,
   baseModelKey,
   mtpHeadForModel,
+  CHAT_ENGINES,
   CHAT_ENGINE_NAMES,
+  modelFamilyKey,
   modelDisplayName,
+  type ChatEngine,
   type FilterState,
   type Credibility,
   type ModelKind
@@ -139,8 +144,9 @@ import {
   type EngineVersion
 } from '../../../shared/engine-model-id'
 import { EngineTag } from './EngineTag'
-import { ModelSizes } from './ModelSizes'
-import { modelSizes } from '../lib/model-sizes'
+import { ModelSizes, type SizeState } from './ModelSizes'
+import { ModelStory, storyLine } from './ModelStory'
+import { modelPage, modelSizes, type ModelSize } from '../lib/model-sizes'
 import { flow } from '@renderer/lib/analytics'
 import { useUiAnimations } from '@renderer/ui-animations'
 
@@ -239,9 +245,20 @@ interface SearchExtras {
   variants?: string[]
   hasMtp?: boolean
   newer?: string
+  /** The model Hugging Face says this one was made from. */
+  madeFrom?: string
 }
 /** A card's model: one catalog entry, with every quantization of it when there is more than one. */
-type ShownModel = ModelEntry & { quantOptions?: ModelEntry[] }
+type ShownModel = ModelEntry & { quantOptions?: ModelEntry[]; madeFrom?: string }
+
+const isChatKind = (kind: ModelKind): boolean => kind === 'text' || kind === 'vision'
+
+/** "Everyday helper", for a chat model we scored. */
+function helperName(m: ModelEntry & SearchExtras): string | null {
+  if (!isChatKind(m.kind) || m.remoteServerId) return null
+  const story = modelStory(m.sourceModelId ?? m.id, m.madeFrom)
+  return story.kind === 'known' ? HELPER_WORDS[story.level].name : null
+}
 
 interface UseCase {
   id: string
@@ -666,6 +683,13 @@ export function ModelsScreen({
   const [detailFilesError, setDetailFilesError] = useState<string | null>(null)
   /** The open model for this computer's other engines (MLX, LiteRT). */
   const [engineVersions, setEngineVersions] = useState<EngineVersion[]>([])
+  /** The engine picked on the open model's page. */
+  const [pickedEngine, setPickedEngine] = useState<ChatEngine | null>(null)
+  /** The engines this computer runs beside llama.cpp, which the list can be filtered by. */
+  const [otherEngines, setOtherEngines] = useState<ChatEngine[]>([])
+  const [engineFilter, setEngineFilter] = useState<'all' | ChatEngine>('all')
+  /** The models that have the filtered engine, by family: null until Hugging Face answers. */
+  const [engineFamilies, setEngineFamilies] = useState<ReadonlySet<string> | null>(null)
   const [chosenVariants, setChosenVariants] = useState<Record<string, string>>({})
   const [filterState, setFilterState] = useState<FilterState>(initialFilterState)
   const [sizeBucket, setSizeBucket] = useState<number | null>(null)
@@ -676,8 +700,10 @@ export function ModelsScreen({
     setDetailFiles([])
     setDetailFilesError(null)
     setDetailFilesLoading(true)
+    // A list filtered by engine opens its models on that engine.
+    setPickedEngine(engineFilter === 'all' ? null : engineFilter)
     setDetail(m)
-  }, [])
+  }, [engineFilter])
 
   useEffect(() => {
     const unsubscribe = api.onModelInventoryChanged?.(() => {
@@ -943,9 +969,37 @@ export function ModelsScreen({
   // The typed query paints immediately; everything derived from it - the remote search, the
   // filtered grid - follows on the deferred value, so a keystroke never waits on the list.
   const deferredQuery = useDeferredValue(query)
+  // Every GGUF model runs on llama.cpp: only the other engines need looking up. Chat models only.
+  const lookupEngine =
+    activeKind === 'text' && (engineFilter === 'litert' || engineFilter === 'mlx') ? engineFilter : null
+  const hasEngine = useCallback(
+    (id: string): boolean => !lookupEngine || !!engineFamilies?.has(modelFamilyKey(id)),
+    [lookupEngine, engineFamilies]
+  )
   const searchingMode = searchEnabled && deferredQuery.trim().length >= 2
   const totalBytes = (m: { files?: { sizeBytes?: number }[] }): number =>
     (m.files || []).reduce((s, f) => s + (f.sizeBytes || 0), 0)
+
+  useEffect(() => {
+    void Promise.resolve(api.getEngines?.())
+      .then((engines?: ChatEngine[]) => setOtherEngines(engines ?? []))
+      .catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    if (!lookupEngine || deferredQuery.trim().length >= 2) return
+    // Browsing: the search below asks for itself.
+    let live = true
+    setEngineFamilies(null)
+    setSearching(true)
+    void Promise.resolve(api.getModelsWithEngine?.('', lookupEngine))
+      .then((families?: string[]) => live && setEngineFamilies(new Set(families ?? [])))
+      .catch(() => live && setEngineFamilies(new Set()))
+      .finally(() => live && setSearching(false))
+    return () => {
+      live = false
+    }
+  }, [deferredQuery, lookupEngine])
 
   useEffect(() => {
     const q = deferredQuery.trim()
@@ -961,8 +1015,14 @@ export function ModelsScreen({
     let live = true
     const t = setTimeout(async () => {
       try {
-        const res = await api.searchModels?.(q, activeKind)
+        const families: string[] | undefined = lookupEngine
+          ? await api.getModelsWithEngine?.(q, lookupEngine)
+          : undefined
+        const res = await (families
+          ? api.searchModels?.(q, activeKind, families)
+          : api.searchModels?.(q, activeKind))
         if (!live) return
+        if (families) setEngineFamilies(new Set(families))
         setHfResults(res ?? [])
       } catch {
         if (live) setHfResults([])
@@ -974,7 +1034,7 @@ export function ModelsScreen({
       live = false
       clearTimeout(t)
     }
-  }, [deferredQuery, activeKind, searchEnabled])
+  }, [deferredQuery, activeKind, searchEnabled, lookupEngine])
 
   const list = useMemo(
     () => models.filter((model) => modelShowsOnTab(model, activeKind)),
@@ -1013,7 +1073,8 @@ export function ModelsScreen({
               activeParams: model.activeParams,
               variants: undefined,
               hasMtp: undefined,
-              newer: model.supersededBy
+              newer: model.supersededBy,
+              madeFrom: undefined
             })),
           ...hfResults.filter(
             (result) =>
@@ -1036,10 +1097,12 @@ export function ModelsScreen({
           activeParams: r.activeParams,
           variants: r.variants,
           hasMtp: r.hasMtp,
-          newer: r.newer
+          newer: r.newer,
+          madeFrom: r.madeFrom
         })),
         filterState
       ).filter((r) => {
+        if (!hasEngine(r.id)) return false
         // The size filter holds in search too: a catalog model by its files, a search result by
         // its parameter count (as its card estimates it). A result of unknown size cannot promise
         // to fit, so a chosen size hides it.
@@ -1047,7 +1110,7 @@ export function ModelsScreen({
         const bytes = estimatedBytes(list.find((m) => m.id === r.id) ?? { params: r.params ?? undefined })
         return bytes > 0 && bytes <= sizeBucket * 1e9
       }),
-    [hfResults, filterState, list, deferredQuery, sizeBucket]
+    [hfResults, filterState, list, deferredQuery, sizeBucket, hasEngine]
   )
 
   // Tags offered as filter chips — every tag present in this tab's models.
@@ -1067,6 +1130,7 @@ export function ModelsScreen({
         })),
         filterState
       )
+        .filter((m) => hasEngine(m.id))
         .filter((m) => sizeBucket == null || totalBytes(m) <= sizeBucket * 1e9)
         .filter(
           (m) =>
@@ -1086,6 +1150,7 @@ export function ModelsScreen({
       list,
       filterState,
       sizeBucket,
+      hasEngine,
       activeKind,
       useCase,
       selectedTags,
@@ -1182,6 +1247,7 @@ export function ModelsScreen({
   const filtersNarrowing =
     hasActiveFilters(filterState) ||
     sizeBucket !== null ||
+    (activeKind === 'text' && engineFilter !== 'all') ||
     selectedTags.length > 0 ||
     (activeKind === 'text' && useCase !== 'all')
   // The picks lead each tab while the person is browsing; a filter means they know what they want.
@@ -1356,7 +1422,8 @@ export function ModelsScreen({
     const dflashMissing = isInstalled && !!vs?.supportsDflash && !vs.dflashInstalled
     const mtpMissing = isInstalled && !!vs?.supportsMtp && !vs.mtpInstalled
     const size = sizeLine(m) || (isHf && m.params ? `~${formatSize(estimatedBytes(m))}` : null)
-    const meta = [m.org, m.params ? formatParams(m.params) : null, size]
+    const helper = helperName(m)
+    const meta = [helper, m.org, m.params ? formatParams(m.params) : null, size]
       .filter(Boolean)
       .join(' · ')
     const tier: FitTier = ramTier(m)
@@ -1441,13 +1508,16 @@ export function ModelsScreen({
         <span className="flex shrink-0 items-center gap-1"><ModelCapabilityIcons model={m} /></span>
       </div>
     )
+    // A chat model we can speak for says how much it helps and what it is good at; any other keeps its own words.
+    const story = isChatKind(m.kind) && !m.remoteServerId ? modelStory(m.sourceModelId ?? m.id, m.madeFrom) : undefined
+    const cardLine = (story && storyLine(story, m.kind === 'vision')) ?? m.description
     const metaLine = (
       <>
         {/* Wraps rather than cuts: the size line says what the download costs in full. */}
         {meta && <div className="mt-0.5 text-xs leading-snug text-neutral-600">{meta}</div>}
-        {m.description && (
+        {cardLine && (
           <p className="mt-1 line-clamp-2 text-xs leading-snug text-neutral-400">
-            {m.description}
+            {cardLine}
           </p>
         )}
       </>
@@ -1784,6 +1854,7 @@ export function ModelsScreen({
   const clearFilters = (): void => {
     setFilterState(initialFilterState)
     setSizeBucket(null)
+    setEngineFilter('all')
     setSelectedTags([])
     setUseCase('all')
   }
@@ -2000,6 +2071,16 @@ export function ModelsScreen({
                 )}
               </InputGroup>
             )}
+            {activeKind === 'text' && otherEngines.length > 0 && (
+              <Sel
+                value={engineFilter}
+                onChange={(v) => setEngineFilter(v as 'all' | ChatEngine)}
+                allLabel="All engines"
+                options={CHAT_ENGINES.filter(
+                  (engine) => engine === 'llama' || otherEngines.includes(engine)
+                ).map((engine) => ({ key: engine, label: CHAT_ENGINE_NAMES[engine] }))}
+              />
+            )}
             <Sel
               value={filterState.source}
               onChange={(v) =>
@@ -2215,7 +2296,8 @@ export function ModelsScreen({
                               activeParams: r.activeParams,
                               variants: r.variants,
                               hasMtp: r.hasMtp,
-                              newer: r.newer
+                              newer: r.newer,
+                              madeFrom: r.madeFrom
                             },
                             true
                           )
@@ -2421,22 +2503,53 @@ export function ModelsScreen({
               engineModelSource(m.id)?.repoId ?? huggingFaceRepoFor(m.sourceModelId ?? m.id)
             const hfUrl =
               !isLocal && hfRepo.includes('/') ? `https://huggingface.co/${hfRepo}` : null
-            const bytes = totalBytes(m)
-            const isInstalled = installed.includes(m.id)
-            const active = isActive(m.id)
-            const prog = progress[m.id]
+            const ownInstalled = installed.includes(m.id)
+            const ownDownload = progress[m.id]
+            const ownDownloading =
+              ownDownload && ownDownload.status !== 'completed' && ownDownload.status !== 'failed'
+            const sizeState = ({ version }: ModelSize): SizeState => ({
+              installed: !!version && installed.includes(version.id),
+              active: !!version && isActive(version.id),
+              progress: version && progress[version.id]
+            })
+            const isHere = (size: ModelSize): boolean => {
+              const { installed: has, progress: job } = sizeState(size)
+              return has || (!!job && job.status !== 'completed')
+            }
+            const page = modelPage(modelSizes(detailFiles, detailFileGuidance, engineVersions, ramGb), {
+              picked: pickedEngine,
+              ggufInstalled: ownInstalled && !engineModelSource(m.id),
+              isHere
+            })
+            // The page's one next step is about the engine it shows: that engine's size on its way or here, else its
+            // recommended one. The GGUF is the model itself.
+            const shownSizes = page.group
+              ? [...page.group.choices.map((choice) => choice.item), ...page.group.rest]
+              : []
+            const version = (
+              shownSizes.find((size) => size.version && isActive(size.version.id)) ??
+              shownSizes.find(isHere) ??
+              page.group?.choices.find((choice) => choice.word === 'Recommended')?.item
+            )?.version
+            const target: ShownModel = version
+              ? { ...m, id: version.id, files: [{ name: version.id, url: '', sizeBytes: version.sizeBytes, role: 'primary' }], missingBytes: undefined }
+              : m
+            const bytes = totalBytes(target)
+            const isInstalled = installed.includes(target.id)
+            const active = isActive(target.id)
+            const prog = progress[target.id]
             const downloading = prog && prog.status !== 'completed' && prog.status !== 'failed'
             const comingSoon = m.availability === 'coming_soon'
             const quantChoices = (m.quantOptions?.length ?? 0) > 1 ? m.quantOptions! : null
             const pickLabel = pickLabelFor(m)
             const tags = tagsFor(m, pickLabel)
-            const { status: downloadStatus, bar: downloadBar } = downloadState(m)
+            const { status: downloadStatus, bar: downloadBar } = downloadState(target)
             const rows: [string, string | null][] = [
               ['Source', m.org || (isLocal ? 'Imported' : '—')],
               ['Parameters', m.params ? formatParams(m.params) : null],
               ['Released', fmtReleaseDate(m.releaseDate) || null],
               ['Runs', ramGb && bytes > 0 ? fitLabel(catalogFitTier(bytes / 1e9, ramGb, m.minRamGb)) : null],
-              ['Download', sizeLine(m)]
+              ['Download', sizeLine(target)]
             ]
             return (
               <SidePanel
@@ -2476,8 +2589,18 @@ export function ModelsScreen({
                 </div>
 
                 <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-                  {m.description && (
-                    <p className="text-xs leading-relaxed text-neutral-300">{m.description}</p>
+                  {isChatKind(m.kind) && !m.remoteServerId && !isLocal ? (
+                    <ModelStory
+                      id={m.sourceModelId ?? m.id}
+                      madeFrom={m.madeFrom}
+                      readsPhotos={m.kind === 'vision'}
+                      paramsBillion={m.params}
+                      description={m.description}
+                    />
+                  ) : (
+                    m.description && (
+                      <p className="text-xs leading-relaxed text-neutral-300">{m.description}</p>
+                    )
                   )}
                   {comingSoon && (
                     <div className="mt-3 rounded border border-amber-400/30 bg-amber-400/5 px-3 py-2">
@@ -2504,7 +2627,7 @@ export function ModelsScreen({
                     <>
                       <button
                         onClick={() => {
-                          void activateModel(m.id)
+                          void activateModel(target.id)
                           closeDetail()
                         }}
                         disabled={!!switching}
@@ -2519,7 +2642,10 @@ export function ModelsScreen({
                             variant="outline"
                             aria-label="Delete"
                             onClick={() => {
-                              void removeModel(m.id, m.name)
+                              void removeModel(
+                                target.id,
+                                version ? `${m.name} (${CHAT_ENGINE_NAMES[version.format]})` : m.name
+                              )
                               closeDetail()
                             }}
                             className="border-neutral-800 text-neutral-500 hover:border-red-500/60 hover:text-red-400"
@@ -2538,7 +2664,7 @@ export function ModelsScreen({
                             size="icon-xs"
                             variant="ghost"
                             aria-label="Cancel"
-                            onClick={() => cancelDownload(m.id)}
+                            onClick={() => cancelDownload(target.id)}
                             className="text-neutral-400 hover:text-red-400"
                           >
                             <IconX className="h-3.5 w-3.5" />
@@ -2551,7 +2677,7 @@ export function ModelsScreen({
                     <div className="flex min-w-0 flex-1 items-center gap-2">
                       {downloadStatus}
                       <button
-                        onClick={() => retryDownload(m.id)}
+                        onClick={() => retryDownload(target.id)}
                         className="flex shrink-0 items-center gap-1 rounded border border-neutral-700 px-3 py-2 text-xs text-white transition-all duration-150 hover:border-green-500 hover:text-emerald-500 active:scale-95"
                       >
                         <IconRefresh className="h-3.5 w-3.5" /> Retry
@@ -2560,7 +2686,9 @@ export function ModelsScreen({
                   ) : (
                     <button
                       onClick={() => {
-                        if (!models.some((catalogModel) => catalogModel.id === m.id)) {
+                        if (version) {
+                          download(version.id)
+                        } else if (!models.some((catalogModel) => catalogModel.id === m.id)) {
                           // A search result downloads its recommended size; the list above offers the rest.
                           const recommended = detailFiles.find((file) =>
                             detailFileGuidance.get(file.fileName)?.recommended
@@ -2577,6 +2705,7 @@ export function ModelsScreen({
                         closeDetail()
                       }}
                       disabled={
+                        !version &&
                         !models.some((catalogModel) => catalogModel.id === m.id) &&
                         !detailFiles.some((file) =>
                           detailFileGuidance.get(file.fileName)?.recommended
@@ -2730,7 +2859,7 @@ export function ModelsScreen({
                                     size="icon-xs"
                                     variant="ghost"
                                     onClick={() => downloadSize(m.id, file.fileName)}
-                                    disabled={comingSoon || !!downloading || !!detailFilesError}
+                                    disabled={comingSoon || !!ownDownloading || !!detailFilesError}
                                     aria-label={`Download ${m.name}, ${file.quant || formatSize(file.sizeBytes)}`}
                                     className="shrink-0 text-neutral-300 hover:text-green-500 disabled:cursor-not-allowed disabled:opacity-40"
                                   >
@@ -2745,17 +2874,14 @@ export function ModelsScreen({
                             key={m.id}
                             modelName={m.name}
                             chooseEngine={m.kind === 'text' || m.kind === 'vision'}
-                            sizes={modelSizes(detailFiles, detailFileGuidance, engineVersions, ramGb)}
-                            ggufInstalled={isInstalled && !engineModelSource(m.id)}
+                            page={page}
+                            onEngine={setPickedEngine}
+                            isHere={isHere}
                             // The panel's own row above says how the GGUF is doing: it goes by the model, not the size.
-                            stateOf={({ version }) => ({
-                              installed: !!version && installed.includes(version.id),
-                              active: !!version && isActive(version.id),
-                              progress: version && progress[version.id]
-                            })}
+                            stateOf={sizeState}
                             formatSize={formatSize}
                             busy={!!switching}
-                            canDownload={!comingSoon && !downloading && !detailFilesError}
+                            canDownload={!comingSoon && !ownDownloading && !detailFilesError}
                             onDownload={({ version, file }) =>
                               version ? download(version.id) : file && downloadSize(m.id, file)
                             }

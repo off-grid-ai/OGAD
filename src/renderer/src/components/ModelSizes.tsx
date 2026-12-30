@@ -7,14 +7,9 @@ import {
   IconX
 } from '@tabler/icons-react'
 import { Button } from '@offgrid/operator-ui/operator/coss/button'
-import {
-  CHAT_ENGINE_NAMES,
-  CHAT_ENGINE_NOTES,
-  openingEngine,
-  type ChatEngine
-} from '@offgrid/models'
+import { ENGINE_MAKERS, type ChatEngine } from '@offgrid/models'
 import { IconTip } from './IconTip'
-import { sizeGroups, type ModelSize } from '../lib/model-sizes'
+import { type ModelPage, type ModelSize } from '../lib/model-sizes'
 
 export interface SizeState {
   installed: boolean
@@ -23,14 +18,15 @@ export interface SizeState {
 }
 
 /**
- * A chat model's page: which engine runs it is the first choice, and under it are that engine's sizes only, in words.
- * The phone app lays its page out the same way, from the same shared rule.
+ * A chat model's page: the ways to run it, each said as what it gets you, and under them the one download to start
+ * with. Every other size is a click away. The phone app lays its page out the same way, from the same shared rule.
  */
 export function ModelSizes({
   modelName,
   chooseEngine,
-  sizes,
-  ggufInstalled,
+  page,
+  onEngine,
+  isHere,
   stateOf,
   formatSize,
   busy,
@@ -43,9 +39,9 @@ export function ModelSizes({
   modelName: string
   /** A chat model has an engine to choose; a picture, voice or search model is only its sizes. */
   chooseEngine: boolean
-  sizes: readonly ModelSize[]
-  /** The model's GGUF is on this computer, in one size or another. */
-  ggufInstalled: boolean
+  page: ModelPage
+  onEngine: (engine: ChatEngine) => void
+  isHere: (size: ModelSize) => boolean
   stateOf: (size: ModelSize) => SizeState
   formatSize: (bytes: number) => string
   busy: boolean
@@ -55,68 +51,70 @@ export function ModelSizes({
   onUse: (size: ModelSize) => void
   onDelete: (size: ModelSize) => void
 }): React.JSX.Element | null {
-  const [picked, setPicked] = useState<ChatEngine | null>(null)
   const [showAll, setShowAll] = useState(false)
-  const groups = sizeGroups(sizes)
-  const isHere = (size: ModelSize): boolean => {
-    const { installed, progress } = stateOf(size)
-    return installed || (!!progress && progress.status !== 'completed')
-  }
-  const engines = groups.map((group) => group.engine)
-  const here = engines.filter(
-    (engine) =>
-      (engine === 'llama' && ggufInstalled) ||
-      sizes.some((size) => size.engine === engine && isHere(size))
-  )
-  const engine =
-    picked && engines.includes(picked)
-      ? picked
-      : openingEngine(engines, { here, recommended: 'llama' })
-  const group = groups.find((candidate) => candidate.engine === engine)
+  const { engines, here, engine, group, stickers } = page
   if (!engine || !group) return null
 
   const listAll = showAll || group.choices.length === 0
-  const others = group.rest.filter((size) => listAll || isHere(size))
-  const shown = [
-    ...group.choices.map(({ item, word }) => ({ size: item, title: word as string })),
-    ...others.map((size) => ({ size, title: size.bits ?? size.format ?? 'Another size' }))
+  // The recommended size, and any already here. Every other one waits under "More versions".
+  const isFirstLook = (size: ModelSize, word?: string): boolean => word === 'Recommended' || isHere(size)
+  const all: { size: ModelSize; title: string; word?: string }[] = [
+    ...group.choices.map(({ item, word }) => ({ size: item, title: word as string, word })),
+    ...group.rest.map((size) => ({ size, title: size.bits ?? size.format ?? 'Another size' }))
   ]
+  const shown = all.filter(({ size, word }) => listAll || isFirstLook(size, word))
 
   return (
     <>
-      {chooseEngine && (
+      {chooseEngine && engines.length > 1 && (
         <div className="mb-4">
-          <h3 className="mb-2 text-[11px] uppercase tracking-wide text-neutral-400">Engine</h3>
-          <div role="radiogroup" aria-label="Engine" className="flex gap-2">
-            {engines.map((option) => (
+          <h3 className="mb-2 text-sm text-white">Best for this computer</h3>
+          <div role="radiogroup" aria-label="Best for this computer" className="space-y-2">
+            {stickers.map(({ engine: option, title, maker, bytes }) => (
               <button
                 key={option}
                 type="button"
                 role="radio"
                 aria-checked={option === engine}
-                onClick={() => setPicked(option)}
-                className={`flex min-h-8 flex-1 items-center justify-center gap-1 rounded border px-3 py-2 text-xs transition-colors duration-150 ${
+                onClick={() => onEngine(option)}
+                className={`flex w-full items-center gap-2 rounded border px-3 py-2 text-left transition-colors duration-150 ${
                   option === engine
-                    ? 'border-green-500/60 bg-green-500/5 text-green-500'
-                    : 'border-neutral-800 text-neutral-300 hover:border-neutral-600'
+                    ? 'border-green-500/60 bg-green-500/5'
+                    : 'border-neutral-800 hover:border-neutral-600'
                 }`}
               >
-                {CHAT_ENGINE_NAMES[option]}
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={`block text-xs ${option === engine ? 'text-green-500' : 'text-neutral-200'}`}
+                  >
+                    {title}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-neutral-500">{maker}</span>
+                </span>
                 {here.includes(option) && (
                   <IconDeviceDesktop
-                    className="h-3.5 w-3.5"
+                    className="h-3.5 w-3.5 shrink-0 text-neutral-400"
                     role="img"
                     aria-label="on this computer"
                   />
                 )}
+                {bytes > 0 && (
+                  <span className="shrink-0 text-xs tabular-nums text-neutral-400">
+                    {formatSize(bytes)}
+                  </span>
+                )}
               </button>
             ))}
           </div>
-          <p className="mt-2 text-xs text-neutral-500">{CHAT_ENGINE_NOTES[engine]}</p>
         </div>
       )}
 
-      <h3 className="mb-2 text-[11px] uppercase tracking-wide text-neutral-400">Sizes</h3>
+      <div className="mb-2 flex items-baseline justify-between gap-2">
+        <h3 className="text-sm text-white">{listAll ? 'Every version' : 'Your download'}</h3>
+        {chooseEngine && engines.length === 1 && (
+          <span className="text-xs text-neutral-500">{ENGINE_MAKERS[engine]}</span>
+        )}
+      </div>
       <ul className="space-y-2">
         {shown.map(({ size, title }) => (
           <SizeRow
@@ -143,14 +141,14 @@ export function ModelSizes({
           />
         ))}
       </ul>
-      {group.choices.length > 0 && group.rest.some((size) => !isHere(size)) && (
+      {group.choices.length > 0 && all.some(({ size, word }) => !isFirstLook(size, word)) && (
         <Button
           size="xs"
           variant="ghost"
           onClick={() => setShowAll((all) => !all)}
           className="mt-2 text-xs text-neutral-500"
         >
-          {showAll ? 'Fewer sizes' : 'All sizes'}
+          {showAll ? 'Fewer versions' : 'More versions'}
         </Button>
       )}
     </>

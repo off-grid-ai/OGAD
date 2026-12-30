@@ -880,13 +880,19 @@ export function setupIPC(): void {
   ipcMain.handle('models:installed', () =>
     import('./models-manager').then((m) => m.listInstalled())
   )
-  ipcMain.handle('models:search', (_, query: string, kind?: string) =>
-    import('./models-manager').then((m) => m.searchModels(query, kind))
+  ipcMain.handle('models:search', (_, query: string, kind?: string, families?: string[]) =>
+    import('./models-manager').then((m) => m.searchModels(query, kind, families))
   )
   ipcMain.handle('models:files', (_, modelId: string) =>
     import('./models-manager').then((m) => m.getModelFiles(modelId))
   )
 
+  ipcMain.handle('models:engines', () =>
+    import('./models/engine-versions').then((m) => m.listEngines())
+  )
+  ipcMain.handle('models:with-engine', (_, query: string, engine: 'litert' | 'mlx') =>
+    import('./models/engine-versions').then((m) => m.listModelsWithEngine(query, engine))
+  )
   ipcMain.handle('models:engine-versions', (_, modelId: string) =>
     import('./models/engine-versions').then((m) => m.listEngineVersions(modelId))
   )

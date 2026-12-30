@@ -1,6 +1,6 @@
 // The same chat model saved for this computer's other engines, found on Hugging Face by the lookup the phone app uses
 // too (@offgrid/models findModelVersions).
-import { findModelVersions, modelVersionAt, readableModelName, type ModelVersion, type ModelVersionFile } from '@offgrid/models'
+import { findModelVersions, modelVersionAt, modelsWithEngine, readableModelName, type ModelVersion, type ModelVersionFile } from '@offgrid/models'
 import { engineModelId, engineModelSource, type EngineFormat, type EngineVersion } from '../../shared/engine-model-id'
 import { engineFolderDir } from '../runtime-env'
 import { engineFolder, extraEngines } from '../model-server/lemonade-process'
@@ -20,6 +20,13 @@ async function enginesHere(): Promise<EngineFormat[]> {
     ...(folder && extraEngines(folder).litert ? (['litert'] as const) : []),
     ...((await mlxEngineStatus()) ? (['mlx'] as const) : [])
   ]
+}
+
+export const listEngines = enginesHere
+
+/** The models an engine filter keeps, by family, among those a search names. */
+export async function listModelsWithEngine(query: string, engine: EngineFormat): Promise<string[]> {
+  return [...(await modelsWithEngine(query, engine))]
 }
 
 export async function listEngineVersions(modelId: string): Promise<EngineVersion[]> {

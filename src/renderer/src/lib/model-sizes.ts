@@ -1,6 +1,14 @@
 // A model's page, grouped by engine: the shared rule (@offgrid/models engineGroups) over what desktop knows of each
 // size. GGUF sizes come from the model's own repo; MLX and LiteRT ones are the same model published for that engine.
-import { bitsLabel, engineGroups, type ChatEngine, type EngineGroup } from '@offgrid/models'
+import {
+  bitsLabel,
+  engineGroups,
+  engineStickers,
+  openingEngine,
+  type ChatEngine,
+  type EngineGroup,
+  type EngineSticker
+} from '@offgrid/models'
 import { fitLevel } from '../../../shared/model-fit'
 import type { EngineVersion } from '../../../shared/engine-model-id'
 import { modelFileGuidance } from './model-summary'
@@ -91,4 +99,44 @@ export function sizeGroups(sizes: readonly ModelSize[]): EngineGroup<ModelSize>[
         .sort((a, b) => a.sizeBytes - b.sizeBytes)
     }
   })
+}
+
+/** What a model's page shows: its engines, the ones it is already on this computer for, and the one that is open. */
+export interface ModelPage {
+  engines: ChatEngine[]
+  here: ChatEngine[]
+  engine: ChatEngine | undefined
+  group: EngineGroup<ModelSize> | undefined
+  /** What each engine gets you, the one the page opens on first, with the size it leads with. */
+  stickers: (EngineSticker & { bytes: number })[]
+}
+
+/** One answer for the whole page, so its top button and its sizes are always about the same engine. */
+export function modelPage(
+  sizes: readonly ModelSize[],
+  state: {
+    picked: ChatEngine | null
+    /** The model's GGUF is on this computer, in one size or another. */
+    ggufInstalled: boolean
+    isHere: (size: ModelSize) => boolean
+  }
+): ModelPage {
+  const groups = sizeGroups(sizes)
+  const engines = groups.map((group) => group.engine)
+  const here = engines.filter(
+    (engine) =>
+      (engine === 'llama' && state.ggufInstalled) ||
+      sizes.some((size) => size.engine === engine && state.isHere(size))
+  )
+  const opening = openingEngine(engines, { here, recommended: 'llama' })
+  const engine = state.picked && engines.includes(state.picked) ? state.picked : opening
+  const leads = groups.map(({ engine: of, choices, rest }) => ({
+    engine: of,
+    bytes: choices.find((choice) => choice.word === 'Recommended')?.item.sizeBytes ?? 0,
+    versions: choices.length + rest.length
+  }))
+  const stickers = engineStickers(leads, { recommended: 'llama' })
+    .map((sticker) => ({ ...sticker, bytes: leads.find((lead) => lead.engine === sticker.engine)?.bytes ?? 0 }))
+    .sort((a, b) => Number(b.engine === opening) - Number(a.engine === opening))
+  return { engines, here, engine, group: groups.find((candidate) => candidate.engine === engine), stickers }
 }
