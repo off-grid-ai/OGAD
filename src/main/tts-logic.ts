@@ -1,4 +1,4 @@
-// What the voices need to know that takes no engine: which voice to speak with, and Kokoro's and Piper's phonemes.
+// What the voices need to know that takes no engine: which voice to speak with, and Kokoro's phonemes.
 
 export const DEFAULT_VOICE = 'af_heart'
 
@@ -16,8 +16,8 @@ export function chooseVoice(voice: string | undefined, sel: string | null | unde
 
 /**
  * The eSpeak NG voice each non-English Kokoro language is phonemized with: the G2P Kokoro v1.0 was
- * trained on (hexgrad/misaki `EspeakG2P`, lang codes f/e/i/p/h). English stays on kokoro-js's own
- * phonemizer. Japanese and Mandarin need their own G2P (misaki ja/zh), so they are not here.
+ * trained on (hexgrad/misaki `EspeakG2P`, lang codes f/e/i/p/h). English is written out by the
+ * engine itself. Japanese and Mandarin need their own G2P (misaki ja/zh), so they are not here.
  */
 const ESPEAK_VOICE_BY_LANGUAGE: Readonly<Record<string, string>> = {
   fr: 'fr',
@@ -167,8 +167,9 @@ const NUMBER_COMMA = '\uE000'
 const NUMBER_STOP = '\uE001'
 
 function guardNumbers(text: string): string {
-  return text.replace(/(\d)([.,])(?=\d)/g, (_, digit: string, mark: string) =>
-    digit + (mark === ',' ? NUMBER_COMMA : NUMBER_STOP)
+  return text.replace(
+    /(\d)([.,])(?=\d)/g,
+    (_, digit: string, mark: string) => digit + (mark === ',' ? NUMBER_COMMA : NUMBER_STOP)
   )
 }
 
@@ -186,32 +187,4 @@ export function joinPhonemeSegments(
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim()
-}
-
-/** eSpeak's `_`-separated IPA as Piper reads it: the phonemes as eSpeak wrote them (Piper voices were
- *  trained on them unchanged), without language flags, hyphens or line breaks. */
-export function piperPhonemes(espeakIpa: string): string {
-  return espeakIpa
-    .replace(/\([a-z-]+\)/g, '')
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((word) => word.replace(/[_-]/g, ''))
-    .filter(Boolean)
-    .join(' ')
-}
-
-/** Piper's model input (piper `phonemes_to_ids`): `^`, the pad, every phoneme code point (NFD)
- *  followed by the pad, then `$`. Code points the voice does not know are skipped. */
-export function piperPhonemeIds(
-  phonemes: string,
-  idMap: Readonly<Record<string, readonly number[]>>
-): number[] {
-  const pad = idMap._ ?? [0]
-  const ids = [...(idMap['^'] ?? []), ...pad]
-  for (const phoneme of phonemes.normalize('NFD')) {
-    const mapped = idMap[phoneme]
-    if (mapped) ids.push(...mapped, ...pad)
-  }
-  ids.push(...(idMap.$ ?? []))
-  return ids
 }

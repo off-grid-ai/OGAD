@@ -1,5 +1,5 @@
 /**
- * Unit tests for the pure TTS helpers: voice selection, and Kokoro's and Piper's phonemes.
+ * Unit tests for the pure TTS helpers: voice selection and Kokoro's phonemes.
  */
 import { describe, it, expect } from 'vitest'
 import {
@@ -8,8 +8,6 @@ import {
   kokoroPhonemes,
   onnxSpeaksLanguage,
   phonemeSegments,
-  piperPhonemeIds,
-  piperPhonemes,
   chooseVoice,
   DEFAULT_VOICE
 } from '../tts-logic'
@@ -89,17 +87,6 @@ describe('non-English Kokoro voices on the ONNX engine', () => {
 })
 
 describe('Piper voices', () => {
-  it('reads eSpeak phonemes unchanged, without separators, flags or hyphens', () => {
-    expect(piperPhonemes('ɡ_ˈuː_t_ə_n t_ˈaː_k\n(en)_d_ʒ_ə-(de)')).toBe('ɡˈuːtən tˈaːk dʒə')
-  })
-
-  it('builds the model input as Piper does: ^, pad, each code point and pad, $', () => {
-    const idMap = { _: [0], '^': [1], $: [2], ' ': [3], a: [4], ˈ: [5], ',': [6] }
-    expect(piperPhonemeIds('ˈa a,', idMap)).toEqual([1, 0, 5, 0, 4, 0, 3, 0, 4, 0, 6, 0, 2])
-    // A code point the voice does not know is skipped, not sent as a wrong id.
-    expect(piperPhonemeIds('aɬ', idMap)).toEqual([1, 0, 4, 0, 2])
-  })
-
   it('keeps a saved Piper voice as the voice to speak with', () => {
     expect(chooseVoice(undefined, 'piper:de_DE-thorsten-medium')).toBe(
       'piper:de_DE-thorsten-medium'
