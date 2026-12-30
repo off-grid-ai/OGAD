@@ -1,8 +1,9 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import { app, BrowserWindow, ipcMain, type IpcMain } from 'electron'
-import { CATALOG } from '@offgrid/models'
+import { CATALOG, CHAT_ENGINE_NAMES } from '@offgrid/models'
 import {
+  ACTION_ONLY_FEATURES,
   ANALYTICS_CHANNELS,
   FEATURES,
   MODEL_PICK_SOURCES,
@@ -25,6 +26,7 @@ import {
 import type { RuntimeId } from '../../shared/runtime-backends'
 import { createPostHogClient } from './client'
 import { POSTHOG_API_KEY, POSTHOG_HOST } from './config'
+import { engineModelSource } from '../../shared/engine-model-id'
 import { modelRef } from './model-ref'
 import {
   backendOf,
@@ -215,6 +217,7 @@ export function reportDownloadStatus(
         model: ref.model,
         // A video pack is several files, so it has no single quantization.
         quant: kind === 'video' ? null : ref.quant,
+        engine: downloadEngine(modelId, kind),
         size_bucket: progress.totalBytes ? sizeBucket(progress.totalBytes) : null,
         // Electron has no network type for a desktop; the spec's fallback is `unknown`.
         network: 'unknown',
@@ -275,6 +278,22 @@ export function reportDownloadStatus(
   }
 }
 
+/** The engine a chat model runs on, from its id or its files: an MLX folder, a LiteRT file, else llama.cpp. */
+function chatEngine(model: string | undefined, ranOn?: string): Engine {
+  if (ranOn === CHAT_ENGINE_NAMES.mlx) return 'mlx'
+  if (ranOn === CHAT_ENGINE_NAMES.litert) return 'litert'
+  const format = engineModelSource(model ?? '')?.format
+  if (format) return format
+  if (/\.litertlm$/i.test(model ?? '')) return 'litert'
+  if (/(^|[\\/])mlx([\\/]|$)|mlx-community/i.test(model ?? '')) return 'mlx'
+  return 'llama.cpp'
+}
+
+/** The engine a chat model being downloaded will run on; null for another kind. */
+function downloadEngine(modelId: string, kind?: string): Engine | null {
+  return kind === 'text' || kind === 'vision' ? chatEngine(modelId) : null
+}
+
 const RUNTIME_ENGINE: Partial<Record<RuntimeId, Engine>> = {
   speech: 'onnx',
   embeddings: 'onnx',
@@ -290,6 +309,7 @@ function engineFor(runtime: RuntimeId, model: string, backend?: string): Engine 
     if (/mflux|mlx/i.test(model)) return 'mlx'
     return 'sd.cpp'
   }
+  if (runtime === 'chat') return chatEngine(model)
   if (runtime === 'video') return 'sd.cpp'
   if (runtime === 'transcription' && /parakeet/i.test(model)) return 'onnx'
   return RUNTIME_ENGINE[runtime] ?? null
@@ -386,7 +406,7 @@ function generationEngine(
   if (backendOf(outcome.backend) === 'remote') return 'remote'
   switch (outcome.modality) {
     case 'text':
-      return 'llama.cpp'
+      return chatEngine(outcome.model, outcome.backend)
     case 'tts':
     case 'embedding':
       return 'onnx'
@@ -401,6 +421,16 @@ function generationEngine(
     case 'video':
       return 'sd.cpp'
   }
+}
+
+/** Whether a person is waiting for this reply in chat, or the app wrote for itself. An API client's
+ *  own purpose is not ours to know. */
+function purposeOf(outcome: AIRequestOutcome): { purpose?: AIRequestOutcome['purpose'] } {
+  return outcome.modality === 'text' && outcome.origin !== 'api' ? { purpose: outcome.purpose } : {}
+}
+
+function isChatReply(outcome: AIRequestOutcome): boolean {
+  return outcome.status === 'completed' && outcome.modality === 'text' && outcome.purpose === 'chat'
 }
 
 function num(value: unknown): number | undefined {
@@ -484,6 +514,7 @@ const aiRequestObserver: AIRequestObserver = {
       context_tokens_bucket: promptTokens !== undefined ? contextBucket(promptTokens) : null,
       error_code: outcome.status === 'failed' ? generationErrorCode(outcome.error) : null,
       source: outcome.origin,
+      ...purposeOf(outcome),
       // A clip has no tokens: its whole generation time is the speed figure.
       ...(outcome.modality === 'video'
         ? {
@@ -494,8 +525,7 @@ const aiRequestObserver: AIRequestObserver = {
     })
     if (outcome.origin !== 'app') return
     if (outcome.status === 'failed') owner.noteFailure()
-    else if (outcome.status === 'completed' && outcome.modality === 'text')
-      owner.noteSuccessfulReply()
+    else if (isChatReply(outcome)) owner.noteSuccessfulReply()
   }
 }
 
@@ -593,7 +623,9 @@ export function registerFeatureSnapshotSource(source: FeatureSource): () => void
 
 /** Which features are switched on right now, one true/false per feature. */
 export async function readFeatureSnapshot(): Promise<Record<string, boolean>> {
-  const snapshot: Record<string, boolean> = Object.fromEntries(FEATURES.map((f) => [f, false]))
+  const snapshot: Record<string, boolean> = Object.fromEntries(
+    FEATURES.filter((f) => !ACTION_ONLY_FEATURES.includes(f)).map((f) => [f, false])
+  )
   const tools = getSetting<unknown>('toolsEnabled', true) !== false
   const disabled = getSetting<unknown>('disabledTools', [])
   snapshot.tools = tools
