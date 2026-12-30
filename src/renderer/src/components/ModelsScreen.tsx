@@ -3059,7 +3059,10 @@ export function ModelsScreen({
                             stateOf={sizeState}
                             formatSize={formatSize}
                             busy={!!switching}
-                            canDownload={!comingSoon && !ownDownloading && !detailFilesError}
+                            // A version for another engine needs nothing from the GGUF file list.
+                            canDownload={({ version }) =>
+                              !comingSoon && !ownDownloading && (!!version || !detailFilesError)
+                            }
                             onDownload={({ version, file }) =>
                               version ? download(version.id) : file && downloadSize(m.id, file)
                             }

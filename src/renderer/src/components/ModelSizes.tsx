@@ -45,7 +45,7 @@ export function ModelSizes({
   stateOf: (size: ModelSize) => SizeState
   formatSize: (bytes: number) => string
   busy: boolean
-  canDownload: boolean
+  canDownload: (size: ModelSize) => boolean
   onDownload: (size: ModelSize) => void
   onCancel: (size: ModelSize) => void
   onUse: (size: ModelSize) => void
@@ -70,13 +70,28 @@ export function ModelSizes({
       {chooseEngine && engines.length > 1 && (
         <div className="mb-4">
           <h3 className="mb-2 text-sm text-white">Pick the one that suits you</h3>
-          <div role="radiogroup" aria-label="Pick the one that suits you" className="space-y-2">
+          <div
+            role="radiogroup"
+            aria-label="Pick the one that suits you"
+            className="space-y-2"
+            onKeyDown={(event) => {
+              // One stop for Tab, and the arrow keys move the choice, as radio buttons do.
+              const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key]
+              if (!step) return
+              event.preventDefault()
+              const at = stickers.findIndex((sticker) => sticker.engine === engine)
+              const next = (at + step + stickers.length) % stickers.length
+              onEngine(stickers[next]!.engine)
+              event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus()
+            }}
+          >
             {stickers.map(({ engine: option, title, line, name, bytes }) => (
               <button
                 key={option}
                 type="button"
                 role="radio"
                 aria-checked={option === engine}
+                tabIndex={option === engine ? 0 : -1}
                 onClick={() => onEngine(option)}
                 className={`flex w-full items-center gap-2 rounded border px-3 py-2 text-left transition-colors duration-150 ${
                   option === engine
@@ -134,7 +149,7 @@ export function ModelSizes({
             ]}
             state={stateOf(size)}
             busy={busy}
-            canDownload={canDownload}
+            canDownload={canDownload(size)}
             onDownload={() => onDownload(size)}
             onCancel={() => onCancel(size)}
             onUse={() => onUse(size)}
