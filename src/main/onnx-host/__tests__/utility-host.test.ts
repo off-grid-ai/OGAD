@@ -37,7 +37,7 @@ fs.writeFileSync(
 process.on('message', (message) => {
   if (message.type === 'init') { init = message.data; return; }
   if (message === 'crash') process.exit(3);
-  process.send({ reply: message, init });
+  process.send({ reply: message, init, uploadsOff: process.env.ORT_DISABLE_TELEMETRY });
 });
 `
 )
@@ -64,7 +64,7 @@ describe('helper processes', () => {
     const search = start('offgrid-test-echo')
     const reply = new Promise((resolve) => search.on('message', resolve))
     search.postMessage('ping')
-    expect(await reply).toEqual({ reply: 'ping', init: { model: 'search' } })
+    expect(await reply).toMatchObject({ reply: 'ping', init: { model: 'search' } })
   })
 
   it('counts crashes, stays down after three in a minute, and starts again once cleared', async () => {
@@ -86,6 +86,25 @@ describe('helper processes', () => {
     const reply = new Promise((resolve) => again.on('message', resolve))
     again.postMessage('ping')
     expect(await reply).toMatchObject({ reply: 'ping' })
+  })
+
+  it("keeps ONNX Runtime's uploads off in every helper, whatever environment it is given", async () => {
+    const given: (Record<string, string> | undefined)[] = [
+      {},
+      { ORT_DISABLE_TELEMETRY: '0' },
+      undefined
+    ]
+    for (const env of given) {
+      const search = forkHelper(helper, null, {
+        serviceName: 'offgrid-quiet',
+        label: 'Search',
+        env
+      })
+      open.push(search)
+      const reply = new Promise((resolve) => search.on('message', resolve))
+      search.postMessage('ping')
+      expect(await reply).toMatchObject({ uploadsOff: '1' })
+    }
   })
 
   it('does not count a helper it stopped itself as a crash', async () => {

@@ -14,7 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { transformSync } from 'esbuild'
 
-const DEFERRED = ['onnxruntime-node', '@huggingface/transformers', '@gutenye/ocr-node']
+const DEFERRED = ['onnxruntime-node', '@huggingface/transformers']
 
 const outMain = path.resolve(process.argv[2] ?? 'out/main')
 const entry = path.join(outMain, 'index.js')
@@ -26,12 +26,14 @@ if (!fs.existsSync(entry)) {
 const seen = new Map([[entry, null]])
 const queue = [entry]
 const failures = []
+let uploadsOff = false
 while (queue.length) {
   const file = queue.shift()
   // The build ships without line breaks; printed out again, each top-level statement has its own line.
   const staticLines = transformSync(fs.readFileSync(file, 'utf8'), { logLevel: 'error' })
     .code.split('\n')
     .filter((line) => /^\S/.test(line) && !line.includes('Promise.resolve().then('))
+  uploadsOff ||= staticLines.some((line) => /^process\.env\.ORT_DISABLE_TELEMETRY = "1"/.test(line))
   const specs = staticLines.flatMap((line) =>
     [...line.matchAll(/\brequire\((["'])([^"']+)\1\)/g)].map((m) => m[2])
   )
@@ -50,9 +52,18 @@ while (queue.length) {
   }
 }
 
+if (!uploadsOff) {
+  console.error(
+    'The app no longer sets ORT_DISABLE_TELEMETRY=1 at startup (src/main/bootstrap/no-telemetry.ts).'
+  )
+  console.error('Without it ONNX Runtime sends usage data to Microsoft from Linux and macOS.')
+  process.exit(1)
+}
 for (const failure of failures) console.error(failure)
 if (failures.length) {
   console.error('Import these packages with a dynamic import() where they are first used.')
   process.exit(1)
 }
-console.log(`Main startup path (${seen.size} files) loads no optional native runtime.`)
+console.log(
+  `Main startup path (${seen.size} files) loads no optional native runtime, and turns ONNX Runtime's uploads off.`
+)

@@ -49,7 +49,8 @@ export function forkHelper(
   if (stopped) throw new Error(`${options.label} stopped: ${stopped}`)
   const child: UtilityProcess = utilityProcess.fork(entry, [], {
     serviceName: options.serviceName,
-    env: options.env ?? onnxHelperEnv(),
+    // Uploads stay off whatever environment a caller hands over (bootstrap/no-telemetry.ts).
+    env: { ...(options.env ?? onnxHelperEnv()), ORT_DISABLE_TELEMETRY: '1' },
     stdio: 'inherit',
     // ONNX Runtime and its execution providers are native libraries loaded at run time.
     ...(process.platform === 'darwin' ? { allowLoadingUnsignedLibraries: true } : {})
