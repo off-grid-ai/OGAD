@@ -34,6 +34,8 @@ export interface LoadedFacts {
   /** Which thinking controls the model understands, from the chat template it publishes. */
   thinkingDialect: ThinkingDialect
   mediaMarker: string | null
+  /** Team mode through OGAI-E: the chats it runs at once, the most the memory holds, and the tokens they share. */
+  chats?: { atOnce: number; most: number; sharedTokens: number }
 }
 
 /** The process ended without being told to by this class. */

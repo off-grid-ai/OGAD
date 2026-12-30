@@ -299,21 +299,19 @@ export function buildLaunchArgs(i: LaunchArgsInput): string[] {
 
 /** The same launch inputs as the settings the OGAI-E SDK loads a llama.cpp model with (`ai.load`). What is left out
  *  here OGAI-E decides for this model and computer: its prompt cache, rewind points, threads in a container, picture
- *  detail, and how far an MTP model writes ahead. */
-export function buildLoadSettings(i: LaunchArgsInput): LoadSettings & { parallel: number } {
-  const plan = llmSlotPlan(slotInput(i))
+ *  detail, how far an MTP model writes ahead, and how many chats a team shares it with. */
+export function buildLoadSettings(i: LaunchArgsInput): LoadSettings {
   const team = (i.gatewayMode ?? 'single') === 'team'
-  const kv = team ? plan.kv : { k: i.kvCacheType, v: i.kvCacheType }
-  const packed = kv.k !== 'f16' || kv.v !== 'f16'
-  const settings: LoadSettings & { parallel: number } = {
-    context: plan.poolCtx,
-    parallel: plan.slots,
-    // Team mode: one pool, so a long chat can use what the others leave.
-    ...(plan.slots > 1 ? { shared_context: true } : {})
+  const packed = i.kvCacheType !== 'f16'
+  const settings: LoadSettings = {
+    context: i.effectiveCtxSize,
+    // Team mode: as many chats as the memory holds, or as the person allows. OGAI-E counts them.
+    parallel: !team ? 1 : i.requestedSlots === undefined ? 'auto' : { up_to: i.requestedSlots }
   }
   if (i.cpuOnly) Object.assign(settings, { device: 'cpu', gpu_layers: 0 })
   else if (typeof i.gpuLayers === 'number') settings.gpu_layers = i.gpuLayers
-  if (packed) settings.kv_cache = kv
+  // In team mode OGAI-E may pack the cache to fit more chats, unless the person chose how it is kept.
+  if (team ? i.kvCacheTypeExplicit : packed) settings.kv_cache = i.kvCacheType
   if (i.flashAttn || packed) settings.flash_attention = true
   else if (i.flashAttnOff) settings.flash_attention = false
   if (typeof i.threads === 'number' && i.threads > 0) settings.threads = i.threads
@@ -321,14 +319,6 @@ export function buildLoadSettings(i: LaunchArgsInput): LoadSettings & { parallel
     settings.batch = Math.floor(i.batchSize)
   } else if (i.spillBatch) {
     Object.assign(settings, { batch: i.spillBatch, micro_batch: i.spillBatch })
-  } else if (team) {
-    const flags = teamBatchFlags(i.slotPlatform)
-    const after = (flag: string): number | undefined =>
-      flags.includes(flag) ? Number(flags[flags.indexOf(flag) + 1]) : undefined
-    const batch = after('-b')
-    const micro = after('-ub')
-    if (batch !== undefined) settings.batch = batch
-    if (micro !== undefined) settings.micro_batch = micro
   }
   if (i.speculativeDecoding === 'ngram') {
     settings.speculative = { kind: 'ngram' }

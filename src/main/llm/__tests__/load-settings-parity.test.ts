@@ -7,7 +7,7 @@
  * test is what keeps them one; it goes when buildLaunchArgs does.
  */
 import { describe, expect, it } from 'vitest'
-import { fillIn, loadOptions } from 'ogai-e'
+import { fillIn, loadOptions, planChats } from 'ogai-e'
 import { buildLaunchArgs, buildLoadSettings, type LaunchArgsInput } from '../settings-math'
 
 type Flags = Record<string, string>
@@ -31,7 +31,16 @@ function flagsOf(argv: string[]): Flags {
 
 /** The argv the engine service builds from OGAI-E's load options. */
 function engineArgv(input: LaunchArgsInput): string[] {
-  const settings = fillIn(buildLoadSettings(input), {
+  const asked = buildLoadSettings(input)
+  const settled = planChats(asked, {
+    platform: input.slotPlatform,
+    totalMemoryGb: input.slotTotalMemoryGb,
+    freeMemoryMB: input.slotFreeMemoryMB,
+    weightsMB: input.weightsMB,
+    kvShape: input.kvShape,
+    architecture: input.architecture
+  }).settings
+  const settings = fillIn(input.gatewayMode === 'team' ? settled : { ...asked, parallel: 1 }, {
     files: {
       main: input.modelPath,
       ...(input.mmProjPath ? { mmproj: input.mmProjPath } : {})
@@ -78,7 +87,8 @@ const TEAM: Partial<LaunchArgsInput> = {
   slotFreeMemoryMB: 40_000,
   weightsMB: 6_000,
   kvShape: { attentionLayers: 32, kvHeads: 8, keyDim: 128, valueDim: 128 },
-  architecture: 'llama'
+  architecture: 'llama',
+  recurrentSlotMB: 64
 }
 const DRAFT = '/My models/draft head.gguf'
 
@@ -86,7 +96,11 @@ const DRAFT = '/My models/draft head.gguf'
 const CHOICES: Partial<LaunchArgsInput>[][] = [
   [{}, { gpuLayers: 0 }, { gpuLayers: 30 }, { cpuOnly: true }, { cpuOnly: true, gpuLayers: 30 }],
   [{}, { flashAttn: true }, { flashAttnOff: true }],
-  [{}, { kvCacheType: 'q8_0' }, { kvCacheType: 'q4_0', kvCacheTypeExplicit: true }],
+  [
+    {},
+    { kvCacheType: 'q8_0', kvCacheTypeExplicit: true },
+    { kvCacheType: 'q4_0', kvCacheTypeExplicit: true }
+  ],
   [{}, { batchSize: 0 }, { batchSize: 700.9 }, { spillBatch: 4096 }],
   [
     {},
@@ -135,8 +149,15 @@ describe('a llama.cpp model loaded through OGAI-E', () => {
     let checked = 0
     for (const input of everyCombination()) {
       checked++
+      // OGAI-E's own rule here is stricter: with flash attention off it never packs the cache (its chat-plan tests).
+      if (input.gatewayMode === 'team' && input.flashAttnOff && !input.kvCacheTypeExplicit) continue
       const app = flagsOf(buildLaunchArgs(input))
       const ogai = flagsOf(engineArgv(input))
+      // Where memory holds one chat only, OGAI-E leaves out the bigger batch that several chats share.
+      if (input.gatewayMode === 'team' && ogai['--parallel'] === '1' && !ogai['-b']) {
+        delete app['-b']
+        delete app['-ub']
+      }
       const same =
         Object.keys(app).length === Object.keys(ogai).length &&
         Object.entries(app).every(([name, value]) => ogai[name] === value)

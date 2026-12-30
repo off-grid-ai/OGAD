@@ -206,6 +206,8 @@ const DECISION_LABELS = 'ABCDEFGHIJ'
 // silently turn a full distribution into zeros. Keep this bounded, but large
 // enough to retain every grammar-valid option before normalization.
 const DECISION_PROBABILITY_SLOTS = 64
+/** What a hybrid model keeps for each chat beside the shared context, in MB. */
+const RECURRENT_CHAT_MB = 64
 
 export function buildDecisionPrompt(
   context: string,
@@ -464,7 +466,8 @@ export class LLMService {
   /** Hears when the gateway mode in effect changes (the gateway keeps a Team server awake). */
   private gatewayModeListener: ((mode: GatewayMode) => void) | null = null
   /** The slots and pool the running (or next) team-mode launch was sized to. */
-  private launchedSlotPlan: LlmSlotPlan | null = null
+  private launchedSlotPlan: Pick<LlmSlotPlan, 'slots' | 'maxSlots' | 'poolCtx' | 'extraMB'> | null =
+    null
   /** The backend the last launch placed the model on, kept across restarts for slot sizing. */
   private lastPlacedBackend: string | undefined
   /** Set by the gateway: an eviction waits for its in-flight streams and admits no new ones. */
@@ -918,6 +921,13 @@ export class LLMService {
    *  `cpuOnly`: no device at all (a GPU fault's fallback, or the person's CPU choice). */
   private launchArgsFor(...launch: Parameters<LLMService['launchInputFor']>): string[] {
     const input = this.launchInputFor(...launch)
+    if (input.gatewayMode === 'team') {
+      Object.assign(input, this.slotLaunchInputs())
+      const plan = llmSlotPlan(slotInput(input))
+      this.launchedSlotPlan = plan
+      // Say when team mode changes the person's cache type, and why.
+      if (plan.kvNote) console.log(`[LLMService] ${plan.kvNote}`)
+    }
     return buildLaunchArgs({
       ...input,
       // Unset, llama.cpp takes the host's physical cores; under a container CPU quota that
@@ -940,7 +950,7 @@ export class LLMService {
       this.speculativeModeSupported(this.speculativeDecoding, this.draftModel)
     const useRuntimeMtp =
       this.runtimeModelOverride !== null && this.speculativeDecoding === 'mtp' && this.supportsMtp()
-    const input: Parameters<typeof buildLaunchArgs>[0] = {
+    return {
       modelPath: this.modelPath,
       mmProjPath: this.mmProjPath,
       port: this.port,
@@ -968,19 +978,9 @@ export class LLMService {
       reportModelPlacement: true,
       totalRamBytes: totalmem(),
       gatewayMode: this.effectiveGatewayMode(),
-      ...(this.effectiveGatewayMode() === 'team'
-        ? {
-            ...this.slotLaunchInputs(),
-            ...this.requestedSlotsInput()
-          }
-        : {})
+      kvCacheTypeExplicit: this.userExplicit.has('kvCacheType'),
+      ...(this.effectiveGatewayMode() === 'team' ? this.requestedSlotsInput() : {})
     }
-    if (this.effectiveGatewayMode() === 'team') {
-      this.launchedSlotPlan = llmSlotPlan(slotInput(input))
-      // Say when team mode changes the person's cache type, and why.
-      if (this.launchedSlotPlan.kvNote) console.log(`[LLMService] ${this.launchedSlotPlan.kvNote}`)
-    }
-    return input
   }
 
   /** Team mode's slot inputs: the platform, the memory free beside this model and its pool of the
@@ -1001,8 +1001,7 @@ export class LLMService {
     const common = {
       weightsMB: weightsMB + draftMB,
       mmprojMB: 0,
-      recurrentSlotMB: 64,
-      kvCacheTypeExplicit: this.userExplicit.has('kvCacheType'),
+      recurrentSlotMB: RECURRENT_CHAT_MB,
       ...shape
     }
     if (process.platform !== 'darwin' && this.lastPlacedBackend?.includes('CUDA')) {
@@ -1907,8 +1906,22 @@ export class LLMService {
     if (loaded.speculativeOff && !this.recoveryModel) this.turnOffSpeculation()
     this.currentBackend = loaded.device as NativeBackend
     this.lastWorkingLaunch = launchedWith
+    this.launchedSlotPlan = this.sharedChats(loaded.facts)
     this.markLoaded(loaded.facts, 'ogai-e')
     return true
+  }
+
+  /** How many chats OGAI-E shares the model between, as the gateway's line and the memory estimate read it. */
+  private sharedChats({ chats }: LoadedFacts): typeof this.launchedSlotPlan {
+    if (!chats) return null
+    const { atOnce: slots, most: maxSlots, sharedTokens: poolCtx } = chats
+    const grown = Math.max(0, poolCtx - this.ctxSize)
+    return {
+      slots,
+      maxSlots,
+      poolCtx,
+      extraMB: this.contextMB(grown) + (slots - 1) * RECURRENT_CHAT_MB
+    }
   }
 
   /** The model could not draft its words ahead: stop asking for it. */
@@ -2898,8 +2911,12 @@ export class LLMService {
   }
 
   private baseResidentMB(): number {
+    return this.localWeightsGb() * 1024 + this.contextMB(this.ctxSize) + 300
+  }
+
+  private contextMB(tokens: number): number {
     const kvScale = this.kvCacheType === 'q4_0' ? 0.25 : this.kvCacheType === 'q8_0' ? 0.5 : 1
-    return this.localWeightsGb() * 1024 + (this.ctxSize / 1024) * 64 * kvScale + 300
+    return (tokens / 1024) * 64 * kvScale
   }
 
   get runtime(): ManagedRuntime {

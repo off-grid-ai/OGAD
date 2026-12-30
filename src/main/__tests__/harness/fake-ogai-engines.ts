@@ -12,7 +12,7 @@ const path = require('node:path')
 const { spawn } = require('node:child_process')
 const args = process.argv.slice(2)
 const port = Number(args[args.indexOf('--port') + 1])
-const { llamacpp } = JSON.parse(fs.readFileSync(path.join(args.at(-1), 'config.json'), 'utf8'))
+const { llamacpp, onnxruntime } = JSON.parse(fs.readFileSync(path.join(args.at(-1), 'config.json'), 'utf8'))
 const chips = ['cuda', 'metal', 'vulkan', 'cpu'].filter((chip) => llamacpp[chip + '_bin'])
 const models = new Map()
 const loaded = new Map()
@@ -31,10 +31,35 @@ const free = (id) => new Promise((resolve) => {
   one.child.once('exit', resolve)
   one.child.kill('SIGTERM')
 })
+// Search models: the engine service starts their own program, once, when one is first asked for.
+const startSearch = async (id) => {
+  const at = await freePort()
+  const { recipe, checkpoints } = models.get(id)
+  const child = spawn(onnxruntime.cpu_bin, ['--model-path', checkpoints.main, '--port', String(at)], { stdio: ['ignore', 'inherit', 'inherit'] })
+  const url = 'http://127.0.0.1:' + at
+  while (!(await fetch(url + '/health').then((reply) => reply.ok, () => false))) {
+    if (child.exitCode !== null) throw new Error('ort-server failed to start')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  loaded.set(id, { model_name: id, recipe, backend_url: url, recipe_options: { onnxruntime_backend: 'cpu' }, child })
+}
+const starting = new Map()
+const search = (route) => async (body) => {
+  const id = bare(body.model)
+  if (!models.has(id)) return [404, { error: { message: 'model not found' } }]
+  if (!loaded.has(id)) {
+    if (!starting.has(id)) starting.set(id, startSearch(id).finally(() => starting.delete(id)))
+    await starting.get(id)
+  }
+  const reply = await fetch(loaded.get(id).backend_url + route, { method: 'POST', body: JSON.stringify(body) })
+  return [reply.status, await reply.json()]
+}
 const routes = {
+  'POST /api/v1/embeddings': search('/embeddings'),
+  'POST /api/v1/rerank': search('/rerank'),
   'GET /api/v1/health': () => ({ status: 'ok', all_models_loaded: [...loaded.values()].map(({ child, ...row }) => ({ ...row, pid: child.pid })) }),
   'GET /api/v1/models': () => ({ data: [...models.values()] }),
-  'GET /api/v1/system-info': () => ({ recipes: { llamacpp: { default_backend: chips[0], backends: Object.fromEntries(chips.map((chip) => [chip, { state: 'installed', devices: [chip] }])) } } }),
+  'GET /api/v1/system-info': () => ({ recipes: { llamacpp: { default_backend: chips[0], backends: Object.fromEntries(chips.map((chip) => [chip, { state: 'installed', devices: [chip] }])) }, ...(onnxruntime ? { onnxruntime: { default_backend: 'cpu', backends: { cpu: { state: 'installed', devices: ['cpu'] } } } } : {}) } }),
   'POST /api/v1/pull': ({ model_name, checkpoint, checkpoints = { main: checkpoint }, recipe, labels = [] }) => {
     const id = bare(model_name)
     const known = models.get(id)

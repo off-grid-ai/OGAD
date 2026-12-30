@@ -319,13 +319,17 @@ export class OgaiServer {
   }
 }
 
-function factsOf({ device, layers, chat_template, media_marker }: LoadedModel): LoadedFacts {
+function factsOf(loaded: LoadedModel): LoadedFacts {
+  const { device, layers, chat_template, media_marker, context, parallel, parallel_max } = loaded
   return {
     build: engineBuild(ogaiEngineDir() ?? ''),
     placement: { backend: CHIP_NAMES[device] ?? device },
     gpuOffload: layers ? { layers: layers.gpu, total: layers.total } : null,
     layers,
     thinkingDialect: detectThinkingDialect(chat_template),
-    mediaMarker: media_marker || null
+    mediaMarker: media_marker || null,
+    ...(parallel && parallel_max && context
+      ? { chats: { atOnce: parallel, most: parallel_max, sharedTokens: context } }
+      : {})
   }
 }
