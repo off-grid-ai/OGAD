@@ -7,13 +7,15 @@ import { Ogai } from '@ogai/sdk'
 import { serve, type RunningServer } from 'ogai-e'
 import { writeDiagnosticLog } from './diagnostics-log'
 import { shareMlx } from './llm/share-mlx'
-import { dataDir, ogaiEngineDir } from './runtime-env'
+import { engineAnswered, enginesRoot, leaveFailedEngine } from './engine-record'
+import { dataDir, ogaiEngineDir, SHIPPED_ENGINE_PINS } from './runtime-env'
 
 interface Started {
   server: RunningServer
   client: Ogai
   apiKey: string
   engineDir: string
+  answered?: boolean
   nvidia: string | undefined
 }
 
@@ -61,11 +63,42 @@ export const ogaiRunning = (): boolean => up?.server.lemonade.running === true
 
 async function started(): Promise<Started> {
   if (up && !ogaiRunning()) await stopOgai()
-  running ??= start().catch((error: unknown) => {
+  running ??= startOnGoodEngines().catch((error: unknown) => {
     running = null
     throw error
   })
   return running
+}
+
+/** New engines that won't even start are left for the ones before them. */
+async function startOnGoodEngines(): Promise<Started> {
+  const engineDir = ogaiEngineDir()
+  try {
+    return await start()
+  } catch (error) {
+    if (!engineDir || !leaveEngines(engineDir, error)) throw error
+    return start()
+  }
+}
+
+function leaveEngines(engineDir: string, why: unknown): boolean {
+  const left = leaveFailedEngine(enginesRoot(dataDir()), engineDir, SHIPPED_ENGINE_PINS)
+  if (left) console.error(`[ogai] ${engineDir} failed before its first answer, so it is left:`, why)
+  return left
+}
+
+/** The engines in use have answered a person: a failure after this is not because they are new. */
+export function enginesAnswered(): void {
+  if (!up || up.answered) return
+  up.answered = true
+  engineAnswered(enginesRoot(dataDir()), up.engineDir)
+}
+
+/** Goes back from new engines that failed before their first answer. True when the next load runs on others. */
+export async function leaveNewEngines(why: string): Promise<boolean> {
+  if (!up || !leaveEngines(up.engineDir, why)) return false
+  await useCurrentEngines()
+  return true
 }
 
 /** Starts it again if the engines on this computer changed since: a performance pack that arrived or went. Asked before

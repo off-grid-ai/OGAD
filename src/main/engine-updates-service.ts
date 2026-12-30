@@ -5,7 +5,7 @@ import { app } from 'electron'
 import { createEngineUpdater } from './engine-updates'
 import { getSetting, saveSetting } from './database'
 import { offerPerformancePack } from './performance-pack'
-import { binRoots, dataDir, SHIPPED_ENGINE_PINS } from './runtime-env'
+import { binRoots, dataDir, ogaiEngineDir, SHIPPED_ENGINE_PINS } from './runtime-env'
 import { storeAllowsDownloadedEngines, storeDistribution } from './store-distribution'
 import { hasLinuxNvidiaDriver, hasWindowsNvidiaDriver } from './transcription/whisper-runtime'
 
@@ -31,5 +31,7 @@ export const engineUpdater = createEngineUpdater({
     binRoots()
       .map((root) => path.join(root, 'llama'))
       .find((dir) => fs.existsSync(path.join(dir, 'VCRUNTIME140.dll'))) ?? null,
-  onPerformancePack: offerPerformancePack
+  onPerformancePack: offerPerformancePack,
+  prove: async (engineDir) =>
+    (await import('./prove-engine')).proveEngine(engineDir, ogaiEngineDir())
 })

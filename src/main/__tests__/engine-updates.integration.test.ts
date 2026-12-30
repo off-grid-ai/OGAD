@@ -57,12 +57,17 @@ function publish(
   routes.set('/index.json.sig', Buffer.from(sign(null, index, signWith).toString('base64')))
 }
 
-function updater(fileIdleTimeoutMs?: number, shippedPins?: ShippedEnginePins): EngineUpdater {
+function updater(
+  fileIdleTimeoutMs?: number,
+  shippedPins?: ShippedEnginePins,
+  prove?: (engineDir: string) => Promise<void>
+): EngineUpdater {
   return createEngineUpdater({
     platform: 'linux',
     dataDir: () => dataDir,
     appVersion: () => '0.0.56',
     shippedPins,
+    prove,
     enabled: () => enabled,
     setEnabled: (value) => {
       enabled = value
@@ -425,6 +430,52 @@ describe('engine updates', () => {
     expect(
       fs.readdirSync(path.join(dataDir, 'engines')).some((name) => name.startsWith('.staging'))
     ).toBe(false)
+  })
+
+  it('keeps the current engine when the new one can not answer, and does not fetch that one again', async () => {
+    const folder = (version: string): void => {
+      const config = Buffer.from(JSON.stringify({ backend: 'vulkan', models: [], version }))
+      const release: EngineRelease = {
+        id: 'ogai-vulkan',
+        version,
+        smokeTest: 'engine/lemond',
+        files: [
+          { path: 'engine/engine.json', sha256: sha(config), size: config.length },
+          {
+            path: 'engine/lemond',
+            sha256: sha(engineScript(version)),
+            size: engineScript(version).length,
+            mode: 0o755
+          }
+        ]
+      }
+      const index = Buffer.from(
+        JSON.stringify({ schemaVersion: 1, platform: 'linux', engines: [release] })
+      )
+      routes = new Map([
+        ['/index.json', index],
+        ['/index.json.sig', Buffer.from(sign(null, index, keys.privateKey).toString('base64'))],
+        [`/files/${sha(config)}`, config],
+        [`/files/${sha(engineScript(version))}`, engineScript(version)]
+      ])
+    }
+    const engines = updater(undefined, undefined, async (dir) => {
+      if (fs.readFileSync(path.join(dir, 'engine.json'), 'utf8').includes('b13800'))
+        throw new Error('it gave an empty answer')
+    })
+    folder('b13750-ogai1')
+    expect((await engines.check()).installed).toEqual({ 'ogai-vulkan': 'b13750-ogai1' })
+
+    folder('b13800-ogai1')
+    const status = await engines.check()
+    expect(status.error).toMatch(/did not answer: it gave an empty answer/)
+    expect(status.installed).toEqual({ 'ogai-vulkan': 'b13750-ogai1' })
+    requested = []
+    expect((await engines.check()).phase).toBe('up-to-date')
+    expect(requested.filter((url) => url.startsWith('/files/'))).toEqual([])
+
+    folder('b13801-ogai1')
+    expect((await engines.check()).installed).toEqual({ 'ogai-vulkan': 'b13801-ogai1' })
   })
 
   it('keeps the previous release for rollback and removes older ones', async () => {

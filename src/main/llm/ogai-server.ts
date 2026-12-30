@@ -12,7 +12,14 @@ import {
 } from '@ogai/sdk'
 import { currentAIRequest } from '../ai-request-log'
 import { classifyLlamaError } from '../llama-error'
-import { ogai, ogaiAddress, ogaiRunning, useCurrentEngines } from '../ogai'
+import {
+  enginesAnswered,
+  leaveNewEngines,
+  ogai,
+  ogaiAddress,
+  ogaiRunning,
+  useCurrentEngines
+} from '../ogai'
 import { engineBuild, ogaiEngineDir } from '../runtime-env'
 import type { TeardownOutcome } from './engine-teardown'
 import { ModelServerError, serverResponseError } from './http-post'
@@ -80,6 +87,13 @@ function failureOf(code: string | undefined, reason: string): EngineFailure {
     ? ({ code, reason } as EngineFailure)
     : (classifyLlamaError(reason) ?? { code: 'unknown', reason })
 }
+
+/** Failures that can be the engine's own, and not the model's, the memory's or another program's. */
+const ENGINE_FAULTS: ReadonlySet<EngineFailure['code']> = new Set([
+  'unknown',
+  'missing_library',
+  'gpu_fault'
+])
 
 export class OgaiServer {
   private model: string | null = null
@@ -153,6 +167,8 @@ export class OgaiServer {
       const cause = error instanceof OgaiError ? error.body?.error?.cause : undefined
       this.failure = failureOf(typeof cause === 'string' ? cause : undefined, reason)
       console.error(`[LLMService] ${model} could not load:`, reason)
+      if (ENGINE_FAULTS.has(this.failure.code) && (await leaveNewEngines(reason)))
+        return this.isCurrent(load) ? this.start(files, settings) : null
       this.model = null
       this.events.changed()
       return null
@@ -172,7 +188,10 @@ export class OgaiServer {
       this.forget()
       if (stop.code === 'gpu_fault') this.events.deviceFault()
       const failure = failureOf(stop.code, stop.reason)
-      this.events.stopped({ code: null, signal: null, loading: false, failure })
+      const stopped = (): void =>
+        this.events.stopped({ code: null, signal: null, loading: false, failure })
+      if (ENGINE_FAULTS.has(failure.code)) void leaveNewEngines(stop.reason).finally(stopped)
+      else stopped()
     }
     const listen = async (): Promise<void> => {
       for await (const stop of ai.stopped({ signal: watching.signal }))
@@ -208,6 +227,7 @@ export class OgaiServer {
       const reply = route
         ? await ai.complete(model, params, { signal: until })
         : await ai.run({ type: 'chat', model, input: { messages }, params }, { signal: until })
+      enginesAnswered()
       return JSON.stringify(reply)
     } catch (error) {
       if (signal?.aborted) throw new ModelServerError('aborted', 'aborted')
@@ -247,6 +267,7 @@ export class OgaiServer {
           heard()
           reply.push(event)
         }
+        enginesAnswered()
       }
     } catch (error) {
       if (!until.aborted) throw chatError(error)
