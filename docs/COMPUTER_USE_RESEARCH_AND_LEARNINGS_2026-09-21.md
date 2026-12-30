@@ -588,7 +588,6 @@ npx vitest run --project product-integration \
   src/main/accessibility/__tests__/ax-ranking-state.test.ts \
   src/main/accessibility/__tests__/ax-verification-writer.test.ts \
   src/main/accessibility/__tests__/computer-use-replay.test.ts \
-  src/main/accessibility/__tests__/windows-ocr.test.ts \
   src/main/accessibility/__tests__/ax-elements.test.ts \
   src/main/accessibility/__tests__/ax-uia-script.test.ts \
   src/main/vision/__tests__/computer-use-preflight-reform.test.ts

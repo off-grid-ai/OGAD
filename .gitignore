@@ -21,9 +21,6 @@ build/speech-assets/
 build/ogai-packs/
 build/image-macos/
 
-# Swift build artifacts (embedded repos)
-electron/accessibility/ocr
-
 # Bundled runtime binaries live in Git LFS (see .gitattributes) so CI can bundle
 # them. Only the heavy optional runtimes we don't ship are excluded.
 # Parakeet STT runtime: the sherpa-onnx pinned in resources/engine-pins.json, staged by

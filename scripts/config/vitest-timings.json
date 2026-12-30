@@ -467,7 +467,6 @@
   "src/main/accessibility/__tests__/decision-model-loader.test.ts": 7.9,
   "src/main/accessibility/__tests__/decision-runtime.test.ts": 1.2,
   "src/main/accessibility/__tests__/native-app-target.integration.test.ts": 0.0,
-  "src/main/accessibility/__tests__/windows-ocr.test.ts": 0.0,
   "src/main/actions/__tests__/actions-ipc.test.ts": 0.4,
   "src/main/actions/__tests__/approval.test.ts": 0.0,
   "src/main/actions/__tests__/connector-rail.integration.test.ts": 0.9,
