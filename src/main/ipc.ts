@@ -1696,7 +1696,10 @@ export function setupIPC(): void {
           }
         )
       )
-      if (result.imageRequests.length > 0) {
+      // Stopped: the chat makes no picture or clip after it, so nothing else would end this turn.
+      if (controller.signal.aborted) {
+        continuesAsMedia = false
+      } else if (result.imageRequests.length > 0) {
         continuesAsMedia = continueChatStreamWithImage(streamId)
       } else if (result.videoRequests?.length) {
         continuesAsMedia = continueChatStreamWithVideo(streamId)

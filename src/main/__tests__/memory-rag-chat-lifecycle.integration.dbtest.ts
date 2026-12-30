@@ -41,7 +41,7 @@ vi.mock('electron', () => ({
   },
   ipcMain: {
     handle: (channel: string, handler: IpcHandler) => handlers.set(channel, handler),
-    on: () => undefined
+    on: (channel: string, handler: IpcHandler) => handlers.set(channel, handler)
   },
   BrowserWindow: { fromWebContents: () => undefined, getAllWindows: () => [] },
   clipboard: { readText: () => '', writeText: () => undefined },
@@ -354,5 +354,36 @@ describe('memory -> RAG -> scoped chat lifecycle', () => {
     )
     expect(lastModelPrompt()).toContain(fact)
     await deleteMoment(id, fact)
+  })
+
+  it('ends a turn stopped after it asked for a picture, so the next message is not left waiting', async () => {
+    const { activeChatStreamSnapshots } = await import('../chat-stream-state')
+    const conversationId = 'stopped-picture-chat'
+    const streamId = 'stopped-picture-turn'
+    await invoke('rag:create-conversation', conversationId, 'Picture')
+    fake.enqueue(
+      { toolCalls: [{ name: 'generate_image', args: { prompt: 'a red bicycle' } }] },
+      { content: 'Here it comes', hold: true }
+    )
+    const sent: unknown[] = []
+    const chatWindow = {
+      sender: {
+        send: (_channel: string, payload: unknown) => sent.push(payload),
+        once: () => undefined,
+        removeListener: () => undefined
+      }
+    }
+    const sentBefore = fake.requests.length
+    const turn = handler('tools:chat')(chatWindow, 'generate_image a red bicycle', [], {
+      conversationId,
+      streamId,
+      imageAvailable: true
+    })
+    await vi.waitFor(() => expect(fake.requests).toHaveLength(sentBefore + 2))
+    handler('rag:cancel')(chatWindow, streamId)
+    await turn
+
+    expect(sent).toContainEqual({ streamId, type: 'done' })
+    expect(activeChatStreamSnapshots()).toEqual([])
   })
 })
