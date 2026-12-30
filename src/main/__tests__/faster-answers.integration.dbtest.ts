@@ -1,13 +1,27 @@
 // "Get faster answers" in the main process: offered where it was shown to help, switched on through the chat engine's
 // own settings, and off again when the person's own answers were not faster.
 //
-// Fakes: Electron and the engine program. The rule, the settings, the database and the engine owner run for real.
+// Fakes: Electron, the engine program and the computer's NVIDIA driver. The rule, the settings, the database and the engine owner run for real.
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
+import type * as FsModule from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-const profile = vi.hoisted(() => ({ dir: '' }))
+const profile = vi.hoisted(() => ({ dir: '', nvidia: true }))
+// The driver is the kernel's /dev/nvidiaN: every other path is the real disk.
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsModule>()
+  const readdirSync = ((dir: FsModule.PathLike, ...rest: unknown[]) =>
+    String(dir) === '/dev'
+      ? ['null', ...(profile.nvidia ? ['nvidia0'] : [])]
+      : (actual.readdirSync as (...args: unknown[]) => unknown)(
+          dir,
+          ...rest
+        )) as typeof actual.readdirSync
+  const fake = { ...actual, readdirSync }
+  return { ...fake, default: fake }
+})
 vi.mock('electron', () => ({
   app: { getPath: () => profile.dir, isPackaged: false, getAppPath: () => process.cwd() },
   safeStorage: { isEncryptionAvailable: () => false },
@@ -21,6 +35,7 @@ const EXTRA = path.join(models, 'qwen35-4b-dflash-Q4_K_M.gguf')
 const EXTRA_BYTES = 381_456_064
 
 import { installFakeLlamaEngine, writeGguf } from './harness/fake-llama-engine'
+import { forgetDetectedMachine } from '../best-settings'
 import { configureRuntime } from '../runtime-env'
 import { deleteSetting, getDB } from '../database'
 import { llm } from '../llm'
@@ -77,6 +92,15 @@ afterAll(async () => {
   await stopOgai()
   getDB().close()
   fs.rmSync(profile.dir, { recursive: true, force: true })
+})
+
+it('offers nothing on a computer without an NVIDIA card, where it was not shown to help', async () => {
+  profile.nvidia = false
+  forgetDetectedMachine()
+  expect(await fasterAnswersStatus()).toEqual({ phase: 'none' })
+  profile.nvidia = true
+  forgetDetectedMachine()
+  expect(await fasterAnswersStatus()).toMatchObject({ phase: 'offer' })
 })
 
 it('names the size of the download, or that there is none', async () => {
