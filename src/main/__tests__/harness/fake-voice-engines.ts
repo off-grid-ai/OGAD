@@ -1,6 +1,7 @@
 // The programs voices run on, for tests that speak through the real app, SDK and OGAI-E server: the ONNX engine
 // (Kokoro and Piper), ExecuTorch, and eSpeak NG. Each is a small script in the place of the real one. Every voice says
-// a steady tone, as long as the words it was given. Words sound as their own letters, in capitals.
+// a steady tone, as long as the words it was given. Words sound as their own letters, in capitals. The ONNX engine also
+// listens: for each 80 ms it gives 96 numbers, how loud each pitch in it was, once it has heard ten of them.
 //
 // The test steers them through files beside each: `fail` makes every request fail with that error, `hold` makes one wait
 // until it is gone, `pace` is how many samples a letter takes, `takes` how many ms a request does, and `high` is what is said in a high tone. `requests.log`
@@ -60,19 +61,39 @@ const speech = (raw) => {
   const asked = JSON.parse(raw)
   return { asked, answer: () => ['audio/wav', wav(tone(asked.input.length, asked.input))] }
 }
-const routes = { '/run': run, '/audio/speech': speech, '/v1/audio/speech': speech }
+// Ten steps of sound make the first row, and each one after makes the next; a named stream carries on.
+const heard = {}
+const hear = (raw, stream) => {
+  const before = stream ? (heard[stream] ?? 0) : 0
+  const steps = Math.floor(raw.length / 2560)
+  if (stream) heard[stream] = before + steps
+  const embeddings = []
+  for (let step = Math.max(0, 9 - before); step < steps; step++)
+    embeddings.push(Array.from({ length: 96 }, (_, pitch) => {
+      let [sin, cos] = [0, 0]
+      for (let i = 0; i < 1280; i++) {
+        const angle = (2 * Math.PI * 40 * (pitch + 1) * i) / 16000
+        const sample = raw.readInt16LE((step * 1280 + i) * 2) / 32768
+        sin += sample * Math.sin(angle); cos += sample * Math.cos(angle)
+      }
+      return Math.log(1e-3 + Math.hypot(sin, cos) / 640)
+    }))
+  return { answer: () => ['application/json', JSON.stringify({ embeddings })] }
+}
+const routes = { '/hear': hear, '/run': run, '/audio/speech': speech, '/v1/audio/speech': speech }
 http.createServer((req, res) => {
   const chunks = []
   req.on('data', (chunk) => chunks.push(chunk)).on('end', async () => {
     const send = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
     if (req.url === '/health') return send(200, { status: 'ok' })
     if (req.url === '/ran_on') return send(200, { CPU: { type: 'CPU', ops: 1 } })
-    if (!routes[req.url]) return send(404, { error: 'not found' })
-    const { asked, answer } = routes[req.url](Buffer.concat(chunks))
-    fs.appendFileSync(at('requests.log'), JSON.stringify({ ...asked, model }) + '\\n')
+    const { pathname, searchParams } = new URL(req.url, 'http://engine')
+    if (!routes[pathname]) return send(404, { error: 'not found' })
+    const { asked, answer } = routes[pathname](Buffer.concat(chunks), searchParams.get('stream'))
+    if (asked) fs.appendFileSync(at('requests.log'), JSON.stringify({ ...asked, model }) + '\\n')
     await new Promise((resolve) => setTimeout(resolve, Number(read('takes') ?? 0)))
     while (fs.existsSync(at('hold'))) await new Promise((resolve) => setTimeout(resolve, 10))
-    if (read('fail')) return send(500, { error: read('fail') })
+    if (asked && read('fail')) return send(500, { error: read('fail') })
     const [type, body] = answer()
     res.writeHead(200, { 'content-type': type }).end(body)
   })
