@@ -64,7 +64,7 @@ describe('engines staged for an installer', () => {
     fs.rmSync(bin, { recursive: true })
     const add = (...names: string[]): void =>
       names.forEach((name) => fs.mkdirSync(path.join(bin, name), { recursive: true }))
-    add('llama-cpu', 'sd-cpu', 'whisper-cpu', 'ort-server', 'espeak-ng')
+    add('llama-cpu', 'sd-cpu', 'whisper-cpu', 'ort-server', 'espeak-ng', 'speaker-diarize')
     expect(() => requireEngines(from)).toThrow('lacks sherpa-onnx.')
     add('sherpa-onnx')
     expect(() => requireEngines(from)).not.toThrow()

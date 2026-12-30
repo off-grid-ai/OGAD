@@ -1,4 +1,4 @@
-// electron-builder's beforePack hook: puts the OGAI-E engines for the platform being built into build/ogai-e, which
+// Part of electron-builder's beforePack hook (before-pack.mjs): puts the OGAI-E engines for the platform being built into build/ogai-e, which
 // every installer carries as resources/ogai-e (electron-builder.yml). They are the ones OGAI-E itself pins by hash
 // (packs.json), fetched and checked by its own code, so the app never names an engine version of its own.
 import fs from 'node:fs'
@@ -34,7 +34,15 @@ export function stageEngines(from, to, version) {
 }
 
 /** What people had before an engine left the app itself. A pack without one of these would take that feature away. */
-const NEEDED = ['llama', 'sd', 'whisper', 'ort-server', 'sherpa-onnx', 'espeak-ng']
+const NEEDED = [
+  'llama',
+  'sd',
+  'whisper',
+  'ort-server',
+  'sherpa-onnx',
+  'espeak-ng',
+  'speaker-diarize'
+]
 
 /** Stops the build when the staged engines lack a program the app relies on. */
 export function requireEngines(dir) {
