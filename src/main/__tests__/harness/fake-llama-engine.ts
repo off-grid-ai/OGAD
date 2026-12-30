@@ -4,8 +4,8 @@
 // process boundary is our real code.
 //
 // The test steers it through files beside the binary, the way a real engine is steered by its
-// model: `hold` keeps /health at 503 "Loading model" (a slow load), `<folder>.oom` makes that engine
-// fail its load the way llama.cpp does when memory runs out, `reply.json` is the body of every
+// model: `hold` keeps /health at 503 "Loading model" (a slow load), `<folder>.fails` makes that engine
+// end while it loads, with its own words, `reply.json` is the body of every
 // POST, `chat-template` is the model's chat template that /props reports (a thinking model's
 // template mentions `enable_thinking`), and `launches.log` records every start as `<engine folder> <pid> <args>`. With `brain`
 // (a URL), every generation request is answered by the test's in-process model (useModelBrain):
@@ -36,10 +36,13 @@ if (args.includes('--list-devices')) {
   process.exit(0)
 }
 fs.appendFileSync(path.join(root, 'launches.log'), folder + ' ' + process.pid + ' ' + args.join(' ') + '\\n')
-const oom = path.join(root, folder + '.oom')
-if (fs.existsSync(oom) && args.join(' ').includes(fs.readFileSync(oom, 'utf8'))) {
-  process.stderr.write('ggml_backend_cuda_buffer_type_alloc_buffer: allocating 4096.00 MiB on device 0: cudaMalloc failed: out of memory\\n')
-  process.exit(1)
+const fails = path.join(root, folder + '.fails')
+if (fs.existsSync(fails)) {
+  const { says, when } = JSON.parse(fs.readFileSync(fails, 'utf8'))
+  if (args.join(' ').includes(when)) {
+    process.stderr.write(says + '\\n')
+    process.exit(1)
+  }
 }
 // The OpenVINO build writes the compiled model into its cache folder while it loads; \`no-cache-write\`
 // makes that write fail, as a full or read-only disk does.
@@ -103,6 +106,10 @@ export interface FakeLlamaEngine {
   /** Make the engine in `folder` run out of memory while loading; with `whenArgsInclude`, only
    *  the launches whose arguments contain that text (one owner's launch, not another's). */
   outOfMemory(folder: string, whenArgsInclude?: string): void
+  /** The same, with the engine's own words for any other reason. */
+  failLoad(folder: string, says: string, whenArgsInclude?: string): void
+  /** The engine in `folder` loads again. */
+  mend(folder: string): void
   /** The JSON body the engine answers every POST with. */
   reply(body: unknown): void
   /** The chat engine can no longer be ended, as one stuck in a GPU driver call. */
@@ -146,12 +153,20 @@ export function installFakeLlamaEngine(
       return []
     }
   }
+  const failLoad = (folder: string, says: string, when = ''): void =>
+    fs.writeFileSync(path.join(binDir, `${folder}.fails`), JSON.stringify({ says, when }))
   return {
     binDir,
     hold: () => fs.writeFileSync(path.join(binDir, 'hold'), ''),
     release: () => fs.rmSync(path.join(binDir, 'hold'), { force: true }),
-    outOfMemory: (folder, whenArgsInclude = '') =>
-      fs.writeFileSync(path.join(binDir, `${folder}.oom`), whenArgsInclude),
+    outOfMemory: (folder, whenArgsInclude) =>
+      failLoad(
+        folder,
+        'ggml_backend_cuda_buffer_type_alloc_buffer: allocating 4096.00 MiB on device 0: cudaMalloc failed: out of memory',
+        whenArgsInclude
+      ),
+    failLoad,
+    mend: (folder) => fs.rmSync(path.join(binDir, `${folder}.fails`), { force: true }),
     reply: (body) => fs.writeFileSync(path.join(binDir, 'reply.json'), JSON.stringify(body)),
     stuck: () => fs.writeFileSync(path.join(binDir, 'stuck'), ''),
     noCacheWrite: () => fs.writeFileSync(path.join(binDir, 'no-cache-write'), ''),

@@ -2736,7 +2736,8 @@ export class LLMService {
 
   /** Where the llama.cpp model answers over HTTP. Null when it answers nowhere yet. */
   async loadedAt(): Promise<LoadedAt | null> {
-    return this.server.address()
+    const at = await this.server.address()
+    return at && { ...at, id: this.activeModelInfo()?.id }
   }
 
   /** A llama.cpp model is loaded. An engine beside it, such as MLX, holds its own. */

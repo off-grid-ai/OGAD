@@ -85,6 +85,8 @@ export interface LoadedAt {
   key?: string
   /** What its server calls the model, when it holds more than one. */
   model?: string
+  /** What the app calls it, when that is something else: the id our API lists. */
+  id?: string
 }
 
 /** What came of a load: where it landed, and what it had to give up on the way. */

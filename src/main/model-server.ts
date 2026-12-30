@@ -136,6 +136,7 @@ import {
 } from './model-server/models-list'
 import { buildGatewayModalities, type GatewayModalities } from './model-server/health'
 import { safeProxyResponse } from './model-server/proxy-response'
+import { renamedReply } from './model-server/named-reply'
 import { writeDiagnosticLog } from './diagnostics-log'
 import { modalityQueue, CHAT_JOB } from './modality-queue/queue'
 import { IMAGE_CANCELLED_MESSAGE } from './imagegen/generation-lifecycle'
@@ -749,6 +750,8 @@ function proxyToLlama(
             resolve()
             return
           }
+          const renamed = at.model && at.id ? renamedReply(at.model, at.id) : undefined
+          if (renamed) delete safeResponse.headers['content-length']
           if (!res.headersSent) res.writeHead(safeResponse.statusCode, safeResponse.headers)
           // Guard both ends BEFORE piping: a mid-stream reset from llama-server (or a client
           // disconnect) emits 'error' on these streams, and with no listener that becomes an
@@ -766,10 +769,10 @@ function proxyToLlama(
             res.flushHeaders()
             res.socket?.setNoDelay(true)
             observeAIResponse(proxyRes, res, activity, { deferred: true })
-            pipeline(proxyRes, res, () => {})
+            pipeline([proxyRes, ...(renamed ? [renamed] : []), res], () => {})
           } else {
             observeAIResponse(proxyRes, res, activity)
-            proxyRes.pipe(res)
+            ;(renamed ? proxyRes.pipe(renamed) : proxyRes).pipe(res)
           }
           resolve()
         }
@@ -1318,7 +1321,8 @@ function callLlamaJson(
                 err.status = resp.statusCode
                 err.fatal = true
                 reject(err)
-              } else resolve(parsed)
+              } else
+                resolve(at.id && parsed?.model === at.model ? { ...parsed, model: at.id } : parsed)
             } catch (e) {
               ;(e as { fatal?: boolean }).fatal = true
               reject(e)
