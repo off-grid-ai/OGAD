@@ -4,9 +4,15 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import path from 'node:path'
 import { Ogai } from '@ogai/sdk'
-import { kevRunsHere, kevToFetch, serve, type KevSource, type RunningServer } from 'ogai-e'
+import {
+  kevRunsHere,
+  kevToFetch,
+  serve,
+  type KevSource,
+  type MlxChoice,
+  type RunningServer
+} from 'ogai-e'
 import { writeDiagnosticLog } from './diagnostics-log'
-import { measuredMlx } from './llm/measured-mlx'
 import { shareMlx } from './llm/share-mlx'
 import { engineAnswered, enginesRoot, leaveFailedEngine } from './engine-record'
 import { keptKevRuntimes } from './performance-pack'
@@ -108,6 +114,14 @@ const keepNpuCompiles = (to: string): void =>
 const keepKevRuntime = (): void =>
   moveOnce(path.join(dataDir(), 'kev-runtime'), path.join(homeDir(), 'kev-runtime'))
 
+let mlxKnown: () => Promise<MlxChoice[]> = async () => []
+
+/** Where to read what this Mac measured before OGAI-E did. The app says so as it opens, since finding a model's files
+ *  needs parts of the app that themselves need this one. */
+export function takeMeasuredMlxFrom(read: () => Promise<MlxChoice[]>): void {
+  mlxKnown = read
+}
+
 async function start(): Promise<Started> {
   // Two servers would write to one folder.
   await stopping
@@ -127,7 +141,7 @@ async function start(): Promise<Started> {
     apiKey,
     vllm: 'off',
     ...added,
-    mlxKnown: await measuredMlx(),
+    mlxKnown: await mlxKnown(),
     ffmpeg: ffmpegBin() ?? undefined,
     log: (line) => writeDiagnosticLog('engine', 'ogai_e', { line })
   })

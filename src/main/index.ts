@@ -40,7 +40,8 @@ import { useOwnDictionaries } from './spelling-dictionaries'
 import { rendererHtmlPath } from './renderer-path'
 import { getMainWindow, setMainWindow } from './main-window'
 import { setGatewayPowerBlocker, startModelServer, stopModelServer } from './model-server'
-import { stopOgai } from './ogai'
+import { measuredMlx } from './llm/measured-mlx'
+import { stopOgai, takeMeasuredMlxFrom } from './ogai'
 import { parseGatewayLaunchOverride } from '@offgrid/models'
 import { startMediaServer, stopMediaServer, mediaUrlFor } from './media-server'
 import { capturePathFromUrl, serveCaptureFile } from './ogcapture-serve'
@@ -58,6 +59,8 @@ import { mayUseIsolatedEvidenceInstance } from './bootstrap/isolated-evidence-in
  * is only partly headless - which is exactly the bug this fixes.
  */
 const windowPresentation = resolveWindowPresentation(process.env)
+
+takeMeasuredMlxFrom(measuredMlx)
 
 /** A shared meeting's link opened a free profile: Meetings says what it is and how to get it. False until a
  *  window has its screens up to show it (a locked database can hold the window back). */

@@ -5,8 +5,9 @@ import path from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { CATALOG } from '@offgrid/models'
 import { installOgaiEngines } from '../../__tests__/harness/fake-ogai-engines'
-import { ogai, stopOgai } from '../../ogai'
+import { ogai, stopOgai, takeMeasuredMlxFrom } from '../../ogai'
 import { configureRuntime } from '../../runtime-env'
+import { measuredMlx } from '../measured-mlx'
 
 const model = CATALOG.find(({ kind, files }) => kind === 'vision' && files.length === 2)!
 const file = model.files.find(({ role }) => role === 'primary')!.name
@@ -53,6 +54,7 @@ it('hands OGAI-E what this Mac measured, and leaves out a model that is gone', a
     path.join(root, 'mlx-choices.json'),
     JSON.stringify({ ...kept(model.id, 'mlx'), ...kept('someone/deleted-GGUF', 'mlx') })
   )
+  takeMeasuredMlxFrom(measuredMlx) // As the app does when it opens.
   await ogai()
   const now = path.join(root, 'ogai-e', 'mlx-choices.json')
   expect(JSON.parse(fs.readFileSync(now, 'utf8'))).toEqual(kept(file, 'mlx'))
