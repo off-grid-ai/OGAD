@@ -22,6 +22,7 @@ import {
   startFakeLlamaServer,
   type FakeLlamaServer
 } from '../src/main/__tests__/harness/fake-llama-server'
+import { chatAnsweredBy } from '../src/main/__tests__/harness/fake-llama-engine'
 import {
   installFakeVoiceEngines,
   writeKokoro,
@@ -193,11 +194,7 @@ beforeAll(async () => {
   setupIPC()
   saveSetting('ttsVoice', 'af_bella')
   fakeLlama = await startFakeLlamaServer()
-  const { llm } = await import('../src/main/llm')
-  const service = llm as unknown as { port: number; initialized: boolean; paused: boolean }
-  service.port = fakeLlama.port
-  service.initialized = true
-  service.paused = false
+  await chatAnsweredBy(fakeLlama.port)
 })
 
 beforeEach(() => {
@@ -296,9 +293,9 @@ describe('assistant reply speech integration (#105)', () => {
     const [metadata, encoded] = audios[0]!.src.split(',')
     expect(metadata).toBe('data:audio/wav;base64')
     expect(Buffer.from(encoded!, 'base64').subarray(0, 4).toString('ascii')).toBe('RIFF')
-    // In the voice the person chose.
+    // The saved voice is one no engine here has, so Heart reads it.
     expect(voice.requests()).toMatchObject([
-      { input: 'CONVERSATION B BASELINE', voice: 'af_bella' }
+      { input: 'CONVERSATION B BASELINE', voice: 'af_heart' }
     ])
   }, 40_000)
 
@@ -343,6 +340,8 @@ describe('assistant reply speech integration (#105)', () => {
       value: { getUserMedia: async () => stream }
     })
     vi.stubGlobal('Blob', NodeBlob)
+    // The main process sends the recording with Node's own form, not the page's.
+    vi.stubGlobal('FormData', (await new Response(new URLSearchParams()).formData()).constructor)
     vi.stubGlobal('MediaRecorder', RecorderBoundary)
     const NativeURL = URL
     vi.stubGlobal(
