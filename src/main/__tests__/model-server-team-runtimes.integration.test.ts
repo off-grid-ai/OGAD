@@ -1,7 +1,7 @@
 /**
  * Team gateway mode across runtimes, over real HTTP. The fakes sit only at the native process
  * boundary: Whisper, ffmpeg and sd-server are small scripts that log when each run starts
- * and ends, and llama-server is a loopback server on its production port. Everything between (the
+ * and ends, and the chat engine passes each request to a loopback model. Everything between (the
  * gateway, transcription and image orchestration, the modality queue, the limiters) is real.
  *
  * Single mode keeps today's behaviour: transcriptions are not queued at all, images one at a time.
@@ -15,7 +15,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
-import { LLAMA_SERVER_PORT } from '../../shared/ports'
+import { chatAnsweredBy, unusedPort } from './harness/fake-llama-engine'
 import { installFakePainter, paintedJobs, painterLog } from './harness/fake-picture'
 import {
   installFakeWhisper,
@@ -45,6 +45,7 @@ vi.mock('electron', () => ({
 }))
 
 const IMAGE_MODEL = 'team-image-fixture.safetensors'
+const HELD_CHAT = 'keep this chat open'
 
 /** The most pictures that were being made at the same moment. */
 function peak(): number {
@@ -110,14 +111,6 @@ async function waitFor(check: () => boolean, what: string, ms = 5_000): Promise<
   }
 }
 
-async function unusedPort(): Promise<number> {
-  const probe = http.createServer()
-  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve))
-  const port = (probe.address() as AddressInfo).port
-  await new Promise<void>((resolve) => probe.close(() => resolve()))
-  return port
-}
-
 beforeAll(async () => {
   process.env.OFFGRID_DATA_DIR = dataDir
   process.env.OFFGRID_BIN_DIR = binDir
@@ -139,20 +132,25 @@ beforeAll(async () => {
   })
   fs.writeFileSync(runMs, '300')
 
-  // llama-server: one chat stream that stays open until the test lets it end.
+  // The chat model: the person's chat stays open until the test lets it end. Anything else the app asks of a loaded
+  // model, such as a fuller picture prompt, is answered at once.
   upstream = http.createServer((req, res) => {
-    req.resume()
+    let asked = ''
+    req.on('data', (chunk) => (asked += chunk))
     req.on('end', () => {
+      if (!asked.includes(HELD_CHAT)) {
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end('{"choices":[{"message":{"role":"assistant","content":"A green cabin at dusk"}}]}')
+        return
+      }
       res.writeHead(200, { 'Content-Type': 'text/event-stream' })
       res.write('data: {"choices":[{"delta":{"content":"thinking"}}]}\n\n')
       holdChat = () =>
         res.end('data: {"choices":[{"delta":{"content":" done"}}]}\n\ndata: [DONE]\n\n')
     })
   })
-  await new Promise<void>((resolve, reject) => {
-    upstream.once('error', reject)
-    upstream.listen(LLAMA_SERVER_PORT, '127.0.0.1', () => resolve())
-  })
+  await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve))
+  await chatAnsweredBy((upstream.address() as AddressInfo).port)
 
   ;({ llm } = await import('../llm'))
   ;({ teamConcurrency } = await import('../model-server/team-runtimes'))
@@ -274,6 +272,9 @@ describe('team mode', () => {
   it('counts every copy of Whisper it holds in the memory planner, and frees them together', async () => {
     await llm.setSettings({ gatewayMode: 'team' })
     const { sttRuntime } = await import('../transcription/select')
+    // Someone who keeps transcription loaded; otherwise it leaves memory after each recording.
+    const { setResidencyMode } = await import('../runtime-residency')
+    setResidencyMode('stt', 'resident')
     await sttRuntime.evict()
     await transcribe()
     const one = sttRuntime.footprintMB!()
@@ -281,6 +282,9 @@ describe('team mode', () => {
     await Promise.all([transcribe(), transcribe()])
     expect(sttRuntime.footprintMB!()).toBe(one * 2)
     await sttRuntime.evict()
+    expect(sttRuntime.footprintMB!()).toBe(0)
+    setResidencyMode('stt', 'on-demand')
+    await transcribe()
     expect(sttRuntime.footprintMB!()).toBe(0)
   })
 
@@ -314,7 +318,7 @@ describe('team mode', () => {
     const chat = fetch(`http://127.0.0.1:${gatewayPort}/v1/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ stream: true, messages: [{ role: 'user', content: 'hi' }] })
+      body: JSON.stringify({ stream: true, messages: [{ role: 'user', content: HELD_CHAT }] })
     }).then((response) => response.text())
     const deadline = Date.now() + 3_000
     while (!holdChat && Date.now() < deadline) await new Promise((r) => setTimeout(r, 10))
