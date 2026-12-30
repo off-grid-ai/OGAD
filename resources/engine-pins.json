@@ -46,15 +46,6 @@
       "win-cpu": "6ba69e3482d7826214f90a6a9c84ca07782aec1e1d0c6a7c30c994fd5d816ccb"
     }
   },
-  "sherpa": {
-    "repo": "k2-fsa/sherpa-onnx",
-    "ref": "v2.0.4",
-    "sha256": {
-      "mac-universal": "b1bc569a86bedb086561a3545eade4516387938b76c5ad28bbff092e61812e2a",
-      "linux-x64": "941e4d2617bd6cc7a57c0b5db13d1066cecaf1972c500e885bbfd754d441f4d0",
-      "win-x64": "111d4a471e049b65137bef589837f4fdcab4d4732cc4e4a7f2412f16063d41bc"
-    }
-  },
   "ffmpeg": {
     "repo": "FFmpeg/FFmpeg",
     "ref": "n9.0.2",

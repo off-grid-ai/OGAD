@@ -7,8 +7,8 @@
 #                 arm64 archives yet, so its additions (PTQ1_0 kernels, the MTP check) are absent here.
 #                 ONNX Runtime (search, voice) through onnxruntime-node's own win32/arm64 binding,
 #                 or the QNN build of it when -QnnDir is given (Snapdragon NPU for search).
-#   x64 (Prism)   whisper.cpp (CPU, and Vulkan from main's cache), stable-diffusion.cpp, sherpa-onnx (Parakeet), FFmpeg: no win-arm64 archive
-#                 at their pins (sherpa-onnx has one; switching it needs its own pin and hash).
+#   x64 (Prism)   whisper.cpp (CPU, and Vulkan from main's cache), stable-diffusion.cpp, FFmpeg: no win-arm64 archive
+#                 at their pins.
 #   left out      llama.cpp's CUDA and OpenVINO builds (no NVIDIA GPU or Intel NPU on a Snapdragon).
 #
 # Every download is checked against the SHA-256 GitHub records for the release asset.
@@ -85,4 +85,4 @@ foreach ($p in @('llama\llama-server.exe', 'llama-cpu\llama-server.exe')) {
   $exe = Join-Path $bin $p
   if (-not (Test-Path -LiteralPath $exe)) { throw "REQUIRED arm64 runtime missing: $exe" }
 }
-Write-Host 'OK: native arm64 llama.cpp and ONNX Runtime staged; whisper, sd, sherpa and FFmpeg stay x64 (Prism).'
+Write-Host 'OK: native arm64 llama.cpp and ONNX Runtime staged; whisper, sd and FFmpeg stay x64 (Prism).'
