@@ -19,8 +19,20 @@ name: Build native engines
 # pin goes back to the base branch's, and the other engines still publish. The summary names it.
 on:
   workflow_dispatch:
+    inputs:
+      mac_runner:
+        # self-hosted = the team's own Mac (label ogai-release-mac), which waits for its turn; github =
+        # the hosted macos-15 runner, cancelled after 15 minutes when GitHub's pool has none free.
+        description: 'Where the macOS engines are built: self-hosted (our Mac) or github (macos-15)'
+        type: choice
+        options: [self-hosted, github]
+        default: self-hosted
   workflow_call:
     inputs:
+      mac_runner:
+        type: string
+        required: false
+        default: self-hosted
       ref:
         description: Branch to build from and commit the new archive pins to
         type: string
@@ -307,7 +319,9 @@ jobs:
 
   mac-native:
     needs: plan
-    runs-on: macos-15
+    # Our own Mac by default, as for publishing: on 30 Dec 2026 the hosted pool never gave this job a
+    # Mac, and the whole night's engine update was cancelled with it.
+    runs-on: ${{ inputs.mac_runner == 'github' && 'macos-15' || 'ogai-release-mac' }}
     timeout-minutes: 150
     outputs:
       held: ${{ steps.hold.outputs.held }}

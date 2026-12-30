@@ -7,10 +7,10 @@ name: Publish engine update
 # default) install them in the background, without an app release. Only files the store does not
 # already hold are uploaded, and an engine already published at its pinned build is left alone.
 #
-# When it runs (repository variable ENGINE_UPDATE_CHANNEL):
-#   on-merge (default)  when engine pins land on main, so a person merged the update first
-#   nightly             update-engines.yml calls it straight after its checks pass
-# It can also be run by hand on any branch.
+# When it runs:
+#   - whenever engine pins land on main, so the store never stays behind the engines a release ships
+#   - straight after update-engines.yml's checks pass, when ENGINE_UPDATE_CHANNEL is nightly
+#   - by hand, on any branch
 #
 # macOS engines are signed with the Developer ID (secrets CSC_LINK, CSC_KEY_PASSWORD) before
 # publishing. The CUDA chat engine is also written to the legacy index.json, the one apps before
@@ -71,7 +71,6 @@ env:
 jobs:
   gate:
     runs-on: ubuntu-24.04
-    if: github.event_name != 'push' || vars.ENGINE_UPDATE_CHANNEL != 'nightly'
     steps:
       - run: |
           [[ -z "$MIN_APP_VERSION" || "$MIN_APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'min_app_version must look like 0.0.56' >&2; exit 1; }
