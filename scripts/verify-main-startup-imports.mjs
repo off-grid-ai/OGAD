@@ -14,7 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { transformSync } from 'esbuild'
 
-const DEFERRED = ['onnxruntime-node', '@huggingface/transformers', '@gutenye/ocr-node', 'kokoro-js']
+const DEFERRED = ['onnxruntime-node', '@huggingface/transformers', '@gutenye/ocr-node']
 
 const outMain = path.resolve(process.argv[2] ?? 'out/main')
 const entry = path.join(outMain, 'index.js')

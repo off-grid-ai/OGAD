@@ -61,9 +61,6 @@
   },
   "//overrides": "ONE sharp for the whole tree. sharp ships libvips as `libvips-42.dll`, and Windows resolves a DLL by NAME across the process: whichever copy loads first wins for every later binding. The embedding runtime can load sharp before our own sharp 0.35; two libvips versions in one Windows process then fail with ERR_DLOPEN_FAILED. Every file attachment failed on Windows and only there because macOS binds by path. Proven by load order: sharp alone loads; transformers-then-sharp does not. Deduping to one version is the fix, not load-order juggling.",
   "overrides": {
-    "kokoro-js": {
-      "@huggingface/transformers": "$@huggingface/transformers"
-    },
     "sharp": "^0.35.2",
     "tar": "^7.5.22"
   },
@@ -123,7 +120,6 @@
     "jsqr": "^1.4.0",
     "jszip": "^3.10.1",
     "kdbxweb": "^2.1.1",
-    "kokoro-js": "1.2.1",
     "mailparser": "3.14.2",
     "mammoth": "^1.8.0",
     "marked": "17.0.6",

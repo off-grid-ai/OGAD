@@ -39,8 +39,7 @@ const STILL_STARTS = [
   'src/main/llm/llama-server.ts',
   'src/main/model-server/keep-loaded.ts',
   'src/main/npu-compile.ts',
-  'src/main/onnx-host/utility-host.ts',
-  'src/main/tts-onnx.ts'
+  'src/main/onnx-host/utility-host.ts'
 ]
 /** They start a recorder and a key listener, and only name an engine. */
 const NOT_ENGINES = ['pro/main/dictation/controller.ts', 'pro/main/meeting-native.ts']
