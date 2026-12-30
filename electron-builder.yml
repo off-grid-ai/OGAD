@@ -76,8 +76,8 @@ win:
         - '!llama-cuda/**'
         - '!cuda-runtime/**'
         - '!onnx-cuda/**'
-        - '!sd-cuda/**'
-        # OGAI-E brings Whisper; these are the NVIDIA pack's.
+        - '!sd*/**'
+        # OGAI-E brings Whisper and pictures; these are the NVIDIA pack's.
         - '!whisper*/**'
         - '!kev-runtime/**'
 nsisWeb:
@@ -173,8 +173,8 @@ linux:
         - '!llama-cuda/**'
         - '!cuda-runtime/**'
         - '!onnx-cuda/**'
-        - '!sd-cuda/**'
-        # OGAI-E brings Whisper; these are the NVIDIA pack's.
+        - '!sd*/**'
+        # OGAI-E brings Whisper and pictures; these are the NVIDIA pack's.
         - '!whisper*/**'
         - '!kev-runtime/**'
     - from: ../executorch-speech/native/bin/executorch-speech

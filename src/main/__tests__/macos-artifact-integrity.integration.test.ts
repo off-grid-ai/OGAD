@@ -356,24 +356,18 @@ describe('macOS artifact integrity', () => {
     )
     fs.writeFileSync(path.join(resources, 'bin', 'licenses', 'c2patool.txt'), 'fixture')
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
-      'installer input is missing required runtime: bin/sd/sd-cli'
+      'installer input is missing required runtime: ogai-e/bin/sd/sd-server'
     )
     for (const relative of [
-      'bin/sd/sd-cli',
-      'bin/sd/sd-server',
-      'bin/sd/libggml-vulkan.so',
-      'bin/sd/libgomp.so.1',
-      'bin/sd/libvulkan.so.1',
+      'ogai-e/bin/sd/sd-server',
+      'ogai-e/bin/sd/libggml-vulkan.so',
+      'ogai-e/bin/sd-cpu/sd-server',
       'bin/licenses/libgomp1.txt',
       'bin/licenses/libvulkan1.txt'
     ]) {
       const destination = path.join(resources, relative)
       fs.mkdirSync(path.dirname(destination), { recursive: true })
-      // The static image engine carries its Vulkan backend inside the binary.
-      fs.writeFileSync(
-        destination,
-        /sd-(cli|server)$/.test(relative) ? 'fixture ggml_backend_vk_reg' : 'fixture'
-      )
+      fs.writeFileSync(destination, 'fixture')
     }
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
       'installer input is missing required runtime: bin/executorch-speech'

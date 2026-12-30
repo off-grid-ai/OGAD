@@ -339,11 +339,6 @@ jobs:
           ui-token: ${{ secrets.OPERATOR_UI_TOKEN }}
           speech-ref: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # the release's ExecuTorch 1.5.1
           speech-binary: 'false'
-      - name: macOS image engine
-        uses: ./.github/actions/macos-image-engine
-        with:
-          save: 'true'
-          lookup-only: 'true'
       - name: macOS speech runtime
         uses: ./.github/actions/macos-speech-runtime
         with:

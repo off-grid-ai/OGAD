@@ -33,16 +33,14 @@ export default async function verifyElectronBuilderArtifact(event) {
     assertAsarArchiveInventory(path.join(appOutDir, 'resources', 'app.asar'))
     const executable = artifact.endsWith('.exe') ? 'llama-server.exe' : 'llama-server'
     const required = [
-      ...['llama', 'llama-cpu'].map((variant) =>
-        path.join('bin', variant, executable)
-      )
+      ...['llama', 'llama-cpu'].map((variant) => path.join('bin', variant, executable))
     ]
     if (artifact.endsWith('.exe')) {
       required.push(
         path.join('ogai-e', 'bin', 'whisper', 'whisper-server.exe'),
         path.join('ogai-e', 'bin', 'whisper-cpu', 'whisper-server.exe'),
-        path.join('bin', 'sd', 'sd-cli.exe'),
-        path.join('bin', 'sd-cpu', 'sd-cli.exe'),
+        path.join('ogai-e', 'bin', 'sd', 'sd-server.exe'),
+        path.join('ogai-e', 'bin', 'sd-cpu', 'sd-server.exe'),
         path.join('bin', 'ffmpeg.exe'),
         // Signs the AI label into exported videos: a release without it must fail.
         path.join('bin', 'c2patool.exe'),
@@ -58,10 +56,9 @@ export default async function verifyElectronBuilderArtifact(event) {
         path.join('bin', 'licenses', 'ffmpeg.txt'),
         path.join('bin', 'c2patool'),
         path.join('bin', 'licenses', 'c2patool.txt'),
-        path.join('bin', 'sd', 'sd-cli'),
-        path.join('bin', 'sd', 'sd-server'),
-        path.join('bin', 'sd', 'libgomp.so.1'),
-        path.join('bin', 'sd', 'libvulkan.so.1'),
+        path.join('ogai-e', 'bin', 'sd', 'sd-server'),
+        path.join('ogai-e', 'bin', 'sd', 'libggml-vulkan.so'),
+        path.join('ogai-e', 'bin', 'sd-cpu', 'sd-server'),
         path.join('bin', 'licenses', 'libgomp1.txt'),
         path.join('bin', 'licenses', 'libvulkan1.txt'),
         path.join('bin', 'executorch-speech'),
@@ -75,19 +72,11 @@ export default async function verifyElectronBuilderArtifact(event) {
         throw new Error(`installer input is missing required runtime: ${relative}`)
       }
     }
-    // sd-cli and sd-server are built static (fetch-image-linux.sh), so the Vulkan backend lives
-    // inside each binary rather than in a libggml-vulkan.so beside them.
-    if (artifact.endsWith('.appimage') || artifact.endsWith('.deb')) {
-      for (const binary of ['sd-cli', 'sd-server']) {
-        const relative = path.join('bin', 'sd', binary)
-        if (!fs.readFileSync(path.join(appOutDir, 'resources', relative)).includes('ggml_backend_vk_reg')) {
-          throw new Error(`installer input has no Vulkan backend in ${relative}`)
-        }
-      }
-    }
     const optionalGpuFolders = [
       'llama-cuda',
       'cuda-runtime',
+      'sd',
+      'sd-cpu',
       'sd-cuda',
       'kev-runtime',
       'whisper',

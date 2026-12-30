@@ -18,9 +18,8 @@ if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
 
 const resources = path.join(app, 'Contents', 'Resources')
 // An Intel Mac's engines run on the processor, and are named for it.
-const whisper = ['whisper', 'whisper-cpu'].find((name) =>
-  fs.existsSync(path.join(resources, 'ogai-e', 'bin', name))
-)
+const engine = (name) =>
+  `ogai-e/bin/${fs.existsSync(path.join(resources, 'ogai-e', 'bin', `${name}-cpu`)) ? `${name}-cpu` : name}`
 const probes = [
   {
     name: 'llama-server',
@@ -40,7 +39,7 @@ const probes = [
   },
   {
     name: 'Whisper',
-    relative: `ogai-e/bin/${whisper ?? 'whisper'}/whisper-cli`,
+    relative: `${engine('whisper')}/whisper-cli`,
     args: ['--help'],
     output: /usage:.*whisper-cli[\s\S]*options:/i
   },
@@ -52,14 +51,14 @@ const probes = [
   },
   {
     name: 'image server',
-    relative: 'bin/sd/sd-server',
+    relative: `${engine('sd')}/sd-server`,
     args: ['--help'],
     output: /stable-diffusion\.cpp[\s\S]*usage:.*sd-server/is,
     libraryPath: true
   },
   {
     name: 'image CLI',
-    relative: 'bin/sd/sd-cli',
+    relative: `${engine('sd')}/sd-cli`,
     args: ['--help'],
     output: /stable-diffusion\.cpp[\s\S]*usage:.*sd-cli/is,
     libraryPath: true

@@ -179,7 +179,7 @@ jobs:
           }
           Write-Host "OK: computer-use addon present ($((Get-Item $addon).Length) bytes)"
 
-      - name: Fetch Windows native binaries (llama/sd/ffmpeg)
+      - name: Fetch Windows native binaries (llama/ffmpeg)
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # raises the GitHub API rate limit

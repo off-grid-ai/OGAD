@@ -12,8 +12,8 @@ const HELPER_PATHS = [
   'bin/ffmpeg',
   'ogai-e/bin/whisper/whisper-cli',
   'bin/computer-use-capture',
-  'bin/sd/sd-server',
-  'bin/sd/sd-cli'
+  'ogai-e/bin/sd/sd-server',
+  'ogai-e/bin/sd/sd-cli'
 ] as const
 
 function compileProbeFixture(root: string): string {

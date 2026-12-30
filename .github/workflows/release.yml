@@ -166,7 +166,7 @@ jobs:
             # binaries below. Fetching everything (~200 MB) blew the org's monthly LFS
             # bandwidth budget and failed the release checkout ("exceeded its LFS budget").
       - name: Pull shipped LFS binaries
-        run: git lfs pull --exclude="resources/bin/llama,resources/bin/kev-runtime,resources/bin/sd"
+        run: git lfs pull --exclude="resources/bin/llama,resources/bin/kev-runtime"
       # Private pro source into pro/ → __OFFGRID_PRO__ true, at the commit Core pins.
       - name: Resolve pinned Pro source
         id: pro_source
@@ -199,18 +199,13 @@ jobs:
           curl -fL --retry 3 -o "$RUNNER_TEMP/mac-native.tar.gz" \
             "https://github.com/off-grid-ai/OGAD/releases/download/$release/$name"
           echo "$sha  $RUNNER_TEMP/mac-native.tar.gz" | shasum -a 256 -c -
-          tar -xzf "$RUNNER_TEMP/mac-native.tar.gz" -C resources/bin --exclude 'whisper*'
-      - name: macOS image engine
-        uses: ./.github/actions/macos-image-engine
+          tar -xzf "$RUNNER_TEMP/mac-native.tar.gz" -C resources/bin --exclude 'whisper*' --exclude 'sd*'
       - name: Verify cached macOS engines
         run: |
           for variant in llama; do
             test -x "resources/bin/$variant/llama-server"
             DYLD_LIBRARY_PATH="resources/bin/$variant" "resources/bin/$variant/llama-server" --help >/dev/null
           done
-          test -x resources/bin/sd/sd-cli
-          test -x resources/bin/sd/sd-server
-          DYLD_LIBRARY_PATH=resources/bin/sd resources/bin/sd/sd-cli --version
       # Compile the native meeting recorder (ScreenCaptureKit + AVFoundation) and stage
       # it into resources/bin so extraResources bundles it at Contents/Resources/bin —
       # the first path recorderBin() resolves in the packaged app (pro meeting-native.ts).
@@ -613,7 +608,7 @@ jobs:
       - name: Drop nested .git from pro/
         shell: bash
         run: rm -rf pro/.git # don't nest a repo inside the build tree
-      - name: Fetch Windows native binaries (llama/sd/ffmpeg)
+      - name: Fetch Windows native binaries (llama/ffmpeg)
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # raises the GitHub API rate limit
@@ -655,10 +650,10 @@ jobs:
         shell: bash
         run: |
           test -s dist/win-unpacked/resources/performance-packs.json
-          for binary in llama/llama-server.exe llama-cpu/llama-server.exe sd/sd-cli.exe sd-cpu/sd-cli.exe ffmpeg.exe; do
+          for binary in llama/llama-server.exe llama-cpu/llama-server.exe ffmpeg.exe; do
             test -s "dist/win-unpacked/resources/bin/$binary"
           done
-          for folder in llama-cuda cuda-runtime sd-cuda whisper whisper-cpu kev-runtime onnx-cuda; do
+          for folder in llama-cuda cuda-runtime sd sd-cpu sd-cuda whisper whisper-cpu kev-runtime onnx-cuda; do
             test ! -e "dist/win-unpacked/resources/bin/$folder"
           done
       - name: Verify every Windows binary finds its DLLs on a clean install
@@ -804,7 +799,7 @@ jobs:
             "https://github.com/off-grid-ai/OGAD/releases/download/$release/$name"
           echo "$sha  $RUNNER_TEMP/linux-native.tar.gz" | sha256sum -c -
           mkdir -p build/linux-bin
-          tar -xzf "$RUNNER_TEMP/linux-native.tar.gz" -C build/linux-bin --exclude 'whisper*'
+          tar -xzf "$RUNNER_TEMP/linux-native.tar.gz" -C build/linux-bin --exclude 'whisper*' --exclude 'sd*'
           git lfs pull --include="resources/bin/kev-local-server.py" --exclude=""
           if head -n 1 resources/bin/kev-local-server.py | grep -q '^version https://git-lfs.github.com/spec/'; then
             echo 'Kev launcher is still an LFS pointer' >&2
@@ -861,7 +856,7 @@ jobs:
             fi
           done < <(find dist/linux-unpacked/resources/bin -type f -print0)
           cmp resources/bin/kev-local-server.py dist/linux-unpacked/resources/bin/kev-local-server.py
-          for folder in llama-cuda cuda-runtime sd-cuda whisper whisper-cpu whisper-cuda kev-runtime onnx-cuda; do
+          for folder in llama-cuda cuda-runtime sd sd-cpu sd-cuda whisper whisper-cpu whisper-cuda kev-runtime onnx-cuda; do
             test ! -e "dist/linux-unpacked/resources/bin/$folder"
           done
           for variant in llama llama-cpu; do
@@ -883,15 +878,15 @@ jobs:
             if grep -q 'not found' "$RUNNER_TEMP/$(basename "$binary")-ldd.txt"; then exit 1; fi
           done
           dist/linux-unpacked/resources/bin/ffmpeg -version >/dev/null
-          for helper in sd/sd-cli sd/sd-server executorch-speech; do
+          for helper in executorch-speech; do
             binary="dist/linux-unpacked/resources/bin/$helper"
             test -x "$binary"
             file "$binary" | grep -q 'ELF 64-bit.*x86-64'
             LD_LIBRARY_PATH="$(dirname "$binary")" ldd "$binary" | tee "$RUNNER_TEMP/$(basename "$binary")-ldd.txt"
             if grep -q 'not found' "$RUNNER_TEMP/$(basename "$binary")-ldd.txt"; then exit 1; fi
           done
-          LD_LIBRARY_PATH=dist/linux-unpacked/resources/bin/sd \
-            dist/linux-unpacked/resources/bin/sd/sd-cli --list-devices | grep -q '^CPU'
+          LD_LIBRARY_PATH=dist/linux-unpacked/resources/ogai-e/bin/sd-cpu \
+            dist/linux-unpacked/resources/ogai-e/bin/sd-cpu/sd-cli --list-devices | grep -q '^CPU'
           dist/linux-unpacked/resources/bin/executorch-speech --probe
           test -f dist/linux-unpacked/resources/speech-assets/index.json
           test -f dist/linux-unpacked/resources/bin/licenses/ffmpeg.txt
@@ -943,7 +938,7 @@ jobs:
             test -n "$bundled"
             cmp "dist/linux-unpacked/resources/bin/$variant/llama-server" "$bundled"
           done
-          for helper in llama/libvulkan.so.1 ffmpeg licenses/ffmpeg.txt sd/sd-cli sd/sd-server sd/libgomp.so.1 sd/libvulkan.so.1 executorch-speech licenses/libgomp1.txt licenses/libvulkan1.txt; do
+          for helper in llama/libvulkan.so.1 ffmpeg licenses/ffmpeg.txt executorch-speech licenses/libgomp1.txt licenses/libvulkan1.txt; do
             bundled="$(find "$extraction/squashfs-root" -path "*/resources/bin/$helper" -type f -print -quit)"
             test -n "$bundled"
             cmp "dist/linux-unpacked/resources/bin/$helper" "$bundled"
@@ -960,7 +955,7 @@ jobs:
             test -n "$bundled"
             cmp "dist/linux-unpacked/resources/bin/$variant/llama-server" "$bundled"
           done
-          for helper in llama/libvulkan.so.1 ffmpeg licenses/ffmpeg.txt sd/sd-cli sd/sd-server sd/libgomp.so.1 sd/libvulkan.so.1 executorch-speech licenses/libgomp1.txt licenses/libvulkan1.txt; do
+          for helper in llama/libvulkan.so.1 ffmpeg licenses/ffmpeg.txt executorch-speech licenses/libgomp1.txt licenses/libvulkan1.txt; do
             bundled="$(find "$extraction/deb" -path "*/resources/bin/$helper" -type f -print -quit)"
             test -n "$bundled"
             cmp "dist/linux-unpacked/resources/bin/$helper" "$bundled"

@@ -32,8 +32,8 @@ esac
     'bin/computer-use-capture',
     'bin/ffmpeg',
     'ogai-e/bin/whisper/whisper-cli',
-    'bin/sd/sd-server',
-    'bin/sd/sd-cli'
+    'ogai-e/bin/sd/sd-server',
+    'ogai-e/bin/sd/sd-cli'
   ]) {
     const target = path.join(app, 'Contents', 'Resources', relative)
     fs.mkdirSync(path.dirname(target), { recursive: true })
