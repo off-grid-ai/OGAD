@@ -4,16 +4,18 @@
 // to be recorded as 'text' and only the filename-based image runtime saw it as an image model.
 //
 // Only boundaries outside Off Grid AI are controlled: HTTP (the Hugging Face API and file
-// downloads) serves small deterministic bytes, a tiny executable stands in for sd-cli, and a temp
+// downloads) serves small deterministic bytes, a stand-in is OGAI-E's picture engine, and a temp
 // directory is the profile. Download, registry, catalog merge, storage, activation and the image
 // runtime's model listing all run for real.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { installFakePainter } from '../../__tests__/harness/fake-picture'
 
 const originalDataDir = process.env.OFFGRID_DATA_DIR
 const originalBinDir = process.env.OFFGRID_BIN_DIR
+const originalResourceDir = process.env.OFFGRID_RESOURCE_DIR
 const testRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-hf-image-kind-'))
 const dataDir = path.join(testRoot, 'data')
 const binDir = path.join(testRoot, 'bin')
@@ -124,9 +126,7 @@ async function chatModelIds(): Promise<string[]> {
 
 beforeAll(() => {
   fs.mkdirSync(modelsDir, { recursive: true })
-  const sdCli = path.join(binDir, 'sd', 'sd-cli')
-  fs.mkdirSync(path.dirname(sdCli), { recursive: true })
-  fs.writeFileSync(sdCli, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+  installFakePainter(binDir)
 })
 
 afterEach(async () => {
@@ -150,6 +150,8 @@ afterAll(() => {
   else process.env.OFFGRID_DATA_DIR = originalDataDir
   if (originalBinDir === undefined) delete process.env.OFFGRID_BIN_DIR
   else process.env.OFFGRID_BIN_DIR = originalBinDir
+  if (originalResourceDir === undefined) delete process.env.OFFGRID_RESOURCE_DIR
+  else process.env.OFFGRID_RESOURCE_DIR = originalResourceDir
   fs.rmSync(testRoot, { recursive: true, force: true })
 })
 
