@@ -5,7 +5,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { binRoots, exe, modelsDir, resourceDirs } from './runtime-env'
+import { binRoots, modelsDir, resourceDirs } from './runtime-env'
 
 /** macOS major version, or null elsewhere (Darwin 22 = macOS 13). */
 function macosMajor(): number | null {
@@ -40,24 +40,6 @@ export function kevRuntimeInstalled(): boolean {
       fs.existsSync(developmentPython)) &&
     binRoots().some((root) => fs.existsSync(path.join(root, 'kev-local-server.py')))
   )
-}
-
-/** The sherpa-onnx offline CLI that runs Parakeet. */
-export function parakeetBinary(): string | null {
-  const name = exe('sherpa-onnx-offline')
-  for (const root of binRoots()) {
-    for (const candidate of [
-      path.join(root, 'parakeet', 'bin', name),
-      path.join(root, 'parakeet', name)
-    ]) {
-      if (fs.existsSync(candidate)) return candidate
-    }
-  }
-  return null
-}
-
-export function parakeetRuntimeInstalled(): boolean {
-  return parakeetBinary() !== null
 }
 
 /** Whether `file` is a program this OS can run: its own executable format, or a script. A checkout
