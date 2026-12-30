@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import {
   installFakeLlamaEngine,
   processAlive,
+  useModelBrain,
   type FakeLlamaEngine
 } from '../../__tests__/harness/fake-llama-engine'
 
@@ -22,6 +23,7 @@ vi.mock('electron', () => ({
 import { GrounderRuntime } from '../grounder-runtime'
 import { stopOgai } from '../../ogai'
 import { llm } from '../../llm'
+import { streamRemoteChatCompletion } from '../../llm/remote-chat'
 
 const modelId = 'bartowski/tencent_UI-Mate-9B-GGUF'
 let engine: FakeLlamaEngine
@@ -75,6 +77,26 @@ describe.skipIf(process.platform === 'win32')('GrounderRuntime', () => {
     await runtime.shutdown()
     expect(runtime.running).toBe(false)
     expect(processAlive(launch!.pid)).toBe(false)
+  })
+
+  it('is asked where to click through OGAI-E, never at an address', async () => {
+    const brain = await useModelBrain(engine, () => 'click(120, 40)')
+    try {
+      const connection = await runtime.connection(modelId)
+      const heard: string[] = []
+      const { content } = await streamRemoteChatCompletion({
+        remote: { ...connection, endpoint: 'http://127.0.0.1:1/v1' },
+        request: { messages: [{ role: 'user', content: 'Find Save.' }], temperature: 0 },
+        onDelta: (text) => heard.push(text),
+        options: {}
+      })
+      expect(content).toBe('click(120, 40)')
+      expect(heard.join('')).toBe(content)
+      expect(brain.requests).toHaveLength(1)
+      expect(brain.requests[0]).toMatchObject({ prompt: 'Find Save.\n', body: { temperature: 0 } })
+    } finally {
+      await brain.close()
+    }
   })
 
   it('says when the model or the engine is missing', async () => {

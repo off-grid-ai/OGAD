@@ -1,4 +1,4 @@
-import type { ChatRun } from './ogai-chat'
+import { ogaiChat } from './ogai-chat'
 import {
   completionAsStreamEvent,
   openRouterReasoningPayload,
@@ -639,8 +639,6 @@ export async function streamRemoteChatCompletion(input: {
   request: RemoteChatRequest
   onDelta: (text: string, kind: 'content' | 'reasoning') => void
   options: RemoteChatOptions
-  /** Set for a model on this computer: OGAI-E's one call sends it, instead of a request to a server. */
-  run?: ChatRun
 }): Promise<StreamResult> {
   const { remote, request, options } = input
   const log = currentAIRequest()
@@ -685,9 +683,11 @@ export async function streamRemoteChatCompletion(input: {
     const body = completionRequestBody(remote, request, reasoning)
     if (request.thinking && 'thinkingOpensInPrompt' in reasoning && reasoning.thinkingOpensInPrompt)
       accumulator.startInsideThinking()
-    if (input.run) {
+    // A model on this computer is asked through OGAI-E's one call, not over a server's address.
+    if (local) {
+      const run = await ogaiChat()
       log?.update({ effectiveRequest: body })
-      for await (const event of input.run(body, watchdog.signal)) {
+      for await (const event of run(body, watchdog.signal)) {
         watchdog.arm()
         accumulator.push(event)
       }

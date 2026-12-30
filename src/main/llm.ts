@@ -28,7 +28,6 @@ import {
   type EngineModel
 } from './llm/engine-model'
 import { engineChat } from './llm/engine-chat'
-import { ogaiChat } from './llm/ogai-chat'
 import {
   DEFAULT_CTX_SIZE,
   DEFAULT_MAX_TOOL_CALLS,
@@ -2007,7 +2006,6 @@ export class LLMService {
     const maxTokens = resolveMaxTokens(options.maxTokens, this.maxTokens)
     return streamRemoteChatCompletion({
       remote: engine ? await engineChat.connect(engine) : remote,
-      ...(engine ? { run: await ogaiChat() } : {}),
       request: {
         messages,
         maxTokens: maxTokens > 0 ? maxTokens : undefined,
