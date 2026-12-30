@@ -872,7 +872,7 @@ export class LLMService {
 
   /** The device class of the engine at this path, for the shared fastest-settings table. */
   private speedDevice(serverPath?: string): SpeedDeviceClass {
-    if (process.platform === 'darwin') return 'mac'
+    if (process.platform === 'darwin') return process.arch === 'arm64' ? 'mac' : 'cpu'
     const engineDir = serverPath ? path.basename(path.dirname(serverPath)) : ''
     if (engineDir.endsWith('-cpu')) return 'cpu'
     if (engineDir.endsWith('-cuda')) return 'cuda'
@@ -1015,13 +1015,13 @@ export class LLMService {
       }
     }
     const { availableMB, totalMB } = liveMemory()
-    // Metal's recommended working set is about three quarters of unified memory.
-    const usable =
-      process.platform === 'darwin'
-        ? Math.min(totalMB * 0.75, availableMB + ownMB)
-        : availableMB + ownMB
+    // Metal's recommended working set is about three quarters of unified memory. An Intel Mac runs on its processor.
+    const appleSilicon = process.platform === 'darwin' && process.arch === 'arm64'
+    const usable = appleSilicon
+      ? Math.min(totalMB * 0.75, availableMB + ownMB)
+      : availableMB + ownMB
     return {
-      slotPlatform: process.platform === 'darwin' ? 'apple-unified' : 'other',
+      slotPlatform: appleSilicon ? 'apple-unified' : 'other',
       ...common,
       slotFreeMemoryMB: Math.max(0, usable)
     }
