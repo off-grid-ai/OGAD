@@ -7,7 +7,13 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 
 const GB = 1_000_000_000
-const model = (id: string, name: string, params: number, sizeBytes: number, tags: string[] = []) => ({
+const model = (
+  id: string,
+  name: string,
+  params: number,
+  sizeBytes: number,
+  tags: string[] = []
+): Record<string, unknown> => ({
   id,
   name,
   kind: 'text',
