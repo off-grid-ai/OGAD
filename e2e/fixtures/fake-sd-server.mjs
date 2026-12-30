@@ -127,7 +127,8 @@ const server = http.createServer((request, response) => {
     }
     return json(response, 200, {
       id: poll[1],
-      status: 'running',
+      status: 'generating',
+      progress: { stage: 'sampling', completed: step, total: job.total },
       preview:
         job.preview === 'none' || step < 1
           ? null

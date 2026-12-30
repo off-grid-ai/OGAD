@@ -6,7 +6,7 @@ import { completeOnboarding } from './helpers/onboarding'
 import { gotoSettings, openSettingsSection } from './helpers/settings'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
 
-// A custom width × height typed in the composer reaches the native image runtime as -W/-H.
+// A custom width × height typed in the composer reaches the native image runtime.
 const IMAGE_MODEL = 'sdxl-lightning-custom-size.gguf'
 
 let app: ElectronApplication | undefined
@@ -28,9 +28,9 @@ test.beforeEach(async () => {
   fs.mkdirSync(path.join(profileDir, 'models'), { recursive: true })
   fs.mkdirSync(evidenceDir, { recursive: true })
 
-  const sdCli = path.join(binDir, 'sd', 'sd-cli')
-  fs.copyFileSync(path.resolve('e2e/fixtures/app093-image-runtime-boundary.mjs'), sdCli)
-  fs.chmodSync(sdCli, 0o755)
+  const sdServer = path.join(binDir, 'sd', 'sd-server')
+  fs.copyFileSync(path.resolve('e2e/fixtures/app093-image-runtime-boundary.mjs'), sdServer)
+  fs.chmodSync(sdServer, 0o755)
   const llamaServer = path.join(binDir, 'llama', 'llama-server')
   fs.copyFileSync(path.resolve('e2e/fixtures/chat-queue-versions-llama-server.mjs'), llamaServer)
   fs.chmodSync(llamaServer, 0o755)
@@ -63,7 +63,6 @@ test.beforeEach(async () => {
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   await completeOnboarding(page)
-  // The one-shot CLI owns this run, so its arguments land in the runtime log.
   await gotoSettings(page)
   await openSettingsSection(page, 'Capture & processing')
   await page.getByRole('switch', { name: 'Image generation residency', exact: true }).uncheck()
@@ -119,8 +118,7 @@ test('a custom width × height reaches the image runtime', async () => {
     .readFileSync(runtimeLog, 'utf8')
     .trim()
     .split('\n')
-    .map((line) => JSON.parse(line) as { event: string; args: string[] })
+    .map((line) => JSON.parse(line) as { event: string; size: string })
     .find(({ event }) => event === 'start')!
-  expect(start.args[start.args.indexOf('-W') + 1]).toBe('1216')
-  expect(start.args[start.args.indexOf('-H') + 1]).toBe('832')
+  expect(start.size).toBe('1216x832')
 })

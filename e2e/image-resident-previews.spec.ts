@@ -89,7 +89,6 @@ test.beforeEach(async () => {
   fs.mkdirSync(modelsDir, { recursive: true })
   for (const [source, target] of [
     ['e2e/fixtures/fake-sd-server.mjs', 'sd/sd-server'],
-    ['e2e/fixtures/app093-image-runtime-boundary.mjs', 'sd/sd-cli'],
     ['e2e/fixtures/chat-queue-versions-llama-server.mjs', 'llama/llama-server']
   ]) {
     fs.copyFileSync(path.resolve(source), path.join(binDir, target))

@@ -10,9 +10,9 @@ if (args.includes('--list-devices')) {
   process.exit(0)
 }
 const logPath = process.env.APP093_IMAGE_RUNTIME_LOG
-const audit = (event, { prompt }) => {
+const audit = (event, { prompt, size }) => {
   if (logPath)
-    fs.appendFileSync(logPath, `${JSON.stringify({ event, pid: process.pid, prompt })}\n`)
+    fs.appendFileSync(logPath, `${JSON.stringify({ event, pid: process.pid, prompt, size })}\n`)
 }
 
 // A real, checksum-valid PNG with two colours (green over grey): OGAI-E takes a one-colour frame as a failed render.
@@ -28,8 +28,8 @@ const HELD_MS = {
 }
 const jobs = []
 
-function start(prompt) {
-  const job = { prompt, step: 0, state: 'generating' }
+function start({ prompt, width, height }) {
+  const job = { prompt, size: `${width}x${height}`, step: 0, state: 'generating' }
   audit('start', job)
   const next = () => {
     if (job.state !== 'generating') return
@@ -64,7 +64,7 @@ http
           .writeHead(status, { 'content-type': 'application/json' })
           .end(JSON.stringify(value))
       if (request.url === '/sdcpp/v1/img_gen')
-        return say(202, { id: String(start(JSON.parse(raw).prompt)), status: 'queued' })
+        return say(202, { id: String(start(JSON.parse(raw))), status: 'queued' })
       const [, id, cancel] = /^\/sdcpp\/v1\/jobs\/(\d+)(\/cancel)?$/.exec(request.url) ?? []
       if (!id) return say(200, {})
       const job = jobs[id]
