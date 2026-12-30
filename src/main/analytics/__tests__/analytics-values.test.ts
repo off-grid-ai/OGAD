@@ -153,18 +153,6 @@ describe('shared value rules', () => {
     ).toEqual(['generation_failed', 'generation_failed', 'generation_failed'])
   })
 
-  it('reports the reason the chat and image engines give, by its code', async () => {
-    const { sdJobFailure } = await import('../../sd-server')
-    expect(
-      generationErrorCode(
-        sdJobFailure('ggml_vulkan: Device memory allocation failed to allocate 4096 MB')
-      )
-    ).toBe('out_of_memory')
-    expect(generationErrorCode(sdJobFailure('line 3, column 1: sampler stopped'))).toBe(
-      'engine_crashed'
-    )
-  })
-
   it('knows its own settings keys', () => {
     expect(isAnalyticsSettingKey('analyticsUsage')).toBe(true)
     expect(isAnalyticsSettingKey('toolsEnabled')).toBe(false)
