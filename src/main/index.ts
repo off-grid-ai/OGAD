@@ -36,6 +36,7 @@ import { registerToolExtension } from './tools'
 import { registerNativeActionTools } from './tools/nativeActionToolExtension'
 import { setupDesktopBackupIPC } from './backup/ipc'
 import { preloadPath } from './preload-path'
+import { useOwnDictionaries } from './spelling-dictionaries'
 import { rendererHtmlPath } from './renderer-path'
 import { getMainWindow, setMainWindow } from './main-window'
 import { setGatewayPowerBlocker, startModelServer, stopModelServer } from './model-server'
@@ -452,6 +453,9 @@ async function applyHeadlessSpeedSettings(): Promise<void> {
     await best.prepareBestSettingsOnStartup()
   }
 }
+
+// Every session, the in-app browser's too, before it has a page to check.
+app.on('session-created', (created) => useOwnDictionaries(app, created))
 
 app.whenReady().then(async () => {
   // Server-only: run the gateway headless (see below). Read once: the unlock wait needs it too.

@@ -14,7 +14,7 @@ copyright: © Off Grid AI
 # that schedules publishing. A truncated DMG therefore cannot reach GitHub.
 artifactBuildCompleted: scripts/verify-electron-builder-artifact.mjs
 # The OGAI-E engines every installer carries.
-beforePack: scripts/stage-ogai-e.mjs
+beforePack: scripts/before-pack.mjs
 afterPack: scripts/after-pack.mjs
 # Notarize + staple here, not with mac.notarize: the built-in staple gives Apple's ticket service only
 # seconds, and its connections from CI runners drop for longer (see scripts/notarize-mac.mjs).
@@ -78,6 +78,8 @@ win:
         # OGAI-E brings Whisper and pictures; these are the NVIDIA pack's.
         - '!whisper*/**'
         - '!kev-runtime/**'
+    - from: build/spelling
+      to: spelling
 nsisWeb:
   artifactName: ${name}-${version}-setup.${ext}
   # People asked to put the app on another drive. The assisted installer asks for the folder; updates
@@ -173,6 +175,8 @@ linux:
         # OGAI-E brings Whisper and pictures; these are the NVIDIA pack's.
         - '!whisper*/**'
         - '!kev-runtime/**'
+    - from: build/spelling
+      to: spelling
     - from: build/speech-assets
       to: speech-assets
   maintainer: Off Grid AI <hello@getoffgridai.co>

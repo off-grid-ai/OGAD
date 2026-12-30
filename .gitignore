@@ -18,6 +18,7 @@ build-sd-gguf/
 build/linux-bin/
 build/ogai-e/
 build/speech-assets/
+build/spelling/
 build/ogai-packs/
 build/image-macos/
 
