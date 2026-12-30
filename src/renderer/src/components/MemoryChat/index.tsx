@@ -150,6 +150,7 @@ import {
 } from '@offgrid/operator-ui/operator/workflows/queue'
 import { AttachmentList } from '@offgrid/operator-ui/operator/workflows/attachments'
 import { AutoHeight } from '@offgrid/operator-ui/operator/presence'
+import { FasterAnswersCard } from '../FasterAnswersCard'
 import {
   PromptInput,
   PromptInputBody,
@@ -5917,6 +5918,10 @@ export function MemoryChat({
                           </div>
                         ) : null}
                       </AutoHeight>
+
+                      {!broadcasting && (
+                        <FasterAnswersCard busy={paneGenerating} metrics={messages.at(-1)?.metrics} />
+                      )}
 
                       {/* Unified composer — the SAME toolbar (attach / image / project /
                   skills / tools / memory scope / thinking) serves chat and voice

@@ -48,7 +48,8 @@ async function applePerformanceCores(): Promise<number | null> {
 
 /** The GPU backend of the engine llama.cpp would load with, after its own device probe. */
 function nativeGpu(step: NativeStep | undefined): NativeGpu | null {
-  if (process.platform === 'darwin') return 'Metal'
+  // Our Metal engines are for Apple silicon; an Intel Mac runs on its processor.
+  if (process.platform === 'darwin') return process.arch === 'arm64' ? 'Metal' : null
   return step?.backend === 'cuda' ? 'CUDA' : step?.backend === 'vulkan' ? 'Vulkan' : null
 }
 
@@ -158,7 +159,7 @@ const STATE_KEY = 'runtime:best-settings'
 let detected: Promise<MachineProfile> | null = null
 let applying: Promise<BestSettingsResult> | null = null
 
-function machineProfile(): Promise<MachineProfile> {
+export function machineProfile(): Promise<MachineProfile> {
   detected ??= detectMachine().catch((error: unknown) => {
     detected = null
     throw error

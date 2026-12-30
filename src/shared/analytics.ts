@@ -237,6 +237,17 @@ export const STEP_UP_LEVELS = [
   'smartest'
 ] as const satisfies readonly HelperLevel[]
 
+/** "Get faster answers" above the message box, step by step (docs/ANALYTICS.md). */
+export const FASTER_ANSWERS_ACTIONS = [
+  'shown',
+  'accepted',
+  'not_now',
+  'finished',
+  'faster',
+  'not_faster',
+  'space_freed'
+] as const
+
 export const THEME_MODES = ['system', 'light', 'dark'] as const
 
 /** Events the renderer may report, with the only properties main will forward. */
@@ -269,6 +280,8 @@ export interface RendererAnalyticsEvents {
     action: (typeof STEP_UP_ACTIONS)[number]
     from_level: HelperLevel
   }
+  /** The offer of faster answers from the same model: each step, never the model or its speed. */
+  faster_answers: { action: (typeof FASTER_ANSWERS_ACTIONS)[number] }
   /** What was picked in onboarding (fixed group and feature ids, comma-joined), sent with the setup opt-in. */
   onboarding_picks: { groups: string; features: string }
   // Kept on the device for the daily snapshot.

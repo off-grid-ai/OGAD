@@ -1,4 +1,5 @@
 import type { RuntimeBackend } from '../shared/runtime-backends'
+import type { FasterAnswersStatus, TimedAnswer } from '../shared/faster-answers'
 import { UI_MOTION_CHANNEL, type MotionPreference } from '../shared/ui-motion'
 import {
   ZOOM_CHANGED_CHANNEL,
@@ -738,6 +739,20 @@ const offGridApi = {
     ): void => callback(data)
     ipcRenderer.on('model:download-progress', subscription)
     return unsubscribe('model:download-progress', subscription)
+  },
+
+  // "Get faster answers" above the message box
+  fasterAnswers: {
+    status: (again?: boolean): Promise<FasterAnswersStatus> =>
+      ipcRenderer.invoke('faster-answers:status', again),
+    accept: (answer?: TimedAnswer): Promise<FasterAnswersStatus> =>
+      ipcRenderer.invoke('faster-answers:accept', answer),
+    turnOn: (): Promise<FasterAnswersStatus> => ipcRenderer.invoke('faster-answers:turn-on'),
+    time: (answer: TimedAnswer): Promise<FasterAnswersStatus> =>
+      ipcRenderer.invoke('faster-answers:time', answer),
+    close: (answer?: TimedAnswer): Promise<FasterAnswersStatus> =>
+      ipcRenderer.invoke('faster-answers:close', answer),
+    freeSpace: (): Promise<FasterAnswersStatus> => ipcRenderer.invoke('faster-answers:free-space')
   },
 
   // Off Grid AI model catalog (text, vision, image, voice, transcription)

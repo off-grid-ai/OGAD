@@ -380,6 +380,17 @@ describe('after the user opts in', () => {
     expect(JSON.stringify(sent)).not.toContain('private')
   })
 
+  it('sends each step of the faster answers offer, from the fixed list only', async () => {
+    const service = build()
+    service.optIn('settings')
+    service.captureFromRenderer('faster_answers', { action: 'accepted', model: 'My private model' })
+    service.captureFromRenderer('faster_answers', { action: 'My private model' })
+    await service.shutdown()
+    const sent = fake!.events.filter((event) => event.event === 'faster_answers')
+    expect(sent.map((event) => event.properties.action)).toEqual(['accepted'])
+    expect(JSON.stringify(sent)).not.toContain('private')
+  })
+
   it('sends the features snapshot once a calendar day', async () => {
     let now = Date.UTC(2026, 9, 23, 8)
     const service = build({ now: () => now })

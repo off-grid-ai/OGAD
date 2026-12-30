@@ -148,6 +148,7 @@ import {
 } from '../../../shared/engine-model-id'
 import { EngineTag } from './EngineTag'
 import { ModelSizes, type SizeState } from './ModelSizes'
+import { FasterAnswersLater } from './FasterAnswersCard'
 import { ModelStory } from './ModelStory'
 import { storyLine } from '@renderer/lib/model-story-line'
 import { modelPage, modelSizes, type ModelSize } from '../lib/model-sizes'
@@ -2763,6 +2764,9 @@ export function ModelsScreen({
                 </div>
 
                 <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+                  {isActive(m.id) ? (
+                    <FasterAnswersLater className="mb-3 rounded-xl border border-border/60" />
+                  ) : null}
                   {isChatKind(m.kind) && !m.remoteServerId && !isLocal ? (
                     <ModelStory
                       id={m.sourceModelId ?? m.id}

@@ -42,6 +42,7 @@ import { setComputerUseSettings } from './computer-use-settings'
 import { COMPUTER_USE_SETTINGS_KEY } from '../shared/computer-use-settings'
 import { setWebUseSettings } from './web-use-settings'
 import { registerWebSearchIpc } from './web-search-settings'
+import { registerFasterAnswersIpc } from './faster-answers'
 import { WEB_USE_SETTINGS_KEY } from '../shared/web-use-settings'
 import { GATEWAY_ON_NETWORK_SETTING } from '../shared/ports'
 import {
@@ -664,6 +665,7 @@ export function setupIPC(): void {
 
   // Settings → Tools → Web search. The key goes in, never back out.
   registerWebSearchIpc()
+  registerFasterAnswersIpc()
 
   // Browsers paired through the extension bridge, and which are connected (Tasks > Web Use).
   ipcMain.handle('extension-bridge:browsers', () => listBridgeBrowsers())

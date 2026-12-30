@@ -9,6 +9,7 @@ import {
   FLOW_STEPS,
   MESSAGE_ACTIONS,
   NOTIFICATION_TYPES,
+  FASTER_ANSWERS_ACTIONS,
   OPT_IN_SOURCES,
   PALETTE_COMMANDS,
   SCROLL_BUCKETS,
@@ -396,6 +397,10 @@ export class AnalyticsService {
       }
       case 'step_up':
         this.captureStepUp(props)
+        return
+      case 'faster_answers':
+        if ((FASTER_ANSWERS_ACTIONS as readonly unknown[]).includes(props.action))
+          this.capture('faster_answers', { action: props.action as string })
         return
       case 'onboarding_picks':
         this.capture('onboarding_picks', {
