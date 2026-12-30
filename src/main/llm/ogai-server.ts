@@ -26,7 +26,7 @@ import { engineBuild, ogaiEngineDir } from '../runtime-env'
 import type { TeardownOutcome } from './engine-teardown'
 import { ModelServerError, serverResponseError } from './http-post'
 import type { offloadedLayerShare } from './gpu-device-probe'
-import { ogaiChat } from './ogai-chat'
+import { chatRequest, ogaiChat } from './ogai-chat'
 import { createCompletionStreamAccumulator, type StreamOptions, type StreamResult } from './stream'
 import { detectThinkingDialect, type ThinkingDialect } from './thinking-dialect'
 import type { RuntimeBackend } from '../../shared/runtime-backends'
@@ -291,11 +291,7 @@ export class OgaiServer {
     const model = this.required()
     try {
       const ai = await ogai()
-      const { messages, ...params } = JSON.parse(body)
-      const reply = await ai.run(
-        { type: 'chat', model, input: { messages }, params },
-        { signal: until }
-      )
+      const reply = await ai.run(chatRequest({ ...JSON.parse(body), model }), { signal: until })
       enginesAnswered()
       return JSON.stringify(reply)
     } catch (error) {

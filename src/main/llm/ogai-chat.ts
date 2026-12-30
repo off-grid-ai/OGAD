@@ -1,26 +1,28 @@
 // A chat request on the one call: ogai().run({ type: 'chat' }), as the events the app's stream reader takes.
+import type { RunRequest } from '@ogai/sdk'
 import { ogai } from '../ogai'
 
 /** Sends a chat body and yields its reply, one server event at a time. */
 export type ChatRun = (body: Record<string, unknown>, signal: AbortSignal) => AsyncIterable<string>
 
+/** The one call's request for a chat body. A whole reply and a streamed one ask alike, so the same copy answers both. */
+export function chatRequest(body: Record<string, unknown>): RunRequest<'chat'> {
+  const { model, messages, stream: _stream, ...params } = body
+  return {
+    type: 'chat',
+    model: model as string,
+    // The copy the person chose, on any chip. Only our API's /v1/run moves to a faster MLX copy of it.
+    engine: 'llama.cpp',
+    provider: { allow_fallbacks: true },
+    input: { messages: messages as [] },
+    params
+  }
+}
+
 export async function ogaiChat(): Promise<ChatRun> {
   const ai = await ogai()
   return async function* (body, signal) {
-    const { model, messages, stream: _stream, ...params } = body
-    const reply = await ai.run(
-      {
-        type: 'chat',
-        model: model as string,
-        // The copy the person chose, on any chip. Only our API's /v1/run moves to a faster MLX copy of it.
-        engine: 'llama.cpp',
-        provider: { allow_fallbacks: true },
-        input: { messages: messages as [] },
-        params,
-        stream: true
-      },
-      { signal }
-    )
+    const reply = await ai.run({ ...chatRequest(body), stream: true }, { signal })
     yield* arrivedTogether(reply)
   }
 }
