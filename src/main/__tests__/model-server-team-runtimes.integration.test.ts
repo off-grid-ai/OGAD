@@ -12,6 +12,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import http from 'node:http'
+import { syncBuiltinESMExports } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
@@ -112,6 +113,9 @@ async function waitFor(check: () => boolean, what: string, ms = 5_000): Promise<
 }
 
 beforeAll(async () => {
+  // With 16 GB of memory two recordings run at once, and with less only one: these run as a 16 GB computer anywhere.
+  vi.spyOn(os, 'totalmem').mockReturnValue(16 * 2 ** 30)
+  syncBuiltinESMExports() // The app reads it by name too.
   process.env.OFFGRID_DATA_DIR = dataDir
   process.env.OFFGRID_BIN_DIR = binDir
   const models = path.join(dataDir, 'models')

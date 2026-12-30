@@ -37,6 +37,8 @@ const installed = (...names: string[]): void => {
 }
 const heardBy = (): string[] => whisper.requests().map(({ model }) => model)
 beforeAll(async () => {
+  // With 16 GB of memory two recordings run at once, and with less only one: these run as a 16 GB computer anywhere.
+  vi.spyOn(os, 'totalmem').mockReturnValue(16 * 2 ** 30)
   vi.stubEnv('OFFGRID_DATA_DIR', PROFILE)
   vi.stubEnv('OFFGRID_PERFORMANCE_PACK_BIN', undefined)
   const { configureRuntime } = await import('../runtime-env')
