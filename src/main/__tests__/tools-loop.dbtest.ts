@@ -19,6 +19,7 @@ const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-tools-it-'))
 process.env.OFFGRID_EMBEDDINGS_OFFLINE = '1'
 vi.mock('electron', () => ({
   app: { getPath: () => TMP_DIR, isPackaged: false, getAppPath: () => process.cwd() },
+  BrowserWindow: { getAllWindows: () => [] },
   safeStorage: {
     isEncryptionAvailable: () => false,
     encryptString: (s: string) => Buffer.from(s),
@@ -88,6 +89,38 @@ describe('agentic tool loop — real toolChat + real LLMService over a fake llam
     } finally {
       unregisterHook(HOOKS.actionsResolveChatDecision)
     }
+  })
+
+  it('offers to look further into a document only when part of it is not in the prompt', async () => {
+    const offered = (request: Record<string, unknown> | undefined): string[] =>
+      ((request?.tools ?? []) as { function: { name: string } }[]).map((tool) => tool.function.name)
+    const ask = async (
+      name: string,
+      text: string
+    ): Promise<Record<string, unknown> | undefined> => {
+      fake.reset()
+      enqueueReactiveAfterEmptyPlan({ content: 'The codeword is MARZIPAN.' })
+      await toolChat('calculator: what is the codeword for the Brindle lighthouse?', [], {
+        documents: [{ name, kind: 'text', text }]
+      })
+      return fake.requests[0]
+    }
+
+    const short = await ask('short.txt', 'The codeword for the Brindle lighthouse is MARZIPAN.')
+    expect(JSON.stringify(short?.messages)).toContain('MARZIPAN')
+    expect(offered(short)).toContain('calculator')
+    expect(offered(short)).not.toContain('search_documents')
+    expect(offered(short)).not.toContain('read_pages')
+    expect(JSON.stringify(short?.messages)).not.toContain('search_documents')
+
+    const long = await ask(
+      'long.txt',
+      Array.from(
+        { length: 6000 },
+        (_, i) => `Entry ${i}: lighthouse number ${i} was painted in year ${1000 + i}.`
+      ).join('\n')
+    )
+    expect(offered(long)).toEqual(expect.arrayContaining(['search_documents', 'read_pages']))
   })
 
   it('streams reasoning + content and returns the answer when no tool is called', async () => {

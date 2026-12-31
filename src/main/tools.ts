@@ -1225,9 +1225,11 @@ export async function toolChat(
     onActivity: opts.onActivity
   })
   if (attachedDocuments) {
-    // A model that uses tools may look further into the documents (search, exact pages). In a
-    // project chat search_knowledge_base already searches the same documents.
-    if (tools.length) {
+    // A model that uses tools may look further into the documents (search, exact pages), unless it
+    // already has all of them: offered a search for text in front of it, a small model asks for the
+    // search instead of answering. In a project chat search_knowledge_base already searches the same
+    // documents.
+    if (tools.length && !attachedDocuments.complete) {
       const { documentToolExtension, documentToolSchemas } =
         await import('./documents/tool-extension')
       tools.push(
