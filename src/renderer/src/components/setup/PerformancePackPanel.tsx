@@ -167,6 +167,11 @@ export function PerformancePackPanel({
               <TextShimmer as="span">{working}</TextShimmer>
             </p>
           ) : null}
+          {status.waiting ? (
+            <p role="status" className="mt-2 text-xs text-neutral-300">
+              {status.waiting}
+            </p>
+          ) : null}
           {status.error ? <p className="mt-2 text-xs text-red-400">{status.error}</p> : null}
         </div>
       </div>

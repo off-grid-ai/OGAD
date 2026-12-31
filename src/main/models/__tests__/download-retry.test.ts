@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   downloadRetryDelayMs,
+  createDownloadRetry,
+  downloadFailureMessage,
   isTransientDownloadFailure,
   NETWORK_UNAVAILABLE_MESSAGE,
   STORAGE_FULL_MESSAGE,
@@ -65,5 +67,33 @@ describe('isTransientDownloadFailure', () => {
     expect(isTransientDownloadFailure(STORAGE_FULL_MESSAGE)).toBe(false)
     expect(isTransientDownloadFailure('HTTP 404 for model.gguf')).toBe(false)
     expect(isTransientDownloadFailure(undefined)).toBe(false)
+  })
+})
+
+describe('what a dropped download says', () => {
+  it.each([
+    new TypeError('fetch failed'),
+    new TypeError('terminated'),
+    withCode('read ECONNRESET', 'ECONNRESET'),
+    new Error('HTTP 503 for model.gguf')
+  ])('has no technical words in it, and still resumes later: %s', (error) => {
+    const said = downloadFailureMessage(error)
+    expect(said).not.toMatch(/fetch|terminated|ECONN|HTTP/)
+    expect(isTransientDownloadFailure(said)).toBe(true)
+  })
+
+  it('keeps waiting when the computer says it is online but nothing can be reached', () => {
+    vi.useFakeTimers()
+    try {
+      const retry = createDownloadRetry(() => true)
+      vi.advanceTimersByTime(60 * 60_000)
+      expect(retry.next(withCode('fetch failed', 'ENOTFOUND'))?.waiting).toBe(
+        'Waiting for the internet. It carries on by itself.'
+      )
+      vi.advanceTimersByTime(60 * 60_000)
+      expect(retry.next(new Error('HTTP 503 for model.gguf'))).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
