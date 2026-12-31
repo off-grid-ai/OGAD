@@ -4,8 +4,9 @@ import {
   ProgressIndicator,
   ProgressTrack
 } from '@offgrid/operator-ui/operator/coss/progress'
+import { Button } from '../ui/button'
 import { TextShimmer } from '@offgrid/operator-ui/operator/text-shimmer'
-import type { SetupProgress } from '../../../../shared/setup-contract'
+import { STARTER_CHAT_MODEL_ID, type SetupProgress } from '../../../../shared/setup-contract'
 
 const READY_SHOWN_MS = 4_000
 
@@ -17,12 +18,21 @@ export function FirstModelStatus({
   className?: string
 }): React.ReactElement | null {
   const [progress, setProgress] = useState<SetupProgress | null>(null)
+  /** Its own download stopped, so trying again here carries it on. A model that would not start is Settings' to fix. */
+  const [canRetry, setCanRetry] = useState(false)
 
   useEffect(() => {
     const api = window.api as unknown as {
       onSetupProgress?: (cb: (p: SetupProgress) => void) => () => void
     }
-    return api.onSetupProgress?.((p) => setProgress(p))
+    let phase: SetupProgress['phase'] | null = null
+    return api.onSetupProgress?.((p) => {
+      setCanRetry(
+        p.phase === 'error' && phase === 'download' && p.modelId === STARTER_CHAT_MODEL_ID
+      )
+      phase = p.phase
+      setProgress(p)
+    })
   }, [])
 
   useEffect(() => {
@@ -34,9 +44,23 @@ export function FirstModelStatus({
   if (!progress || progress.phase === 'select') return null
   if (progress.phase === 'error')
     return (
-      <p role="alert" className={`font-mono text-xs text-red-400 ${className}`}>
-        {progress.message}
-      </p>
+      <div className={`flex items-center gap-3 font-mono text-xs ${className}`}>
+        <p role="alert" className="min-w-0 text-red-400">
+          {progress.message}
+        </p>
+        {canRetry ? (
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => {
+              setProgress({ phase: 'select', message: '' })
+              void window.api.setupQuickStart()
+            }}
+          >
+            Try again
+          </Button>
+        ) : null}
+      </div>
     )
   if (progress.phase === 'done')
     return (

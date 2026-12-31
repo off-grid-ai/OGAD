@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ogad-specialist-api-'))
 vi.mock('electron', () => ({
+  net: { isOnline: () => true },
   app: { getPath: () => directory, getAppPath: () => process.cwd(), isPackaged: false },
   BrowserWindow: { getAllWindows: () => [] },
   safeStorage: { isEncryptionAvailable: () => false }

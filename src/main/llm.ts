@@ -1,3 +1,4 @@
+import { DID_NOT_START_REASON, KEEPS_STOPPING_REASON } from './llama-error'
 import { totalmem } from 'os'
 import { cpuQuota, usableCpuCount } from './cpu-cores'
 import { settingsChanged } from './settings-version'
@@ -1649,8 +1650,7 @@ export class LLMService {
   /** No engine could load the model: say why. */
   private failLoad(): never {
     const failure = this.server.loadFailure()
-    this.lastErrorMsg =
-      failure?.reason ?? this.lastErrorMsg ?? 'All model engines failed to load the model.'
+    this.lastErrorMsg = failure?.reason ?? this.lastErrorMsg ?? DID_NOT_START_REASON
     this.invalidateHealth()
     throw new GenerationFailure(
       failure?.code === 'engine_missing' ? 'engine_missing' : 'engine_start_failed',
@@ -1804,8 +1804,7 @@ export class LLMService {
       console.error(
         `[LLMService] llama-server died ${this.restartTimes.length + 1}× in 2min (last code ${code}); NOT auto-restarting — likely memory pressure. Pick a smaller model or Conservative mode.`
       )
-      this.lastErrorMsg =
-        'Model server stopped repeatedly. Automatic restart limit reached. Check GPU memory and use Restart after fixing the cause.'
+      this.lastErrorMsg = KEEPS_STOPPING_REASON
       this.invalidateHealth()
       return
     }
@@ -2705,8 +2704,7 @@ export class LLMService {
     const now = Date.now()
     this.restartTimes = this.restartTimes.filter((time) => now - time < 120_000)
     if (this.restartTimes.length >= 3) {
-      this.lastErrorMsg =
-        'Model server stopped repeatedly. Automatic restart limit reached. Check GPU memory and use Restart after fixing the cause.'
+      this.lastErrorMsg = KEEPS_STOPPING_REASON
       this.invalidateHealth()
       throw new GenerationFailure('engine_crashed', this.lastErrorMsg)
     }
@@ -2716,11 +2714,7 @@ export class LLMService {
       this.stop()
       await engineChat.free()
       await this.init()
-      if (!this.isReady())
-        throw new GenerationFailure(
-          'engine_start_failed',
-          'Server did not come back up — check the model is downloaded'
-        )
+      if (!this.isReady()) throw new GenerationFailure('engine_start_failed', DID_NOT_START_REASON)
     })().finally(() => {
       this.recoveryModel = null
       this.recoveryPromise = null
@@ -2740,11 +2734,7 @@ export class LLMService {
     this.initialized = false
     this.resolveModel()
     await this.init()
-    if (!this.isReady())
-      throw new GenerationFailure(
-        'engine_start_failed',
-        'Server did not come back up — check the model is downloaded'
-      )
+    if (!this.isReady()) throw new GenerationFailure('engine_start_failed', DID_NOT_START_REASON)
   }
 }
 

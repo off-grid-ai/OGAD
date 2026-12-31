@@ -33,6 +33,8 @@ export interface PerformancePackStatus {
   downloadedBytes: number
   version?: string
   error?: string
+  /** Why no bytes are arriving, while the download waits to try again by itself. */
+  waiting?: string
   /** The GPU the smoke test found after install, e.g. "NVIDIA GeForce RTX 4070". */
   device?: string
   /** The installed NVIDIA driver and the lowest one the pack needs. */
@@ -59,7 +61,11 @@ export function parsePerformancePackAsset(
   if (!Number.isSafeInteger(asset.bytes) || (asset.bytes as number) <= 0) return null
   try {
     const url = new URL(asset.url)
-    if (url.origin !== PACK_ORIGIN || url.pathname !== `/desktop/cuda/${platform}/${asset.version}.tar.gz`) return null
+    if (
+      url.origin !== PACK_ORIGIN ||
+      url.pathname !== `/desktop/cuda/${platform}/${asset.version}.tar.gz`
+    )
+      return null
   } catch {
     return null
   }

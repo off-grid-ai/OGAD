@@ -134,7 +134,7 @@ export interface QueueState {
 interface Waiter {
   job: QueueJob
   request: QueueRequest
-  admit: () => void
+  admit: (entry: RunningEntry) => void
   reject: (reason: unknown) => void
 }
 
@@ -158,6 +158,8 @@ interface RunningEntry {
 /** What a running job's async context carries: the signal that stops a preemptible one. */
 interface JobContext {
   readonly signal?: AbortSignal
+  /** The slot this job holds now; none while it waits for the person (see `whileWaiting`). */
+  slot?: RunningEntry
 }
 
 export class ModalityQueue {
@@ -347,21 +349,63 @@ export class ModalityQueue {
     return this.jobContext.getStore()?.signal
   }
 
+  /**
+   * Wait for the person inside a running job without holding up everyone else: the job gives its
+   * slot back, so other chats answer meanwhile, and lines up for it again once `wait` ends. When
+   * `signal` stops the job, even after the answer, this throws: nothing may act on that answer.
+   */
+  async whileWaiting<T>(wait: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const context = this.jobContext.getStore()
+    const slot = context?.slot
+    // A preemptible job is stopped through its slot's signal, so it keeps the slot.
+    if (!context || !slot || slot.controller) return wait()
+    context.slot = undefined
+    await this.release(slot)
+    return wait().finally(() => this.lineUpAgain(context, slot.request, signal))
+  }
+
+  private async lineUpAgain(
+    context: JobContext,
+    request: QueueRequest,
+    signal?: AbortSignal
+  ): Promise<void> {
+    signal?.throwIfAborted()
+    context.slot = await this.admit(request, signal)
+    signal?.throwIfAborted()
+  }
+
   /** One admission and run of `fn`. `done: false` when foreground work preempted it. */
   private async attempt<T>(
     request: QueueRequest,
     fn: () => Promise<T>,
     signal?: AbortSignal
   ): Promise<{ done: true; value: T } | { done: false }> {
+    const entry = await this.admit(request, signal)
+    // Marks this async context as "inside a job", so any nested run() short-circuits.
+    const context: JobContext = { signal: entry.controller?.signal, slot: entry }
+    try {
+      signal?.throwIfAborted()
+      return { done: true, value: await this.jobContext.run(context, fn) }
+    } catch (error) {
+      if (!entry.preempted) throw error
+      console.warn(
+        `[ModalityQueue] preempted '${entry.job.label}' after ${Date.now() - entry.startedAt} ms; it runs again later`
+      )
+      return { done: false }
+    } finally {
+      if (context.slot) await this.release(context.slot)
+    }
+  }
+
+  /** Wait until the policy gives this request a slot (at once if one is free right now). */
+  private admit(request: QueueRequest, signal?: AbortSignal): Promise<RunningEntry> {
     const job: QueueJob = {
       id: `job-${String(++this.idCounter)}`,
       tier: request.tier,
       label: request.label,
       seq: ++this.seqCounter
     }
-
-    // Wait for admission (resolves synchronously if the slot is free right now).
-    await new Promise<void>((resolve, reject) => {
+    return new Promise<RunningEntry>((resolve, reject) => {
       const abort = (): void => {
         const index = this.waiting.findIndex((waiter) => waiter.job.id === job.id)
         // An admitted job must finish eviction before it can release its slot.
@@ -372,9 +416,9 @@ export class ModalityQueue {
         this.emitChange()
         this.pump()
       }
-      const admit = (): void => {
+      const admit = (entry: RunningEntry): void => {
         signal?.removeEventListener('abort', abort)
-        resolve()
+        resolve(entry)
       }
       const refuse = (reason: unknown): void => {
         signal?.removeEventListener('abort', abort)
@@ -385,37 +429,24 @@ export class ModalityQueue {
       this.emitChange()
       this.pump()
     })
+  }
 
-    const entry = this.running.get(job.id)
-    try {
-      // Mark this async context as "inside a job" so any nested run() short-circuits.
-      signal?.throwIfAborted()
-      return {
-        done: true,
-        value: await this.jobContext.run({ signal: entry?.controller?.signal }, fn)
+  /** Give a slot back and start whoever is next. */
+  private async release(entry: RunningEntry): Promise<void> {
+    // The stall check may have freed this slot already (and emptied `entry.evicted`).
+    this.running.delete(entry.job.id)
+    if (entry.job.tier !== 3) this.holdBackground()
+    // Let what this job evicted load again on its own next use. Nothing reloads here: a model
+    // nobody asks for next would only take back the memory the job just freed.
+    for (const id of entry.evicted) {
+      try {
+        await this.evictables.get(id)?.recover?.()
+      } catch (err) {
+        console.error(`[ModalityQueue] release '${id}' failed:`, err)
       }
-    } catch (error) {
-      if (!entry?.preempted) throw error
-      console.warn(
-        `[ModalityQueue] preempted '${job.label}' after ${Date.now() - entry.startedAt} ms; it runs again later`
-      )
-      return { done: false }
-    } finally {
-      // The stall check may have freed this slot already (and emptied `entry.evicted`).
-      this.running.delete(job.id)
-      if (job.tier !== 3) this.holdBackground()
-      // Let what this job evicted load again on its own next use. Nothing reloads here: a model
-      // nobody asks for next would only take back the memory the job just freed.
-      for (const id of entry?.evicted ?? []) {
-        try {
-          await this.evictables.get(id)?.recover?.()
-        } catch (err) {
-          console.error(`[ModalityQueue] release '${id}' failed:`, err)
-        }
-      }
-      this.emitChange()
-      this.pump()
     }
+    this.emitChange()
+    this.pump()
   }
 
   /**
@@ -516,8 +547,7 @@ export class ModalityQueue {
     for (;;) {
       const runningArr = [...this.running.values()].map((e) => e.job)
       const waitingArr = this.waiting.map((w) => w.job)
-      const backgroundHeld =
-        this.foregroundHolds.size > 0 || Date.now() < this.backgroundHeldUntil
+      const backgroundHeld = this.foregroundHolds.size > 0 || Date.now() < this.backgroundHeldUntil
       const next = selectNext(runningArr, waitingArr, this.cfg, backgroundHeld)
       if (!next) return
 
@@ -572,7 +602,7 @@ export class ModalityQueue {
       }
     }
     this.emitChange()
-    waiter.admit()
+    waiter.admit(entry)
   }
 }
 

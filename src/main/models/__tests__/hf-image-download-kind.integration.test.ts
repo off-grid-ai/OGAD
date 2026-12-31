@@ -24,6 +24,7 @@ process.env.OFFGRID_DATA_DIR = dataDir
 process.env.OFFGRID_BIN_DIR = binDir
 
 vi.mock('electron', () => ({
+  net: { isOnline: () => true },
   BrowserWindow: { getAllWindows: () => [] },
   app: {
     getPath: () => dataDir,

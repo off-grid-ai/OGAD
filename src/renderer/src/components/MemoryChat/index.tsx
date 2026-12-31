@@ -74,6 +74,7 @@ import { createVoiceStreamer } from '@renderer/lib/voice-streamer'
 import { toSpeakableText } from '@renderer/lib/speakable'
 import { ChatVoiceComposer, VoiceModeControl } from '../ChatVoiceComposer'
 import { ChatDraftInput, ChatDraftSendButton, type ChatDraftInputHandle } from '../ChatDraftInput'
+import { ChatFind } from './components/ChatFind'
 import { createChatDraftStore } from '../chat-draft-store'
 import { NewProjectNameField } from '../NewProjectNameField'
 import { ExploreSection } from '../explore/ExploreSection'
@@ -1924,21 +1925,24 @@ export function MemoryChat({
     setApprovalSetup(null)
   }, [setConvMessages])
 
+  // In the split view only the pane you are typing in answers the keyboard.
+  const ownsKeys = useCallback((): boolean => {
+    const focusedPane =
+      document.activeElement?.closest('[data-chat-pane]')?.getAttribute('data-chat-pane') ??
+      (split ? 'pane-0' : '')
+    return !split || focusedPane === (paneKey ?? '')
+  }, [split, paneKey])
+
   // ⌘N or ⌘T on macOS, Ctrl+N or Ctrl+T on Windows and Linux: a new chat, like a new browser tab.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (!isNewChatShortcut(e)) return
-      // In the split view only the pane you are typing in starts the new chat.
-      const focusedPane =
-        document.activeElement?.closest('[data-chat-pane]')?.getAttribute('data-chat-pane') ??
-        (split ? 'pane-0' : '')
-      if (split && focusedPane !== (paneKey ?? '')) return
+      if (!isNewChatShortcut(e) || !ownsKeys()) return
       e.preventDefault()
       startNewConversation()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [startNewConversation, split, paneKey])
+  }, [startNewConversation, ownsKeys])
 
   const deleteConversation = useCallback(
     async (convId: string) => {
@@ -5387,6 +5391,12 @@ export function MemoryChat({
                       </button>
                     </SideScrollRow>
                   )}
+                  <ChatFind
+                    key={activeConversationId ?? 'new'}
+                    scrollRef={scrollRef}
+                    enabled={messages.length > 0}
+                    ownsKeys={ownsKeys}
+                  />
                   {/* Messages */}
                   <div className="relative min-h-0 flex-1">
                     {/* The top edge fades, so a line scrolled up to the tab strip leaves softly

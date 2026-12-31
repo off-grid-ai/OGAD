@@ -8,6 +8,13 @@ import fs from 'node:fs'
 import http from 'node:http'
 
 const args = process.argv.slice(2)
+
+// The engine service asks before it starts the program. Without an answer this one would run on after the app closed.
+if (args.includes('--list-devices')) {
+  console.log('Available devices:')
+  process.exit(0)
+}
+
 const portFlag = Math.max(args.indexOf('--port'), args.indexOf('-p'))
 const port = portFlag >= 0 ? Number(args[portFlag + 1]) : 8439
 const auditFile = process.env.OFFGRID_APP045_AUDIT_FILE

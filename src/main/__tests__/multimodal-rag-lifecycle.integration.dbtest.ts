@@ -332,6 +332,20 @@ describe('multimodal import, scoped answer, deletion, and reopen', () => {
     const prompt = JSON.stringify(fake.requests.at(-1)?.messages ?? [])
     expect(prompt).toContain('IMAGE_AURORA shows the signed launch architecture diagram')
     expect(prompt).not.toContain('OTHER_AURORA')
+    // An attached file shown whole does not cover the project's own files: the model can still open those.
+    fake.enqueue({ content: 'The badge is teal.' })
+    await invoke('tools:chat', 'What colour is the badge?', [], {
+      projectId: selectedProject,
+      conversationId,
+      documents: [{ name: 'badge.txt', kind: 'text', text: 'BADGE_AURORA: the badge is teal.' }]
+    })
+    const withAttachment = fake.requests.at(-1)
+    expect(JSON.stringify(withAttachment?.messages)).toContain('BADGE_AURORA')
+    expect(
+      ((withAttachment?.tools ?? []) as { function: { name: string } }[]).map(
+        (tool) => tool.function.name
+      )
+    ).toContain('read_pages')
     // Only the passages that speak to a question go with it, so every kind of file is asked about by name.
     for (const [question, passage] of [
       [

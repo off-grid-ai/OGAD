@@ -15,7 +15,7 @@ common_init_from_params: failed to load model 'gemma-4-E4B-it-Q4_K_M.gguf'
 main: exiting due to model loading error`
     const f = classifyLlamaError(stderr)
     expect(f?.code).toBe('engine_outdated')
-    expect(f?.reason).toMatch(/too old/i)
+    expect(f?.reason).toMatch(/too new/i)
     expect(f?.reason).toMatch(/gemma4/) // names the offending arch
   })
 
@@ -74,7 +74,8 @@ main: exiting due to model loading error`
     ].join('\n')
     expect(classifyLlamaError(nvq2)).toEqual({
       code: 'model_unsupported',
-      reason: "This model was made for a different engine and can't run on this computer. Delete it, or choose another model."
+      reason:
+        "This model was made for a different engine and can't run on this computer. Delete it, or choose another model."
     })
     expect(
       classifyLlamaError(
@@ -89,13 +90,28 @@ main: exiting due to model loading error`
     ).toBe('model_corrupt')
   })
 
-  it('classifies native port contention as another live app, not model corruption (#146)', () => {
+  it('classifies native port contention as another program, not model corruption (#146)', () => {
     const failure = classifyLlamaError('error: listen tcp 127.0.0.1:8439: address already in use')
     expect(failure).toEqual({
       code: 'port_in_use',
       reason:
-        'Model engine port 8439 is already owned by another Off Grid AI Desktop instance. Close the other app, development server, or capture run, then restart Chat model in Settings.'
+        'Another program, often a second copy of Off Grid AI, is using what the chat model needs (port 8439). Close it, then restart the chat model in Settings.'
     })
+  })
+
+  it('names the port that is taken, never a line number from the stack trace', () => {
+    const stack = '\n    at Server.setupListenHandle [as _listen2] (node:net:1997:21)'
+    expect(
+      classifyLlamaError(`Error: listen EADDRINUSE: address already in use 127.0.0.1:41234${stack}`)
+        ?.reason
+    ).toContain('(port 41234)')
+    expect(
+      classifyLlamaError(`${stack}\nError: listen EADDRINUSE: address already in use`)?.reason
+    ).not.toMatch(/\d/)
+    for (const noise of ['at start (/app/out/main/index.js:8812:14)', '[12:34:56] starting'])
+      expect(
+        classifyLlamaError(`${noise}\nError: listen EADDRINUSE: address already in use`)?.reason
+      ).not.toMatch(/\d/)
   })
 
   describe('GPU driver missing a required extension', () => {

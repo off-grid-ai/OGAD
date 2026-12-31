@@ -1060,3 +1060,12 @@ code {
 /* Reading measure (ui-balance §5): chat prose stops at 68 characters a line. Code blocks,
    tables and images keep the column's full width, so nothing scrolls that did not before. */
 .chat-measure :where(p, li, blockquote, h1, h2, h3, h4, h5, h6) { max-width: 68ch; }
+
+/* Find in the open chat (MemoryChat/components/ChatFind.tsx). */
+::highlight(chat-find) {
+  background-color: color-mix(in srgb, var(--color-primary) 28%, transparent);
+}
+::highlight(chat-find-current) {
+  background-color: var(--color-primary);
+  color: var(--color-primary-foreground);
+}

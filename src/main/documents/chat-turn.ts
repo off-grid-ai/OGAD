@@ -39,6 +39,8 @@ export interface TurnDocuments {
   /** In citation order: `[S1]` is the first. */
   sources: SearchResult[]
   documents: DocumentTurnSummary[]
+  /** Every page of every document this chat can see is in the prompt: there is nothing left to look up. */
+  complete: boolean
 }
 
 function plural(n: number, word: string): string {
@@ -130,7 +132,15 @@ export async function prepareTurnDocuments(input: {
         : `Read ${plural(result.documents.length, 'document')} · ${plural(passages, 'passage')}`,
     documents: result.documents
   })
+  const whole = new Set(
+    result.documents
+      .filter((document) => document.whole && !document.unreadablePages)
+      .map((document) => document.id)
+  )
+  // Asked of the whole scope: a project's documents may have been left out of this turn.
+  const inScope = await documentTurns.documentsFor(scope, current)
   return {
+    complete: inScope.every((document) => whole.has(document.id)),
     stable: result.stable,
     turn: result.turn,
     documents: result.documents,

@@ -20,6 +20,7 @@ boundary.profile = crashedProfile
 process.env.OFFGRID_DATA_DIR = crashedProfile
 
 vi.mock('electron', () => ({
+  net: { isOnline: () => true },
   app: {
     getPath: () => boundary.profile,
     isPackaged: false,

@@ -35,6 +35,8 @@ type UpdateDownloadProgress = ProgressInfo & {
   status: 'downloading' | 'completed' | 'failed'
   version: string | null
   error?: string
+  /** The app closed to install this version and came back without it. */
+  notInstalled?: boolean
 }
 let updateDownloadProgress: UpdateDownloadProgress | null = null
 
@@ -88,6 +90,25 @@ function applyChannel(explicitChannelSwitch = false): void {
   autoUpdater.allowDowngrade = cfg.allowDowngrade
 }
 
+/** The app closed to install an update and came back on another version: say so, or it looks as if nothing happened. */
+function reportUnfinishedInstall(): void {
+  const version = getSetting<string | null>('updates:installing', null)
+  if (!version) return
+  saveSetting('updates:installing', null)
+  if (version === app.getVersion()) return
+  publishDownloadProgress({
+    bytesPerSecond: 0,
+    percent: 0,
+    total: 0,
+    transferred: 0,
+    delta: 0,
+    status: 'failed',
+    version,
+    notInstalled: true,
+    error: `Version ${version} didn't install, so you're still on ${app.getVersion()}. Check for updates to try again.`
+  })
+}
+
 // Register the update IPC surface. Split OUT of startAutoUpdates so it can run in
 // EVERY build, including dev: the renderer queries update:staged-version on startup
 // regardless of environment, and gating registration behind !is.dev left it with no
@@ -97,6 +118,7 @@ function applyChannel(explicitChannelSwitch = false): void {
 // background cadence) stays in startAutoUpdates and remains production-only.
 export function registerUpdateIpc(): void {
   forgetInstallId(app.getPath('userData'))
+  reportUnfinishedInstall()
   // Apply a staged update on demand. autoInstallOnAppQuit only swaps the bundle
   // on a GRACEFUL quit — a force-kill (Activity Monitor, kill -9, killall) skips
   // it, so a fully-downloaded update can sit unapplied forever. quitAndInstall
@@ -106,6 +128,7 @@ export function registerUpdateIpc(): void {
   // otherwise show its full wizard on every update; this installs quietly and
   // reopens the app. macOS and Linux ignore both flags.
   ipcMain.handle('update:install', () => {
+    saveSetting('updates:installing', stagedVersion)
     // The app the installer starts waits for this one to exit before it opens the profile.
     handOverToUpdatedApp()
     autoUpdater.quitAndInstall(true, true)

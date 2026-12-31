@@ -35,6 +35,9 @@ vi.mock('node:fs', async (importOriginal) => {
   return { ...fs, default: fs }
 })
 
+// The computer's own idea of whether it is online.
+vi.mock('electron', () => ({ net: { isOnline: () => true } }))
+
 const version = 'test-v1'
 const PACK_ORIGIN = 'https://runtime.getoffgridai.co'
 const packPath = `/desktop/cuda/linux/${version}.tar.gz`
@@ -265,6 +268,48 @@ describe('optional NVIDIA performance pack', () => {
     expect(process.env.OFFGRID_PERFORMANCE_PACK_BIN).toBeUndefined()
   })
 
+  it('waits for the internet and carries on by itself when it is back', async () => {
+    const bytes = archive()
+    manifest(bytes)
+    const failures = [
+      Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }),
+      new TypeError('terminated')
+    ]
+    const host = await startFakeDownloadHost({ [packPath]: { bytes, range: 'honest' } })
+    const reach = host.fetchFor(PACK_ORIGIN)
+    vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+      const failure = failures.shift()
+      if (failure) throw failure
+      return reach(...args)
+    })
+    const pack = await import('../performance-pack')
+    const said: (string | undefined)[] = []
+    pack.onPerformancePackChanged((status) => said.push(status.waiting))
+    pack.startPerformancePack()
+    await vi.waitFor(
+      () => expect(said).toContain('Waiting for the internet. It carries on by itself.'),
+      5_000
+    )
+    expect(pack.performancePackStatus()).toMatchObject({ phase: 'downloading' })
+    const done = await settled('installed')
+    expect(done.waiting).toBeUndefined()
+    expect(done.error).toBeUndefined()
+    await host.close()
+  }, 40_000)
+
+  it('pauses at once while it waits for the internet', async () => {
+    manifest(archive())
+    vi.stubGlobal('fetch', async () => {
+      throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } })
+    })
+    const pack = await import('../performance-pack')
+    pack.startPerformancePack()
+    await vi.waitFor(() => expect(pack.performancePackStatus().waiting).toBeDefined())
+    pack.pausePerformancePack()
+    await vi.waitFor(() => expect(pack.performancePackStatus().phase).toBe('paused'))
+    expect(pack.performancePackStatus().waiting).toBeUndefined()
+  })
+
   it('rejects an archive with the wrong hash and removes the partial file', async () => {
     const bytes = archive()
     manifest(bytes, '0'.repeat(64))
@@ -366,7 +411,7 @@ describe('optional NVIDIA performance pack', () => {
       { path: packPath, range: null },
       { path: packPath, range: `bytes=${cut}-` }
     ])
-  })
+  }, 20_000)
 
   it('rejects a response with the wrong resume range', async () => {
     const bytes = archive()

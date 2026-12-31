@@ -18,6 +18,7 @@ const dataDir = path.join(testRoot, 'data')
 process.env.OFFGRID_DATA_DIR = dataDir
 
 vi.mock('electron', () => ({
+  net: { isOnline: () => true },
   app: {
     getPath: () => dataDir,
     isPackaged: false,

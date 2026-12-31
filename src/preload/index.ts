@@ -652,6 +652,7 @@ const offGridApi = {
       status: 'downloading' | 'completed' | 'failed'
       version: string | null
       error?: string
+      notInstalled?: boolean
     }) => void
   ) => {
     const listener = (_event: unknown, data: Parameters<typeof callback>[0]): void => callback(data)

@@ -253,15 +253,15 @@ describe('<HealthPanel/> production status integration', () => {
       'process.stderr.write("unknown model architecture: \'gemma4\'\\n"); setTimeout(() => process.exit(23), 20)'
     )
     const { llm } = await import('../../../../../main/llm')
-    await expect(llm.restart()).rejects.toThrow(/engine.*too old/i)
+    await expect(llm.restart()).rejects.toThrow(/too new for this version/i)
     llm.pause()
     await user.click(screen.getByRole('button', { name: 'Refresh' }))
 
     await waitFor(() => expect(latestComponent('chat').status).toBe('down'))
     expectRenderedRecord('chat')
     const chat = screen.getByRole('status', { name: 'Chat model' })
-    expect(within(chat).getByText(/engine is too old/i)).not.toBeNull()
-    expect(within(chat).getByText(/gemma4/i)).not.toBeNull()
+    expect(within(chat).getByText(/too new for this version/i)).not.toBeNull()
+    expect(within(chat).getByText(/update off grid ai, or pick another model/i)).not.toBeNull()
   })
 
   it('frees the running engine on demand — stops llama-server and releases the port (#7)', async () => {

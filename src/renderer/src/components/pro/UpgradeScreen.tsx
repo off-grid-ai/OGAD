@@ -13,7 +13,13 @@ import {
 import { PageShell } from '../PageShell'
 import { AnimatedGroup } from '@offgrid/operator-ui/operator/motion/animated-group'
 import { Button } from '../ui/button'
-import { PRO_PAY_URL, PRO_FEATURES, featureSupportsPlatform, type ProFeature } from './proCatalog'
+import {
+  PRO_PAY_URL,
+  PRO_TERMS,
+  PRO_FEATURES,
+  featureSupportsPlatform,
+  type ProFeature
+} from './proCatalog'
 import { OFF_GRID_MOBILE_URL, OFF_GRID_WEBSITE_URL, openExternal } from '../../constants/links'
 import { withUtm } from '@offgrid/core/shared/utm'
 import { deviceNoun, currentPlatform } from '@renderer/lib/device'
@@ -223,9 +229,7 @@ export function ProPlanUnlock(): React.ReactElement {
       >
         Get Pro <ArrowSquareOut weight="bold" className="h-4 w-4" />
       </Button>
-      <p className="text-xs text-neutral-500">
-        One-time purchase. Runs on your device, with no subscription, no cloud and no account.
-      </p>
+      <p className="text-xs text-neutral-500">{PRO_TERMS}</p>
       {__OFFGRID_PRO__ ? (
         <>
           <div className="border-t border-neutral-800" />
@@ -404,10 +408,7 @@ export function UpgradeScreen({
                   >
                     Get Pro <ArrowSquareOut weight="bold" className="h-4 w-4" />
                   </Button>
-                  <p className="text-xs leading-relaxed text-neutral-600">
-                    One-time purchase. Runs on your device, with no subscription, no cloud and no
-                    account.
-                  </p>
+                  <p className="text-xs leading-relaxed text-neutral-600">{PRO_TERMS}</p>
                 </>
               )}
 

@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Onboarding } from '../Onboarding'
 import { ONBOARDING_OPEN_KEY, PICKS_KEY } from '../onboarding/picks'
+import { PRO_TERMS } from '../pro/proCatalog'
 
 class TestStorage implements Storage {
   private readonly values = new Map<string, string>()
@@ -184,7 +185,9 @@ describe('desktop onboarding: what you want → which ones → how it works', ()
     // Every pick is a tile; a click opens its page.
     await user.click(await screen.findByTestId('onboarding-topic-meetings'))
     const offer = await screen.findByTestId('onboarding-pro-offer')
-    expect(offer.textContent).toMatch(/\$119 once or \$7\.99 a month/)
+    expect(offer.textContent).toContain(PRO_TERMS)
+    // The checkout knows today's price; a number here goes out of date.
+    expect(offer.textContent).not.toMatch(/\$\d/)
     await user.click(button('Enter license key'))
     expect(screen.getByPlaceholderText('key/...')).toBeTruthy()
   })

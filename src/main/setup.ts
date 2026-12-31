@@ -46,7 +46,12 @@ export type ComponentStatus = SystemHealthComponentStatusContract
 export type HealthComponent = SystemHealthComponentContract
 export type SystemHealth = SystemHealthContract
 
-import type { SetupItem, SetupPlan, SetupProgress } from '../shared/setup-contract'
+import {
+  STARTER_CHAT_MODEL_ID,
+  type SetupItem,
+  type SetupPlan,
+  type SetupProgress
+} from '../shared/setup-contract'
 export type { SetupItem, SetupPlan, SetupProgress } from '../shared/setup-contract'
 export type SetupProgressCb = (p: SetupProgress) => void
 
@@ -426,7 +431,7 @@ async function downloadItem(
     emit({
       ...p,
       phase: 'download',
-      message: `Downloading ${item.name}...`,
+      message: p.waiting ?? `Downloading ${item.name}...`,
       modelId: item.id,
       modelName: item.name
     })
@@ -438,7 +443,8 @@ async function downloadItem(
       totalMB: p.totalMB,
       downloadedBytes: p.downloadedBytes,
       totalBytes: p.totalBytes,
-      bytesPerSecond: p.bytesPerSecond
+      bytesPerSecond: p.bytesPerSecond,
+      waiting: p.waiting
     })
   )
   return result.success ? null : (result.error ?? 'Download failed.')
@@ -456,20 +462,15 @@ async function activateChat(
   await import('./best-settings')
     .then((m) => m.ensureBestSettings())
     .catch((error: unknown) => console.warn('[best-settings] setup check failed', error))
-  emit({ phase: 'start', message: 'Starting the local model server...', modelId: item.id })
+  emit({ phase: 'start', message: `Starting ${item.name}...`, modelId: item.id })
   await llm.restart()
   emit({ phase: 'verify', message: 'Verifying...', modelId: item.id })
   // Another engine's model is up once restart() returns; llama-server has nothing to answer for it.
   if (!llm.engineModel() && !(await llm.healthCheck())) {
-    return `${item.name} is installed, but the local server is not ready.`
+    return `${item.name} is downloaded but didn't start. Restart it in Settings, or pick a smaller model.`
   }
   return null
 }
-
-/** The first chat model a new person gets on "Start chatting": LFM3 VL 2B. A 1.5 GB download, so
- *  chat works in minutes, and it can see photos. The model sized to this computer
- *  stays one click away in Set up your local AI. Mobile starts on the same model. */
-export const STARTER_CHAT_MODEL_ID = 'LiquidAI/LFM3-VL-2B-GGUF'
 
 /** Quick start: download the starter chat model and make it active. Does nothing when a chat model is
  *  already active (local or remote), so it never replaces a choice someone made. */

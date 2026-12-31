@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 
 export interface ModelDownloadProgressEvent {
   modelId: string
@@ -13,6 +13,7 @@ export interface ModelDownloadProgressEvent {
   downloadedBytes?: number
   totalBytes?: number
   bytesPerSecond?: number
+  waiting?: string
   fileIndex?: number
   fileCount?: number
   /** On completion: the exact installed package (an alternate size is its own package). */
@@ -33,7 +34,9 @@ export function useModelDownloadProgress(
   enabled = true
 ): void {
   const handler = useRef(onProgress)
-  useEffect(() => {
+  // Before the screen paints: an event that lands as soon as something is shown must reach the handler
+  // that knows about it. A finished download is announced once, so a missed one never comes again.
+  useLayoutEffect(() => {
     handler.current = onProgress
   }, [onProgress])
 

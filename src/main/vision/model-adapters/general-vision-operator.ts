@@ -1,7 +1,11 @@
-import { GENERAL_STEP_SYSTEM_PROMPT } from './canonical-vision-contract'
+import {
+  ACTION_VERIFICATION_SYSTEM_PROMPT,
+  GENERAL_STEP_SYSTEM_PROMPT
+} from './canonical-vision-contract'
 import { WEB_USE_CONTROL_INSTRUCTIONS } from '../../../shared/web-use-control'
 import {
   BONSAI_VISION_TOOLS,
+  GENERAL_VERIFICATION_TOOLS,
   GENERAL_VISION_TOOLS,
   generalVisionPolicyFailure,
   parseGeneralVisionToolResponse
@@ -35,7 +39,11 @@ function previousActionContext(input: VisionPolicyInput): string {
 }
 
 function verificationContext(input: VisionPolicyInput): string {
-  if (!input.previousExpectedEffect) return ''
+  if (!input.previousExpectedEffect) {
+    return input.pendingActionVerification
+      ? `Expected effect: the visible result of the last action (${input.verifiedActions?.at(-1) ?? 'see the trajectory'}).`
+      : ''
+  }
   return [
     `Previous expected state: ${input.previousExpectedEffect}`,
     `Mechanical observation: ${input.previousActionEffect ?? 'unverifiable'}.`,
@@ -104,7 +112,9 @@ function taskContext(input: VisionPolicyInput): string {
     encoded
       ? `Screenshot: ${encoded.width} pixels wide and ${encoded.height} pixels high. Points use a 0-1000 coordinate frame.`
       : '',
-    'Inspect the screenshot and call exactly one transition tool.'
+    input.pendingActionVerification
+      ? 'Judge the last action from this screenshot and call exactly one tool. If the current milestone result is already visible, call complete_milestone.'
+      : 'Inspect the screenshot and call exactly one transition tool.'
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -115,9 +125,14 @@ function buildVisionOperatorRequest(
   profile: 'general' | 'bonsai'
 ): ReturnType<VisionModelAdapter['buildRequest']> {
   const encoded = input.coordinateFrame?.encoded
+  const checking = input.pendingActionVerification === true
+  const actionTools = profile === 'bonsai' ? BONSAI_VISION_TOOLS : GENERAL_VISION_TOOLS
   return {
     messages: [
-      { role: 'system', content: GENERAL_STEP_SYSTEM_PROMPT },
+      {
+        role: 'system',
+        content: checking ? ACTION_VERIFICATION_SYSTEM_PROMPT : GENERAL_STEP_SYSTEM_PROMPT
+      },
       ...trajectoryMessages(input.history),
       {
         role: 'user',
@@ -128,7 +143,7 @@ function buildVisionOperatorRequest(
       }
     ],
     maxAttempts: 2,
-    tools: [...(profile === 'bonsai' ? BONSAI_VISION_TOOLS : GENERAL_VISION_TOOLS)],
+    tools: [...(checking ? GENERAL_VERIFICATION_TOOLS : actionTools)],
     toolChoice: 'required',
     temperature: profile === 'bonsai' ? 1 : 0.1,
     topP: profile === 'bonsai' ? 0.95 : 0.9,

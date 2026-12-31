@@ -7,6 +7,11 @@ export const STORAGE_FULL_MESSAGE =
 export const NETWORK_UNAVAILABLE_MESSAGE =
   'Unable to download model: network unavailable. Check your connection and retry.'
 
+export const CONNECTION_LOST_MESSAGE = 'The connection dropped. Try again to carry on from here.'
+
+export const SERVER_BUSY_MESSAGE =
+  "The download server isn't answering. Try again in a few minutes."
+
 interface ErrorWithCause {
   message?: unknown
   code?: unknown
@@ -28,6 +33,12 @@ export function isStorageCapacityError(error: unknown): boolean {
   return typeof code === 'string' && STORAGE_CAPACITY_CODES.has(code)
 }
 
+/** Whether a download failed because this computer could not reach the network at all. */
+export function isNetworkUnavailable(error: unknown): boolean {
+  const code = errorCode(error)
+  return typeof code === 'string' && NETWORK_UNAVAILABLE_CODES.has(code)
+}
+
 function thrownValueMessage(error: unknown): string {
   if (error === null) return 'null'
   if (typeof error === 'string') return error
@@ -45,11 +56,13 @@ const HTTP_FILE_FAILURE = /^HTTP (\d{3}) for (.+)$/
  * specific failures (disk full, HTTP status, integrity errors) verbatim. */
 export function downloadFailureMessage(error: unknown): string {
   const outer = typeof error === 'object' && error !== null ? (error as ErrorWithCause) : undefined
-  const code = errorCode(error)
-  if (typeof code === 'string' && NETWORK_UNAVAILABLE_CODES.has(code)) {
-    return NETWORK_UNAVAILABLE_MESSAGE
-  }
+  if (isNetworkUnavailable(error)) return NETWORK_UNAVAILABLE_MESSAGE
   if (isStorageCapacityError(error)) return STORAGE_FULL_MESSAGE
+  if (isTransientDownloadError(error)) {
+    return error instanceof Error && TRANSIENT_HTTP.test(error.message)
+      ? SERVER_BUSY_MESSAGE
+      : CONNECTION_LOST_MESSAGE
+  }
   const missing = error instanceof Error ? HTTP_FILE_FAILURE.exec(error.message) : null
   if (missing?.[1] === '404' || missing?.[1] === '410') {
     return `${missing[2]} is no longer on Hugging Face. Pick another size or model.`
@@ -76,13 +89,19 @@ const TRANSIENT_CODES = new Set([
   'UND_ERR_BODY_TIMEOUT'
 ])
 const TRANSIENT_MESSAGES = new Set(['fetch failed', 'terminated', 'socket hang up'])
+/** What this file says for them. A failed download keeps only its message, and resumes by it. */
+const SAVED_TRANSIENT_MESSAGES = new Set([
+  NETWORK_UNAVAILABLE_MESSAGE,
+  CONNECTION_LOST_MESSAGE,
+  SERVER_BUSY_MESSAGE
+])
 const TRANSIENT_HTTP = /^HTTP (408|425|429|5\d\d) /
 
 /** Whether a saved failure message names the network or a busy server, so the download can resume. */
 export function isTransientDownloadFailure(message: string | undefined): boolean {
   return (
     message !== undefined &&
-    (message === NETWORK_UNAVAILABLE_MESSAGE ||
+    (SAVED_TRANSIENT_MESSAGES.has(message) ||
       TRANSIENT_MESSAGES.has(message) ||
       TRANSIENT_HTTP.test(message))
   )
@@ -93,6 +112,13 @@ export function isTransientDownloadError(error: unknown): boolean {
   const code = errorCode(error)
   if (typeof code === 'string' && TRANSIENT_CODES.has(code)) return true
   return isTransientDownloadFailure(error instanceof Error ? error.message : undefined)
+}
+
+/** What a download says while it waits to try again, on every screen that shows it. */
+export function downloadWaitMessage(online: boolean): string {
+  return online
+    ? "The download server isn't answering. It keeps trying by itself."
+    : 'Waiting for the internet. It carries on by itself.'
 }
 
 const RETRY_DELAYS_MS = [5_000, 15_000, 30_000]
@@ -107,6 +133,32 @@ export const DOWNLOAD_STALL_MS = 30_000
 /** The wait before retry number `attempt` (0-based): 5 s, 15 s, 30 s, then every minute. */
 export function downloadRetryDelayMs(attempt: number): number {
   return RETRY_DELAYS_MS[attempt] ?? RETRY_MAX_DELAY_MS
+}
+
+/** When one download waits and tries again, and when it gives up: the rule every download follows. */
+export function createDownloadRetry(isOnline: () => boolean): {
+  /** Bytes arrived: the budget and the delays start again. */
+  progressed: () => void
+  /** How long to wait after `error` and what to say meanwhile, or null to give up. */
+  next: (error: unknown) => { delayMs: number; attempt: number; waiting: string } | null
+} {
+  let lastProgressAt = Date.now()
+  let attempts = 0
+  return {
+    progressed: () => {
+      lastProgressAt = Date.now()
+      attempts = 0
+    },
+    next: (error) => {
+      // The computer can say it is online on Wi-Fi with no internet behind it.
+      const online = isOnline() && !isNetworkUnavailable(error)
+      // Time with no internet is not the download failing: only trying while online counts.
+      if (!online) lastProgressAt = Date.now()
+      const delayMs = downloadRetryDelayMs(attempts++)
+      if (Date.now() + delayMs - lastProgressAt > DOWNLOAD_RETRY_BUDGET_MS) return null
+      return { delayMs, attempt: attempts, waiting: downloadWaitMessage(online) }
+    }
+  }
 }
 
 /** Waits `ms`, or rejects with an AbortError as soon as `signal` aborts. */

@@ -19,6 +19,7 @@ process.env.OFFGRID_DATA_DIR = dataDir
 process.env.OFFGRID_BIN_DIR = binDir
 
 vi.mock('electron', () => ({
+  net: { isOnline: () => true },
   // Activating a Computer Use model tells open windows its role changed: there are none here.
   BrowserWindow: { getAllWindows: () => [] },
   app: {

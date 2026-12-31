@@ -4,6 +4,11 @@
 /** Resource-usage mode "Configure for me" picks for: light, default, or maximal. */
 export type RecMode = 'conservative' | 'balanced' | 'extreme'
 
+/** The first chat model a new person gets on "Start chatting": LFM3 VL 2B. A 1.5 GB download, so
+ *  chat works in minutes, and it can see photos. The model sized to this computer
+ *  stays one click away in Set up your local AI. Mobile starts on the same model. */
+export const STARTER_CHAT_MODEL_ID = 'LiquidAI/LFM3-VL-2B-GGUF'
+
 export type SetupItemKind = 'chat' | 'transcription' | 'voice' | 'image' | 'video' | 'embedding'
 
 export interface SetupItem {
@@ -39,6 +44,8 @@ export interface SetupProgress {
   downloadedBytes?: number
   totalBytes?: number
   bytesPerSecond?: number
+  /** Why nothing is arriving right now, in words. */
+  waiting?: string
 }
 
 /** Sum the download size (GB) of a plan's not-yet-installed items. */

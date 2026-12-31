@@ -11,6 +11,12 @@ import {
   type PerformancePackManifest,
   type PerformancePackStatus
 } from '../shared/performance-pack'
+import {
+  createDownloadRetry,
+  downloadFailureMessage,
+  isTransientDownloadError,
+  waitUnlessAborted
+} from './models/download-error'
 import { dataDir, resourceFile } from './runtime-env'
 import {
   cachedNvidiaDriverVersion,
@@ -28,6 +34,7 @@ let task: Promise<void> | null = null
 let phase: PerformancePackStatus['phase'] | null = null
 let downloadedBytes = 0
 let errorMessage: string | undefined
+let waitingMessage: string | undefined
 let installedDevice: string | undefined
 let notify: ((status: PerformancePackStatus) => void) | undefined
 
@@ -339,7 +346,8 @@ export function performancePackStatus(): PerformancePackStatus {
     needBytes: neededBytes(asset, target.archive),
     ...(free === null ? {} : { freeBytes: free }),
     ...(driver ? { driver } : {}),
-    ...(errorMessage ? { error: errorMessage } : {})
+    ...(errorMessage ? { error: errorMessage } : {}),
+    ...(waitingMessage ? { waiting: waitingMessage } : {})
   }
 }
 
@@ -388,8 +396,6 @@ async function readWithStall<T>(read: Promise<T>): Promise<T> {
 
 /** Times a resume is asked again when the server sends the whole file instead of the rest. */
 const RANGE_RETRIES = 3
-/** Dropped or stalled connections resumed in a row before the user is asked to resume. */
-const RESUME_RETRIES = 5
 
 /** Write one response body to the archive, dropping the first `skip` bytes (already on disk). */
 async function receive(
@@ -463,7 +469,8 @@ function resumeAnswer(
  * Bytes already on disk are never thrown away by a resume. A CDN cache miss can answer a Range
  * request with the whole file (200): that request is asked again, and if the server keeps doing it,
  * the part already on disk is read past instead of overwritten. A connection that drops or stalls
- * resumes on its own, so a 7 GB download does not wait for a click at 92%.
+ * waits and resumes on its own, by the rule every model download follows, so a 7 GB download does
+ * not wait for a click at 92%.
  */
 async function download(
   asset: PerformancePackAsset,
@@ -472,7 +479,8 @@ async function download(
 ): Promise<void> {
   let refused416 = false
   let wholeFileAnswers = 0
-  let resumes = 0
+  const { net } = await import('electron')
+  const retry = createDownloadRetry(() => net.isOnline())
   for (;;) {
     let existing = fs.existsSync(archive) ? fs.statSync(archive).size : 0
     if (existing > asset.bytes) {
@@ -481,42 +489,51 @@ async function download(
     }
     downloadedBytes = existing
     if (existing === asset.bytes) return
-    const response = await fetch(asset.url, {
-      signal,
-      headers: existing > 0 ? { Range: `bytes=${existing}-` } : undefined
-    })
-    // 416: the server has nothing past what is on disk. Start over once.
-    if (response.status === 416) {
-      await response.body?.cancel()
-      if (refused416) throw new Error('The download could not be resumed. Try again.')
-      refused416 = true
-      fs.rmSync(archive, { force: true })
-      continue
-    }
-    if (!response.ok || !response.body)
-      throw new Error(`The download failed (HTTP ${response.status}). Try again.`)
-    const answer = resumeAnswer(response, existing, asset)
-    if (answer === 'invalid') {
-      await response.body.cancel()
-      throw new Error('The server returned an invalid resume range.')
-    }
-    // The whole file instead of the rest: ask again, then read past the part on disk.
-    if (answer === 'whole' && ++wholeFileAnswers <= RANGE_RETRIES) {
-      await response.body.cancel()
-      continue
-    }
-    publish()
     const before = existing
     try {
+      const response = await fetch(asset.url, {
+        signal,
+        headers: existing > 0 ? { Range: `bytes=${existing}-` } : undefined
+      })
+      // 416: the server has nothing past what is on disk. Start over once.
+      if (response.status === 416) {
+        await response.body?.cancel()
+        if (refused416) throw new Error('The download could not be resumed. Try again.')
+        refused416 = true
+        fs.rmSync(archive, { force: true })
+        continue
+      }
+      if (!response.ok || !response.body) {
+        // A busy server is worth waiting out; any other answer is final.
+        const busy = new Error(`HTTP ${response.status} for the NVIDIA download`)
+        throw isTransientDownloadError(busy)
+          ? busy
+          : new Error(`The download failed (HTTP ${response.status}). Try again.`)
+      }
+      const answer = resumeAnswer(response, existing, asset)
+      if (answer === 'invalid') {
+        await response.body.cancel()
+        throw new Error('The server returned an invalid resume range.')
+      }
+      // The whole file instead of the rest: ask again, then read past the part on disk.
+      if (answer === 'whole' && ++wholeFileAnswers <= RANGE_RETRIES) {
+        await response.body.cancel()
+        continue
+      }
+      waitingMessage = undefined
+      publish()
       const skip = answer === 'whole' ? existing : 0
       await receive(asset, archive, response, { append: existing > 0, skip }, signal)
       return
     } catch (error) {
-      if (signal.aborted || !(error instanceof StalledDownload || error instanceof TypeError))
+      if (signal.aborted || !(error instanceof StalledDownload || isTransientDownloadError(error)))
         throw error
-      // A connection that delivered something earns a fresh set of resumes.
-      if (downloadedBytes > before) resumes = 0
-      if (++resumes > RESUME_RETRIES) throw error
+      if (downloadedBytes > before) retry.progressed()
+      const wait = retry.next(error)
+      if (!wait) throw error
+      waitingMessage = wait.waiting
+      publish()
+      await waitUnlessAborted(wait.delayMs, signal)
     }
   }
 }
@@ -646,12 +663,13 @@ export function startPerformancePack(): PerformancePackStatus {
         errorMessage = error.message
       } else {
         phase = 'failed'
-        errorMessage = error instanceof Error ? error.message : String(error)
+        errorMessage = downloadFailureMessage(error)
       }
     })
     .finally(() => {
       controller = null
       task = null
+      waitingMessage = undefined
       publish()
     })
   return performancePackStatus()

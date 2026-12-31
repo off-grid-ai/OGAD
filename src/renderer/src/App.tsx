@@ -59,6 +59,7 @@ import { NotificationProvider } from './hooks/NotificationProvider'
 import { useNotifications } from './hooks/useNotifications'
 import { ToastProvider } from './hooks/ToastProvider'
 import { TranscriptionFallbackNotice } from './components/TranscriptionFallbackNotice'
+import { UnfinishedUpdateNotice } from './components/UnfinishedUpdateNotice'
 import { VoiceOfferNotice } from './components/VoiceOfferNotice'
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import { Sidebar, SidebarBody } from './components/ui/sidebar'
@@ -891,7 +892,6 @@ function AppContent(): React.JSX.Element {
   // Subscribe to informational notification events from the main process. Action
   // approvals live only in Actions and never create a notification copy.
   useEffect(() => {
-    if (!proReady || !isPro) return
     const unsubscribers: (() => void)[] = []
 
     // A new version finished downloading and is staged — show the restart banner.
@@ -913,7 +913,7 @@ function AppContent(): React.JSX.Element {
     return () => {
       unsubscribers.forEach((unsub) => unsub())
     }
-  }, [isPro, proReady])
+  }, [])
 
   // Back and Forward walk the browser history; popstate restores the screen.
   const navigateBack = useCallback(() => {
@@ -1909,6 +1909,7 @@ function App(): React.JSX.Element | null {
           <NotificationProvider>
             <ToastProvider>
               <TranscriptionFallbackNotice />
+              <UnfinishedUpdateNotice />
               <VoiceOfferNotice />
               <AppContent />
             </ToastProvider>

@@ -16,10 +16,9 @@ import { MODEL_UNSUPPORTED_REASON } from '../shared/model-support'
 import { pumpToFile } from './models/download-pump'
 import { downloadIntegrityError, sha256IntegrityError } from './models/download-verify'
 import {
-  DOWNLOAD_RETRY_BUDGET_MS,
+  createDownloadRetry,
   DOWNLOAD_STALL_MS,
   downloadFailureMessage,
-  downloadRetryDelayMs,
   isStorageCapacityError,
   isTransientDownloadError,
   isTransientDownloadFailure,
@@ -633,6 +632,8 @@ export interface DownloadProgress {
   downloadedBytes?: number
   totalBytes?: number
   bytesPerSecond?: number
+  /** Why nothing is arriving right now, in words. Gone as soon as anything else is reported. */
+  waiting?: string
   error?: string
   /** On completion: the exact installed package to activate (an alternate size of a catalog model
    *  is its own package), so a switch loads the size that was downloaded. */
@@ -1289,6 +1290,7 @@ async function downloadModelInner(
       modelId,
       modelName,
       selectedFile: fileName,
+      waiting: undefined,
       ...data
     }
     lastProgress.set(modelId, p)
@@ -1401,9 +1403,8 @@ async function downloadModelInner(
           let resumeFrom = 0
           let total = 0
           let written = 0
-          let retries = 0
-          let gotBytes = false
-          let lastProgressAt = Date.now()
+          const { net } = await import('electron')
+          const retry = createDownloadRetry(() => net.isOnline())
           for (;;) {
             // One connection: dropped when no byte arrives for DOWNLOAD_STALL_MS, then resumed.
             const connection = new AbortController()
@@ -1470,10 +1471,8 @@ async function downloadModelInner(
               // process, and never hangs on a 'finish' that won't come.
               await pumpToFile(reader, out, (n) => {
                 written += n
-                gotBytes = true
                 stillAlive()
-                // The retry budget runs from the last byte that arrived, not from the failure.
-                lastProgressAt = Date.now()
+                retry.progressed()
                 reportTransfer(file.name, fileIndex, written, total)
               })
               break
@@ -1481,26 +1480,22 @@ async function downloadModelInner(
               // The idle timer sets stalled; TypeScript cannot see that mutation.
               // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
               if (signal.aborted || !(stalled || isTransientDownloadError(err))) throw err
-              // pumpToFile's byte callback sets gotBytes; TypeScript cannot see that mutation.
-              // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-              if (gotBytes) {
-                gotBytes = false
-                retries = 0
-              }
-              const delay = downloadRetryDelayMs(retries++)
-              if (Date.now() + delay - lastProgressAt > DOWNLOAD_RETRY_BUDGET_MS) throw err
+              const wait = retry.next(err)
+              if (!wait) throw err
               writeDiagnosticLog('models.download', 'file.retrying', {
                 modelId,
                 file: file.name,
                 // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-                error: stalled
-                  ? `no bytes for ${DOWNLOAD_STALL_MS / 1000} s`
-                  : downloadFailureMessage(err),
-                attempt: retries,
-                delayMs: delay
+                error: stalled ? `no bytes for ${DOWNLOAD_STALL_MS / 1000} s` : String(err),
+                attempt: wait.attempt,
+                delayMs: wait.delayMs
               })
-              send({ status: 'downloading', bytesPerSecond: 0 })
-              await waitUnlessAborted(delay, signal)
+              send({
+                status: 'downloading',
+                bytesPerSecond: 0,
+                waiting: wait.waiting
+              })
+              await waitUnlessAborted(wait.delayMs, signal)
             } finally {
               clearTimeout(idle)
               signal.removeEventListener('abort', quit)

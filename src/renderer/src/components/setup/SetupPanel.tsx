@@ -282,9 +282,7 @@ export function SetupPanel({ onConfigured, hideHealth }: SetupPanelProps): React
               'bg-green-600 text-white hover:bg-green-500 disabled:cursor-not-allowed disabled:opacity-60'
             )}
           >
-            <TextMorph as="span">
-              {running ? 'Setting up...' : 'Set up selected'}
-            </TextMorph>
+            <TextMorph as="span">{running ? 'Setting up...' : 'Set up selected'}</TextMorph>
           </button>
         </div>
 
@@ -364,67 +362,69 @@ export function SetupPanel({ onConfigured, hideHealth }: SetupPanelProps): React
           >
             <ul className="divide-y divide-neutral-900">
               <AnimatePresence initial={false}>
-              {plan.items.map((it) => {
-                const Icon = KIND_ICON[it.kind]
-                const selectable = canSetUpItem(it)
-                const Row = selectable ? 'label' : 'div'
-                const shownGb = it.installed ? it.sizeGb : (it.downloadSizeGb ?? it.sizeGb)
-                return (
-                  <motion.li
-                    key={it.id}
-                    layout
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-                  >
-                    <Row
-                      htmlFor={selectable ? `${selectionId}-${it.kind}` : undefined}
-                      className={cn(
-                        'flex items-center gap-3 py-3',
-                        !selectable || running || loadingPlan ? 'cursor-default' : 'cursor-pointer'
-                      )}
+                {plan.items.map((it) => {
+                  const Icon = KIND_ICON[it.kind]
+                  const selectable = canSetUpItem(it)
+                  const Row = selectable ? 'label' : 'div'
+                  const shownGb = it.installed ? it.sizeGb : (it.downloadSizeGb ?? it.sizeGb)
+                  return (
+                    <motion.li
+                      key={it.id}
+                      layout
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
                     >
-                      {selectable ? (
-                        <input
-                          type="checkbox"
-                          id={`${selectionId}-${it.kind}`}
-                          aria-label={`Set up ${it.name} for ${it.capability}`}
-                          checked={!!selectedKinds[it.kind]}
-                          disabled={running || loadingPlan}
-                          onChange={(event) =>
-                            setSelectedKinds((current) => ({
-                              ...current,
-                              [it.kind]: event.target.checked
-                            }))
-                          }
-                          className="h-4 w-4 shrink-0 accent-primary"
-                        />
-                      ) : (
-                        <span className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      )}
-                      <Icon className="h-4 w-4 shrink-0 text-green-500" weight="regular" />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-xs text-white" title={it.name}>
-                          {it.name}
+                      <Row
+                        htmlFor={selectable ? `${selectionId}-${it.kind}` : undefined}
+                        className={cn(
+                          'flex items-center gap-3 py-3',
+                          !selectable || running || loadingPlan
+                            ? 'cursor-default'
+                            : 'cursor-pointer'
+                        )}
+                      >
+                        {selectable ? (
+                          <input
+                            type="checkbox"
+                            id={`${selectionId}-${it.kind}`}
+                            aria-label={`Set up ${it.name} for ${it.capability}`}
+                            checked={!!selectedKinds[it.kind]}
+                            disabled={running || loadingPlan}
+                            onChange={(event) =>
+                              setSelectedKinds((current) => ({
+                                ...current,
+                                [it.kind]: event.target.checked
+                              }))
+                            }
+                            className="h-4 w-4 shrink-0 accent-primary"
+                          />
+                        ) : (
+                          <span className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        )}
+                        <Icon className="h-4 w-4 shrink-0 text-green-500" weight="regular" />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-xs text-white" title={it.name}>
+                            {it.name}
+                          </div>
+                          <div className="text-[11px] uppercase tracking-wider text-neutral-600">
+                            {it.capability}
+                          </div>
                         </div>
-                        <div className="text-[11px] uppercase tracking-wider text-neutral-600">
-                          {it.capability}
-                        </div>
-                      </div>
-                      <span className="shrink-0 text-xs tabular-nums text-neutral-400">
-                        {shownGb ? formatStorageBytes(shownGb * 1e9) : 'size unknown'}
-                      </span>
-                      {it.installed && (
-                        <span className="flex shrink-0 items-center gap-1 text-xs text-green-500">
-                          <CheckCircle weight="fill" className="h-3.5 w-3.5" />
-                          {selectable ? 'installed' : 'included'}
+                        <span className="shrink-0 text-xs tabular-nums text-neutral-400">
+                          {shownGb ? formatStorageBytes(shownGb * 1e9) : 'size unknown'}
                         </span>
-                      )}
-                    </Row>
-                  </motion.li>
-                )
-              })}
+                        {it.installed && (
+                          <span className="flex shrink-0 items-center gap-1 text-xs text-green-500">
+                            <CheckCircle weight="fill" className="h-3.5 w-3.5" />
+                            {selectable ? 'installed' : 'included'}
+                          </span>
+                        )}
+                      </Row>
+                    </motion.li>
+                  )
+                })}
               </AnimatePresence>
             </ul>
             {plan.items.some((item) => item.files?.length) && (
@@ -449,14 +449,10 @@ export function SetupPanel({ onConfigured, hideHealth }: SetupPanelProps): React
               </details>
             )}
             {plan.embeddingNote && (
-              <div className="mt-1 text-xs leading-snug text-neutral-500">
-                {plan.embeddingNote}
-              </div>
+              <div className="mt-1 text-xs leading-snug text-neutral-500">{plan.embeddingNote}</div>
             )}
             {plan.videoNote && (
-              <div className="mt-1 text-xs leading-snug text-neutral-500">
-                {plan.videoNote}
-              </div>
+              <div className="mt-1 text-xs leading-snug text-neutral-500">{plan.videoNote}</div>
             )}
             <VideoRuntimeRecovery
               issue={plan.videoRuntimeIssue}
@@ -533,7 +529,7 @@ export function SetupPanel({ onConfigured, hideHealth }: SetupPanelProps): React
                   {downloadProgress?.totalBytes !== undefined
                     ? ` · ${formatStorageBytes(downloadProgress.currentBytes)} / ${formatStorageBytes(downloadProgress.totalBytes)}`
                     : ''}
-                  {downloadProgress?.bytesPerSecond !== undefined
+                  {downloadProgress?.bytesPerSecond !== undefined && !progress.waiting
                     ? ` · ${formatTransferSpeed(downloadProgress.bytesPerSecond)}`
                     : ''}
                 </div>

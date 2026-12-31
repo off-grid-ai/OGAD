@@ -23,6 +23,7 @@ const SHORTCUTS: Shortcut[] = [
     action: 'New chat',
     note: `From any page. ${PRIMARY_MODIFIER_KEY} T works too.`
   }, // lib/useNewChatShortcut.ts
+  { keys: [PRIMARY_MODIFIER_KEY, 'F'], action: 'Find in this chat' }, // MemoryChat/components/ChatFind.tsx
   { keys: [PRIMARY_MODIFIER_KEY, 'K'], action: 'Open command palette' }, // CommandPalette.tsx
   { keys: [PRIMARY_MODIFIER_KEY, '['], action: 'Back' }, // App.tsx
   { keys: [PRIMARY_MODIFIER_KEY, ']'], action: 'Forward' }, // App.tsx

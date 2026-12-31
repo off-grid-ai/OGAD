@@ -132,6 +132,11 @@ interface TaskRunRow {
   step_details_json?: string | null
 }
 
+/** The title a task shows once `title` is written: writers pass the whole goal, a person reads its plain name. */
+export function shownTaskTitle(title: string | undefined, before?: string): string | undefined {
+  return taskDisplayTitle(title) || before
+}
+
 /** The first goal a task was recorded with stays its goal; later writes only refresh the title. */
 function goalOf(update: TaskRunUpdate, previous: TaskRunSnapshot | undefined): string | undefined {
   return update.goal?.trim() || previous?.goal || update.title?.trim() || undefined
@@ -369,7 +374,7 @@ export class TaskHistoryStore {
       ...persistedModelIdentity(previous, update),
       ...persistedReasoning(previous, update, kind, status),
       kind,
-      title: taskDisplayTitle(update.title) || previous?.title || automationTaskKindLabel(kind),
+      title: shownTaskTitle(update.title, previous?.title) || automationTaskKindLabel(kind),
       ...(goalOf(update, previous) ? { goal: goalOf(update, previous) } : {}),
       status,
       ...(update.summary !== undefined
@@ -523,8 +528,7 @@ export class TaskHistoryStore {
 
   get(taskId: string): TaskRunSnapshot | undefined {
     const row = this.db.prepare('SELECT * FROM task_run_history WHERE task_id = ?').get(taskId) as
-      | TaskRunRow
-      | undefined
+      TaskRunRow | undefined
     return row ? rowToSnapshot(row) : undefined
   }
 

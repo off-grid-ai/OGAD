@@ -34,13 +34,29 @@ export function windowsDllMissingExit(code: number | null): boolean {
   return code === 0xc0000135 || code === 0xc0000135 - 0x1_0000_0000
 }
 
+/** The model needs a newer engine than this app has. `architecture` is the kind the engine did not know. */
+export function modelTooNewReason(architecture?: string): string {
+  return `This model${architecture ? ` (${architecture})` : ''} is too new for this version of Off Grid AI. Update Off Grid AI, or pick another model.`
+}
+
+export const FILE_MISSING_REASON =
+  'A file the model needs to run is missing. Install Off Grid AI again.'
+
+/** Nothing said why. */
+export const DID_NOT_START_REASON =
+  "The chat model didn't start. Restart it in Settings, or pick a smaller one."
+
+/** It was started again as often as we try. */
+export const KEEPS_STOPPING_REASON =
+  'The chat model keeps stopping. Pick a smaller one, or restart Off Grid AI.'
+
 export const GPU_FAULT_PATTERN =
   /compute error|cuda error|ggml_cuda|device lost|ErrorDeviceLost|vk::DeviceLostError|failed to allocate|out of memory|cudaMalloc/i
 
 /** One source of truth for a live second-instance conflict, whether it is detected before spawn
  * from process ownership or reported by the native engine as EADDRINUSE. */
-export function modelPortConflictReason(port: number): string {
-  return `Model engine port ${port} is already owned by another Off Grid AI Desktop instance. Close the other app, development server, or capture run, then restart Chat model in Settings.`
+export function modelPortConflictReason(port?: number): string {
+  return `Another program, often a second copy of Off Grid AI, is using what the chat model needs${port ? ` (port ${port})` : ''}. Close it, then restart the chat model in Settings.`
 }
 
 /**
@@ -56,10 +72,14 @@ export function classifyLlamaError(
   if (!s.trim()) return null
 
   if (/eaddrinuse|address already in use|failed to (bind|listen).*port/.test(s)) {
-    const port = Number(stderr.match(/(?:port\s+|:)(\d{2,5})/i)?.[1] ?? 8439)
+    // Only a number the message calls a port, or one after the address in use. A line of code
+    // (`index.js:8812`) or a time (`12:34`) is neither.
+    const port = stderr.match(
+      /\b(?:port[\s:=]+|(?:address already in use|bind|listen)\b[^\n]*?(?:\d+\.\d+\.\d+\.\d+|localhost|::1?\]?):)(\d{2,5})\b/i
+    )?.[1]
     return {
       code: 'port_in_use',
-      reason: modelPortConflictReason(port)
+      reason: modelPortConflictReason(port ? Number(port) : undefined)
     }
   }
 
@@ -69,9 +89,7 @@ export function classifyLlamaError(
     const arch = stderr.match(/architecture:?\s*'([^']+)'/i)?.[1]
     return {
       code: 'engine_outdated',
-      reason: arch
-        ? `The model engine is too old for this model (${arch}). Update Off Grid AI, or switch to a supported model in Models.`
-        : `The model engine is too old for this model. Update Off Grid AI, or switch to a supported model in Models.`
+      reason: modelTooNewReason(arch)
     }
   }
 
@@ -154,7 +172,7 @@ export function classifyLlamaError(
   ) {
     return {
       code: 'missing_library',
-      reason: 'A required engine library is missing or could not be loaded.'
+      reason: FILE_MISSING_REASON
     }
   }
 

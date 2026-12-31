@@ -330,6 +330,7 @@ describe('model-manager GGUF integrity', () => {
       code: 'ENOTFOUND'
     })
     const offlineError = Object.assign(new TypeError('fetch failed'), { cause: offlineCause })
+    vi.doMock('electron', () => ({ net: { isOnline: () => false } }))
     let attempts = 0
     vi.stubGlobal(
       'fetch',
@@ -342,12 +343,21 @@ describe('model-manager GGUF integrity', () => {
       })
     )
 
-    const download = manager.downloadModel(offline.entry.id)
-    await vi.waitFor(() => expect(attempts).toBe(1))
-    // While the network is down the download holds its place instead of failing.
-    expect(manager.downloadStatus(offline.entry.id)).toMatchObject({ status: 'downloading' })
+    const reports: { status?: string; waiting?: string }[] = []
+    const download = manager.downloadModel(offline.entry.id, (p) => reports.push(p))
+    // While the network is down the download holds its place instead of failing, and says why.
+    await vi.waitFor(() =>
+      expect(manager.downloadStatus(offline.entry.id)).toMatchObject({
+        status: 'downloading',
+        waiting: 'Waiting for the internet. It carries on by itself.'
+      })
+    )
 
     expect(await download).toEqual({ success: true })
+    vi.doUnmock('electron')
+    // The words go as soon as the download moves again.
+    expect(reports.at(-1)).toMatchObject({ status: 'completed' })
+    expect(reports.at(-1)?.waiting).toBeUndefined()
     expect(attempts).toBe(2)
     expect(fs.readFileSync(offline.filePath)).toEqual(validGguf)
     expect(fs.existsSync(`${offline.filePath}.part`)).toBe(false)

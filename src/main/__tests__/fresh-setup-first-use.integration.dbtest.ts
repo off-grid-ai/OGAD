@@ -30,6 +30,7 @@ process.env.OFFGRID_BIN_DIR = binDir
 process.env.OFFGRID_RESOURCE_DIR = resourceDir
 
 vi.mock('electron', () => ({
+  net: { isOnline: () => true },
   app: {
     getPath: () => dataDir,
     isPackaged: false,
