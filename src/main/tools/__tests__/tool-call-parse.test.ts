@@ -5,7 +5,7 @@
  * call. Each case is a real shape a local model emits. Plain prose must yield [].
  */
 import { describe, it, expect } from 'vitest'
-import { parseToolCallsFromText, stripQwenToolCallMarkup } from '../tool-call-parse'
+import { parseToolCallsFromText, stripToolCallMarkup } from '../tool-call-parse'
 
 describe('parseToolCallsFromText', () => {
   it('recovers Qwen tool-call wrappers with JSON and named bodies', () => {
@@ -21,11 +21,23 @@ describe('parseToolCallsFromText', () => {
 
   it('removes Qwen tool-call wrappers from user-facing answer text', () => {
     expect(
-      stripQwenToolCallMarkup(
+      stripToolCallMarkup(
         'Checking. <|tool_call_start|>web_search({"query":"x"})<|tool_call_end|> Done.'
       )
     ).toBe('Checking.  Done.')
   })
+  it('reads a bracket tag as a call when the reply is nothing else, and never shows it', () => {
+    expect(parseToolCallsFromText('[use tool: search_documents]')).toEqual([
+      { name: 'search_documents', args: {} }
+    ])
+    expect(parseToolCallsFromText('[use tool: search_documents] {"query":"codeword"}')).toEqual([
+      { name: 'search_documents', args: { query: 'codeword' } }
+    ])
+    const answered = "[use tool: read_pages] '|end tool_call|'\n\nThe codeword is heron."
+    expect(parseToolCallsFromText(answered)).toEqual([])
+    expect(stripToolCallMarkup(answered).trim()).toBe('The codeword is heron.')
+  })
+
   it('parses a <tool_call> block (qwen/hermes style)', () => {
     const out = parseToolCallsFromText(
       'Let me look that up.\n<tool_call>\n{"name": "web_search", "arguments": {"query": "tok/s gemma"}}\n</tool_call>'
