@@ -11,6 +11,7 @@ import {
   type PerformancePackManifest,
   type PerformancePackStatus
 } from '../shared/performance-pack'
+import { downloadFailureMessage, isNetworkUnavailable } from './models/download-error'
 import { dataDir, resourceFile } from './runtime-env'
 import {
   cachedNvidiaDriverVersion,
@@ -646,7 +647,9 @@ export function startPerformancePack(): PerformancePackStatus {
         errorMessage = error.message
       } else {
         phase = 'failed'
-        errorMessage = error instanceof Error ? error.message : String(error)
+        errorMessage = isNetworkUnavailable(error)
+          ? "No internet. Try again when you're back online."
+          : downloadFailureMessage(error)
       }
     })
     .finally(() => {

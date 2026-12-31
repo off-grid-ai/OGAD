@@ -28,6 +28,12 @@ export function isStorageCapacityError(error: unknown): boolean {
   return typeof code === 'string' && STORAGE_CAPACITY_CODES.has(code)
 }
 
+/** Whether a download failed because this computer could not reach the network at all. */
+export function isNetworkUnavailable(error: unknown): boolean {
+  const code = errorCode(error)
+  return typeof code === 'string' && NETWORK_UNAVAILABLE_CODES.has(code)
+}
+
 function thrownValueMessage(error: unknown): string {
   if (error === null) return 'null'
   if (typeof error === 'string') return error
@@ -45,10 +51,7 @@ const HTTP_FILE_FAILURE = /^HTTP (\d{3}) for (.+)$/
  * specific failures (disk full, HTTP status, integrity errors) verbatim. */
 export function downloadFailureMessage(error: unknown): string {
   const outer = typeof error === 'object' && error !== null ? (error as ErrorWithCause) : undefined
-  const code = errorCode(error)
-  if (typeof code === 'string' && NETWORK_UNAVAILABLE_CODES.has(code)) {
-    return NETWORK_UNAVAILABLE_MESSAGE
-  }
+  if (isNetworkUnavailable(error)) return NETWORK_UNAVAILABLE_MESSAGE
   if (isStorageCapacityError(error)) return STORAGE_FULL_MESSAGE
   const missing = error instanceof Error ? HTTP_FILE_FAILURE.exec(error.message) : null
   if (missing?.[1] === '404' || missing?.[1] === '410') {

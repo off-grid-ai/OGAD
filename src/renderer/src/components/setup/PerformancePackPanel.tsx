@@ -206,26 +206,24 @@ export function PerformancePackPanel({
       ) : null}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {!installed && !working ? (
-          <IconTip label={packActionLabel}>
-            <Button
-              size="icon-sm"
-              aria-label={packActionLabel}
-              disabled={shortOfSpace && !downloading}
-              onClick={() => void action().then(setStatus)}
-            >
-              <GlyphSwap glyphKey={packActionLabel}>
-                {downloading ? (
-                  <Pause className="h-4 w-4" weight="fill" />
-                ) : status.phase === 'paused' ? (
-                  <Play className="h-4 w-4" weight="fill" />
-                ) : status.phase === 'failed' ? (
-                  <ArrowClockwise className="h-4 w-4" />
-                ) : (
-                  <DownloadSimple className="h-4 w-4" />
-                )}
-              </GlyphSwap>
-            </Button>
-          </IconTip>
+          <Button
+            size="sm"
+            disabled={shortOfSpace && !downloading}
+            onClick={() => void action().then(setStatus)}
+          >
+            <GlyphSwap glyphKey={packActionLabel}>
+              {downloading ? (
+                <Pause className="h-4 w-4" weight="fill" />
+              ) : status.phase === 'paused' ? (
+                <Play className="h-4 w-4" weight="fill" />
+              ) : status.phase === 'failed' ? (
+                <ArrowClockwise className="h-4 w-4" />
+              ) : (
+                <DownloadSimple className="h-4 w-4" />
+              )}
+            </GlyphSwap>
+            {packActionLabel}
+          </Button>
         ) : null}
         {onSkip ? (
           <Button size="sm" variant="outline" onClick={onSkip}>

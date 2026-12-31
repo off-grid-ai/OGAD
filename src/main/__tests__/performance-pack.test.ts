@@ -265,6 +265,16 @@ describe('optional NVIDIA performance pack', () => {
     expect(process.env.OFFGRID_PERFORMANCE_PACK_BIN).toBeUndefined()
   })
 
+  it('says there is no internet when it cannot reach the network', async () => {
+    manifest(archive())
+    vi.stubGlobal('fetch', async () => {
+      throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } })
+    })
+    const pack = await import('../performance-pack')
+    pack.startPerformancePack()
+    expect((await settled('failed')).error).toBe("No internet. Try again when you're back online.")
+  })
+
   it('rejects an archive with the wrong hash and removes the partial file', async () => {
     const bytes = archive()
     manifest(bytes, '0'.repeat(64))
