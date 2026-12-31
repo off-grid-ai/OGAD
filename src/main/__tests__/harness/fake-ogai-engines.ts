@@ -114,6 +114,9 @@ const extra = Object.fromEntries(Object.entries({ litert: ['gpu', 'cpu'], anemll
 const lookForMlx = () => { if (fs.existsSync(path.join(path.dirname(args.at(-1)), 'cache', 'bin', 'mlx', 'metal', 'active.json'))) extra.mlx = ['metal'] }
 lookForMlx()
 process.on('SIGHUP', lookForMlx)
+// How each chat model was last loaded, and those on their way back.
+const lastLoad = new Map()
+const returning = {}
 const routes = {
   'GET /internal/config': () => config,
   'POST /api/v1/embeddings': search('/embeddings'),
@@ -180,6 +183,7 @@ const routes = {
       await new Promise((resolve) => setTimeout(resolve, 20))
     }
     loaded.set(id, { model_name: id, recipe, backend_url: url + '/v1', recipe_options: { ...options, ctx_size, llamacpp_args, llamacpp_backend: chip, llamacpp_device: device }, child })
+    lastLoad.set(id, { ...options, model_name, ctx_size, llamacpp_backend: chip, llamacpp_args, llamacpp_device: device })
     child.once('exit', () => { if (loaded.get(id)?.child === child) loaded.delete(id) })
     return { status: 'success' }
   },
@@ -213,6 +217,9 @@ const server = http.createServer((req, res) => {
         res.writeHead(200, { 'content-type': 'text/event-stream' })
         return res.end('data: ' + JSON.stringify({ choices: [{ delta: said.choices[0].message }] }) + '\\n\\ndata: [DONE]\\n\\n')
       }
+      // As the real one: a chat model whose engine died is started again, as it was loaded, by the next question.
+      const last = lastLoad.get(bare(asked.model))
+      if (!loaded.has(bare(asked.model)) && last && models.has(bare(asked.model))) await (returning[last.model_name] ??= routes['POST /api/v1/load'](last).finally(() => delete returning[last.model_name]))
       const one = loaded.get(bare(asked.model))
       if (!one) return res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { message: 'model not loaded' } }))
       const pass = http.request(one.backend_url + words[1], { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': raw.length } }, (reply) => {
