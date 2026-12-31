@@ -1608,10 +1608,10 @@ export function setupIPC(): void {
     sender.once('did-navigate', dropAsks)
     sender.once('destroyed', dropAsks)
     sender.once('render-process-gone', dropAsks)
-    const askUser = makeAskUser(
-      sendWorkspace,
-      AbortSignal.any([controller.signal, askAbort.signal])
-    )
+    const ask = makeAskUser(sendWorkspace, AbortSignal.any([controller.signal, askAbort.signal]))
+    // Other chats answer while this one waits for the person's click.
+    const askUser: typeof ask = (question) =>
+      modalityQueue.whileWaiting(() => ask(question), controller.signal)
     try {
       const { result, modelName } = await modalityQueue.run(CHAT_JOB, () =>
         runChatWithFallback(
