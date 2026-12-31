@@ -246,19 +246,26 @@ describe('a store llama.cpp below the one the app ships', () => {
 
   it('is not downloaded again when it is the very build the app came with', () => {
     const pins = { llama: 'b13747-ogai1', whisper: 'v1.9.5' }
-    const wanted = (version: string, nvidia = false): string[] =>
+    const wanted = (
+      version: string,
+      nvidia = false,
+      installed: Record<string, string> = {}
+    ): string[] =>
       enginesToInstall(
         {
           ...index,
           engines: [release('whisper', version), release('whisper-cuda', version)]
         },
-        {},
+        installed,
         '0.0.66',
         { nvidia },
         pins
       ).map(({ id }) => id)
     expect(wanted('v1.9.5')).toEqual([])
     expect(wanted('v1.9.6')).toEqual(['whisper'])
+    // The store takes back a build that turned out bad: the app's own replaces it.
+    expect(wanted('v1.9.5', false, { whisper: 'v1.9.6' })).toEqual(['whisper'])
+    expect(wanted('v1.9.5', false, { whisper: 'v1.9.5' })).toEqual([])
     // The app comes without the NVIDIA build, so that one is still worth its download.
     expect(wanted('v1.9.5', true)).toEqual(['whisper-cuda'])
   })
