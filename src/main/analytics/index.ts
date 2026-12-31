@@ -285,6 +285,7 @@ function chatEngine(model: string | undefined, ranOn?: string): Engine {
   const format = engineModelSource(model ?? '')?.format
   if (format) return format
   if (/\.litertlm$/i.test(model ?? '')) return 'litert'
+  if (/\.gguf$/i.test(model ?? '')) return 'llama.cpp'
   if (/(^|[\\/])mlx([\\/]|$)|mlx-community/i.test(model ?? '')) return 'mlx'
   return 'llama.cpp'
 }

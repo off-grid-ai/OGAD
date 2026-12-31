@@ -83,6 +83,7 @@ describe('shared value rules', () => {
     expect(quantOf('Qwen3.5-2B-Q4_K_M.gguf')).toBe('Q4_K_M')
     expect(quantOf('model-iq3_xs.gguf')).toBe('IQ3_XS')
     expect(quantOf('model-f16.gguf')).toBe('F16')
+    expect(quantOf('Qwen3.5-0.8B_int8.litertlm')).toBe('INT8')
     expect(quantOf('weights.bin')).toBeNull()
     expect(quantOf(undefined)).toBeNull()
   })

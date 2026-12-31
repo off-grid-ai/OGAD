@@ -417,11 +417,13 @@ export class AIRequestHandle {
         (typeof metrics?.computeBackend === 'string' ? metrics.computeBackend : undefined) ??
         this.record.backend
       const model = typeof output.model === 'string' ? output.model : this.record.model
+      const asksForTool = Array.isArray(output.toolCalls) && output.toolCalls.length > 0
       observer?.finished({
         id: this.id,
         modality: this.record.modality,
         origin: this.origin,
-        purpose: this.purpose,
+        // A round that only asks for a tool is a step towards the reply, not the reply.
+        purpose: this.purpose === 'chat' && asksForTool ? 'background' : this.purpose,
         ...(model ? { model } : {}),
         ...(backend ? { backend } : {}),
         status: this.record.status,

@@ -74,10 +74,12 @@ export function gb(bytes: number): number {
   return Math.round(bytes / 1e9)
 }
 
-/** The quantization a GGUF file name carries, e.g. `Q4_K_M`. */
+/** The quantization a model's file name carries, e.g. `Q4_K_M`, or `INT8` for a LiteRT file. */
 export function quantOf(fileName: string | undefined): string | null {
   if (!fileName) return null
-  const match = /(?:^|[-_.])((?:I?Q\d+(?:_[A-Z0-9]+)*)|F16|BF16|F32)(?=[-_.]|$)/i.exec(fileName)
+  const match = /(?:^|[-_.])((?:I?Q\d+(?:_[A-Z0-9]+)*)|F16|BF16|F32|INT[48])(?=[-_.]|$)/i.exec(
+    fileName
+  )
   return match ? match[1]!.toUpperCase() : null
 }
 

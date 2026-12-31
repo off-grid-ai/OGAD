@@ -30,4 +30,15 @@ describe('what a text request was for', () => {
     expect(seen.map((outcome) => outcome.purpose)).toEqual(['background', 'chat', 'task'])
     expect(JSON.stringify(seen)).not.toContain('secret')
   })
+
+  it('counts the reply, not the round that asked for a tool on the way to it', async () => {
+    const round = (toolCalls: object[]): Promise<object> =>
+      recordAIRequest({ modality: 'text', source: 'Test', request: {} }, async () => ({
+        content: '',
+        toolCalls
+      }))
+    await withAIRequestPurpose('chat', () => round([{ name: 'web_search' }]))
+    await withAIRequestPurpose('chat', () => round([]))
+    expect(seen.map((outcome) => outcome.purpose)).toEqual(['background', 'chat'])
+  })
 })

@@ -58,7 +58,7 @@ import {
 } from '@offgrid/models'
 import { searchTheWeb } from './web-search-settings'
 import { toolPromptChars, toolPromptTokens } from './tools/prompt-budget'
-import { withAIRequestMetrics } from './ai-request-log'
+import { withAIRequestMetrics, withAIRequestPurpose } from './ai-request-log'
 import { checkCitations } from '@offgrid/rag/documents'
 import {
   describeRecordStatus,
@@ -1842,15 +1842,14 @@ async function summarizeConversation(
   // A budget too small for the request throws inside the try, so excerpts are used instead.
   const maxTokens = Math.max(0, ctx - CONVERSATION_SUMMARY_MAX_TOKENS - 256)
   try {
-    const reply = await llm.streamChat(
-      conversationSummaryRequest(history, { maxTokens }),
-      () => {},
-      {
+    // The app writes this for itself: it is not the reply someone waits on.
+    const reply = await withAIRequestPurpose('background', () =>
+      llm.streamChat(conversationSummaryRequest(history, { maxTokens }), () => {}, {
         temperature: 0.2,
         maxTokens: CONVERSATION_SUMMARY_MAX_TOKENS,
         thinking: false,
         signal
-      }
+      })
     )
     if (signal?.aborted) return null
     return normalizeConversationSummary(
