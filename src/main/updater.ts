@@ -35,6 +35,8 @@ type UpdateDownloadProgress = ProgressInfo & {
   status: 'downloading' | 'completed' | 'failed'
   version: string | null
   error?: string
+  /** The app closed to install this version and came back without it. */
+  notInstalled?: boolean
 }
 let updateDownloadProgress: UpdateDownloadProgress | null = null
 
@@ -102,6 +104,7 @@ function reportUnfinishedInstall(): void {
     delta: 0,
     status: 'failed',
     version,
+    notInstalled: true,
     error: `Version ${version} didn't install, so you're still on ${app.getVersion()}. Check for updates to try again.`
   })
 }
