@@ -46,7 +46,12 @@ export type ComponentStatus = SystemHealthComponentStatusContract
 export type HealthComponent = SystemHealthComponentContract
 export type SystemHealth = SystemHealthContract
 
-import type { SetupItem, SetupPlan, SetupProgress } from '../shared/setup-contract'
+import {
+  STARTER_CHAT_MODEL_ID,
+  type SetupItem,
+  type SetupPlan,
+  type SetupProgress
+} from '../shared/setup-contract'
 export type { SetupItem, SetupPlan, SetupProgress } from '../shared/setup-contract'
 export type SetupProgressCb = (p: SetupProgress) => void
 
@@ -466,11 +471,6 @@ async function activateChat(
   }
   return null
 }
-
-/** The first chat model a new person gets on "Start chatting": LFM3 VL 2B. A 1.5 GB download, so
- *  chat works in minutes, and it can see photos. The model sized to this computer
- *  stays one click away in Set up your local AI. Mobile starts on the same model. */
-export const STARTER_CHAT_MODEL_ID = 'LiquidAI/LFM3-VL-2B-GGUF'
 
 /** Quick start: download the starter chat model and make it active. Does nothing when a chat model is
  *  already active (local or remote), so it never replaces a choice someone made. */
