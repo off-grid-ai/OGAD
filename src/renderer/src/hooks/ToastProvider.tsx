@@ -75,7 +75,7 @@ export function ToastProvider({ children }: { children: ReactNode }): React.Reac
             ) : (
               <CheckIcon className="h-4 w-4 shrink-0 text-green-500" />
             )}
-            <span className="max-w-[22rem] truncate">{toast.message}</span>
+            <span className="max-w-[22rem] break-words">{toast.message}</span>
             {toast.actionLabel && toast.onAction && (
               <button
                 onClick={() => {

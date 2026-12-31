@@ -231,6 +231,33 @@ describe('manual update check', () => {
     expect(restored.textContent).not.toContain('NaN')
   })
 
+  it('says so when the app comes back on the old version after installing an update', async () => {
+    const updater = await import('../updater')
+    updater.registerUpdateIpc()
+    updater.startAutoUpdates()
+    updaterEvents.emit('update-downloaded', { version: '0.0.104' })
+    await handler('update:install')()
+
+    // The app opens again and is still the old version.
+    vi.resetModules()
+    state.handlers.clear()
+    const reopened = await import('../updater')
+    reopened.registerUpdateIpc()
+    installRendererTransport()
+    vi.useRealTimers()
+    const card = await renderUpdateCard()
+    expect((await within(card).findByRole('alert')).textContent).toBe(
+      "Version 0.0.104 didn't install, so you're still on 0.0.103. Check for updates to try again."
+    )
+
+    // Said once: the next start has nothing to report.
+    vi.resetModules()
+    state.handlers.clear()
+    const again = await import('../updater')
+    again.registerUpdateIpc()
+    expect(await handler('update:download-progress')()).toBeNull()
+  })
+
   it('lets a manual-update user choose when an available version starts downloading', async () => {
     const updater = await import('../updater')
     updater.registerUpdateIpc()
