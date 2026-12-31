@@ -78,6 +78,8 @@ const MAX_CONSECUTIVE_RETHINKS = 3
  * the task re-observed for forty minutes, holding every later web task in the queue.
  */
 const MAX_CONSECUTIVE_INVALID = 5
+/** Actions in a row that did not do what they were for, before the task stops instead of clicking on. */
+const MAX_CONSECUTIVE_REJECTED = 5
 const VISUAL_FINGERPRINT_SIZE = 128
 const VISUAL_NOOP_MEAN_DELTA = 0.002
 const VISUAL_CONFIRMED_MEAN_DELTA = 0.01
@@ -350,6 +352,7 @@ class VisionTaskGraphRuntime {
   private duplicateTypeRecoveries = 0
   private consecutiveRethinks = 0
   private consecutiveInvalid = 0
+  private consecutiveRejected = 0
   private consecutiveSuspectedNoops = 0
   private previousActionEffect?: VisionActionEffect
   private previousExpectedEffect?: string
@@ -585,10 +588,22 @@ class VisionTaskGraphRuntime {
     this.progress('thinking', 'Reviewing direction, milestone, and next action')
     if (this.mustRethink) {
       this.mustRethink = false
+      const summary =
+        'Two consecutive actions produced no observable screen or Accessibility change.'
+      // An open check is answered here: an action that changed nothing did not work.
+      if (this.pendingActionVerification) {
+        this.decision = {
+          kind: 'action_rejected',
+          actionText: 'Previous action not verified',
+          summary,
+          decisionRationale: 'The action-effect check requires a different strategy.'
+        }
+        return { route: 'handle_decision' }
+      }
       this.decision = {
         kind: 'rethink',
         actionText: 'Reassess the current screen',
-        summary: 'Two consecutive actions produced no observable screen or Accessibility change.',
+        summary,
         direction: 'off_course',
         decisionRationale: 'The action-effect check requires a different strategy.'
       }
@@ -752,6 +767,7 @@ class VisionTaskGraphRuntime {
         this.note(`action verified: ${decision.summary}`)
         this.pendingActionVerification = false
         this.previousActionEffect = 'confirmed'
+        this.consecutiveRejected = 0
       } else if (decision.kind === 'action_verified') {
         const trajectoryStep = this.policyHistory.at(-1)
         if (trajectoryStep) {
@@ -760,6 +776,7 @@ class VisionTaskGraphRuntime {
         this.note(`action verified: ${decision.summary}`)
         this.pendingActionVerification = false
         this.previousActionEffect = 'confirmed'
+        this.consecutiveRejected = 0
         this.discardPendingPolicyHistory()
         this.observeDecision('reviewed')
         this.progress('checking', 'Previous action verified; choosing the next task action')
@@ -775,6 +792,18 @@ class VisionTaskGraphRuntime {
         this.previousActionEffect = 'suspected_noop'
         this.discardPendingPolicyHistory()
         this.observeDecision('blocked', decision.summary)
+        this.consecutiveRejected += 1
+        if (this.consecutiveRejected >= MAX_CONSECUTIVE_REJECTED) {
+          if (!this.deps.repeatUntilSessionLimit) {
+            const failure = `Stopped: ${MAX_CONSECUTIVE_REJECTED} actions in a row did not do what they were for. ${decision.summary}`
+            this.progress('failed', 'The last actions did not work')
+            this.note(failure)
+            this.checkpoint()
+            this.finish(false, failure)
+            return { route: 'end' }
+          }
+          this.consecutiveRejected = 0
+        }
         this.progress('checking', 'Recovering from an unverified action')
         this.checkpoint()
         return { route: 'gate' }

@@ -1,3 +1,4 @@
+import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import {
   fallbackTaskExecutionPlan,
@@ -335,6 +336,64 @@ describe('runVisionTaskGraph', () => {
       'actuated',
       'terminal'
     ])
+  })
+
+  /** Two controls far apart, clicked in turn, so no repeated-click rule steps in. */
+  const alternate = (turn: number): VisionPolicyDecision =>
+    action(turn % 2 ? { x: 700, y: 700 } : { x: 100, y: 100 })
+
+  it('stops after five actions in a row that did not work, instead of clicking on forever', async () => {
+    const w = workflow(Array.from({ length: 40 }, (_, i) => (i % 2 ? rejected() : alternate(i / 2))))
+
+    const result = await runVisionTaskGraph('Open the result.', w.deps)
+
+    expect(result.ok).toBe(false)
+    expect(result.summary).toContain('5 actions in a row')
+    expect(w.actuated).toHaveLength(5)
+  })
+
+  it('starts the count again once an action works', async () => {
+    const verified: VisionPolicyDecision = {
+      kind: 'action_verified',
+      actionText: 'Previous action verified',
+      summary: 'The panel opened.'
+    }
+    const failing = (count: number): VisionPolicyDecision[] =>
+      Array.from({ length: count }, (_, i) => [alternate(i), rejected()]).flat()
+    const w = workflow([
+      ...failing(4),
+      action({ x: 400, y: 400 }),
+      verified,
+      ...failing(4),
+      complete()
+    ])
+    w.deps.plan = { version: 1, phases: [{ id: 'only', title: 'Open the result' }] }
+
+    const result = await runVisionTaskGraph('Open the result.', w.deps)
+
+    expect(result.ok).toBe(true)
+    expect(w.actuated).toHaveLength(9)
+  })
+
+  it('counts an action that changed nothing as not working, and goes on with the task', async () => {
+    const frame = await sharp({
+      create: { width: 32, height: 32, channels: 3, background: '#808080' }
+    })
+      .png()
+      .toBuffer()
+    // The third action comes after the app itself saw two in a row change nothing.
+    const w = workflow([alternate(0), rejected(), alternate(1), alternate(2), complete()])
+    w.deps.plan = { version: 1, phases: [{ id: 'only', title: 'Open the result' }] }
+    w.deps.screen.capture = async () => ({
+      image: `data:image/png;base64,${frame.toString('base64')}`,
+      bounds,
+      metadata: { semanticElements: [] }
+    })
+
+    const result = await runVisionTaskGraph('Open the result.', w.deps)
+
+    expect(result.ok).toBe(true)
+    expect(w.actuated).toHaveLength(3)
   })
 
   it('stops after one fresh observation when nearby clicks keep failing to focus', async () => {
