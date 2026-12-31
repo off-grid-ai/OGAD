@@ -39,8 +39,8 @@ export const GPU_FAULT_PATTERN =
 
 /** One source of truth for a live second-instance conflict, whether it is detected before spawn
  * from process ownership or reported by the native engine as EADDRINUSE. */
-export function modelPortConflictReason(port: number): string {
-  return `Model engine port ${port} is already owned by another Off Grid AI Desktop instance. Close the other app, development server, or capture run, then restart Chat model in Settings.`
+export function modelPortConflictReason(port?: number): string {
+  return `Model engine port ${port ? `${port} ` : ''}is already owned by another Off Grid AI Desktop instance. Close the other app, development server, or capture run, then restart Chat model in Settings.`
 }
 
 /**
@@ -56,10 +56,11 @@ export function classifyLlamaError(
   if (!s.trim()) return null
 
   if (/eaddrinuse|address already in use|failed to (bind|listen).*port/.test(s)) {
-    const port = Number(stderr.match(/(?:port\s+|:)(\d{2,5})/i)?.[1] ?? 8439)
+    // `node:net:1997` in a stack trace is a line of code, not a port.
+    const port = stderr.match(/(?:port\s+|(?<!node:[\w:/]+):)(\d{2,5})/i)?.[1]
     return {
       code: 'port_in_use',
-      reason: modelPortConflictReason(port)
+      reason: modelPortConflictReason(port ? Number(port) : undefined)
     }
   }
 

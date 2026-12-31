@@ -74,7 +74,8 @@ main: exiting due to model loading error`
     ].join('\n')
     expect(classifyLlamaError(nvq2)).toEqual({
       code: 'model_unsupported',
-      reason: "This model was made for a different engine and can't run on this computer. Delete it, or choose another model."
+      reason:
+        "This model was made for a different engine and can't run on this computer. Delete it, or choose another model."
     })
     expect(
       classifyLlamaError(
@@ -96,6 +97,17 @@ main: exiting due to model loading error`
       reason:
         'Model engine port 8439 is already owned by another Off Grid AI Desktop instance. Close the other app, development server, or capture run, then restart Chat model in Settings.'
     })
+  })
+
+  it('names the port that is taken, never a line number from the stack trace', () => {
+    const stack = '\n    at Server.setupListenHandle [as _listen2] (node:net:1997:21)'
+    expect(
+      classifyLlamaError(`Error: listen EADDRINUSE: address already in use 127.0.0.1:41234${stack}`)
+        ?.reason
+    ).toContain('Model engine port 41234 is')
+    expect(
+      classifyLlamaError(`${stack}\nError: listen EADDRINUSE: address already in use`)?.reason
+    ).toContain('Model engine port is')
   })
 
   describe('GPU driver missing a required extension', () => {
