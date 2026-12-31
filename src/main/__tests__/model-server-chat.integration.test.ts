@@ -19,6 +19,7 @@ const MODEL_FILE = path.join(TMP_DIR, 'models', 'chat.gguf')
 const hostFetch = globalThis.fetch.bind(globalThis)
 
 vi.mock('electron', () => ({
+  net: { isOnline: () => true },
   app: {
     getPath: () => TMP_DIR,
     isPackaged: false,
@@ -741,7 +742,7 @@ describe('model gateway chat streaming', () => {
 
     const [{ llm }, setup] = await Promise.all([import('../llm'), import('../setup')])
     try {
-      await expect(llm.restart()).rejects.toThrow(/engine.*too old/i)
+      await expect(llm.restart()).rejects.toThrow(/too new for this version/i)
       // The crash handler has a delayed retry. Pausing is the real lifecycle intent
       // that prevents that recovery timer from leaking work beyond this journey.
       llm.pause()
@@ -749,8 +750,8 @@ describe('model gateway chat streaming', () => {
       const health = await setup.getSystemHealth()
       const chat = health.components.find((component) => component.id === 'chat')
       expect(chat).toMatchObject({ status: 'down' })
-      expect(chat?.detail).toMatch(/engine.*too old/i)
-      expect(chat?.detail).toContain('gemma4')
+      expect(chat?.detail).toMatch(/too new for this version/i)
+      expect(chat?.detail).toContain('Update Off Grid AI, or pick another model')
       expect(chat?.detail).not.toBe('Model installed but server is not running')
     } finally {
       llm.pause()
