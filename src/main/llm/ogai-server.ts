@@ -12,7 +12,7 @@ import {
   type StoppedModel
 } from '@ogai/sdk'
 import { currentAIRequest } from '../ai-request-log'
-import { classifyLlamaError } from '../llama-error'
+import { classifyLlamaError, FILE_MISSING_REASON, modelTooNewReason } from '../llama-error'
 import {
   chipName,
   enginesAnswered,
@@ -135,9 +135,8 @@ function chatError(error: unknown): unknown {
 
 /** What to do about these is done to this app, not to OGAI-E inside it, so they are said in the app's name. */
 const SAID_BY_THE_APP: Partial<Record<string, string>> = {
-  engine_outdated:
-    'This model is too new for this version of Off Grid AI. Update Off Grid AI, or pick another model.',
-  missing_library: 'A file the model needs to run is missing. Install Off Grid AI again.'
+  engine_outdated: modelTooNewReason(),
+  missing_library: FILE_MISSING_REASON
 }
 
 /** Why it is not there: OGAI-E's own cause, else what the app's classifier reads in the words. */

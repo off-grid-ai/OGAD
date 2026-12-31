@@ -15,7 +15,7 @@ common_init_from_params: failed to load model 'gemma-4-E4B-it-Q4_K_M.gguf'
 main: exiting due to model loading error`
     const f = classifyLlamaError(stderr)
     expect(f?.code).toBe('engine_outdated')
-    expect(f?.reason).toMatch(/too old/i)
+    expect(f?.reason).toMatch(/too new/i)
     expect(f?.reason).toMatch(/gemma4/) // names the offending arch
   })
 
@@ -90,12 +90,12 @@ main: exiting due to model loading error`
     ).toBe('model_corrupt')
   })
 
-  it('classifies native port contention as another live app, not model corruption (#146)', () => {
+  it('classifies native port contention as another program, not model corruption (#146)', () => {
     const failure = classifyLlamaError('error: listen tcp 127.0.0.1:8439: address already in use')
     expect(failure).toEqual({
       code: 'port_in_use',
       reason:
-        'Another copy of Off Grid AI is already running a chat model (port 8439). Close it, then restart the chat model in Settings.'
+        'Another program, often a second copy of Off Grid AI, is using what the chat model needs (port 8439). Close it, then restart the chat model in Settings.'
     })
   })
 
@@ -108,6 +108,10 @@ main: exiting due to model loading error`
     expect(
       classifyLlamaError(`${stack}\nError: listen EADDRINUSE: address already in use`)?.reason
     ).not.toMatch(/\d/)
+    for (const noise of ['at start (/app/out/main/index.js:8812:14)', '[12:34:56] starting'])
+      expect(
+        classifyLlamaError(`${noise}\nError: listen EADDRINUSE: address already in use`)?.reason
+      ).not.toMatch(/\d/)
   })
 
   describe('GPU driver missing a required extension', () => {

@@ -10,7 +10,7 @@ describe('classifyLlamaError - architecture without a quoted name', () => {
   it('reports engine_outdated with the generic reason when no arch is quoted', () => {
     const f = classifyLlamaError('error: unknown model architecture detected during load')
     expect(f?.code).toBe('engine_outdated')
-    expect(f?.reason).toContain('The model engine is too old for this model.')
+    expect(f?.reason).toContain('This model is too new for this version of Off Grid AI.')
     // The generic branch omits the parenthetical arch name.
     expect(f?.reason).not.toContain('(')
   })

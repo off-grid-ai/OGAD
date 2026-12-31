@@ -457,12 +457,12 @@ async function activateChat(
   await import('./best-settings')
     .then((m) => m.ensureBestSettings())
     .catch((error: unknown) => console.warn('[best-settings] setup check failed', error))
-  emit({ phase: 'start', message: 'Starting the local model server...', modelId: item.id })
+  emit({ phase: 'start', message: `Starting ${item.name}...`, modelId: item.id })
   await llm.restart()
   emit({ phase: 'verify', message: 'Verifying...', modelId: item.id })
   // Another engine's model is up once restart() returns; llama-server has nothing to answer for it.
   if (!llm.engineModel() && !(await llm.healthCheck())) {
-    return `${item.name} is downloaded but didn't start. Try again, or pick a smaller model.`
+    return `${item.name} is downloaded but didn't start. Restart it in Settings, or pick a smaller model.`
   }
   return null
 }
