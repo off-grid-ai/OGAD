@@ -426,7 +426,7 @@ async function downloadItem(
     emit({
       ...p,
       phase: 'download',
-      message: `Downloading ${item.name}...`,
+      message: p.waiting ?? `Downloading ${item.name}...`,
       modelId: item.id,
       modelName: item.name
     })
@@ -438,7 +438,8 @@ async function downloadItem(
       totalMB: p.totalMB,
       downloadedBytes: p.downloadedBytes,
       totalBytes: p.totalBytes,
-      bytesPerSecond: p.bytesPerSecond
+      bytesPerSecond: p.bytesPerSecond,
+      waiting: p.waiting
     })
   )
   return result.success ? null : (result.error ?? 'Download failed.')

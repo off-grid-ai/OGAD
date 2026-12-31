@@ -74,12 +74,23 @@ interface DownloadEntry {
   downloadedBytes?: number
   totalBytes?: number
   bytesPerSecond?: number
+  waiting?: string
   error?: string
 }
 
 // Group order for the by-type storage layout. Display labels come from the shared
 // model-kind-labels source (single source of truth with the Models screen).
-const KIND_ORDER = ['text', 'vision', 'computer_use', 'image', 'video', 'voice', 'transcription', 'embedding', 'other']
+const KIND_ORDER = [
+  'text',
+  'vision',
+  'computer_use',
+  'image',
+  'video',
+  'voice',
+  'transcription',
+  'embedding',
+  'other'
+]
 
 /** Disk usage for downloaded models, orphan cleanup, and a download manager
  *  (active / failed / interrupted downloads with retry + cancel). */
@@ -380,8 +391,8 @@ export function StoragePanel(): React.ReactElement {
                 Other model folders
               </div>
               <div className="mt-1 text-xs text-neutral-500">
-                Add a folder to reuse compatible chat, image, video, voice, and transcription models. Files
-                stay in their current folder.
+                Add a folder to reuse compatible chat, image, video, voice, and transcription
+                models. Files stay in their current folder.
               </div>
             </div>
             <IconTip label="Add folder">
@@ -401,10 +412,7 @@ export function StoragePanel(): React.ReactElement {
           {scanFolders.length > 0 && (
             <div className="mt-2 space-y-1">
               {scanFolders.map((directory) => (
-                <div
-                  key={directory}
-                  className="flex items-center gap-2 text-xs text-neutral-300"
-                >
+                <div key={directory} className="flex items-center gap-2 text-xs text-neutral-300">
                   <span className="min-w-0 flex-1 break-all">{directory}</span>
                   <Button
                     size="icon-xs"
@@ -500,10 +508,12 @@ export function StoragePanel(): React.ReactElement {
                           {progress.totalBytes !== undefined
                             ? `${formatStorageBytes(progress.currentBytes)} of ${formatStorageBytes(progress.totalBytes)}`
                             : 'Total size unavailable'}
-                          {progress.bytesPerSecond !== undefined
-                            ? ` · ${formatTransferSpeed(progress.bytesPerSecond)}`
-                            : ''}
-                          {timeRemaining ? ` · ${timeRemaining}` : ''}
+                          {d.waiting
+                            ? ` · ${d.waiting}`
+                            : progress.bytesPerSecond !== undefined
+                              ? ` · ${formatTransferSpeed(progress.bytesPerSecond)}`
+                              : ''}
+                          {timeRemaining && !d.waiting ? ` · ${timeRemaining}` : ''}
                         </div>
                       ) : null}
                     </div>

@@ -55,12 +55,14 @@ export function PermissionGate({ children }: PermissionGateProps): React.JSX.Ele
   const [showSetup, setShowSetup] = useState(false)
   const [setupDismissed, setSetupDismissed] = useState(false)
   const [visionIssue, setVisionIssue] = useState<VisionIssue | null>(null)
-  const [visionDownloadProgress, setVisionDownloadProgress] = useState<ProgressLike | null>(null)
+  const [visionDownloadProgress, setVisionDownloadProgress] = useState<DownloadProgressLike | null>(
+    null
+  )
   const [visionDownloadFailure, setVisionDownloadFailure] = useState<string | null>(null)
   // A chat model on its way (the starter from onboarding, or Configure): its progress shows in the nudge.
   const [chatSetup, setChatSetup] = useState<{
     modelName: string | null
-    progress: ProgressLike | null
+    progress: DownloadProgressLike | null
     failure: string | null
   } | null>(null)
   useEffect(
@@ -73,6 +75,7 @@ export function PermissionGate({ children }: PermissionGateProps): React.JSX.Ele
           downloadedBytes?: number
           totalBytes?: number
           bytesPerSecond?: number
+          waiting?: string
         }
         if (p.phase === 'download')
           setChatSetup({
@@ -80,7 +83,8 @@ export function PermissionGate({ children }: PermissionGateProps): React.JSX.Ele
             progress: {
               downloadedBytes: p.downloadedBytes,
               totalBytes: p.totalBytes,
-              bytesPerSecond: p.bytesPerSecond
+              bytesPerSecond: p.bytesPerSecond,
+              waiting: p.waiting
             },
             failure: null
           })
@@ -424,6 +428,9 @@ export function PermissionGate({ children }: PermissionGateProps): React.JSX.Ele
 
 // Slim, dismissible setup nudge shown over the shell when Pro setup is incomplete.
 // Non-blocking: people can explore the whole app and finish setup whenever.
+/** A download's numbers, and why nothing is arriving when it is waiting. */
+type DownloadProgressLike = ProgressLike & { waiting?: string }
+
 function SetupNudge({
   missingModel,
   missingLocalNetwork,
@@ -441,7 +448,7 @@ function SetupNudge({
   modelName?: string | null
   /** Moments that wait for a model that reads images. */
   waiting?: number
-  progress?: ProgressLike | null
+  progress?: DownloadProgressLike | null
   failure?: string | null
   onOpen: () => void
   onDismiss: () => void
@@ -587,9 +594,11 @@ function SetupNudge({
                 {presentedProgress.totalBytes !== undefined
                   ? `${formatStorageBytes(presentedProgress.currentBytes)} / ${formatStorageBytes(presentedProgress.totalBytes)}`
                   : 'Total size unavailable'}
-                {presentedProgress.bytesPerSecond !== undefined
-                  ? ` · ${formatTransferSpeed(presentedProgress.bytesPerSecond)}`
-                  : ''}
+                {progress?.waiting
+                  ? ` · ${progress.waiting}`
+                  : presentedProgress.bytesPerSecond !== undefined
+                    ? ` · ${formatTransferSpeed(presentedProgress.bytesPerSecond)}`
+                    : ''}
               </div>
             </motion.div>
           ) : null}

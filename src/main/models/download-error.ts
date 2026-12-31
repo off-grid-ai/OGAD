@@ -95,6 +95,13 @@ export function isTransientDownloadError(error: unknown): boolean {
   return isTransientDownloadFailure(error instanceof Error ? error.message : undefined)
 }
 
+/** What a download says while it waits to try again, on every screen that shows it. */
+export function downloadWaitMessage(online: boolean): string {
+  return online
+    ? "The download server isn't answering. It keeps trying by itself."
+    : 'Waiting for the internet. It carries on by itself.'
+}
+
 const RETRY_DELAYS_MS = [5_000, 15_000, 30_000]
 const RETRY_MAX_DELAY_MS = 60_000
 /** How long one file keeps retrying without a single new byte before the download fails. */

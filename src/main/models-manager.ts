@@ -19,6 +19,7 @@ import {
   DOWNLOAD_RETRY_BUDGET_MS,
   DOWNLOAD_STALL_MS,
   downloadFailureMessage,
+  downloadWaitMessage,
   downloadRetryDelayMs,
   isStorageCapacityError,
   isTransientDownloadError,
@@ -633,6 +634,8 @@ export interface DownloadProgress {
   downloadedBytes?: number
   totalBytes?: number
   bytesPerSecond?: number
+  /** Why nothing is arriving right now, in words. Gone as soon as anything else is reported. */
+  waiting?: string
   error?: string
   /** On completion: the exact installed package to activate (an alternate size of a catalog model
    *  is its own package), so a switch loads the size that was downloaded. */
@@ -1289,6 +1292,7 @@ async function downloadModelInner(
       modelId,
       modelName,
       selectedFile: fileName,
+      waiting: undefined,
       ...data
     }
     lastProgress.set(modelId, p)
@@ -1487,6 +1491,10 @@ async function downloadModelInner(
                 gotBytes = false
                 retries = 0
               }
+              const { net } = await import('electron')
+              const online = net.isOnline()
+              // Time with no internet is not the download failing: only trying while online counts.
+              if (!online) lastProgressAt = Date.now()
               const delay = downloadRetryDelayMs(retries++)
               if (Date.now() + delay - lastProgressAt > DOWNLOAD_RETRY_BUDGET_MS) throw err
               writeDiagnosticLog('models.download', 'file.retrying', {
@@ -1499,7 +1507,11 @@ async function downloadModelInner(
                 attempt: retries,
                 delayMs: delay
               })
-              send({ status: 'downloading', bytesPerSecond: 0 })
+              send({
+                status: 'downloading',
+                bytesPerSecond: 0,
+                waiting: downloadWaitMessage(online)
+              })
               await waitUnlessAborted(delay, signal)
             } finally {
               clearTimeout(idle)

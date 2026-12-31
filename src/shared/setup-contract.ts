@@ -39,6 +39,8 @@ export interface SetupProgress {
   downloadedBytes?: number
   totalBytes?: number
   bytesPerSecond?: number
+  /** Why nothing is arriving right now, in words. */
+  waiting?: string
 }
 
 /** Sum the download size (GB) of a plan's not-yet-installed items. */

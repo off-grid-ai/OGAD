@@ -13,6 +13,7 @@ export interface ModelDownloadProgressEvent {
   downloadedBytes?: number
   totalBytes?: number
   bytesPerSecond?: number
+  waiting?: string
   fileIndex?: number
   fileCount?: number
   /** On completion: the exact installed package (an alternate size is its own package). */

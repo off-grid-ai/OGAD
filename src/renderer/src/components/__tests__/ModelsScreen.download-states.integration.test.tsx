@@ -50,6 +50,7 @@ type ProgressEvent = {
   downloadedBytes?: number
   totalBytes?: number
   bytesPerSecond?: number
+  waiting?: string
   fileIndex?: number
   fileCount?: number
 }
@@ -222,6 +223,35 @@ describe('<ModelsScreen/> — what a download looks like', () => {
     expect(screen.getByText(/file 1 of 2/)).toBeTruthy()
     // The action row holds the action, on the same line as the status.
     expect(screen.getByRole('button', { name: /cancel/i })).toBeTruthy()
+  })
+
+  it('says a download is waiting for the internet, until bytes arrive again', async () => {
+    const waiting = /Waiting for the internet\. It carries on by itself\./
+    const moving = {
+      modelId: MODEL.id,
+      status: 'downloading',
+      percent: 40,
+      downloadedBytes: 400_000_000,
+      totalBytes: 1_000_000_000
+    }
+    onDownload = async () => {
+      emit({
+        ...moving,
+        bytesPerSecond: 0,
+        waiting: 'Waiting for the internet. It carries on by itself.'
+      })
+      return new Promise(() => {}) // stays in flight
+    }
+    const user = userEvent.setup()
+    render(<ModelsScreen />)
+    await user.click(await screen.findByRole('button', { name: /^download$/i }))
+    expect(await screen.findByText(waiting)).toBeTruthy()
+    // A speed of nothing and a guess at the time left say less than the reason.
+    expect(screen.queryByText(/B\/s/)).toBeNull()
+
+    act(() => emit({ ...moving, bytesPerSecond: 2 * 1024 * 1024, waiting: undefined }))
+    expect(await screen.findByText(/2\.0 MB\/s/, undefined, { timeout: 4_000 })).toBeTruthy()
+    expect(screen.queryByText(waiting)).toBeNull()
   })
 
   it('uses an indeterminate label when byte totals and percentage are invalid', async () => {

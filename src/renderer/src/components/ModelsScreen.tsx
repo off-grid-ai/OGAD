@@ -392,6 +392,7 @@ interface DownloadCardProgress {
   downloadedBytes?: number
   totalBytes?: number
   bytesPerSecond?: number
+  waiting?: string
   fileIndex?: number
   fileCount?: number
 }
@@ -1399,12 +1400,16 @@ export function ModelsScreen({
             {formatTransferred(prog.downloadedMB)} of {formatTransferred(prog.totalMB)}
           </span>
         ) : null}
-        {downloadProgress?.bytesPerSecond !== undefined ? (
+        {prog.waiting ? (
+          <span>· {prog.waiting}</span>
+        ) : downloadProgress?.bytesPerSecond !== undefined ? (
           <span className="whitespace-nowrap">
             · {formatTransferSpeed(downloadProgress.bytesPerSecond)}
           </span>
         ) : null}
-        {timeRemaining ? <span className="whitespace-nowrap">· {timeRemaining}</span> : null}
+        {timeRemaining && !prog.waiting ? (
+          <span className="whitespace-nowrap">· {timeRemaining}</span>
+        ) : null}
         <span className="min-w-0 truncate">{downloadPartLabel(prog)}</span>
       </div>
     ) : prog?.status === 'failed' ? (
