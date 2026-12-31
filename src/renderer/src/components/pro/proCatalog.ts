@@ -34,8 +34,7 @@ import { FEATURE_NAMES as NAME } from '@offgrid/features'
 export const PRO_PAY_URL = PRO_PURCHASE_URL
 
 /** What buying Pro means. No amount here: the checkout has today's price, in the buyer's currency. */
-export const PRO_TERMS =
-  'Pay once or monthly. Works on up to 5 devices. Everything runs on your device, with no account.'
+export const PRO_TERMS = 'Pay once or monthly. Works on up to 5 devices. No account needed.'
 
 /** The jobs the "What it does for you" page groups features by, in page order. */
 export const FEATURE_GROUPS = [
