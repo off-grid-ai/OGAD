@@ -741,7 +741,9 @@ class VisionTaskGraphRuntime {
     if (decision.kind === 'actions' || decision.kind === 'phase_complete') {
       this.updateContinuation(decision)
     }
-    if (this.pendingActionVerification) {
+    // A reply that can't be read settles nothing: it takes the invalid path below, a fresh screen and
+    // the same limit as anywhere else, and the check stays open.
+    if (this.pendingActionVerification && decision.kind !== 'invalid') {
       if (decision.kind === 'phase_complete') {
         const trajectoryStep = this.policyHistory.at(-1)
         if (trajectoryStep) {

@@ -469,6 +469,46 @@ describe('runVisionTaskGraph', () => {
     expect(w.decisionCalls).toBe(6)
   })
 
+  it('checks an action again on a fresh screen when the reply to the check cannot be read', async () => {
+    const w = workflow([
+      action(),
+      { kind: 'invalid', actionText: '', error: 'The model command did not parse.' },
+      complete(),
+      complete('The details are entered.')
+    ])
+    let captures = 0
+    const { capture } = w.deps.screen
+    w.deps.screen.capture = async () => {
+      captures += 1
+      return capture()
+    }
+
+    const result = await runVisionTaskGraph('Enter the details.', w.deps)
+
+    expect(result.ok).toBe(true)
+    expect(w.actuated).toEqual(['click:100,295'])
+    expect(captures).toBe(w.decisionCalls)
+  })
+
+  it('stops after five unreadable replies to a check, and never acts again unchecked', async () => {
+    const w = workflow([action()])
+
+    const result = await runVisionTaskGraph('Enter the details.', w.deps)
+
+    expect(result.ok).toBe(false)
+    expect(result.summary).toContain('5 replies in a row')
+    expect(w.actuated).toEqual(['click:100,295'])
+  })
+
+  it('still refuses a new action while the last one is unchecked', async () => {
+    const w = workflow([action(), action({ x: 700, y: 700 })])
+
+    const result = await runVisionTaskGraph('Enter the details.', w.deps)
+
+    expect(result.ok).toBe(false)
+    expect(w.actuated).toEqual(['click:100,295'])
+  })
+
   it('takes a fresh observation when a transition command is malformed', async () => {
     const w = workflow([
       { kind: 'invalid', actionText: '', error: 'The model command did not parse.' },
