@@ -1522,6 +1522,7 @@ export class LLMService {
   }
 
   async init(): Promise<void> {
+    if (this.closing) throw new ModelServerError('unavailable', 'The chat model is not loaded.')
     this.ensureLoaded()
     await prepareModelMemory('chat')
     if (this.paused) {
@@ -2518,6 +2519,15 @@ export class LLMService {
     if (!keepPaused) this.paused = false
     this.invalidateHealth()
     return { outcome, stopped: freed && outcome !== 'stuck' }
+  }
+
+  /** The app is quitting. A retry or a background job cut off by the unload must not load the model again. */
+  private closing = false
+
+  /** Frees the model for good, when the app quits. */
+  async close(): Promise<void> {
+    this.closing = true
+    await this.unload()
   }
 
   /** Set by the image runtime (imagegen.ts): how to evict a resident image server

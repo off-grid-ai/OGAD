@@ -1032,11 +1032,18 @@ app.on('window-all-closed', () => {
 // (which blocked launching LM Studio without a reboot). Defer the actual quit until the engine is
 // terminated (SIGTERM → SIGKILL if it hangs on a Metal/GGML shutdown abort), then quit for real.
 let engineUnloaded = false
+let quitting = false
+/** The engine gets 9 seconds to free the model. A quit never waits much longer than that. */
+const UNLOAD_WITHIN_MS = 12_000
+const SAVE_WITHIN_MS = 3_000
 app.on('before-quit', (event) => {
   if (engineUnloaded) {
     return
   }
   event.preventDefault()
+  // Asked again while the first request is still tidying up: that one quits.
+  if (quitting) return
+  quitting = true
   void (async () => {
     // Stop the agent browser first so a playing video's audio dies immediately,
     // not whenever the process finally exits.
@@ -1048,7 +1055,13 @@ app.on('before-quit', (event) => {
     }
     try {
       const { llm } = await import('./llm')
-      await llm.unload()
+      const { repliesSaved } = await import('./chat-stream-state')
+      // Freeing the model ends the replies being written. Each chat then saves what it has.
+      const saved = repliesSaved(UNLOAD_WITHIN_MS + SAVE_WITHIN_MS)
+      const waited = new Promise<void>((resolve) => setTimeout(resolve, UNLOAD_WITHIN_MS).unref())
+      await Promise.race([llm.close(), waited])
+      const late = new Promise<void>((resolve) => setTimeout(resolve, SAVE_WITHIN_MS).unref())
+      await Promise.race([saved, late])
     } catch {
       /* best-effort — quit regardless so the app never hangs on exit */
     }

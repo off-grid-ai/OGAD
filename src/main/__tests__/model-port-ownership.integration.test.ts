@@ -102,3 +102,18 @@ it("runs its own model beside another app's engine, and touches only its own (#1
   expect(processAlive(other.pid!)).toBe(true)
   expect(await modelsAt(otherPort)).toEqual(['other-app.gguf'])
 })
+
+it('stays unloaded once the app is quitting, whatever asks for the model', async () => {
+  const { llm } = await import('../llm')
+  await llm.init()
+  const engine = llm.isReady()
+  await llm.close()
+
+  await expect(llm.init()).rejects.toMatchObject({ kind: 'unavailable' })
+  await expect(llm.chat('A job cut off by the quit asks again')).rejects.toThrow()
+  expect({ engine, ready: llm.isReady(), starting: llm.isStarting() }).toEqual({
+    engine: true,
+    ready: false,
+    starting: false
+  })
+})
