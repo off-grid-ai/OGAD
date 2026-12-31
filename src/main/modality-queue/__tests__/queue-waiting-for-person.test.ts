@@ -58,22 +58,27 @@ describe('a chat that waits for the person', () => {
     expect(started).toBe(true)
   })
 
-  it('ends at once when it is stopped, without waiting for the other chat', async () => {
+  it('ends at once when it is stopped after the click, and does nothing with the answer', async () => {
     const queue = new ModalityQueue()
     const stop = new AbortController()
     const card = question()
-    const first = queue.run(CHAT_JOB, () => queue.whileWaiting(() => card.asked, stop.signal))
+    let acted = false
+    const first = queue.run(CHAT_JOB, async () => {
+      await queue.whileWaiting(() => card.asked, stop.signal)
+      acted = true
+    })
     let finishSecond!: () => void
     const second = queue.run(
       CHAT_JOB,
       () => new Promise<void>((resolve) => (finishSecond = resolve))
     )
     await settle()
-    card.answer('deny')
+    card.answer('run')
     await settle()
     // Answered, and now in line behind the second chat: Stop still ends it.
     stop.abort()
-    await expect(first).resolves.toBe('deny')
+    await expect(first).rejects.toThrow()
+    expect(acted).toBe(false)
     expect(queue.getState().running).toHaveLength(1)
     finishSecond()
     await second

@@ -352,7 +352,7 @@ export class ModalityQueue {
   /**
    * Wait for the person inside a running job without holding up everyone else: the job gives its
    * slot back, so other chats answer meanwhile, and lines up for it again once `wait` ends. When
-   * `signal` stops the job there is nothing left to run, so it does not line up again.
+   * `signal` stops the job, even after the answer, this throws: nothing may act on that answer.
    */
   async whileWaiting<T>(wait: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     const context = this.jobContext.getStore()
@@ -369,12 +369,9 @@ export class ModalityQueue {
     request: QueueRequest,
     signal?: AbortSignal
   ): Promise<void> {
-    if (signal?.aborted) return
-    try {
-      context.slot = await this.admit(request, signal)
-    } catch (error) {
-      if (!signal?.aborted) throw error
-    }
+    signal?.throwIfAborted()
+    context.slot = await this.admit(request, signal)
+    signal?.throwIfAborted()
   }
 
   /** One admission and run of `fn`. `done: false` when foreground work preempted it. */
