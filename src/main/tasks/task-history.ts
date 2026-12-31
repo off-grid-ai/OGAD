@@ -5,7 +5,12 @@ import path from 'path'
 import { app, BrowserWindow } from 'electron'
 import { getDB } from '../database'
 import { CORE_SYNC_ENTITIES, emitSyncMutation } from '../sync-mutation'
-import { TaskHistoryStore, type TaskRunSnapshot, type TaskRunUpdate } from './task-history-store'
+import {
+  shownTaskTitle,
+  TaskHistoryStore,
+  type TaskRunSnapshot,
+  type TaskRunUpdate
+} from './task-history-store'
 import { sanitizeComputerUseStepDetail, type ComputerUseStepDetail } from './task-step-details'
 import { persistTaskResultInChat } from './task-result-chat'
 import { notifyRagConversationChanged } from '../rag-conversation-events'
@@ -258,7 +263,8 @@ function changesDurableFact(update: TaskRunUpdate, current: TaskRunSnapshot): bo
     // Arrays/objects (steps, stepDetails) are always treated as a change — comparing them deeply
     // here would cost more than the write it saves, and they only arrive on real transitions.
     if (typeof value === 'object') return true
-    if ((current as unknown as Record<string, unknown>)[key] !== value) return true
+    const kept = key === 'title' ? shownTaskTitle(update.title, current.title) : value
+    if ((current as unknown as Record<string, unknown>)[key] !== kept) return true
   }
   return false
 }

@@ -108,7 +108,12 @@ vi.mock('node:child_process', async (importOriginal) => {
 })
 
 import { registerTaskHistoryIpc } from '../tasks/task-history-ipc'
-import { configureTaskExecutionDevice, getTaskRun, recordTaskRun } from '../tasks/task-history'
+import {
+  configureTaskExecutionDevice,
+  getTaskRun,
+  recordTaskRun,
+  reportTaskProgress
+} from '../tasks/task-history'
 import { getComputerUseSettings, setComputerUseSettings } from '../computer-use-settings'
 import { setWebUseSettings } from '../web-use-settings'
 import { DECIDER_2B, importLocalModel, setActiveModel } from '../models-manager'
@@ -248,6 +253,30 @@ describe('task history IPC composition', () => {
     expect(getTaskRun('listed-1')).toBeUndefined()
     for (const channel of ['tasks:retry', 'tasks:retry-availability', 'tasks:guide'])
       expect(ui.handlers.has(channel)).toBe(true)
+  })
+
+  it('streams what the model thinks to the screen without saving the task each time', async () => {
+    // A request longer than one sentence: people read a shorter title than the one it runs with.
+    const task = {
+      taskId: 'streamed',
+      kind: 'web_use' as const,
+      title: 'Open the shop page. Read the price of the blue lamp, then tell me what it costs.',
+      status: 'running' as const
+    }
+    recordTaskRun({ ...task, currentAction: 'Reading the page' })
+    ui.sent.length = 0
+    for (let token = 1; token <= 50; token += 1)
+      reportTaskProgress({ ...task, currentReasoning: `thought ${token}`, reasoningLive: true })
+
+    expect(getTaskRun('streamed')?.currentReasoning).toBeUndefined()
+    await vi.waitFor(() =>
+      expect(ui.sent.at(-1)?.payload).toMatchObject({ currentReasoning: 'thought 50' })
+    )
+    expect(ui.sent.length).toBeLessThan(5)
+
+    // What must survive a crash is still saved at once.
+    reportTaskProgress({ ...task, status: 'paused' })
+    expect(getTaskRun('streamed')?.status).toBe('paused')
   })
 
   it('continues a web task in the browser Tasks > Web Use picks', async () => {
