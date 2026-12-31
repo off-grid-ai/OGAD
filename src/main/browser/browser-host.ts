@@ -113,6 +113,7 @@ import { createBrowserSemanticEvidenceRecorder } from './browser-semantic-eviden
 import { BrowserJourneyRunOwners, type BrowserJourneyRunOwner } from './browser-run-owners'
 import { ElectronPlaywrightRelay } from './electron-playwright-relay'
 import { PlaywrightMcpSession } from './playwright-mcp-session'
+import { createReasoningTranscript } from './reasoning-transcript'
 import { runBrowserPlaywrightTask } from './browser-playwright-task'
 import { captureBrowserAgentFrame, runBrowserAgentTask } from './browser-agent-task'
 import { automationTaskReadStatus, isAutomationTaskTerminal } from '@offgrid/automation'
@@ -1564,27 +1565,7 @@ class BrowserHost implements BrowserRailHost {
       // The model publishes cumulative text for the current step, then starts the
       // next step with an empty live event. Keep one transcript per task so a step
       // transition can never replace reasoning that the user has already seen.
-      const reasoningByStep = new Map<number, string>()
-      const reasoningStepOrder: number[] = []
-      const reasoningTranscript = (reasoning: {
-        step: number
-        content: string
-        live: boolean
-      }): string => {
-        const content = reasoning.content.trim()
-        const previous = reasoningByStep.get(reasoning.step) ?? ''
-        if (content) {
-          if (!reasoningByStep.has(reasoning.step)) reasoningStepOrder.push(reasoning.step)
-          if (!previous || content.startsWith(previous)) {
-            reasoningByStep.set(reasoning.step, content)
-          } else if (!previous.startsWith(content) && !previous.includes(content)) {
-            reasoningByStep.set(reasoning.step, `${previous}\n\n${content}`)
-          }
-        }
-        return reasoningStepOrder
-          .map((step) => `### Step ${step}\n\n${reasoningByStep.get(step) ?? ''}`)
-          .join('\n\n')
-      }
+      const reasoningTranscript = createReasoningTranscript()
 
       const runBrowserRails = async (): Promise<{
         semantic: Awaited<ReturnType<typeof runBrowserPlaywrightTask>>
