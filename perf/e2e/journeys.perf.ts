@@ -134,11 +134,9 @@ const measureJourney = async (name: string, journey: () => Promise<void>): Promi
   results[name] = entry
 }
 
-const stageModelBoundary = (): void => {
+const stageModel = (): void => {
   const modelsDir = path.join(userDataDir, 'models')
-  const llamaDir = path.join(binDir, 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
   const model = Buffer.alloc(2_048)
   model.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'perf-local.gguf'), model)
@@ -146,6 +144,11 @@ const stageModelBoundary = (): void => {
     path.join(modelsDir, 'active-model.json'),
     JSON.stringify({ id: 'perf-local-model', primary: 'perf-local.gguf', mmproj: null })
   )
+}
+
+const stageEngine = (): void => {
+  const llamaDir = path.join(binDir, 'llama')
+  fs.mkdirSync(llamaDir, { recursive: true })
   const executable = path.join(llamaDir, 'llama-server')
   fs.copyFileSync(
     path.join(process.cwd(), 'e2e', 'fixtures', 'app045-streaming-llama-server.mjs'),
@@ -181,7 +184,7 @@ test.beforeAll(() => {
   userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-perf-'))
   binDir = path.join(userDataDir, 'bin')
   notesDir = path.join(userDataDir, 'perf-notes')
-  stageModelBoundary()
+  stageEngine()
   stageNotes()
 })
 
@@ -216,6 +219,8 @@ test('cold start: first run, then three launches of an onboarded profile', async
   await completeOnboarding(page)
   await shellReady()
   await closeApp()
+  // Only now: a profile that already has a model belongs to someone who has been here, and skips onboarding.
+  stageModel()
 
   const launches: number[] = []
   for (let i = 0; i < 3; i++) {
