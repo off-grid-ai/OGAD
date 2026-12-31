@@ -95,7 +95,7 @@ main: exiting due to model loading error`
     expect(failure).toEqual({
       code: 'port_in_use',
       reason:
-        'Model engine port 8439 is already owned by another Off Grid AI Desktop instance. Close the other app, development server, or capture run, then restart Chat model in Settings.'
+        'Another copy of Off Grid AI is already running a chat model (port 8439). Close it, then restart the chat model in Settings.'
     })
   })
 
@@ -104,10 +104,10 @@ main: exiting due to model loading error`
     expect(
       classifyLlamaError(`Error: listen EADDRINUSE: address already in use 127.0.0.1:41234${stack}`)
         ?.reason
-    ).toContain('Model engine port 41234 is')
+    ).toContain('(port 41234)')
     expect(
       classifyLlamaError(`${stack}\nError: listen EADDRINUSE: address already in use`)?.reason
-    ).toContain('Model engine port is')
+    ).not.toMatch(/\d/)
   })
 
   describe('GPU driver missing a required extension', () => {

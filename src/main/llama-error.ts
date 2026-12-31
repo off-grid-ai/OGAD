@@ -34,13 +34,17 @@ export function windowsDllMissingExit(code: number | null): boolean {
   return code === 0xc0000135 || code === 0xc0000135 - 0x1_0000_0000
 }
 
+/** It was started again as often as we try. */
+export const KEEPS_STOPPING_REASON =
+  'The chat model keeps stopping. Pick a smaller one, or restart Off Grid AI.'
+
 export const GPU_FAULT_PATTERN =
   /compute error|cuda error|ggml_cuda|device lost|ErrorDeviceLost|vk::DeviceLostError|failed to allocate|out of memory|cudaMalloc/i
 
 /** One source of truth for a live second-instance conflict, whether it is detected before spawn
  * from process ownership or reported by the native engine as EADDRINUSE. */
 export function modelPortConflictReason(port?: number): string {
-  return `Model engine port ${port ? `${port} ` : ''}is already owned by another Off Grid AI Desktop instance. Close the other app, development server, or capture run, then restart Chat model in Settings.`
+  return `Another copy of Off Grid AI is already running a chat model${port ? ` (port ${port})` : ''}. Close it, then restart the chat model in Settings.`
 }
 
 /**

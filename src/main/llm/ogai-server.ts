@@ -133,10 +133,17 @@ function chatError(error: unknown): unknown {
   return serverResponseError(error.status, JSON.stringify(error.body ?? { message: error.message }))
 }
 
+/** What to do about these is done to this app, not to OGAI-E inside it, so they are said in the app's name. */
+const SAID_BY_THE_APP: Partial<Record<string, string>> = {
+  engine_outdated:
+    'This model is too new for this version of Off Grid AI. Update Off Grid AI, or pick another model.',
+  missing_library: 'A file the model needs to run is missing. Install Off Grid AI again.'
+}
+
 /** Why it is not there: OGAI-E's own cause, else what the app's classifier reads in the words. */
 function failureOf(code: string | undefined, reason: string): EngineFailure {
   return code
-    ? ({ code, reason } as EngineFailure)
+    ? ({ code, reason: SAID_BY_THE_APP[code] ?? reason } as EngineFailure)
     : (classifyLlamaError(reason) ?? { code: 'unknown', reason })
 }
 

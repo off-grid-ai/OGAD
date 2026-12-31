@@ -462,7 +462,7 @@ async function activateChat(
   emit({ phase: 'verify', message: 'Verifying...', modelId: item.id })
   // Another engine's model is up once restart() returns; llama-server has nothing to answer for it.
   if (!llm.engineModel() && !(await llm.healthCheck())) {
-    return `${item.name} is installed, but the local server is not ready.`
+    return `${item.name} is downloaded but didn't start. Try again, or pick a smaller model.`
   }
   return null
 }

@@ -1,3 +1,4 @@
+import { KEEPS_STOPPING_REASON } from './llama-error'
 import { totalmem } from 'os'
 import { cpuQuota, usableCpuCount } from './cpu-cores'
 import { settingsChanged } from './settings-version'
@@ -1804,8 +1805,7 @@ export class LLMService {
       console.error(
         `[LLMService] llama-server died ${this.restartTimes.length + 1}× in 2min (last code ${code}); NOT auto-restarting — likely memory pressure. Pick a smaller model or Conservative mode.`
       )
-      this.lastErrorMsg =
-        'Model server stopped repeatedly. Automatic restart limit reached. Check GPU memory and use Restart after fixing the cause.'
+      this.lastErrorMsg = KEEPS_STOPPING_REASON
       this.invalidateHealth()
       return
     }
@@ -2705,8 +2705,7 @@ export class LLMService {
     const now = Date.now()
     this.restartTimes = this.restartTimes.filter((time) => now - time < 120_000)
     if (this.restartTimes.length >= 3) {
-      this.lastErrorMsg =
-        'Model server stopped repeatedly. Automatic restart limit reached. Check GPU memory and use Restart after fixing the cause.'
+      this.lastErrorMsg = KEEPS_STOPPING_REASON
       this.invalidateHealth()
       throw new GenerationFailure('engine_crashed', this.lastErrorMsg)
     }

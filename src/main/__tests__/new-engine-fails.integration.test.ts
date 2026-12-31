@@ -33,10 +33,8 @@ const stopped = vi.fn()
 /** The new engine's own copy of llama-server, so it can be broken by itself. */
 const newProgram = path.join(PROFILE, 'new-bin', 'llama', 'llama-server')
 const newEngine = path.join(ROOT, FOLDER, 'engine')
-const breakProgram = (program: string): void =>
-  fs.writeFileSync(program, '#!/bin/sh\necho "Illegal instruction" >&2\nexit 132\n', {
-    mode: 0o755
-  })
+const breakProgram = (program: string, says = 'Illegal instruction'): void =>
+  fs.writeFileSync(program, `#!/bin/sh\necho "${says}" >&2\nexit 132\n`, { mode: 0o755 })
 const model = (): { path: string } => ({ path: writeGguf(PROFILE, 'chat.gguf') })
 const ask = (): Promise<string> =>
   chat.post(JSON.stringify({ messages: [{ role: 'user', content: 'hello' }] }))
@@ -104,4 +102,15 @@ it('an engine that has answered keeps its place when a later load fails', async 
     engines: { 'ogai-vulkan': { version: VERSION, answered: true } }
   })
   expect(record().failed).toBeUndefined()
+})
+
+it('a model newer than the app says to update Off Grid AI, the app people have', async () => {
+  const tooNew = "error loading model: unknown model architecture: 'gemma9'"
+  breakProgram(newProgram, tooNew)
+  breakProgram(path.join(PROFILE, 'bin', 'llama', 'llama-server'), tooNew)
+  expect(await chat.start(model(), {})).toBeNull()
+  expect(chat.loadFailure()).toMatchObject({
+    code: 'engine_outdated',
+    reason: expect.stringContaining('Update Off Grid AI')
+  })
 })
