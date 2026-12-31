@@ -8,6 +8,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { chatAnsweredBy } from './harness/fake-llama-engine'
+import { startFakeLlamaServer } from './harness/fake-llama-server'
 import { installFakePainter, PICTURE_PNG_BASE64 as PNG_BASE64 } from './harness/fake-picture'
 
 const fixture = (() => {
@@ -119,6 +121,33 @@ describe('image generation across feature navigation', () => {
     detachRefresh()
     detachReturned()
   }, 15_000)
+
+  it('Stop while the wording is still being improved means no picture, and the next one draws', async () => {
+    const chat = await startFakeLlamaServer()
+    await chatAnsweredBy(chat.port)
+    const folder = path.join(fixture.dataDir, 'generated-images')
+    fs.mkdirSync(folder, { recursive: true })
+    const pictures = (): string[] => fs.readdirSync(folder).filter((name) => name.endsWith('.png'))
+    try {
+      const before = pictures()
+      // The wording starts to arrive and is still coming when the person presses Stop.
+      chat.enqueue({ content: 'A red ball in soft morning light', hold: true })
+      const stopped = jobs
+        .start({ prompt: 'A red ball', model: IMAGE_MODEL, enhancePrompt: true })
+        .catch((error: Error) => error)
+      await vi.waitFor(() => expect(jobs.status().enhancedPrompt).toContain('red ball'), 5_000)
+      expect(jobs.cancel()).toBe(true)
+
+      expect(await stopped).toMatchObject({ message: 'Image generation cancelled.' })
+      expect(jobs.status().phase).toBe('cancelled')
+      expect(pictures()).toEqual(before)
+
+      const next = await jobs.start({ prompt: 'A blue ball', model: IMAGE_MODEL })
+      expect(next.dataUrl).toBe(`data:image/png;base64,${PNG_BASE64}`)
+    } finally {
+      await chat.close()
+    }
+  }, 20_000)
 
   it('edits with the complete Qwen-Image 2.1 stack on the local image runner', async () => {
     const { generateImage } = await import('../imagegen')

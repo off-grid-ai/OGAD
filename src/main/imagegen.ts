@@ -481,7 +481,8 @@ export async function generateImage(
         params.prompt,
         onUpdate,
         params.enhancePrompt,
-        params.referenceImages ?? (params.initImage ? [params.initImage] : [])
+        params.referenceImages ?? (params.initImage ? [params.initImage] : []),
+        signal
       )
       if (signal?.aborted) throw new GenerationFailure('cancelled', IMAGE_CANCELLED_MESSAGE)
       const remote = getActiveRemoteVisionServerForModality('image')
@@ -608,7 +609,8 @@ export async function maybeEnhancePrompt(
   prompt: string,
   onUpdate?: (update: ImageGenerationPipelineUpdateContract) => void,
   requestOverride?: boolean,
-  referenceImages: string[] = []
+  referenceImages: string[] = [],
+  signal?: AbortSignal
 ): Promise<string> {
   // On when the person turned it on; skipped, not stuck, when there is no text model to run it.
   const enabled = (requestOverride ?? getSetting('enhanceImagePrompts', true)) && llm.hasTextModel()
@@ -632,7 +634,7 @@ export async function maybeEnhancePrompt(
             (text, kind) => {
               if (kind === 'content') onText(text)
             },
-            { temperature: 0.7, thinking: false },
+            { temperature: 0.7, thinking: false, signal },
             // Leave enough room for a reasoning model to return the enhanced prompt, while
             // keeping this background step bounded independently of the user's chat setting.
             2_048,

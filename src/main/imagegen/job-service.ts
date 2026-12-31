@@ -46,7 +46,8 @@ export type ImageGenerationResult = ImageGenerationResultContract
 export interface ImageGenerationRuntime {
   generate(
     request: ImageGenerationJobRequest,
-    onUpdate: (update: ImageGenerationPipelineUpdateContract) => void
+    onUpdate: (update: ImageGenerationPipelineUpdateContract) => void,
+    signal: AbortSignal
   ): Promise<ImageGenOutput>
   cancel(): boolean
   /** The scope, not the whole request: the sidecar owns these facts and nothing else here. */
@@ -60,7 +61,7 @@ export interface ImageGenerationRuntime {
 }
 
 const nativeImageGenerationRuntime: ImageGenerationRuntime = {
-  generate: (request, onUpdate) => generateImage(request, onUpdate),
+  generate: (request, onUpdate, signal) => generateImage(request, onUpdate, signal),
   cancel: () => cancelImageGen(),
   saveScope: (path, facts) => saveGeneratedImageScope(path, facts),
   share: (path) => shareGeneratedImage(path),
@@ -89,6 +90,8 @@ export class ImageGenerationJobService {
   private snapshot: ImageGenerationJobContract = idleSnapshot()
   private active = false
   private messageId: string | null = null
+  /** Stops the job from its first moment, while its wording is improved and no engine runs yet. */
+  private stop = new AbortController()
   private readonly listeners = new Set<JobListener>()
   private readonly conversationListeners = new Set<ConversationListener>()
 
@@ -119,6 +122,7 @@ export class ImageGenerationJobService {
     this.assertCanStart()
     this.active = true
     this.messageId = request.messageId ?? null
+    this.stop = new AbortController()
     const id = randomUUID()
     this.snapshot = {
       id,
@@ -155,8 +159,10 @@ export class ImageGenerationJobService {
         throw new Error('The init image could not be prepared for image-to-image generation.')
       }
       const generationRequest = keptSource ? { ...request, initImage: keptSource } : request
-      const result = await this.runtime.generate(generationRequest, (update) =>
-        this.update(id, update)
+      const result = await this.runtime.generate(
+        generationRequest,
+        (update) => this.update(id, update),
+        this.stop.signal
       )
       // Always, not only inside a chat. The syncId is what this image is called on the mesh, so an
       // image made from the tool loop or the gateway needs one exactly as much as one made in a
@@ -235,8 +241,10 @@ export class ImageGenerationJobService {
 
   cancel(): boolean {
     if (this.snapshot.phase !== 'running') return false
-    const cancelled = this.runtime.cancel()
-    if (!cancelled) return false
+    const { stage } = this.snapshot
+    const drawing = stage !== 'enhancing' && stage !== 'preparing'
+    if (!this.runtime.cancel() && drawing) return false
+    this.stop.abort()
     this.snapshot = {
       ...this.snapshot,
       phase: 'cancelled',
