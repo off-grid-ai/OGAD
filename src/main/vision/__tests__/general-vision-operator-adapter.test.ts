@@ -399,6 +399,50 @@ describe('general vision native tool policy', () => {
     }
   })
 
+  it('lets one model answer whether its action worked, then go on with the task', async () => {
+    const imagePath = await writeFrame('one-model-check')
+    const before = chatRequests().length
+    const judged = { summary: 'The page changed.', visible_evidence: 'The heading is new.' }
+    replies.push(
+      toolReply(perform()),
+      toolReply(response('reject_action_result', judged)),
+      toolReply(perform({ type: 'click', point: { x: 500, y: 500 } })),
+      toolReply(response('confirm_action_result', judged)),
+      toolReply(complete())
+    )
+    const actuated: unknown[] = []
+    try {
+      const result = await runVisionTaskGraph('Open the visible result.', {
+        screen: {
+          capture: async () => ({ image: imagePath, bounds }),
+          actuate: async (action) => {
+            actuated.push(action)
+          }
+        },
+        guard: new VisionGuard({ taskId: 'operator-adapter-test', kind: 'computer_use' }),
+        decide: createVisionGrounder(generalVisionOperatorAdapter, 'embedded_browser'),
+        parseResponse: generalVisionOperatorAdapter.parseResponse,
+        waitForUser: async () => undefined,
+        plan
+      })
+      expect(result).toMatchObject({ ok: true, summary: 'The requested result is visible.' })
+      expect(actuated).toHaveLength(2)
+      // It may act or judge, never both in one turn.
+      const offered = chatRequests()
+        .slice(before)
+        .map((request) =>
+          (request.body as { tools: { function: { name: string } }[] }).tools.map(
+            (tool) => tool.function.name
+          )
+        )
+      const act = ['complete_milestone', 'perform_action', 'rethink', 'call_user']
+      const judge = ['complete_milestone', 'confirm_action_result', 'reject_action_result']
+      expect(offered).toEqual([act, judge, act, judge, act])
+    } finally {
+      fs.rmSync(imagePath, { force: true })
+    }
+  })
+
   it('re-observes after the bounded native-tool retry returns no transition', async () => {
     const imagePath = await writeFrame('native-tool-retry')
     const invalid = { content: 'I think the milestone is complete.', toolCalls: [] }

@@ -9,7 +9,9 @@ import type {
 
 const DIRECTION_VERDICTS = ['aligned', 'off_course'] as const
 
-type ToolName = 'complete_milestone' | 'perform_action' | 'rethink' | 'call_user'
+type VerificationToolName = 'confirm_action_result' | 'reject_action_result'
+type ToolName =
+  'complete_milestone' | 'perform_action' | 'rethink' | 'call_user' | VerificationToolName
 type Direction = (typeof DIRECTION_VERDICTS)[number]
 type ObjectValue = Record<string, unknown>
 type DecisionResult =
@@ -265,13 +267,33 @@ function performAction(value: ObjectValue, bounds: Bounds): DecisionResult {
   }
 }
 
+/** Read the answer to the check, for every route that asks it. */
+export function decodeActionVerification(
+  name: VerificationToolName,
+  value: ObjectValue
+): DecisionResult {
+  const common = commonText(value, ['summary', 'visible_evidence'])
+  if ('error' in common) return common
+  const verified = name === 'confirm_action_result'
+  return {
+    decision: {
+      kind: verified ? 'action_verified' : 'action_rejected',
+      actionText: verified ? 'Previous action verified' : 'Previous action not verified',
+      summary: common.summary,
+      decisionRationale: common.visibleEvidence
+    }
+  }
+}
+
 const TOOL_DECODERS: Partial<
   Record<ToolName, (value: ObjectValue, bounds: Bounds) => DecisionResult>
 > = {
   complete_milestone: completeMilestone,
   perform_action: performAction,
   rethink,
-  call_user: callUser
+  call_user: callUser,
+  confirm_action_result: (value) => decodeActionVerification('confirm_action_result', value),
+  reject_action_result: (value) => decodeActionVerification('reject_action_result', value)
 }
 
 function toolArguments(call: VisionPolicyToolCall): ObjectValue | null {
@@ -445,3 +467,24 @@ function generalVisionTools(requireExpectedState: boolean): readonly unknown[] {
 
 export const GENERAL_VISION_TOOLS = generalVisionTools(false)
 export const BONSAI_VISION_TOOLS = generalVisionTools(true)
+
+/** The answers to "did the last action work?". Every route that asks offers these. */
+export const VERIFY_ACTION_TOOLS = [
+  nativeTool({
+    name: 'confirm_action_result',
+    description:
+      'Confirm that the previous action reached its expected state. Use only current-screen evidence.',
+    properties: { summary: text, visible_evidence: text },
+    required: ['summary', 'visible_evidence']
+  }),
+  nativeTool({
+    name: 'reject_action_result',
+    description:
+      'Reject the previous action result when its expected state is absent or ambiguous. The next turn will recover.',
+    properties: { summary: text, visible_evidence: text },
+    required: ['summary', 'visible_evidence']
+  })
+] as const
+
+/** One model does both jobs here, so it can also close the milestone it sees is done. */
+export const GENERAL_VERIFICATION_TOOLS = [GENERAL_VISION_TOOLS[0], ...VERIFY_ACTION_TOOLS]
