@@ -45,26 +45,18 @@ vi.mock('electron', () => ({
   dialog: {}
 }))
 
-vi.mock('@huggingface/transformers', () => ({
-  env: {},
-  pipeline: async () => async () => ({ data: new Float32Array(384).fill(0.01) })
-}))
-
 import { getDB, saveSetting } from '../database'
 import { setupIPC } from '../ipc'
-import { llm } from '../llm'
 import { listProjects } from '../rag/store'
 import { toolChat } from '../tools'
 import { indexObservation, writeObservation } from './harness/capture-fixtures'
+import { chatAnsweredBy } from './harness/fake-llama-engine'
 
 let fake: FakeLlamaServer
 
 beforeAll(async () => {
   fake = await startFakeLlamaServer()
-  const service = llm as unknown as { port: number; initialized: boolean; paused: boolean }
-  service.port = fake.port
-  service.initialized = true
-  service.paused = false
+  await chatAnsweredBy(fake.port)
 
   setupIPC()
   listProjects() // Run the real core projects / RAG-document migration.

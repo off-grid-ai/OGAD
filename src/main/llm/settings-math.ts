@@ -3,6 +3,7 @@
 // source of truth and unit-testable without Electron/fs. No side effects, no imports
 // beyond the shared model-sizing types (which are themselves pure).
 
+import type { LoadSettings } from '@ogai/sdk'
 import type { KvCacheType, PerformanceMode } from '../model-sizing'
 import {
   llmParallelFlags,
@@ -123,9 +124,6 @@ export interface LaunchArgsInput {
   /** 'auto' passes no -ngl, so llama-server's `--fit` places layers and MoE experts itself.
    *  A number is a manual count (0 = CPU only). */
   gpuLayers?: number | 'auto'
-  /** Batch and micro-batch for an MoE that spills its experts to the CPU under Auto (see
-   *  spillBatchSize in @offgrid/models). The person's own batch size wins. */
-  spillBatch?: number | null
   flashAttn: boolean
   /** The person switched Flash Attention off themselves. A preset's `false` sends nothing and
    *  leaves llama.cpp on auto, which turns it on where the backend supports it. */
@@ -253,9 +251,6 @@ export function buildLaunchArgs(i: LaunchArgsInput): string[] {
   // reached the settings, from a sync or an old value, falls back to the default batch instead.
   if (typeof i.batchSize === 'number' && Number.isFinite(i.batchSize) && i.batchSize >= 1) {
     args.push('-b', String(Math.floor(i.batchSize)))
-  } else if (i.spillBatch) {
-    // Experts on the CPU: a wide batch keeps prompt reading on the GPU busy.
-    args.push('-b', String(i.spillBatch), '-ub', String(i.spillBatch))
   } else if (team) {
     // Team mode batches prefill wider (one shared rule for every backend); the person's own
     // batch size always wins.
@@ -294,6 +289,53 @@ export function buildLaunchArgs(i: LaunchArgsInput): string[] {
     args.push('--image-min-tokens', String(i.imageMinTokens))
   }
   return args
+}
+
+/** The same launch inputs as the settings the OGAI-E SDK loads a llama.cpp model with (`ai.load`). What is left out
+ *  here OGAI-E decides for this model and computer: how it reads a big mixture of experts, its prompt cache, rewind points, threads in a container, picture
+ *  detail, how far an MTP model writes ahead, and how many chats a team shares it with. */
+export function buildLoadSettings(i: LaunchArgsInput): LoadSettings {
+  const team = (i.gatewayMode ?? 'single') === 'team'
+  const packed = i.kvCacheType !== 'f16'
+  const settings: LoadSettings = {
+    context: i.effectiveCtxSize,
+    // Team mode: as many chats as the memory holds, or as the person allows. OGAI-E counts them.
+    parallel: !team ? 1 : i.requestedSlots === undefined ? 'auto' : { up_to: i.requestedSlots }
+  }
+  if (i.cpuOnly) Object.assign(settings, { device: 'cpu', gpu_layers: 0 })
+  else if (typeof i.gpuLayers === 'number') settings.gpu_layers = i.gpuLayers
+  // In team mode OGAI-E may pack the cache to fit more chats, unless the person chose how it is kept.
+  if (team ? i.kvCacheTypeExplicit : packed) settings.kv_cache = i.kvCacheType
+  if (i.flashAttn || packed) settings.flash_attention = true
+  else if (i.flashAttnOff) settings.flash_attention = false
+  if (typeof i.threads === 'number' && i.threads > 0) settings.threads = i.threads
+  if (typeof i.batchSize === 'number' && Number.isFinite(i.batchSize) && i.batchSize >= 1) {
+    settings.batch = Math.floor(i.batchSize)
+  }
+  if (i.speculativeDecoding === 'ngram') {
+    settings.speculative = { kind: 'ngram' }
+  } else if (i.speculativeDecoding === 'mtp') {
+    settings.speculative = {
+      kind: 'mtp',
+      ...(i.speculativeDraftMax ? { max: i.speculativeDraftMax } : {}),
+      ...(i.draftModelPath ? { model: i.draftModelPath } : {})
+    }
+  } else if (
+    i.draftModelPath &&
+    (i.speculativeDecoding === 'draft' || i.speculativeDecoding === 'dflash')
+  ) {
+    settings.speculative = {
+      kind:
+        i.speculativeDecoding === 'draft'
+          ? 'draft'
+          : i.draftHeadType === 'draft-eagle3'
+            ? 'eagle3'
+            : 'dflash',
+      model: i.draftModelPath,
+      ...(i.speculativeDraftMax ? { max: i.speculativeDraftMax } : {})
+    }
+  }
+  return settings
 }
 
 /** Whether a settings patch changes any LAUNCH-TIME arg (context, KV-cache type,

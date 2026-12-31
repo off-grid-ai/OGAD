@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Moves resources/engine-pins.json to the newest upstream engines: llama.cpp,
-// stable-diffusion.cpp, whisper.cpp, sherpa-onnx (Parakeet), MLX (the macOS Kev runtime) and the
+// stable-diffusion.cpp, whisper.cpp and the
 // NVIDIA CUDA libraries the ONNX pack carries. FFmpeg is tracked but not moved: a newer release is
 // reported, because moving it means new mirrored Linux and Windows builds and a rebuilt macOS binary.
 // Every asset hash comes from the SHA-256 GitHub (or PyPI) publishes for it. An engine whose
@@ -8,7 +8,7 @@
 // upstream layout never produces a half-updated pin.
 //
 //   node scripts/update-engine-pins.mjs [--summary <file.md>] [--dry-run]
-//     [--engines llama,sd,whisper,sherpa,mlx,ffmpeg,nvidia] [--llama-min-builds <n>]
+//     [--engines llama,sd,whisper,ffmpeg,nvidia] [--llama-min-builds <n>]
 //
 // llama.cpp tags several builds a day; --llama-min-builds moves it only once upstream is at least
 // that many builds ahead, so a nightly run does not rebuild every engine every night.
@@ -21,7 +21,7 @@ const { values } = parseArgs({
   options: {
     summary: { type: 'string' },
     'dry-run': { type: 'boolean', default: false },
-    engines: { type: 'string', default: 'llama,sd,whisper,sherpa,mlx,ffmpeg,nvidia' },
+    engines: { type: 'string', default: 'llama,sd,whisper,ffmpeg,nvidia' },
     'llama-min-builds': { type: 'string', default: '1' }
   }
 })
@@ -175,19 +175,6 @@ async function updateWhisper() {
   )
 }
 
-/** sherpa-onnx ships prebuilt shared builds for every platform; release jobs fetch them as-is
- *  (scripts/fetch-sherpa.mjs), so a new pin needs no archive rebuild. */
-async function updateSherpa() {
-  const release = await latestRelease(pins.sherpa.repo, /^v\d+\.\d+\.\d+$/)
-  const ref = release.tag_name
-  const { sha256, missing } = digests(release, {
-    'mac-universal': `sherpa-onnx-${ref}-osx-universal2-shared.tar.bz2`,
-    'linux-x64': `sherpa-onnx-${ref}-linux-x64-shared.tar.bz2`,
-    'win-x64': `sherpa-onnx-${ref}-win-x64-shared-MT-Release.tar.bz2`
-  })
-  apply('sherpa', { ref, sha256, missing }, pins.sherpa.ref, ref)
-}
-
 /** Newest release in the same major version that has a wheel for the platform. */
 async function pypiLatest(name, current, wheelPattern) {
   const data = await json(`https://pypi.org/pypi/${name}/json`)
@@ -207,32 +194,6 @@ async function pypiLatest(name, current, wheelPattern) {
     if (wheel) return { version, sha256: wheel.digests.sha256 }
   }
   return null
-}
-
-/** MLX for the macOS Kev runtime: the newest release with a CPython 3.12 macOS 14 arm64 wheel,
- *  and the mlx-metal wheel of the same version. build-native-engines.yml rebuilds the Kev runtime
- *  when this moves. */
-async function updateMlx() {
-  const from = pins.mlx.version
-  const latest = await pypiLatest('mlx', from, /-cp312-cp312-macosx_14_0_arm64\.whl$/)
-  if (!latest || latest.version === from) return
-  const wheel = async (name, pattern) => {
-    const data = await json(`https://pypi.org/pypi/${name}/${latest.version}/json`)
-    const file = data.urls.find((f) => pattern.test(f.filename) && !f.yanked)
-    return file && { name: file.filename, url: file.url, sha256: file.digests.sha256 }
-  }
-  const mlx = await wheel('mlx', /-cp312-cp312-macosx_14_0_arm64\.whl$/)
-  const metal = await wheel('mlx-metal', /-py3-none-macosx_14_0_arm64\.whl$/)
-  const missing = [
-    !mlx && 'mlx macOS 14 arm64 wheel',
-    !metal && 'mlx-metal macOS 14 arm64 wheel'
-  ].filter(Boolean)
-  apply(
-    'mlx',
-    { version: latest.version, wheels: { mlx, 'mlx-metal': metal }, missing },
-    from,
-    latest.version
-  )
 }
 
 /** FFmpeg: reported, not moved. The newest nX.Y[.Z] release tag in the pinned major version. */
@@ -283,8 +244,6 @@ const updates = {
   llama: updateLlama,
   sd: updateSd,
   whisper: updateWhisper,
-  sherpa: updateSherpa,
-  mlx: updateMlx,
   ffmpeg: updateFfmpeg,
   nvidia: updateNvidia
 }

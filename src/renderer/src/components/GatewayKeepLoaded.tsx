@@ -4,7 +4,6 @@ import { Checkbox } from '@offgrid/operator-ui/operator/animate/checkbox'
 import { Badge } from '@offgrid/operator-ui/operator/coss/badge'
 import { Meter, MeterIndicator, MeterTrack } from '@offgrid/operator-ui/operator/coss/meter'
 import type { KeepLoadedStateContract } from '@offgrid/core/shared/ipc-contracts'
-import type { KeepLoadedModelPlan } from '@offgrid/core/shared/keep-loaded-plan'
 import { cn } from '@renderer/lib/utils'
 import { Button } from './ui/button'
 import { IconTip } from './IconTip'
@@ -51,7 +50,7 @@ function MemoryBar({
   )
 }
 
-/** One model in the list: its tick, its size in the plan, and its state in the router. */
+/** One model in the list: its tick, its size in the plan, and how it is doing. */
 function KeepLoadedRow({
   name,
   checked,
@@ -61,7 +60,7 @@ function KeepLoadedRow({
 }: {
   name: string
   checked: boolean
-  place: KeepLoadedModelPlan | undefined
+  place: KeepLoadedStateContract['plan']['models'][number] | undefined
   live: string | undefined
   onToggle: (checked: boolean) => void
 }): React.ReactElement {
@@ -76,8 +75,8 @@ function KeepLoadedRow({
         <span className="min-w-0 flex-1 truncate text-xs text-neutral-200">{name}</span>
         {place && (
           <span className="shrink-0 text-xs tabular-nums text-neutral-500">
-            {(place.gpuGb + place.ramGb).toFixed(1)} GB
-            {place.nCpuMoe > 0 ? ' · experts on CPU' : ''}
+            {(place.gpu_gb + place.ram_gb).toFixed(1)} GB
+            {place.settings.cpu_experts ? ' · experts on CPU' : ''}
           </span>
         )}
         {live && (
@@ -90,9 +89,9 @@ function KeepLoadedRow({
   )
 }
 
-/** Which chat models the gateway keeps loaded together in its model router, with a memory bar of
- *  what the set takes. Ticking a model previews the plan; Keep loaded saves it and restarts the
- *  router. Requests naming a kept model go straight to it; every other model works as before. */
+/** Which chat models the gateway keeps loaded together, with a memory bar of
+ *  what the set takes. Ticking a model previews the plan; Keep loaded saves it and loads
+ *  them. Requests naming a kept model go straight to it; every other model works as before. */
 export function GatewayKeepLoaded(): React.ReactElement | null {
   const [state, setState] = useState<KeepLoadedStateContract | null>(null)
   const [draft, setDraft] = useState<string[]>([])
@@ -136,7 +135,7 @@ export function GatewayKeepLoaded(): React.ReactElement | null {
 
   const shown = dirty ? preview : state
   const plan = shown?.plan
-  const placement = useMemo(() => new Map((plan?.models ?? []).map((m) => [m.id, m])), [plan])
+  const placement = useMemo(() => new Map((plan?.models ?? []).map((m) => [m.model, m])), [plan])
   const status = useMemo(() => new Map((state?.models ?? []).map((m) => [m.id, m.status])), [state])
 
   if (!state) return null
@@ -181,19 +180,17 @@ export function GatewayKeepLoaded(): React.ReactElement | null {
         <div className="flex flex-wrap items-end gap-4">
           <MemoryBar
             label="GPU"
-            used={plan.gpuUsedGb}
-            budget={plan.gpuBudgetGb}
+            used={plan.gpu.used_gb}
+            budget={plan.gpu.budget_gb}
             over={!fits && plan.reason === 'memory'}
           />
           <MemoryBar
             label="RAM"
-            used={plan.ramUsedGb}
-            budget={plan.ramBudgetGb}
-            over={!fits && plan.reason === 'memory' && plan.ramUsedGb > plan.ramBudgetGb}
+            used={plan.ram.used_gb}
+            budget={plan.ram.budget_gb}
+            over={!fits && plan.reason === 'memory' && plan.ram.used_gb > plan.ram.budget_gb}
           />
-          <span className="text-xs tabular-nums text-neutral-500">
-            {plan.threadsTotal} threads
-          </span>
+          <span className="text-xs tabular-nums text-neutral-500">{plan.threads} threads</span>
         </div>
       )}
 

@@ -14,7 +14,6 @@ import { afterAll, beforeAll } from 'vitest'
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   useModelBrain,
   writeGguf,
   type FakeLlamaEngine,
@@ -147,7 +146,6 @@ beforeAll(async () => {
     if (typeof reply === 'string') return reply
     throw new Error('The model boundary has no queued reply.')
   })
-  ;(llm as unknown as { port: number }).port = await unusedPort()
   await llm.init()
 })
 

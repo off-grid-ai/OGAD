@@ -1,13 +1,24 @@
 // Main-process adjacent evidence for RELEASE_TEST_CHECKLIST #49. This owns the real
-// persisted-settings -> fresh LLMService -> loopback native-model socket -> production SSE
+// persisted-settings -> fresh LLMService -> OGAI-E -> loopback native-model socket -> production SSE
 // parser chain. The paired renderer test owns the public preload event -> visible chat path.
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { startFakeLlamaServer } from '../../__tests__/harness/fake-llama-server'
+import { appChatEngineThrough } from '../../__tests__/harness/fake-llama-engine'
+import { stopOgai } from '../../ogai'
 import { toResponseGenerationResult } from '../response-result'
+
+vi.mock('electron', () => ({
+  app: {
+    getPath: () => process.env.OFFGRID_DATA_DIR,
+    isPackaged: false,
+    getAppPath: () => process.cwd()
+  },
+  safeStorage: { isEncryptionAvailable: () => false }
+}))
 
 const OLD_MAX_TOKENS = 2048
 const RAISED_MAX_TOKENS = 4096
@@ -18,7 +29,9 @@ describe('persisted response limit over the production local stream', () => {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-response-limit-'))
     fs.mkdirSync(path.join(dataDir, 'models'), { recursive: true })
     process.env.OFFGRID_DATA_DIR = dataDir
+    const originalBinDir = process.env.OFFGRID_BIN_DIR
     const fake = await startFakeLlamaServer()
+    await appChatEngineThrough(dataDir, `http://127.0.0.1:${fake.port}`)
 
     try {
       const { LLMService } = await import('../../llm')
@@ -31,14 +44,7 @@ describe('persisted response limit over the production local stream', () => {
       // Reload from disk so this request cannot pass by retaining the setter's in-memory state.
       const reloaded = new LLMService()
       expect(reloaded.getSettings().maxTokens).toBe(RAISED_MAX_TOKENS)
-      const runtime = reloaded as unknown as {
-        port: number
-        initialized: boolean
-        paused: boolean
-      }
-      runtime.port = fake.port
-      runtime.initialized = true
-      runtime.paused = false
+      await reloaded.init()
 
       const nativeTokenDeltas = Array.from({ length: OLD_MAX_TOKENS + 2 }, (_, index) =>
         index === OLD_MAX_TOKENS + 1 ? ' LIMIT-END' : 'x'
@@ -64,10 +70,13 @@ describe('persisted response limit over the production local stream', () => {
         cutoff: { reason: 'max_tokens', maxTokens: RAISED_MAX_TOKENS }
       })
     } finally {
+      await stopOgai()
       await fake.close()
       fs.rmSync(dataDir, { recursive: true, force: true })
       if (originalDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
       else process.env.OFFGRID_DATA_DIR = originalDataDir
+      if (originalBinDir === undefined) delete process.env.OFFGRID_BIN_DIR
+      else process.env.OFFGRID_BIN_DIR = originalBinDir
     }
   })
 })

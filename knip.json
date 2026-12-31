@@ -27,7 +27,6 @@
     "@offgrid/design",
     "better-sqlite3",
     "@types/better-sqlite3",
-    "kokoro-js",
     "ollama"
   ],
   "ignoreBinaries": ["swift", "xattr"]

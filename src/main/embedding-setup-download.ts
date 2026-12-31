@@ -1,8 +1,5 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { randomUUID } from 'node:crypto'
-import { Readable, Transform } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
 import {
   EMBEDDING_CACHE_FILES,
   EMBEDDING_MODELS,
@@ -12,6 +9,7 @@ import {
 import { modelsDir, requireModelStorage } from './runtime-env'
 import { modelDownloadQueue, type DownloadResult } from './models/download-queue'
 import { downloadFailureMessage } from './models/download-error'
+import { fetchHubFile, searchModelPath } from './search/search-files'
 
 export interface EmbeddingSetupFile {
   name: string
@@ -31,10 +29,6 @@ export interface EmbeddingDownloadProgress {
   currentFile: string
 }
 
-function cachedPath(id: string, file: string): string {
-  return path.join(modelsDir(), '.cache', id, file)
-}
-
 function filesFor(id: string): EmbeddingSetupFile[] | null {
   const entry = EMBEDDING_MODELS.find((model) => model.id === id)
   if (!entry) return null
@@ -43,7 +37,7 @@ function filesFor(id: string): EmbeddingSetupFile[] | null {
 
 function cached(id: string, file: EmbeddingSetupFile): boolean {
   try {
-    return fs.statSync(cachedPath(id, file.name)).size === file.sizeBytes
+    return fs.statSync(searchModelPath(id, file.name)).size === file.sizeBytes
   } catch {
     return false
   }
@@ -84,38 +78,13 @@ async function fetchEmbeddingFiles(
   for (const file of missing) {
     if (signal?.aborted)
       throw Object.assign(new Error('Download canceled.'), { name: 'AbortError' })
-    const target = cachedPath(id, file.name)
-    const temp = `${target}.part-${randomUUID()}`
-    await fs.promises.mkdir(path.dirname(target), { recursive: true })
-    try {
-      const url = `https://huggingface.co/${id}/resolve/main/${file.name}`
-      const response = await fetch(url, { signal })
-      if (!response.ok || !response.body)
-        throw new Error(`HTTP ${response.status} for ${file.name}`)
-      const length = Number(response.headers.get('content-length'))
-      if (length > 0 && length !== file.sizeBytes)
-        throw new Error('Model file size changed. Refresh the catalog.')
-      let received = 0
-      const counter = new Transform({
-        transform(chunk: Buffer, _encoding, callback) {
-          received += chunk.length
-          onProgress?.({ downloadedBytes: done + received, totalBytes, currentFile: file.name })
-          callback(null, chunk)
-        }
-      })
-      await pipeline(
-        Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]),
-        counter,
-        fs.createWriteStream(temp),
-        { signal }
-      )
-      if (received !== file.sizeBytes) throw new Error('Model download was incomplete.')
-      await fs.promises.rm(target, { force: true })
-      await fs.promises.rename(temp, target)
-      done += received
-    } finally {
-      await fs.promises.rm(temp, { force: true }).catch(() => undefined)
-    }
+    done += await fetchHubFile(
+      id,
+      file,
+      (received) =>
+        onProgress?.({ downloadedBytes: done + received, totalBytes, currentFile: file.name }),
+      signal
+    )
   }
 }
 
@@ -298,17 +267,6 @@ export function installedEmbeddingModels(): InstalledEmbeddingModel[] {
       })
   }
   return installed
-}
-
-/** The installed search models with a complete set of files on disk, each with its model file. */
-export function installedEmbeddingFiles(): { id: string; file: string }[] {
-  return installedEmbeddingModels()
-    .map(({ id }) => ({ id, file: cachedPath(id, path.join('onnx', 'model.onnx')) }))
-    .filter(({ id, file }) =>
-      [file, cachedPath(id, 'config.json'), cachedPath(id, 'tokenizer.json')].every((one) =>
-        fs.existsSync(one)
-      )
-    )
 }
 
 /** True when `id` is an embedding model on disk, so model deletion routes here. */

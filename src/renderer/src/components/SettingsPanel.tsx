@@ -33,6 +33,7 @@ import { ImageSettingsTab } from './ImageSettingsTab'
 import { SidePanel } from './SidePanel'
 import { VoiceSettingsTab } from './VoiceSettingsTab'
 import { BestSettingsCard } from './BestSettingsCard'
+import { FasterAnswersLater } from './FasterAnswersCard'
 import { RemoteVisionSettingsTab } from './RemoteVisionSettingsTab'
 import { SettingsRow as Row } from './SettingsRow'
 import { SettingsSelect } from './SettingsSelect'
@@ -186,7 +187,7 @@ function groupTools(tools: ToolSetting[]): { label: string; tools: ToolSetting[]
 }
 
 type TranscriptionInfo = {
-  engine: 'whisper' | 'parakeet' | 'qwen3-asr' | 'whisper-resident' | 'remote'
+  engine: 'whisper' | 'parakeet' | 'qwen3-asr' | 'remote'
   modelId: string | null
   label: string
   language: string
@@ -703,6 +704,7 @@ export function SettingsPanel({
       ) : null}
 
       <BestSettingsCard onApplied={reloadAfterBestSettings} />
+      <FasterAnswersLater className="border-b border-neutral-800" />
 
       <SideScrollRow
         label="settings sections"

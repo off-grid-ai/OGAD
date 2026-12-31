@@ -1,0 +1,305 @@
+{
+ "moves": {
+  "rows": [
+   {
+    "key": "chat",
+    "call": "run({ type: 'chat' })",
+    "name": "Chat and photos",
+    "uses": "Chat, photos, Scribe, meeting notes, replay summaries",
+    "desktop": {
+     "lines": 1376,
+     "files": 12,
+     "engines": "llama.cpp. MLX and LiteRT already run through OGAI-E",
+     "ogai": "has",
+     "say": "Has it"
+    },
+    "phone": {
+     "lines": 4305,
+     "files": 18,
+     "engines": "LiteRT and MLX. llama.cpp is in our SDK, but the app has its own too",
+     "ogai": "part",
+     "say": "Has llama.cpp. LiteRT and MLX move in"
+    }
+   },
+   {
+    "key": "search",
+    "call": "run({ type: 'embed' })",
+    "name": "Search",
+    "uses": "Documents, replay, memories, meetings",
+    "desktop": {
+     "lines": 429,
+     "files": 3,
+     "engines": "llama.cpp and ONNX",
+     "ogai": "has",
+     "say": "Has it"
+    },
+    "phone": {
+     "lines": 739,
+     "files": 4,
+     "engines": "llama.cpp and ONNX",
+     "ogai": "has",
+     "say": "Has it"
+    }
+   },
+   {
+    "key": "image",
+    "call": "run({ type: 'image' })",
+    "name": "Pictures",
+    "uses": "Pictures you make, and first frames for video",
+    "desktop": {
+     "lines": 1140,
+     "files": 6,
+     "engines": "stable-diffusion.cpp and MLX",
+     "ogai": "part",
+     "say": "Has it. MLX pictures move in"
+    },
+    "phone": {
+     "lines": 2300,
+     "files": 6,
+     "engines": "Core ML, and Qualcomm on Android",
+     "ogai": "new",
+     "say": "Moves in"
+    }
+   },
+   {
+    "key": "video",
+    "call": "run({ type: 'video' })",
+    "name": "Video",
+    "uses": "Videos you make",
+    "desktop": {
+     "lines": 427,
+     "files": 2,
+     "engines": "stable-diffusion.cpp",
+     "ogai": "has",
+     "say": "Has it"
+    },
+    "phone": {
+     "lines": 1015,
+     "files": 8,
+     "engines": "stable-diffusion.cpp on Android",
+     "ogai": "new",
+     "say": "Moves in"
+    }
+   },
+   {
+    "key": "stt",
+    "call": "run({ type: 'stt' })",
+    "name": "Transcription",
+    "uses": "Dictation, meetings, voice notes, talking in chat",
+    "desktop": {
+     "lines": 1571,
+     "files": 9,
+     "engines": "Whisper, Parakeet, Qwen",
+     "ogai": "part",
+     "say": "Has Whisper. Parakeet and Qwen move in"
+    },
+    "phone": {
+     "lines": 1074,
+     "files": 4,
+     "engines": "Whisper, Qwen, and the phone’s own",
+     "ogai": "new",
+     "say": "Moves in"
+    }
+   },
+   {
+    "key": "tts",
+    "call": "run({ type: 'tts' })",
+    "name": "Voice",
+    "uses": "Reading replies aloud, voice mode, video voiceovers",
+    "desktop": {
+     "lines": 811,
+     "files": 6,
+     "engines": "Kokoro and Piper",
+     "ogai": "part",
+     "say": "Has Kokoro. Piper moves in"
+    },
+    "phone": {
+     "lines": 3429,
+     "files": 21,
+     "engines": "Kokoro, OuteTTS, Qwen, and the phone’s own voices",
+     "ogai": "new",
+     "say": "Moves in"
+    }
+   },
+   {
+    "key": "more",
+    "call": "run({ type: … })",
+    "name": "Small jobs: scans, grammar, wake word, speakers",
+    "uses": "Scanned pages, Scribe grammar checks, the wake word, who’s speaking",
+    "desktop": {
+     "lines": 1553,
+     "files": 13,
+     "engines": "ONNX, and Apple’s text reader on the Mac",
+     "ogai": "new",
+     "say": "Moves in, as new kinds"
+    },
+    "phone": {
+     "lines": 0,
+     "files": 0,
+     "engines": "Still to be checked",
+     "ogai": "new",
+     "say": "Moves in, as new kinds"
+    }
+   },
+   {
+    "key": "host",
+    "call": "Inside run()",
+    "name": "Picking, starting and stopping",
+    "uses": "Everything above",
+    "desktop": {
+     "lines": 2985,
+     "files": 9,
+     "engines": "Our own copy of OGAI-E’s server code",
+     "ogai": "part",
+     "say": "Has it. Keeping models loaded moves in"
+    },
+    "phone": {
+     "lines": 1145,
+     "files": 5,
+     "engines": "Our own engine picker",
+     "ogai": "part",
+     "say": "Has it for llama.cpp. The rest moves in"
+    }
+   }
+  ],
+  "split": "Not counted: big files that mix engine work with app work, such as llm.ts in both apps, and Google’s own LiteRT library on the iPhone. Their engine part goes too.",
+  "call": "The app says what it wants: the type, the model and the input. OGAI-E picks the engine and the chip, loads it, runs it and frees it. It’s the same call on a computer and on a phone. If you’re not using our SDK, the same request works over the API.",
+  "stays": "Screens, chats, settings, your model list, downloads and Pro stay in the apps."
+ },
+ "title": "One engine: everything runs through OGAI-E",
+ "features": [],
+ "concepts": [
+  "text",
+  "vision",
+  "documents",
+  "image",
+  "video",
+  "stt",
+  "tts",
+  "engine"
+ ],
+ "reviews": [
+  {
+   "dir": "desktop/docs/review/change-engine/desktop",
+   "surface": "desktop",
+   "platform": "Linux",
+   "features": [
+    "engine"
+   ]
+  },
+  {
+   "dir": "desktop/docs/review/change-engine/phone",
+   "surface": "mobile",
+   "platform": "iPhone",
+   "features": [
+    "engine"
+   ]
+  }
+ ],
+ "require": {
+  "engine": [
+   "Mac",
+   "Windows",
+   "Linux",
+   "iPhone",
+   "Android"
+  ]
+ },
+ "steps": [
+  {
+   "name": "1. OGAI-E and its SDK",
+   "state": "started",
+   "status": "watch",
+   "line": "Computers: chat, LiteRT, photos, load settings and clear errors tried on Linux (PR #35), and a real chat now runs inside the computer app’s own runtime. Parakeet, Qwen transcription, Piper and MLX pictures still have to move in. Phones: the SDK runs chat and search only. Voice, transcription, pictures, video, MLX and LiteRT still have to move in."
+  },
+  {
+   "name": "2. The computer app installs the SDK",
+   "state": "next",
+   "status": "watch",
+   "line": "From a local link first. Chat first, then search, pictures, video, transcription and voice. The engines come bundled with the app. Has to pass on Windows, Mac and Linux."
+  },
+  {
+   "name": "3. The phone app installs the SDK",
+   "state": "not started",
+   "status": "todo",
+   "line": "From a local link first, with the engines bundled. One kind at a time, on a real iPhone and a real Android phone. Phone Pro has 28 files here and no tests yet, so tests come first."
+  },
+  {
+   "name": "4. Delete the old engine code",
+   "state": "not started",
+   "status": "todo",
+   "line": "A test passes today only because it lists what is still to move. It is done when both of its lists are empty."
+  },
+  {
+   "name": "5. Updates",
+   "state": "not started",
+   "status": "todo",
+   "line": "Update from today’s app to the new one, online and offline. Chats and models stay. A broken engine goes back to the last one that worked."
+  },
+  {
+   "name": "6. Intel Macs",
+   "state": "not started",
+   "status": "todo",
+   "line": "llama.cpp, pictures, Whisper and ffmpeg already build for Intel. Still to do: an Intel build of OGAI-E, our small Mac helpers, and voice, whose engine has no Intel Mac version. MLX is Apple chips only, so it won’t show there."
+  }
+ ],
+ "calls": [
+  {
+   "id": "engine-in-installer",
+   "screen": "desktop-engines-mac",
+   "surface": "desktop",
+   "kind": "Offline",
+   "title": "Should the engine come inside the computer app?",
+   "what": "On the Mac today, our app downloads OGAI-E the first time it needs it. The OGAI-E program itself is about 25 MB on Linux. The LiteRT engine is far bigger, 3.5 GB unpacked on Linux.",
+   "risk": "Someone who installs the app and goes offline can’t use anything that needs the download.",
+   "rec": "Put OGAI-E and the everyday engines inside the app, so chat works offline from the first minute. Ask before getting LiteRT or MLX, when someone picks a model that needs one.",
+   "recommended": "Inside the app",
+   "options": [
+    "Inside the app",
+    "Download it on first use"
+   ],
+   "files": [
+    "desktop/electron-builder.yml",
+    "desktop/src/main/engine-updates.ts"
+   ]
+  },
+  {
+   "id": "npm-when",
+   "screen": "desktop-reply",
+   "surface": "desktop",
+   "kind": "Release",
+   "title": "When do we publish the new SDK?",
+   "what": "Our apps will install the SDK from npm like everyone else, so it has to be public before the beta goes out. The new calls are in PR #35 and are not on npm yet.",
+   "risk": "Publish too early and other developers get something we’ve only tried on Linux. A version on npm can’t be reused once it’s out.",
+   "rec": "Publish once it passes on Windows, Mac and Linux, and on a real iPhone and Android phone. Until then our apps install the same packed files locally.",
+   "recommended": "After it passes on every device",
+   "options": [
+    "After it passes on every device",
+    "Publish now"
+   ],
+   "files": [
+    "ogai-e/packages/server",
+    "ogai-e/packages/sdk-js",
+    "ogai-e/packages/react-native"
+   ]
+  },
+  {
+   "id": "readme-claims",
+   "screen": "mobile-reply",
+   "surface": "mobile",
+   "kind": "Public page",
+   "title": "Fix the OGAI-E page now, or once it’s true?",
+   "what": "The public page says OGAI-E powers Off Grid AI and runs every kind of model on phones. Neither is fully true yet. Three speed lines also need fixing: one compares two different tests, one is vLLM’s speed alone, and “a picture in under a second” took 1.16 seconds on what we ship.",
+   "risk": "A developer who tries it today finds the gap, and it’s our name on it.",
+   "rec": "Fix the five lines now. Put the first two back the day this change ships.",
+   "recommended": "Fix them now",
+   "options": [
+    "Fix them now",
+    "Wait until this ships"
+   ],
+   "files": [
+    "ogai-e/README.md"
+   ]
+  }
+ ]
+}

@@ -15,7 +15,6 @@ import { installFakeMacDesktop, type FakeMacDesktop } from './harness/fake-mac-d
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   useModelBrain,
   writeGguf,
   type BrainReply,
@@ -114,16 +113,10 @@ import { getComputerUseSettings, setComputerUseSettings } from '../computer-use-
 import { setWebUseSettings } from '../web-use-settings'
 import { DECIDER_2B, importLocalModel, setActiveModel } from '../models-manager'
 import { decisionRuntime } from '../accessibility/decision-runtime'
-import { holdDecisionPorts } from './harness/decision-port-lock'
 import { llm } from '../llm'
 import { addBrowserLink, getBridgeService } from '../extension-bridge/bridge-electron'
 import { exportPublicKey, generateKeyPair } from '../extension-bridge/bridge-protocol'
 import type { BrowserLink } from '../extension-bridge/bridge-socket'
-
-// Other test files that start Decision servers take turns with this one, file by file. Taken while
-// the file loads, so a wait for another file's turn is never a test's or hook's time.
-const releasePorts = await holdDecisionPorts()
-afterAll(releasePorts)
 
 let desktop: FakeMacDesktop
 let input: FakeInputDevice
@@ -173,12 +166,9 @@ const settled = async (taskId: string): Promise<void> =>
 beforeAll(async () => {
   // Pairing a browser is a Pro feature; this journey pairs one.
   vi.stubGlobal('__OFFGRID_PRO__', true)
-  // Load the Web Use host while the platform is still this machine's: its native libraries
-  // (onnxruntime under transformers.js) pick their binary by platform, as they do in the app.
-  // Only the fake Mac desktop below needs darwin. The host loads transformers.js only when a run
-  // starts, so it loads here too, before the platform reads darwin.
+  // Load the Web Use host while the platform is still this machine's: native libraries pick their
+  // binary by platform, as they do in the app. Only the fake Mac desktop below needs darwin.
   await import('../browser/web-use-host')
-  await import('@huggingface/transformers')
   Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
   configureTaskExecutionDevice({ id: 'mac-1', name: 'My Mac' })
   desktop = await installFakeMacDesktop(bin)
@@ -195,7 +185,6 @@ beforeAll(async () => {
   brain = await useModelBrain(engine, answer)
   const chat = await importLocalModel(writeGguf(path.join(root, 'fixtures'), 'chat.gguf'))
   expect(await setActiveModel(chat.id!)).toEqual({ success: true })
-  ;(llm as unknown as { port: number }).port = await unusedPort()
   writeGguf(llm.getModelsDir(), DECIDER_2B.files[0]!.name)
   setComputerUseSettings({
     ...getComputerUseSettings(),

@@ -74,6 +74,7 @@ async function openToolsSettings(): Promise<HTMLElement> {
       getModelCatalog: async () => ({ models: [] }),
       getActiveModel: async () => null,
       getTranscriptionInfo: async () => null,
+      fasterAnswers: { status: async () => ({ phase: 'none' }) },
       mcpList: async () => [],
       webSearchState: () => handler('web-search:state')(),
       webSearchSave: (value: unknown) => handler('web-search:save')(value),

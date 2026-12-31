@@ -13,7 +13,9 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { PICTURE_PNG_BASE64 as PNG_BASE64 } from './harness/fake-picture'
+import { installFakeVoiceEngines, KOKORO_FILES, KOKORO_PACKAGE } from './harness/fake-voice-engines'
+import { installFakePainter, PICTURE_PNG_BASE64 as PNG_BASE64 } from './harness/fake-picture'
+import { installFakeWhisper, spokenWav } from './harness/fake-whisper-engine'
 
 const originalDataDir = process.env.OFFGRID_DATA_DIR
 const originalBinDir = process.env.OFFGRID_BIN_DIR
@@ -109,35 +111,9 @@ function installRuntimeBoundaries(): void {
       "process.on('SIGINT', () => server.close(() => process.exit(0)))"
     ].join('\n')
   )
-  executable(
-    path.join(binDir, 'whisper', 'whisper-cli'),
-    "#!/bin/sh\nprintf '%s\\n' 'fresh setup transcription ready'\n"
-  )
-  executable(
-    path.join(binDir, 'sd', 'sd-cli'),
-    [
-      '#!/usr/bin/env node',
-      "const fs = require('node:fs')",
-      'const args = process.argv.slice(2)',
-      "const outputIndex = args.indexOf('-o')",
-      'if (outputIndex < 0) process.exit(64)',
-      `fs.writeFileSync(args[outputIndex + 1], Buffer.from('${PNG_BASE64}', 'base64'))`
-    ].join('\n')
-  )
-  executable(
-    path.join(resourceDir, 'bin', 'executorch-speech'),
-    [
-      '#!/usr/bin/env node',
-      "const fs = require('node:fs')",
-      'const args = process.argv.slice(2)',
-      "const output = args[args.indexOf('--output') + 1]",
-      "process.stdin.setEncoding('utf8')",
-      "process.stdin.on('data', () => {})",
-      "process.stdin.on('end', () => {",
-      "  fs.writeFileSync(output, Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(60, 1)]))",
-      '})'
-    ].join('\n')
-  )
+  installFakeWhisper(binDir, 'fresh setup transcription ready', resourceDir)
+  installFakePainter(binDir, { resources: resourceDir })
+  installFakeVoiceEngines(binDir, { executorch: false })
 }
 
 function fixtureBytes(fileName: string, seed: number): Buffer {
@@ -171,6 +147,11 @@ function installDownloadBoundary(models: JourneyModel[]): void {
       delivery.set(file.url, fixtureBytes(file.name, modelIndex * 10 + fileIndex + 1))
     })
   })
+  // What the voice needs beside the weights the catalog names, fetched when it first speaks.
+  for (const [name, text] of Object.entries(KOKORO_FILES)) {
+    const url = `https://huggingface.co/${KOKORO_PACKAGE}/resolve/main/${name}`
+    if (!delivery.has(url)) delivery.set(url, Buffer.from(text))
+  }
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -328,8 +309,8 @@ describe('fresh setup to first use', () => {
     const models = [...baselineModels, ...additionalModels]
     expect(new Set(models.map((model) => model.kind))).toEqual(new Set(requiredKinds))
     // The HTTP boundary serves tiny valid fixture bytes; give those bytes a matching
-    // test-only catalog digest so the real download integrity gate remains exercised.
-    installCatalogFixtureHashes(models, CATALOG)
+    // test-only digest, in the list the app reads, so the real download integrity gate remains exercised.
+    installCatalogFixtureHashes(models, await manager.desktopCatalog())
     installDownloadBoundary(models)
 
     // Each representative modality download loses its connection after writing a
@@ -349,15 +330,14 @@ describe('fresh setup to first use', () => {
     // then the same download owner resumes the remaining catalog modalities.
     vi.resetModules()
     interruptDownloads = false
-    const [{ llm: resumedLlm }, resumedSetup, resumedManager, resumedCatalog] = await Promise.all([
+    const [{ llm: resumedLlm }, resumedSetup, resumedManager] = await Promise.all([
       import('../llm'),
       import('../setup'),
-      import('../models-manager'),
-      import('@offgrid/models')
+      import('../models-manager')
     ])
     // A relaunch creates fresh catalog objects too, while the served fixture bytes
     // stay the same. Preserve checksum verification on both sides of that boundary.
-    installCatalogFixtureHashes(models, resumedCatalog.CATALOG)
+    installCatalogFixtureHashes(models, await resumedManager.desktopCatalog())
     expect(resumedManager.listDownloads()).toEqual(
       expect.arrayContaining(
         models.map((model) =>
@@ -437,7 +417,7 @@ describe('fresh setup to first use', () => {
     )
     const { getActiveTranscription } = await import('../transcription/select')
     const syntheticAudio = path.join(root, 'synthetic.wav')
-    fs.writeFileSync(syntheticAudio, Buffer.from('synthetic audio boundary'))
+    fs.writeFileSync(syntheticAudio, spokenWav())
     await expect(
       getActiveTranscription().transcribe({ path: syntheticAudio }, { alreadyWav16k: true })
     ).resolves.toEqual({ text: 'fresh setup transcription ready', language: undefined })

@@ -279,8 +279,8 @@ describe('main-owned image generation job journeys', () => {
     })
     const generation = jobs.start({ prompt: 'A failing image' })
 
-    expect(jobs.cancel()).toBe(false)
     boundary.generation().progress({ step: 1, total: 4, secPerStep: 0.5 })
+    expect(jobs.cancel()).toBe(false)
     boundary.generation().fail('native runtime unavailable')
     await expect(generation).rejects.toBe('native runtime unavailable')
     expect(jobs.status()).toMatchObject({

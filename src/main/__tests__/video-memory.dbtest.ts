@@ -25,18 +25,4 @@ describe('video memory mode', () => {
     setVideoMemoryMode('save')
     expect(getVideoMemoryMode()).toBe('save')
   })
-
-  it('skips them only when free CUDA memory clearly holds the clip', async () => {
-    const { videoFitsGpu } = await import('../video-memory')
-    const { cudaVramMB } = await import('../llm/vram-probe')
-    // A tiny clip fits wherever nvidia-smi reports a GPU; one larger than any card never does.
-    expect(videoFitsGpu('cuda', false, 1)).toBe(cudaVramMB() !== null)
-    expect(videoFitsGpu('cuda', false, 10_000_000)).toBe(false)
-  })
-
-  it('never skips them off CUDA or on the CPU rung', async () => {
-    const { videoFitsGpu } = await import('../video-memory')
-    expect(videoFitsGpu('metal', false, 1000)).toBe(false)
-    expect(videoFitsGpu('cuda', true, 1000)).toBe(false)
-  })
 })

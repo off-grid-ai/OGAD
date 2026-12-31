@@ -1,3 +1,4 @@
+import { withAIRequestPurpose } from '../ai-request-log'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { appendFile, mkdir, stat } from 'node:fs/promises'
 import path from 'node:path'
@@ -7,12 +8,7 @@ import type { ScreenTaskKind } from '../../shared/remote-screen-privacy'
 import type { RemoteTextModelConnection } from '../llm/remote-chat-types'
 
 export type ComputerUseRunMetric =
-  | 'axSteps'
-  | 'visionSteps'
-  | 'actions'
-  | 'groundingCalls'
-  | 'reasoningCalls'
-  | 'deciderCalls'
+  'axSteps' | 'visionSteps' | 'actions' | 'groundingCalls' | 'reasoningCalls' | 'deciderCalls'
 
 export interface ComputerUseRunTelemetry {
   runId: string
@@ -51,7 +47,7 @@ export function runWithRemoteScreenTaskSession<T>(
   const activeServer = session.activeServer ? Object.freeze({ ...session.activeServer }) : null
   return sessions.run(
     Object.freeze({ ...session, activeServer, telemetry: session.telemetry ?? parent?.telemetry }),
-    task
+    () => withAIRequestPurpose('task', task)
   )
 }
 
@@ -104,8 +100,8 @@ export function createComputerUseRunTelemetry(input: {
     actions: 0,
     groundingCalls: 0,
     reasoningCalls: 0,
-    deciderCalls: 0
-    ,modelCallIndex: 0
+    deciderCalls: 0,
+    modelCallIndex: 0
   }
 }
 
@@ -222,7 +218,9 @@ export function recordComputerUseModelCall(input: {
       const directory = path.join(app.getPath('userData'), 'reports')
       const file = path.join(directory, 'computer-use-model-calls.csv')
       await mkdir(directory, { recursive: true })
-      const existingSize = await stat(file).then((value) => value.size).catch(() => 0)
+      const existingSize = await stat(file)
+        .then((value) => value.size)
+        .catch(() => 0)
       await appendFile(
         file,
         `${existingSize === 0 ? `${MODEL_CALL_CSV_HEADER}\n` : ''}${row}\n`,
@@ -267,7 +265,9 @@ export function finishComputerUseRunTelemetry(
       const directory = path.join(app.getPath('userData'), 'reports')
       const file = path.join(directory, 'computer-use-runs.csv')
       await mkdir(directory, { recursive: true })
-      const existingSize = await stat(file).then((value) => value.size).catch(() => 0)
+      const existingSize = await stat(file)
+        .then((value) => value.size)
+        .catch(() => 0)
       await appendFile(file, `${existingSize === 0 ? `${CSV_HEADER}\n` : ''}${row}\n`, 'utf8')
       console.log(`[computer-use] run metrics appended to ${file}`)
     })

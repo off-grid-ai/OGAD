@@ -1,8 +1,8 @@
 /**
  * Real HTTP integration for the local OpenAI-compatible gateway chat seam.
  *
- * The native llama-server process is the only fake: a loopback HTTP server speaks
- * its real SSE protocol on the production port. The production gateway must proxy
+ * The native engine programs are the only fake: a loopback HTTP server speaks
+ * llama-server's real SSE protocol behind OGAI-E. The production gateway must proxy
  * the first token before upstream completion, then preserve the rest of the stream.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -12,9 +12,10 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import type { AddressInfo } from 'net'
-import { appChatEngineThrough } from './harness/fake-llama-engine'
+import { appChatEngineThrough, type FakeLlamaEngine } from './harness/fake-llama-engine'
 
 const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-gateway-chat-'))
+const MODEL_FILE = path.join(TMP_DIR, 'models', 'chat.gguf')
 const hostFetch = globalThis.fetch.bind(globalThis)
 
 vi.mock('electron', () => ({
@@ -35,29 +36,19 @@ let upstream: http.Server
 let gatewayPort: number
 let releaseUpstream: (() => void) | undefined
 let upstreamRequest: Record<string, unknown> | undefined
-let upstreamHealthOk = true
 let directChatReply: string | null = null
 let suiteModel = ''
+let engine: FakeLlamaEngine
 let startModelServer: typeof import('../model-server').startModelServer
 let stopModelServer: typeof import('../model-server').stopModelServer
+/** The folder of this computer's chat engine. */
+const ENGINE = 'llama'
+const THREADS_64 = '-t 64'
 const previousDataDir = process.env.OFFGRID_DATA_DIR
 const previousCatalogUrl = process.env.OFFGRID_MODEL_CATALOG_URL
 const previousEngineEnv = {
   OFFGRID_BIN_DIR: process.env.OFFGRID_BIN_DIR,
   OFFGRID_LLAMA_PORT: process.env.OFFGRID_LLAMA_PORT
-}
-
-function installLlamaBoundary(source: string): string {
-  const binRoot = path.join(TMP_DIR, 'test-bin')
-  const executable = path.join(
-    binRoot,
-    process.platform === 'linux' ? 'llama-cpu' : 'llama',
-    'llama-server'
-  )
-  fs.mkdirSync(path.dirname(executable), { recursive: true })
-  fs.writeFileSync(executable, `#!/usr/bin/env node\n${source}\n`)
-  fs.chmodSync(executable, 0o755)
-  return binRoot
 }
 
 function fixtureBytes(fileName: string): Buffer {
@@ -73,9 +64,12 @@ let fixtureCatalog: string | undefined
 
 async function publishFixtureCatalog(): Promise<void> {
   const remote = await import('../models/remote-catalog')
+  const { desktopCatalog } = await import('../models-manager')
+  // With the helper files the app adds to a model, so that those download from here as well.
+  const filesOf = new Map((await desktopCatalog()).map(({ id, files }) => [id, files]))
   const models = remote.baseCatalogModels().map((model) => ({
     ...model,
-    files: model.files.map((file) =>
+    files: (filesOf.get(model.id) ?? model.files).map((file) =>
       file.sha256
         ? {
             ...file,
@@ -135,16 +129,6 @@ async function waitForGateway(): Promise<void> {
 beforeAll(async () => {
   process.env.OFFGRID_DATA_DIR = TMP_DIR
   upstream = http.createServer((req, res) => {
-    if (req.method === 'GET' && req.url === '/health') {
-      res.writeHead(upstreamHealthOk ? 200 : 503, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ status: upstreamHealthOk ? 'ok' : 'down' }))
-      return
-    }
-    if (req.method === 'GET' && req.url === '/v1/models') {
-      res.writeHead(upstreamHealthOk ? 200 : 503, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ data: upstreamHealthOk ? [{ id: 'fixture-chat' }] : [] }))
-      return
-    }
     if (req.method !== 'POST' || req.url !== '/v1/chat/completions') {
       res.writeHead(404)
       res.end()
@@ -158,7 +142,7 @@ beforeAll(async () => {
     })
     req.on('end', async () => {
       upstreamRequest = JSON.parse(body) as Record<string, unknown>
-      if (req.headers['x-test-redirect'] === 'true') {
+      if (JSON.stringify(upstreamRequest.messages).includes('send me elsewhere')) {
         res.writeHead(302, {
           Location: 'https://attacker.invalid/redirected',
           'Set-Cookie': 'upstream-session=secret',
@@ -171,6 +155,8 @@ beforeAll(async () => {
         res.writeHead(200, { 'Content-Type': 'application/json' })
         res.end(
           JSON.stringify({
+            // Lemonade names a whole reply's model as it was asked for.
+            model: upstreamRequest.model,
             choices: [{ message: { content: directChatReply } }],
             usage: { total_tokens: 3 }
           })
@@ -178,11 +164,16 @@ beforeAll(async () => {
         return
       }
       res.writeHead(200, { 'Content-Type': 'text/event-stream' })
-      res.write('data: {"choices":[{"delta":{"content":"first"}}]}\n\n')
+      // llama-server names the model in each frame by its file's path.
+      res.write(
+        `data: ${JSON.stringify({ choices: [{ delta: { content: 'first' } }], model: MODEL_FILE })}\n\n`
+      )
       await new Promise<void>((resolve) => {
         releaseUpstream = resolve
       })
-      res.write('data: {"choices":[{"delta":{"content":" second"}}]}\n\n')
+      res.write(
+        `data: ${JSON.stringify({ choices: [{ delta: { content: ' second' } }], model: MODEL_FILE })}\n\n`
+      )
       res.end('data: [DONE]\n\n')
     })
   })
@@ -191,7 +182,7 @@ beforeAll(async () => {
     upstream.listen(0, '127.0.0.1', () => resolve())
   })
   // The app starts its own chat engine on the first chat; the suite's model above answers through it.
-  ;({ model: suiteModel } = await appChatEngineThrough(
+  ;({ engine, model: suiteModel } = await appChatEngineThrough(
     TMP_DIR,
     `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`
   ))
@@ -512,13 +503,12 @@ describe('model gateway chat streaming', () => {
     expect(first).toContain('"content":"first"')
     expect(first).not.toContain('[DONE]')
     expect(upstreamRequest).toMatchObject({
-      model: 'active',
       stream: true,
       messages: [{ role: 'user', content: 'Reply in two chunks' }]
     })
 
     releaseUpstream?.()
-    let rest = ''
+    let rest = first
     for (;;) {
       const chunk = await reader.read()
       if (chunk.done) break
@@ -526,6 +516,37 @@ describe('model gateway chat streaming', () => {
     }
     expect(rest).toContain('"content":" second"')
     expect(rest).toContain('data: [DONE]')
+    // Every frame names the model by the id /v1/models lists: no engine's name for it, and no path on this computer.
+    // (The app's own "loading" frame, before the reply, shows the model's display name.)
+    const names = [...rest.matchAll(/^data: (\{.*"choices":.*\})$/gm)].map(
+      ([, frame]) => (JSON.parse(frame!) as { model?: string }).model
+    )
+    expect(names.filter(Boolean).length).toBeGreaterThanOrEqual(2)
+    expect(new Set(names.filter(Boolean))).toEqual(new Set([suiteModel]))
+    expect(rest).not.toContain(TMP_DIR)
+  })
+
+  it('names the model of a whole reply by the id the API lists, whichever name asked for it', async () => {
+    directChatReply = 'whole'
+    try {
+      for (const model of ['active', suiteModel, 'gpt-4o', undefined]) {
+        const response = await fetch(`http://127.0.0.1:${gatewayPort}/v1/chat/completions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Hello' }] })
+        })
+        expect(response.status).toBe(200)
+        expect(await response.json()).toMatchObject({
+          model: suiteModel,
+          choices: [{ message: { content: 'whole' } }]
+        })
+      }
+      const listed = await fetch(`http://127.0.0.1:${gatewayPort}/v1/models`)
+      const { data } = (await listed.json()) as { data: { id: string }[] }
+      expect(data.map(({ id }) => id)).toContain(suiteModel)
+    } finally {
+      directChatReply = null
+    }
   })
 
   it('lets the next request run when a waiting client disconnects (4.1.1 wedge)', async () => {
@@ -577,8 +598,11 @@ describe('model gateway chat streaming', () => {
     const response = await fetch(`http://127.0.0.1:${gatewayPort}/v1/chat/completions`, {
       method: 'POST',
       redirect: 'manual',
-      headers: { 'Content-Type': 'application/json', 'X-Test-Redirect': 'true' },
-      body: JSON.stringify({ model: 'active', messages: [{ role: 'user', content: 'redirect' }] })
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'active',
+        messages: [{ role: 'user', content: 'send me elsewhere' }]
+      })
     })
 
     expect(response.status).toBe(502)
@@ -588,21 +612,6 @@ describe('model gateway chat streaming', () => {
   })
 
   it('downloads only the manually chosen model, activates it, and answers (#11)', async () => {
-    const previousBinDir = process.env.OFFGRID_BIN_DIR
-    process.env.OFFGRID_BIN_DIR = installLlamaBoundary(
-      String.raw`const http = require('node:http')
-const args = process.argv.slice(2)
-const port = Number(args[args.indexOf('--port') + 1])
-const server = http.createServer((req, res) => {
-  res.setHeader('Content-Type', 'application/json')
-  if (req.url === '/health') return res.end(JSON.stringify({status:'ok'}))
-  if (req.url === '/v1/models') return res.end(JSON.stringify({data:[{id:'fixture-chat'}]}))
-  if (req.url === '/v1/chat/completions') return res.end(JSON.stringify({choices:[{message:{content:'manual model ready'}}]}))
-  res.statusCode=404; res.end('{}')
-})
-server.listen(port, '127.0.0.1')
-process.on('SIGTERM', () => server.close(() => process.exit(0)))`
-    )
     vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
       return url.startsWith('http://127.0.0.1:')
@@ -639,27 +648,10 @@ process.on('SIGTERM', () => server.close(() => process.exit(0)))`
       directChatReply = null
       vi.unstubAllGlobals()
       fs.rmSync(path.join(TMP_DIR, 'models'), { recursive: true, force: true })
-      if (previousBinDir === undefined) delete process.env.OFFGRID_BIN_DIR
-      else process.env.OFFGRID_BIN_DIR = previousBinDir
     }
   })
 
   it('configures the recommended local baseline and activates every chosen model (#10)', async () => {
-    const previousBinDir = process.env.OFFGRID_BIN_DIR
-    process.env.OFFGRID_BIN_DIR = installLlamaBoundary(
-      String.raw`const http = require('node:http')
-const args = process.argv.slice(2)
-const port = Number(args[args.indexOf('--port') + 1])
-const server = http.createServer((req, res) => {
-  res.setHeader('Content-Type', 'application/json')
-  if (req.url === '/health') return res.end(JSON.stringify({status:'ok'}))
-  if (req.url === '/v1/models') return res.end(JSON.stringify({data:[{id:'fixture-chat'}]}))
-  if (req.url === '/v1/chat/completions') return res.end(JSON.stringify({choices:[{message:{content:'manual model ready'}}]}))
-  res.statusCode=404; res.end('{}')
-})
-server.listen(port, '127.0.0.1')
-process.on('SIGTERM', () => server.close(() => process.exit(0)))`
-    )
     vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
       return url.startsWith('http://127.0.0.1:')
@@ -703,33 +695,12 @@ process.on('SIGTERM', () => server.close(() => process.exit(0)))`
     } finally {
       llm.stop()
       vi.unstubAllGlobals()
-      if (previousBinDir === undefined) delete process.env.OFFGRID_BIN_DIR
-      else process.env.OFFGRID_BIN_DIR = previousBinDir
     }
   })
 
   it('brings the working engine back when a launch setting fails, unset values included (item 4)', async () => {
-    const previousBinDir = process.env.OFFGRID_BIN_DIR
     // The engine refuses 64 threads, as llama-server does when the value cannot be honoured.
-    process.env.OFFGRID_BIN_DIR = installLlamaBoundary(
-      String.raw`const http = require('node:http')
-const args = process.argv.slice(2)
-const threads = args.indexOf('-t')
-if (threads >= 0 && args[threads + 1] === '64') {
-  process.stderr.write('error: thread count 64 is not supported on this machine\n')
-  process.exit(1)
-}
-const port = Number(args[args.indexOf('--port') + 1])
-const server = http.createServer((req, res) => {
-  res.setHeader('Content-Type', 'application/json')
-  if (req.url === '/health') return res.end(JSON.stringify({status:'ok'}))
-  if (req.url === '/v1/models') return res.end(JSON.stringify({data:[{id:'fixture-chat'}]}))
-  if (req.url === '/props') return res.end(JSON.stringify({}))
-  res.statusCode=404; res.end('{}')
-})
-server.listen(port, '127.0.0.1')
-process.on('SIGTERM', () => server.close(() => process.exit(0)))`
-    )
+    engine.failLoad(ENGINE, 'error: thread count 64 is not supported on this machine', THREADS_64)
     vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
       return url.startsWith('http://127.0.0.1:')
@@ -761,17 +732,12 @@ process.on('SIGTERM', () => server.close(() => process.exit(0)))`
     } finally {
       llm.stop()
       vi.unstubAllGlobals()
-      if (previousBinDir === undefined) delete process.env.OFFGRID_BIN_DIR
-      else process.env.OFFGRID_BIN_DIR = previousBinDir
+      engine.mend(ENGINE)
     }
   })
 
   it('carries native engine stderr into the actionable System Health result (#14)', async () => {
-    const previousBinDir = process.env.OFFGRID_BIN_DIR
-    process.env.OFFGRID_BIN_DIR = installLlamaBoundary(
-      'process.stderr.write("unknown model architecture: \'gemma4\'\\n"); setTimeout(() => process.exit(23), 20)'
-    )
-    upstreamHealthOk = false
+    engine.failLoad(ENGINE, "unknown model architecture: 'gemma4'")
 
     const [{ llm }, setup] = await Promise.all([import('../llm'), import('../setup')])
     try {
@@ -788,9 +754,7 @@ process.on('SIGTERM', () => server.close(() => process.exit(0)))`
       expect(chat?.detail).not.toBe('Model installed but server is not running')
     } finally {
       llm.pause()
-      upstreamHealthOk = true
-      if (previousBinDir === undefined) delete process.env.OFFGRID_BIN_DIR
-      else process.env.OFFGRID_BIN_DIR = previousBinDir
+      engine.mend(ENGINE)
     }
   })
 })

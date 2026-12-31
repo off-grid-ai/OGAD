@@ -278,7 +278,7 @@ must compile there - cross-building from macOS is not supported):
 git clone https://github.com/off-grid-ai/OGAD.git
 cd OGAD
 npm install
-./scripts/fetch-win-binaries.ps1   # pull win64 llama/whisper/sd/ffmpeg into resources/bin
+./scripts/fetch-win-binaries.ps1   # pull win64 ffmpeg into resources/bin
 npm run dev                         # run locally, or:
 npm run build:win                  # package the NSIS installer → dist\*-setup.exe
 ```

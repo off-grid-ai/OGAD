@@ -1,16 +1,16 @@
-// Parakeet and Qwen3-ASR picks transcribe through the app's own transcription seam: the active
-// model chooses the engine, a long recording goes in pieces cut at its pauses, and each engine is
-// launched the way it loads its model. The native engines are the boundary: a sherpa-onnx CLI that
-// reports the length of each wav it is given, and a llama-server that answers chat requests the way
-// Qwen3-ASR does. Selection, chunking, launch arguments, requests and parsing are real.
+// Parakeet and Qwen3-ASR picks transcribe through the app's own transcription seam and OGAI-E's one call, from the
+// files a person already downloaded. The active model chooses the engine, and a long recording goes in pieces cut at
+// its pauses. Only the engine programs are stand-ins: a sherpa-onnx CLI that reports the length of each wav it is
+// given, and a llama-server that answers chat requests the way Qwen3-ASR does.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { CATALOG } from '@offgrid/models'
+import { installOgaiEngines } from '../../__tests__/harness/fake-ogai-engines'
+import { stopOgai } from '../../ogai'
 import { binRoots, configureRuntime, dataDir, modelsDir } from '../../runtime-env'
-import { getLocalTranscription } from '../select'
-import { qwen3AsrTranscription } from '../qwen3-asr'
+import { getLocalTranscription, sttRuntime } from '../select'
 import { encodeWav } from '../wav'
 
 const previous = { dataDir: dataDir(), binRoots: binRoots(), modelsDir: modelsDir() }
@@ -33,7 +33,7 @@ function install(file: string, source: string): void {
 }
 
 install(
-  path.join(bin, 'parakeet', 'bin', 'sherpa-onnx-offline'),
+  path.join(bin, 'sherpa-onnx', 'bin', 'sherpa-onnx-offline'),
   `#!/usr/bin/env node
 const fs = require('node:fs');
 ${SECONDS};
@@ -46,7 +46,7 @@ for (const wav of args.filter((arg) => !arg.startsWith('--'))) {
 `
 )
 install(
-  path.join(bin, 'llama-cpu', 'llama-server'),
+  path.join(bin, 'llama', 'llama-server'),
   `#!/usr/bin/env node
 const fs = require('node:fs');
 const http = require('node:http');
@@ -74,6 +74,9 @@ server.listen(port, '127.0.0.1');
 process.on('SIGTERM', () => server.close(() => process.exit(0)));
 `
 )
+
+installOgaiEngines(path.join(profile, 'resources', 'ogai-e'), bin)
+process.env.OFFGRID_RESOURCE_DIR = path.join(profile, 'resources')
 
 // Every file the two catalog picks download, so the app sees them installed.
 fs.mkdirSync(models, { recursive: true })
@@ -114,14 +117,14 @@ beforeEach(() => {
 })
 
 afterAll(async () => {
-  qwen3AsrTranscription.stop()
+  await stopOgai()
+  delete process.env.OFFGRID_RESOURCE_DIR
   configureRuntime(previous)
-  await new Promise((resolve) => setTimeout(resolve, 200))
   fs.rmSync(profile, { recursive: true, force: true })
 })
 
 describe.skipIf(process.platform === 'win32')('Parakeet and Qwen3-ASR picks', () => {
-  it('a Parakeet pick runs the sherpa-onnx CLI as a NeMo transducer, a long recording in pieces cut at its pauses', async () => {
+  it('a Parakeet pick hears with the files already downloaded, a long recording in pieces cut at its pauses', async () => {
     choose(PARAKEET)
     const transcript = await getLocalTranscription(() => 'auto').transcribe(
       { path: recording },
@@ -148,7 +151,7 @@ describe.skipIf(process.platform === 'win32')('Parakeet and Qwen3-ASR picks', ()
     expect(runs[0]!.filter((arg) => arg.endsWith('.wav'))).toHaveLength(3)
   })
 
-  it('a Qwen3-ASR pick runs on llama-server with its audio projector, and a pinned language starts each answer', async () => {
+  it('a Qwen3-ASR pick hears with the files already downloaded, and a pinned language starts each answer', async () => {
     choose(QWEN)
     const transcript = await getLocalTranscription(() => 'en').transcribe(
       { path: recording },
@@ -165,7 +168,8 @@ describe.skipIf(process.platform === 'win32')('Parakeet and Qwen3-ASR picks', ()
     expect(argv[argv.indexOf('--mmproj') + 1]).toBe(
       path.join(models, 'mmproj-Qwen3-ASR-1.7B-Q8_0.gguf')
     )
-    expect(argv.slice(-2)).toEqual(['--cache-ram', '0'])
+    expect(argv.join(' ')).toContain('--cache-ram 0')
+    expect(sttRuntime.footprintMB?.()).toBeGreaterThan(0)
     expect(requests).toEqual(
       Array(3).fill({ format: 'wav', prefill: 'language English<asr_text>', temperature: 0 })
     )
@@ -184,5 +188,8 @@ describe.skipIf(process.platform === 'win32')('Parakeet and Qwen3-ASR picks', ()
     })
     // The server from the last test is still warm: no second launch, three requests, no prefill.
     expect(lines(llamaLog)).toEqual(Array(3).fill({ format: 'wav', temperature: 0 }))
+
+    await sttRuntime.evict()
+    expect(sttRuntime.footprintMB?.()).toBe(0)
   })
 })

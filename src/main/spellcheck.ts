@@ -5,6 +5,7 @@
 // exists, and the dictionary always follows the app language.
 
 import { localeByCode } from '@offgrid/i18n'
+import { useOwnDictionaries } from './spelling-dictionaries'
 
 export const SPELLCHECK_SETTING_KEY = 'spellCheck'
 
@@ -81,7 +82,7 @@ export async function applySpellcheck(): Promise<SpellcheckPlan> {
     available: target.availableSpellCheckerLanguages,
     platform: process.platform
   })
+  useOwnDictionaries(app, target, plan.languages)
   target.setSpellCheckerEnabled(plan.enabled)
-  if (plan.languages.length) target.setSpellCheckerLanguages(plan.languages)
   return plan
 }

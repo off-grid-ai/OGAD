@@ -56,13 +56,6 @@ const catEntry: CatalogEntry = {
   kind: 'text',
   files: [{ name: 'cat.gguf', role: 'primary' }]
 }
-const catMflux: CatalogEntry = {
-  id: 'cat/mflux',
-  name: 'Flux',
-  kind: 'image',
-  runtime: 'mflux',
-  files: []
-}
 
 const presentAll = (): boolean => true
 const presentNone = (): boolean => false
@@ -93,20 +86,27 @@ describe('localsForCatalog', () => {
     expect(localsForCatalog([], presentAll)).toEqual([])
   })
   it('shows an external vision model with its projector and source', () => {
-    const models = localsForCatalog([{
-      ...local,
-      id: 'external:vision',
-      kind: 'vision',
-      source: 'LM Studio',
-      mmproj: '/models/mmproj.gguf'
-    }], presentAll)
-    expect(models).toMatchObject([{
-      id: 'external:vision',
-      kind: 'vision',
-      org: 'LM Studio',
-      tags: ['External'],
-      files: [{ role: 'primary' }, { name: '/models/mmproj.gguf', role: 'mmproj' }]
-    }])
+    const models = localsForCatalog(
+      [
+        {
+          ...local,
+          id: 'external:vision',
+          kind: 'vision',
+          source: 'LM Studio',
+          mmproj: '/models/mmproj.gguf'
+        }
+      ],
+      presentAll
+    )
+    expect(models).toMatchObject([
+      {
+        id: 'external:vision',
+        kind: 'vision',
+        org: 'LM Studio',
+        tags: ['External'],
+        files: [{ role: 'primary' }, { name: '/models/mmproj.gguf', role: 'mmproj' }]
+      }
+    ])
   })
 })
 
@@ -170,7 +170,12 @@ describe('mergeCatalog — order + all three sources', () => {
     expect(out).toEqual([])
   })
   it('projects one installed row when an exact variant represents a catalog family', () => {
-    const variant = { ...dl, id: 'model-package-v1:exact', familyId: catEntry.id, files: ['cat.gguf'] }
+    const variant = {
+      ...dl,
+      id: 'model-package-v1:exact',
+      familyId: catEntry.id,
+      files: ['cat.gguf']
+    }
     const out = mergeCatalog({
       locals: [],
       downloaded: [variant],
@@ -197,14 +202,15 @@ describe('mergeCatalog — order + all three sources', () => {
       present: presentAll
     })
     expect(out.map((model) => model.id)).toEqual([variant.id, catEntry.id])
-    expect(installedIds({
-      locals: [],
-      installedDownloadedIds: [variant.id],
-      downloaded: [variant],
-      catalog: [catEntry],
-      present: presentAll,
-      mfluxCached: () => false
-    })).toEqual([variant.id, catEntry.id])
+    expect(
+      installedIds({
+        locals: [],
+        installedDownloadedIds: [variant.id],
+        downloaded: [variant],
+        catalog: [catEntry],
+        present: presentAll
+      })
+    ).toEqual([variant.id, catEntry.id])
   })
 
   it('keeps a variant with an alternate projector separate from its catalog family', () => {
@@ -266,10 +272,10 @@ describe('mergeCatalog — order + all three sources', () => {
 
 describe('catalogEntryInstalled', () => {
   it('true when every file present', () => {
-    expect(catalogEntryInstalled(catEntry, presentAll, () => false)).toBe(true)
+    expect(catalogEntryInstalled(catEntry, presentAll)).toBe(true)
   })
   it('false when a file is missing', () => {
-    expect(catalogEntryInstalled(catEntry, presentNone, () => false)).toBe(false)
+    expect(catalogEntryInstalled(catEntry, presentNone)).toBe(false)
   })
   it("stays installed without a video model's tiny decoder, which its list named later", () => {
     const lingbot = CATALOG.find(
@@ -278,17 +284,11 @@ describe('catalogEntryInstalled', () => {
     const names = lingbot.files.map((file) => file.name)
     expect(names).toContain('taew2_1.safetensors')
     const without = (missing: string) => (name: string) => name !== missing && names.includes(name)
-    expect(catalogEntryInstalled(lingbot, without('taew2_1.safetensors'), () => false)).toBe(true)
-    expect(catalogEntryInstalled(lingbot, without('wan_2.1_vae.safetensors'), () => false)).toBe(false)
+    expect(catalogEntryInstalled(lingbot, without('taew2_1.safetensors'))).toBe(true)
+    expect(catalogEntryInstalled(lingbot, without('wan_2.1_vae.safetensors'))).toBe(false)
   })
-  it('false when the entry has zero files (non-mflux)', () => {
-    expect(catalogEntryInstalled({ ...catEntry, files: [] }, presentAll, () => false)).toBe(false)
-  })
-  it('mflux entry defers to the runtime cache: cached => installed', () => {
-    expect(catalogEntryInstalled(catMflux, presentNone, (id) => id === 'cat/mflux')).toBe(true)
-  })
-  it('mflux entry not cached => not installed (ignores files)', () => {
-    expect(catalogEntryInstalled(catMflux, presentAll, () => false)).toBe(false)
+  it('false when the entry has zero files', () => {
+    expect(catalogEntryInstalled({ ...catEntry, files: [] }, presentAll)).toBe(false)
   })
 })
 
@@ -298,8 +298,7 @@ describe('installedIds — order + per-source predicate', () => {
       locals: [local],
       installedDownloadedIds: ['org/hf'],
       catalog: [catEntry],
-      present: presentAll,
-      mfluxCached: () => false
+      present: presentAll
     })
     expect(out).toEqual(['local:my.gguf', 'org/hf', 'cat/text'])
   })
@@ -308,41 +307,26 @@ describe('installedIds — order + per-source predicate', () => {
       locals: [local],
       installedDownloadedIds: [],
       catalog: [catEntry],
-      present: presentOnly(['cat.gguf']),
-      mfluxCached: () => false
+      present: presentOnly(['cat.gguf'])
     })
     expect(out).toEqual(['cat/text'])
   })
   it('does not list the catalog alias beside an installed exact family variant', () => {
-    const variant = { ...dl, id: 'model-package-v1:exact', familyId: catEntry.id, files: ['cat.gguf'] }
+    const variant = {
+      ...dl,
+      id: 'model-package-v1:exact',
+      familyId: catEntry.id,
+      files: ['cat.gguf']
+    }
     expect(
       installedIds({
         locals: [],
         installedDownloadedIds: [variant.id],
         downloaded: [variant],
         catalog: [catEntry],
-        present: presentAll,
-        mfluxCached: () => false
+        present: presentAll
       })
     ).toEqual([variant.id])
-  })
-  it('includes an mflux id only when cached', () => {
-    const both = installedIds({
-      locals: [],
-      installedDownloadedIds: [],
-      catalog: [catMflux],
-      present: presentNone,
-      mfluxCached: () => true
-    })
-    const none = installedIds({
-      locals: [],
-      installedDownloadedIds: [],
-      catalog: [catMflux],
-      present: presentAll,
-      mfluxCached: () => false
-    })
-    expect(both).toEqual(['cat/mflux'])
-    expect(none).toEqual([])
   })
 })
 
@@ -421,7 +405,7 @@ describe('buildDiskEntry — source resolution + active flag', () => {
       id: variant.id,
       locals: [],
       downloaded: [variant],
-      catalogById: (id) => id === family.id ? family : undefined,
+      catalogById: (id) => (id === family.id ? family : undefined),
       isCatalogId: () => false,
       activeChatId: variant.id,
       modals: noModals,

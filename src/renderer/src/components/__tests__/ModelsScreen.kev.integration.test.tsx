@@ -110,7 +110,7 @@ describe('<ModelsScreen/> Kev details', () => {
     const format = within(details).getByRole('region', { name: 'Kev model format' })
     expect(within(format).getByText(/GGUF contains quantized weights for llama.cpp/)).toBeTruthy()
     expect(within(format).getByText(/9.34 GB across two SafeTensors files/)).toBeTruthy()
-    expect(within(details).queryByRole('region', { name: 'Available model files' })).toBeNull()
+    expect(within(details).queryByRole('region', { name: 'Engines and sizes' })).toBeNull()
   })
 
   it('describes Kev 9B from its own files: its base, four shards and their size', async () => {
@@ -127,6 +127,6 @@ describe('<ModelsScreen/> Kev details', () => {
     expect(within(format).getByText(/Qwen 3.5 9B GGUF chat model cannot be reused/)).toBeTruthy()
     expect(within(format).getByText(/19.33 GB across four SafeTensors files/)).toBeTruthy()
     expect(within(format).getByText(/182 MB Kev adapter/)).toBeTruthy()
-    expect(within(details).queryByRole('region', { name: 'Available model files' })).toBeNull()
+    expect(within(details).queryByRole('region', { name: 'Engines and sizes' })).toBeNull()
   })
 })

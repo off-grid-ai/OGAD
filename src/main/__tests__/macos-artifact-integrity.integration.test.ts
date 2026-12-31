@@ -13,6 +13,7 @@ import {
   verifyBundlePair,
   verifyZipArtifact
 } from '../../../scripts/lib/macos-artifact-integrity.mjs'
+import { macChatEngine } from '../../../scripts/lib/macos-app-trust.mjs'
 import verifyElectronBuilderArtifact from '../../../scripts/verify-electron-builder-artifact.mjs'
 
 // The pre-push hook runs tests in Electron's Node, whose fs reads any app.asar path as an archive.
@@ -34,8 +35,8 @@ function tempBundle(prefix: string): string {
   return path.join(root, 'Off Grid AI Desktop.app')
 }
 
-function writeBundleFixture(bundle: string): void {
-  for (const relative of REQUIRED_MAC_BUNDLE_FILES) {
+function writeBundleFixture(bundle: string, chatEngine = macChatEngine(bundle)): void {
+  for (const relative of [...REQUIRED_MAC_BUNDLE_FILES, chatEngine]) {
     const file = path.join(bundle, relative)
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.writeFileSync(file, `fixture:${relative}`)
@@ -93,6 +94,21 @@ describe('macOS artifact integrity', () => {
     expect(() => verifyBundlePair(packagedBundle, candidateBundle)).toThrow(
       `candidate bundle is missing required file: ${FRAMEWORK_EXECUTABLE}`
     )
+  })
+
+  it.each([
+    ['Apple silicon', 'llama'],
+    ['Intel', 'llama-cpu']
+  ])('blocks a %s app without a chat engine that can run', (_mac, folder) => {
+    const chatEngine = `Contents/Resources/ogai-e/bin/${folder}/llama-server`
+    const bundle = tempBundle('offgrid-chat-engine-')
+    writeBundleFixture(bundle, chatEngine)
+    expect(() => verifyBundlePair(bundle, bundle)).not.toThrow()
+
+    fs.chmodSync(path.join(bundle, chatEngine), 0o644)
+    expect(() => verifyBundlePair(bundle, bundle)).toThrow(`not executable: ${chatEngine}`)
+    fs.rmSync(path.join(bundle, chatEngine))
+    expect(() => verifyBundlePair(bundle, bundle)).toThrow(`missing required file: ${chatEngine}`)
   })
 
   it('blocks same-size required-file corruption that a manifest-only check would miss', () => {
@@ -254,7 +270,7 @@ describe('macOS artifact integrity', () => {
       }
     }
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
-      'installer input is missing required runtime: bin/llama/llama-server.exe'
+      'installer input is missing required runtime: ogai-e/bin/llama/llama-server.exe'
     )
   })
 
@@ -296,7 +312,7 @@ describe('macOS artifact integrity', () => {
       }
     }
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
-      'installer input is missing required runtime: bin/llama/llama-server'
+      'installer input is missing required runtime: ogai-e/bin/llama/llama-server'
     )
   })
 
@@ -307,7 +323,7 @@ describe('macOS artifact integrity', () => {
     const resources = path.join(appOutDir, 'resources')
     writeAsarArchive(path.join(resources, 'app.asar'), ['out/main/index.js'])
     for (const variant of ['llama', 'llama-cpu']) {
-      const server = path.join(resources, 'bin', variant, 'llama-server')
+      const server = path.join(resources, 'ogai-e', 'bin', variant, 'llama-server')
       fs.mkdirSync(path.dirname(server), { recursive: true })
       fs.writeFileSync(server, 'fixture')
     }
@@ -322,25 +338,22 @@ describe('macOS artifact integrity', () => {
     }
 
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
-      'installer input is missing required runtime: bin/whisper/whisper-cli'
+      'installer input is missing required runtime: ogai-e/bin/whisper/whisper-server'
     )
-    const whisper = path.join(resources, 'bin', 'whisper', 'whisper-cli')
+    const whisper = path.join(resources, 'ogai-e', 'bin', 'whisper', 'whisper-server')
     fs.mkdirSync(path.dirname(whisper), { recursive: true })
     fs.writeFileSync(whisper, 'fixture')
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
-      'installer input is missing required runtime: bin/whisper-cpu/whisper-cli'
+      'installer input is missing required runtime: ogai-e/bin/whisper-cpu/whisper-server'
     )
-    const whisperCpu = path.join(resources, 'bin', 'whisper-cpu', 'whisper-cli')
+    const whisperCpu = path.join(resources, 'ogai-e', 'bin', 'whisper-cpu', 'whisper-server')
     fs.mkdirSync(path.dirname(whisperCpu), { recursive: true })
     fs.writeFileSync(whisperCpu, 'fixture')
-    fs.writeFileSync(path.join(resources, 'bin', 'whisper', 'LICENSE'), 'fixture')
     // Each Vulkan engine carries its loader, so a desktop without libvulkan1 still starts it.
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
-      'installer input is missing required runtime: bin/llama/libvulkan.so.1'
+      'installer input is missing required runtime: ogai-e/bin/llama/libvulkan.so.1'
     )
-    for (const folder of ['llama', 'whisper']) {
-      fs.writeFileSync(path.join(resources, 'bin', folder, 'libvulkan.so.1'), 'fixture')
-    }
+    fs.writeFileSync(path.join(resources, 'ogai-e', 'bin', 'llama', 'libvulkan.so.1'), 'fixture')
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
       'installer input is missing required runtime: bin/ffmpeg'
     )
@@ -359,33 +372,25 @@ describe('macOS artifact integrity', () => {
     )
     fs.writeFileSync(path.join(resources, 'bin', 'licenses', 'c2patool.txt'), 'fixture')
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
-      'installer input is missing required runtime: bin/sd/sd-cli'
+      'installer input is missing required runtime: ogai-e/bin/sd/sd-server'
     )
     for (const relative of [
-      'bin/sd/sd-cli',
-      'bin/sd/sd-server',
-      'bin/sd/libggml-vulkan.so',
-      'bin/sd/libgomp.so.1',
-      'bin/sd/libvulkan.so.1',
+      'ogai-e/bin/sd/sd-server',
+      'ogai-e/bin/sd/libggml-vulkan.so',
+      'ogai-e/bin/sd-cpu/sd-server',
       'bin/licenses/libgomp1.txt',
       'bin/licenses/libvulkan1.txt'
     ]) {
       const destination = path.join(resources, relative)
       fs.mkdirSync(path.dirname(destination), { recursive: true })
-      // The static image engine carries its Vulkan backend inside the binary.
-      fs.writeFileSync(
-        destination,
-        /sd-(cli|server)$/.test(relative) ? 'fixture ggml_backend_vk_reg' : 'fixture'
-      )
+      fs.writeFileSync(destination, 'fixture')
     }
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
-      'installer input is missing required runtime: bin/executorch-speech'
+      'installer input is missing required runtime: ogai-e/bin/executorch-speech/executorch-speech'
     )
-    fs.writeFileSync(path.join(resources, 'bin', 'executorch-speech'), 'fixture')
-    await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
-      'installer input is missing required runtime: bin/kev-local-server.py'
-    )
-    fs.writeFileSync(path.join(resources, 'bin', 'kev-local-server.py'), 'fixture')
+    const speech = path.join(resources, 'ogai-e', 'bin', 'executorch-speech')
+    fs.mkdirSync(speech, { recursive: true })
+    fs.writeFileSync(path.join(speech, 'executorch-speech'), 'fixture')
     await expect(verifyElectronBuilderArtifact(event)).rejects.toThrow(
       'installer input is missing required runtime: speech-assets/index.json'
     )

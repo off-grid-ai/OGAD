@@ -83,6 +83,7 @@ describe('shared value rules', () => {
     expect(quantOf('Qwen3.5-2B-Q4_K_M.gguf')).toBe('Q4_K_M')
     expect(quantOf('model-iq3_xs.gguf')).toBe('IQ3_XS')
     expect(quantOf('model-f16.gguf')).toBe('F16')
+    expect(quantOf('Qwen3.5-0.8B_int8.litertlm')).toBe('INT8')
     expect(quantOf('weights.bin')).toBeNull()
     expect(quantOf(undefined)).toBeNull()
   })
@@ -153,14 +154,6 @@ describe('shared value rules', () => {
     ).toEqual(['generation_failed', 'generation_failed', 'generation_failed'])
   })
 
-  it('reports the reason the chat and image engines give, by its code', async () => {
-    const { sdJobFailure } = await import('../../sd-server')
-    expect(generationErrorCode(sdJobFailure('ggml_vulkan: Device memory allocation failed to allocate 4096 MB'))).toBe(
-      'out_of_memory'
-    )
-    expect(generationErrorCode(sdJobFailure('line 3, column 1: sampler stopped'))).toBe('engine_crashed')
-  })
-
   it('knows its own settings keys', () => {
     expect(isAnalyticsSettingKey('analyticsUsage')).toBe(true)
     expect(isAnalyticsSettingKey('toolsEnabled')).toBe(false)
@@ -179,6 +172,10 @@ describe('model names', () => {
   it('sends a public repo only for a download, and custom for anything else', () => {
     expect(modelRef('someone/Some-Model-GGUF', true).model).toBe('someone/Some-Model-GGUF')
     expect(modelRef('someone/Some-Model-GGUF').model).toBe('custom')
+    expect(modelRef('mlx:mlx-community/Some-4bit', true).model).toBe('mlx-community/Some-4bit')
+    expect(modelRef('litert:someone/Some-LiteRT/private.litertlm', true).model).toBe(
+      'someone/Some-LiteRT'
+    )
     expect(modelRef('/Users/alice/Private-Q4_K_M.gguf')).toEqual({
       model: 'custom',
       quant: 'Q4_K_M'

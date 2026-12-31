@@ -18,7 +18,13 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = str(HERE.parents[2])
 REPO_APP = {'browser-extension': 'extension', 'desktop/pro': 'desktop-pro', 'mobile/pro': 'mobile-pro'}
-REPOS = ['shared', 'desktop', 'desktop/pro', 'mobile', 'mobile/pro', 'browser-extension', 'website', 'executorch-speech']
+REPOS = ['shared', 'desktop', 'desktop/pro', 'mobile', 'mobile/pro', 'browser-extension', 'website', 'executorch-speech', 'ogai-e']
+# Repos checked out under another name or folder: --dir mobile=../app (or OFFGRID_MAP_DIRS="mobile=../app ogai-e=/x").
+DIRS = {}
+def at(root, repo):
+    top, _, rest = repo.partition('/')
+    base = DIRS.get(repo) or (os.path.join(DIRS[top], rest) if top in DIRS else None)
+    return base if base else os.path.join(root, repo)
 
 CONCEPTS = {
   # key: (name, kind, regex on normalised path)
@@ -41,6 +47,7 @@ CONCEPTS = {
   'agents':    ('Agents', 'feature', r'(computer-use|web-use|automation|operator|(^|[/-])agent|(^|[/-])use([/-]|$)|action-pipeline)'),
   'sync':      ('Devices and sync', 'feature', r'((^|[/-])sync|pair|mesh|transfer|discovery|companion)'),
   'models':    ('Model library', 'infra', r'(model-(download|manager|browser|catalog|residency|picks)|download|catalog|hugging-?face|huggingface|active-model|engine-pack|device-picks|best-settings|fastest-settings|recommend|boost-promo|bundled-model|asset-pack|ai-pack|arriving-chat-model)'),
+  'engine':    ('Engines and OGAI-E', 'infra', r'(^ogai-e/|engine|lemonade|litert|(^|[/-])mlx|mflux|llama-?(cpp|rn|server|runtime|error)|(^|[/-])(llm|sd-server|sd-cli|whisper-server|whisper-cli|parakeet|qwen3-asr|sherpa|piper|tts-onnx|embeddings?)([/.-]|$)|onnx|executorch|coreml|qnn|mnn|npu|dedicated-llama|decision-runtime|grounder-runtime|keep-loaded|model-server|phone-gateway|runtime-(env|backends|store)|backend-(facts|preferences))'),
   'connectors': ('Connectors', 'infra', r'(connector|quick-connection|(^|[/-])mcp([/-]|\.|$))'),
   'licensing': ('Pro licensing', 'infra', r'(licens|keygen|entitlement|fingerprint|paywall|purchase|revenuecat|checkout|pro-pricing|pro-detail|pro-unlock|get-pro)'),
   'analytics': ('Analytics', 'infra', r'(analytics|session-tally|usage-snapshot|(^|[/-])utm([/-]|\.|$))'),
@@ -58,7 +65,8 @@ CONCEPTS = {
 # a feature runs on, unless it is narrowed here with the reason. The map used to list only where code already
 # was, so a product with none (the extension's first run) never got a step and nobody saw the gap.
 PRODUCTS = ['desktop', 'mobile', 'extension']
-NARROW = {'share': (['mobile'], 'the mark says "on my phone"; desktop and the extension have no share loop'),
+NARROW = {'engine': (['desktop', 'mobile'], 'the extension runs on the computer app\'s engines'),
+          'share': (['mobile'], 'the mark says "on my phone"; desktop and the extension have no share loop'),
           'rating': (['mobile'], 'store review prompts exist only in the phone stores'),
           'models': (['desktop', 'mobile'], 'the extension runs on the computer app\'s models'),
           'connectors': (['desktop', 'mobile'], 'the extension uses the computer app\'s connectors'),
@@ -96,7 +104,7 @@ def classify(repo, p):
     if repo == 'mobile' and p.startswith('pro/'): return None
     if repo == 'desktop' and p.startswith('pro/'): return None
     surf = {'shared': 'shared', 'desktop': 'desktop', 'desktop/pro': 'desktop-pro', 'mobile': 'mobile', 'mobile/pro': 'mobile-pro',
-            'browser-extension': 'extension', 'executorch-speech': 'shared'}[repo]
+            'browser-extension': 'extension', 'executorch-speech': 'shared', 'ogai-e': 'shared'}[repo]
     if re.search(r'(catalog|features)[^/]*\.json$|models\.json$', p):
         return (surf, 'data')
     if TEST.search(p):
@@ -105,6 +113,8 @@ def classify(repo, p):
         return None
     if repo == 'shared':
         return ('shared', 'owner') if p.startswith('packages/') and '/src/' in p else None
+    if repo == 'ogai-e':
+        return ('shared', 'owner') if re.match(r'(packages/[^/]+/src|swift|kotlin)/', p) else None
     if repo == 'executorch-speech':
         return ('shared', 'engine') if re.match(r'(src|native)/', p) else None
     if repo == 'desktop':
@@ -139,7 +149,7 @@ def build(root):
     # Apps whose repo is not checked out: their coverage is unknown, not missing.
     unavailable = set()
     for repo in REPOS:
-        if not os.path.isdir(os.path.join(root, repo)):
+        if not os.path.isdir(at(root, repo)):
             print(f'change-map: {repo} is not checked out; skipped', file=sys.stderr)
             unavailable.add(REPO_APP.get(repo, repo))
             continue
@@ -227,15 +237,19 @@ def plan(m, k):
     return '\n'.join(lines)
 
 def ls(root, repo):
-    out = subprocess.run(['git', '-C', os.path.join(root, repo), 'ls-files'], capture_output=True, text=True).stdout
+    out = subprocess.run(['git', '-C', at(root, repo), 'ls-files'], capture_output=True, text=True).stdout
     return [l for l in out.splitlines() if l]
 
 def main():
     ap = argparse.ArgumentParser(description='Off Grid change map')
     ap.add_argument('--root', default=ROOT)
+    ap.add_argument('--dir', action='append', default=[], help='where a repo is checked out: mobile=../app')
     ap.add_argument('--plan'); ap.add_argument('--list', action='store_true')
     ap.add_argument('--html'); ap.add_argument('--json')
     a = ap.parse_args()
+    for pair in os.environ.get('OFFGRID_MAP_DIRS', '').split() + a.dir:
+        name, _, where = pair.partition('=')
+        DIRS[name] = os.path.abspath(where)
     m = build(a.root)
     if a.plan:
         key = a.plan.lower()

@@ -7,6 +7,7 @@ import {
   REQUIRED_EXECUTABLE_FILES,
   REQUIRED_MAC_BUNDLE_FILES
 } from '../../../scripts/lib/macos-artifact-integrity.mjs'
+import { macChatEngine } from '../../../scripts/lib/macos-app-trust.mjs'
 
 const REPO_ROOT = path.resolve(__dirname, '../../..')
 const VERIFIER = path.join(REPO_ROOT, 'scripts', 'smoke-dmg-install.sh')
@@ -28,12 +29,12 @@ case "$(basename "$0")" in
 esac
 `
   for (const relative of [
-    'bin/llama/llama-server',
+    'ogai-e/bin/llama/llama-server',
     'bin/computer-use-capture',
     'bin/ffmpeg',
-    'bin/whisper/whisper-cli',
-    'bin/sd/sd-server',
-    'bin/sd/sd-cli'
+    'ogai-e/bin/whisper/whisper-cli',
+    'ogai-e/bin/sd/sd-server',
+    'ogai-e/bin/sd/sd-cli'
   ]) {
     const target = path.join(app, 'Contents', 'Resources', relative)
     fs.mkdirSync(path.dirname(target), { recursive: true })
@@ -161,10 +162,11 @@ int main(int argc, char **argv) {
 
   const app = createAppBundle(root)
   fs.rmSync(path.join(app, 'Contents/fixture-marker.txt'))
-  for (const relative of REQUIRED_MAC_BUNDLE_FILES) {
+  const chatEngine = macChatEngine(app)
+  for (const relative of [...REQUIRED_MAC_BUNDLE_FILES, chatEngine]) {
     const file = path.join(app, relative)
     fs.mkdirSync(path.dirname(file), { recursive: true })
-    if (REQUIRED_EXECUTABLE_FILES.has(relative)) {
+    if (relative === chatEngine || REQUIRED_EXECUTABLE_FILES.has(relative)) {
       fs.copyFileSync(nativeFixture, file)
       fs.chmodSync(file, 0o755)
     } else if (fs.existsSync(file)) {
@@ -208,10 +210,9 @@ const textSectionOffset = (executable: string): number => {
 const signReleaseShapedBundle = (app: string): ReturnType<typeof spawnSync>[] => {
   const framework = path.join(app, 'Contents/Frameworks/Electron Framework.framework')
   return [
-    ...[...REQUIRED_EXECUTABLE_FILES]
+    ...[...REQUIRED_EXECUTABLE_FILES, macChatEngine(app)]
       .filter(
-        (relative) =>
-          relative.startsWith('Contents/Resources/bin/') || relative.includes('.framework/')
+        (relative) => relative.startsWith('Contents/Resources/') || relative.includes('.framework/')
       )
       .map((relative) => codesign('--force', '--sign', '-', path.join(app, relative))),
     codesign('--force', '--sign', '-', framework),

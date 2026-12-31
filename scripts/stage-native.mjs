@@ -50,23 +50,6 @@ function ensureElectronSqlite() {
 ensureElectronSqlite()
 
 /**
- * Pro's speaker-diarize helper ships on every platform: macOS and Windows package resources/bin,
- * Linux packages build/linux-bin.
- * @returns {void}
- */
-// eslint-disable-next-line @typescript-eslint/explicit-function-return-type
-function stageSpeakerDiarize() {
-  const script = path.join(root, 'pro', 'scripts', 'build-speaker-diarize.mjs')
-  if (!fs.existsSync(script)) return
-  const target = process.platform === 'linux' ? path.join(root, 'build', 'linux-bin') : stageDir
-  const result = spawnSync(process.execPath, [script, target], { cwd: root, stdio: 'inherit' })
-  if (result.error) throw result.error
-  if (result.status !== 0) process.exit(result.status ?? 1)
-}
-
-stageSpeakerDiarize()
-
-/**
  * Pro's Scribe overlay: Windows builds scribe-overlay-win.exe into resources/bin; Linux stages the
  * X11 helper into build/linux-bin. macOS builds it below with the other Swift helpers.
  * @returns {void}
@@ -108,8 +91,8 @@ function stageScribeOverlay() {
 
 stageScribeOverlay()
 
-// c2patool signs the AI label into exported videos, on every platform that has a build. Like the
-// diarize helper, it goes where the platform's installer takes its binaries from.
+// c2patool signs the AI label into exported videos, on every platform that has a build. It
+// goes where the platform's installer takes its binaries from.
 {
   const bin = process.platform === 'linux' ? path.join(root, 'build', 'linux-bin') : stageDir
   const result = spawnSync(
@@ -150,7 +133,6 @@ function run(script, cwd) {
 run(path.join(root, 'scripts', 'build-keychain-bootstrap.sh'), root)
 run(path.join(root, 'scripts', 'build-location.sh'), root)
 run(path.join(root, 'scripts', 'build-computer-use-capture.sh'), root)
-run(path.join(root, 'scripts', 'build-ocr.sh'), root)
 run(path.join(root, 'scripts', 'build-actions-helper.sh'), root)
 run(path.join(root, 'pro', 'scripts', 'build-proximity-helper.sh'), path.join(root, 'pro'))
 run(path.join(root, 'pro', 'scripts', 'build-scribe-overlay.sh'), path.join(root, 'pro'))

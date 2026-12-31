@@ -17,6 +17,14 @@ const appleM5: MachineProfile = {
 const qwen9b = { weightsGb: 6.4, supportsMtp: true, modelMaxCtx: 262_144 }
 
 describe('planBestSettings', () => {
+  it('plans an Intel Mac as a processor-only computer', () => {
+    const intel = { ...appleM5, cpuModel: 'Intel Core i7', performanceCores: 6, gpu: null }
+    const plan = planBestSettings(intel, qwen9b)
+    const pc = planBestSettings({ ...intel, platform: 'linux' }, qwen9b)
+    expect(plan.chat).toEqual(pc.chat)
+    expect(plan.summary.join(' ')).not.toMatch(/Metal|GPU \(/)
+  })
+
   it('lets every engine pick its fastest backend, with MTP, a full-precision cache and warm engines on a 32 GB Mac', () => {
     const plan = planBestSettings(appleM5, qwen9b)
 

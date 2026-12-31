@@ -1,4 +1,4 @@
-import { videoDefaultsHere, videoGenerationStatus } from './generated-videos/status'
+import { videoGenerationStatus } from './generated-videos/status'
 import { dispatchGatewayRoute, proGatewayFeature } from './gateway-routes'
 // Off Grid AI local inference gateway — ONE OpenAI-compatible endpoint for every
 // modality, on :7878. Any local tool (IDE, app, script) points here and gets the
@@ -38,7 +38,6 @@ import path from 'path'
 import { randomUUID, randomBytes, createHash } from 'crypto'
 import { getSecret, setSecret, listSecretKeys } from './secrets'
 import { getSetting, saveSetting } from './database'
-import { resolveImageDimensions, type ImageDimensionStore } from '../shared/image-dimensions'
 import { authorizeBearer } from './mcp-auth-logic'
 import { GATEWAY_HEALTH_COMPUTER_ID } from '@offgrid/sync'
 import type { GatewayApiKeyContract, GatewayApiKeySettingsContract } from '../shared/ipc-contracts'
@@ -51,7 +50,6 @@ import {
   imageGenStatus,
   activeImageModel,
   listImageModels,
-  maybeEnhancePrompt,
   imageRequestTakesReferences,
   type ImageGenParams
 } from './imagegen'
@@ -64,15 +62,19 @@ import { docsText, docsHtml, openApiSpec } from './api-docs'
 import { handleMcpRequest } from './mcp-server'
 import { logActionTokenForDev } from './mcp-auth'
 import { llm, type LlmSettings } from './llm'
+import type { LoadedAt } from './llm/ogai-server'
 import {
   handleEngines,
   handleRun,
-  handleRunVideo,
   type ChatSteps,
   type EngineRunDeps
 } from './model-server/engine-run'
-import type { LemonadeHost } from './model-server/lemonade-host'
-import { engineApi, onAppEngines, startEngineApi } from './model-server/engine-api'
+import { chatCopies } from './model-server/chat-copies'
+import { runWhole } from './model-server/run-whole'
+import { isTimedFormat, timedTranscript } from './model-server/timed-transcript'
+import { mlxEngineStatus } from './model-server/mlx-engine'
+import { extraEngineModels, hasExtraEngine } from './llm/extra-engine-models'
+import type { LemonadeSystemInfo } from '@offgrid/models'
 import { backendFacts } from './backend-facts'
 import {
   getBackendPreference,
@@ -97,7 +99,7 @@ import { errBody, errBodyFor, errMeta, noModelInstalled } from './model-server/e
 import {
   applyKeepLoaded,
   keepLoadedLimiter,
-  keepLoadedPort,
+  keepLoadedAt,
   keepLoadedContextLength,
   keepLoadedServes,
   keptModelIds,
@@ -116,12 +118,12 @@ import {
   sanitizeChatMessages,
   parseDecisionChatMessages
 } from './model-server/chat-messages'
+import type { RemoteTextModelConnection } from './llm/remote-chat-types'
 import { applyLocalChatThinking, applyThinkingPayload, requestedThinking } from './llm/chat-payload'
 import type { ThinkingDialect } from './llm/thinking-dialect'
 import { readGgufTemplateTraits } from './models/gguf-metadata'
 import { parseMultipart } from './model-server/multipart'
 import {
-  tagLlmEntries,
   modelEntry,
   ollamaMirror,
   specialistModelEntries,
@@ -134,6 +136,7 @@ import {
 } from './model-server/models-list'
 import { buildGatewayModalities, type GatewayModalities } from './model-server/health'
 import { safeProxyResponse } from './model-server/proxy-response'
+import { renamedReply } from './model-server/named-reply'
 import { writeDiagnosticLog } from './diagnostics-log'
 import { modalityQueue, CHAT_JOB } from './modality-queue/queue'
 import { IMAGE_CANCELLED_MESSAGE } from './imagegen/generation-lifecycle'
@@ -163,14 +166,12 @@ import { TeamKeepAwake, type PowerBlocker } from './model-server/keep-awake'
 import {
   chatLimiter,
   embedCoalesced,
-  teamConcurrency,
   teamLimiter,
   teamMode,
   teamRuntimeStatus
 } from './model-server/team-runtimes'
 import type { GatewayRuntime } from '@offgrid/models'
 import { pipeline, Readable, type Duplex } from 'stream'
-import { routerModelName } from '../shared/keep-loaded-plan'
 import { remoteTextVision } from '../shared/model-settings-rules'
 import {
   remoteNativeToolCapability,
@@ -182,10 +183,53 @@ import {
 } from './llm/remote-chat'
 
 const UPSTREAM_HOST = '127.0.0.1'
-// The upstream llama-server port is LIVE, not fixed: llm.getPort() moves off LLAMA_SERVER_PORT when
-// another app owns it (see llm.prepareModelPort). Read it per-request so the gateway always proxies
-// to wherever the engine actually bound. (LLAMA_SERVER_PORT stays the PREFERRED default in llm.)
-const upstreamPort = (): number => llm.getPort()
+
+/** Where one attempt at a request goes: the engine it was given, or wherever the loaded chat model answers right now.
+ *  Asked again at each attempt, because the model can move between them (a reload, another port). */
+async function upstreamFor(target: number | LocalChatTarget | undefined): Promise<LoadedAt> {
+  if (typeof target === 'number') return { port: target, base: '/v1' }
+  const at = target ?? (await llm.loadedAt())
+  if (!at) throw new Error('No chat model is loaded.')
+  return at
+}
+
+/** The same request for an engine that holds more than one model: its name goes in the address, or in the body. */
+const ENGINE_ONLY_ROUTES = new Set(['/props', '/apply-template'])
+const namedPath = (path: string, model: string | undefined): string =>
+  model ? `${path}${path.includes('?') ? '&' : '?'}model=${encodeURIComponent(model)}` : path
+const namedBody = (body: Buffer, model: string | undefined): Buffer =>
+  model ? Buffer.from(JSON.stringify({ ...JSON.parse(body.toString('utf8')), model })) : body
+
+/** Where a local model answers, when that is not llama-server: MLX and LiteRT models on the engine API. */
+interface LocalChatTarget extends LoadedAt {
+  key: string
+  model: string
+  backend?: string
+}
+
+/** The engine that runs the selected chat model, when llama-server does not. Every way into local chat asks
+ *  here, so one person, a team and a background request all reach the same engine. */
+async function localChatTarget(): Promise<LocalChatTarget | undefined> {
+  const at = await llm.engineAddress()
+  return at ? targetOf(at) : undefined
+}
+
+function targetOf(at: RemoteTextModelConnection): LocalChatTarget {
+  const url = new URL(at.endpoint)
+  return {
+    port: Number(url.port),
+    base: url.pathname.replace(/\/+$/, ''),
+    key: at.apiKey,
+    model: at.model,
+    backend: at.computeBackend
+  }
+}
+
+/** A chat body as its engine takes it: under the engine's own name for the model. */
+const chatFor = (
+  body: Record<string, unknown>,
+  target: LocalChatTarget | undefined
+): Record<string, unknown> => (target ? { ...body, model: target.model } : body)
 const MAX_UPLOAD = 200 * 1024 * 1024 // 200MB upload cap (audio / init image)
 
 let server: http.Server | null = null
@@ -609,7 +653,7 @@ function proxyToLlama(
   bodyOverride?: Buffer,
   retryUntil = 0,
   activity?: AIRequestHandle,
-  targetPort?: number,
+  target?: number | LocalChatTarget,
   pooled = false,
   /** Team mode: the slot's turn, ended once llama-server has finished with the request (not as
    *  soon as the client leaves, while the engine may still hold the slot). */
@@ -618,13 +662,11 @@ function proxyToLlama(
    *  prompt or a router loading the model can take minutes. */
   early?: EarlyStream | null
 ): void {
-  const headers = { ...req.headers, host: `${UPSTREAM_HOST}:${targetPort ?? upstreamPort()}` }
+  const route = req.url?.split('?')[0] ?? '/'
+  const chat =
+    (typeof target === 'object' && !ENGINE_ONLY_ROUTES.has(route)) ||
+    route === '/v1/chat/completions'
   let responded = false
-  delete headers.authorization
-  if (bodyOverride) {
-    headers['content-length'] = String(bodyOverride.length)
-    delete headers['transfer-encoding']
-  }
   // Team mode: a client that leaves while llama-server is still reading the prompt cancels the
   // upstream request at once, so the slot goes to the next request in line.
   let upstreamRequest: http.ClientRequest | null = null
@@ -638,16 +680,25 @@ function proxyToLlama(
     })
   // One attempt: resolves once the upstream response is piped through, rejects
   // on a connection error (the only transient failure this proxy retries).
-  const attempt = (): Promise<void> =>
-    new Promise<void>((resolve, reject) => {
+  const attempt = async (): Promise<void> => {
+    const at = await upstreamFor(target)
+    const sent = bodyOverride && namedBody(bodyOverride, at.model)
+    const headers = { ...req.headers, host: `${UPSTREAM_HOST}:${at.port}` }
+    delete headers.authorization
+    if (at.key) headers.authorization = `Bearer ${at.key}`
+    if (sent) {
+      headers['content-length'] = String(sent.length)
+      delete headers['transfer-encoding']
+    }
+    return new Promise<void>((resolve, reject) => {
       const proxyReq = http.request(
         {
           hostname: UPSTREAM_HOST,
-          port: targetPort ?? upstreamPort(),
-          path: req.url,
+          port: at.port,
+          path: chat ? `${at.base}/chat/completions` : namedPath(req.url ?? '/', at.model),
           method: req.method,
           headers,
-          ...(pooled ? { agent: localAgent(targetPort ?? upstreamPort()) } : {})
+          ...(pooled ? { agent: localAgent(at.port) } : {})
         },
         (proxyRes) => {
           // The engine is up but still loading the model: wait for it, as for a reload.
@@ -702,6 +753,8 @@ function proxyToLlama(
             resolve()
             return
           }
+          const renamed = at.model && at.id ? renamedReply(at.model, at.id) : undefined
+          if (renamed) delete safeResponse.headers['content-length']
           if (!res.headersSent) res.writeHead(safeResponse.statusCode, safeResponse.headers)
           // Guard both ends BEFORE piping: a mid-stream reset from llama-server (or a client
           // disconnect) emits 'error' on these streams, and with no listener that becomes an
@@ -719,10 +772,10 @@ function proxyToLlama(
             res.flushHeaders()
             res.socket?.setNoDelay(true)
             observeAIResponse(proxyRes, res, activity, { deferred: true })
-            pipeline(proxyRes, res, () => {})
+            pipeline([proxyRes, ...(renamed ? [renamed] : []), res], () => {})
           } else {
             observeAIResponse(proxyRes, res, activity)
-            proxyRes.pipe(res)
+            ;(renamed ? proxyRes.pipe(renamed) : proxyRes).pipe(res)
           }
           resolve()
         }
@@ -741,12 +794,13 @@ function proxyToLlama(
           proxyReq.destroy(new Error('llama-server went quiet.'))
         )
       upstreamRequest = proxyReq
-      if (bodyOverride) {
-        proxyReq.end(bodyOverride)
+      if (sent) {
+        proxyReq.end(sent)
       } else {
         req.pipe(proxyReq)
       }
     })
+  }
   // Piped requests aren't replayable, so they fail fast (replayable=false).
   retryWithDeadline(attempt, {
     deadlineMs: retryUntil,
@@ -785,7 +839,7 @@ function proxyToSelectedRemote(
 async function forwardToRemote(
   res: http.ServerResponse,
   body: Record<string, unknown>,
-  remote: NonNullable<ReturnType<typeof getActiveRemoteVisionServer>>,
+  remote: RemoteTextModelConnection,
   activity?: AIRequestHandle,
   pooled = false
 ): Promise<void> {
@@ -862,13 +916,17 @@ function readRefusal(
 function sendToRemote(
   res: http.ServerResponse,
   forwarded: Record<string, unknown>,
-  remote: NonNullable<ReturnType<typeof getActiveRemoteVisionServer>>,
+  remote: RemoteTextModelConnection,
   activity: AIRequestHandle | undefined,
   pooled: boolean
 ): void {
   const target = new URL(`${remote.endpoint.replace(/\/+$/, '')}/chat/completions`)
   const payload = Buffer.from(JSON.stringify(forwarded))
-  activity?.update({ model: remote.model, backend: 'Remote', effectiveRequest: forwarded })
+  activity?.update({
+    model: remote.model,
+    backend: remote.computeBackend ?? 'Remote',
+    effectiveRequest: forwarded
+  })
   const client = target.protocol === 'https:' ? https : http
   const deliver = (proxyRes: http.IncomingMessage): void => {
     // Team mode: the client left while the provider was thinking: drop the answer.
@@ -900,8 +958,21 @@ function sendToRemote(
         )
       })
     }
-    const safeResponse = safeProxyResponse(proxyRes.statusCode, proxyRes.headers)
-    res.writeHead(safeResponse.statusCode, safeResponse.headers)
+    // A stream that already answered while its model loaded cannot change its status any more.
+    if (res.headersSent && status >= 400) {
+      guardProxyStreams(proxyRes, res)
+      proxyRes.on('end', () =>
+        endStreamWithError(
+          res,
+          errBody(remoteTextModelProviderError(status, providerErrorBody).message, 'upstream_error')
+        )
+      )
+      return
+    }
+    if (!res.headersSent) {
+      const safeResponse = safeProxyResponse(proxyRes.statusCode, proxyRes.headers)
+      res.writeHead(safeResponse.statusCode, safeResponse.headers)
+    }
     guardProxyStreams(proxyRes, res)
     if (pooled) {
       // Team mode: tokens go out as they arrive, and a slow client slows its own stream only.
@@ -1216,22 +1287,28 @@ function jsonWithId(res: http.ServerResponse, rid: string, result: unknown): voi
 function callLlamaJson(
   bodyObj: Record<string, unknown>,
   retryUntil: number,
-  targetPort?: number,
+  target?: number | LocalChatTarget,
   pooled = false
 ): Promise<unknown> {
-  const payload = Buffer.from(JSON.stringify({ ...bodyObj, stream: false }))
+  const body = Buffer.from(JSON.stringify({ ...bodyObj, stream: false }))
   // One attempt. A connection ('error') rejection is left un-tagged (transient);
   // an HTTP-error or parse rejection is tagged `fatal` so it is not replayed.
-  const attempt = (): Promise<unknown> =>
-    new Promise((resolve, reject) => {
+  const attempt = async (): Promise<unknown> => {
+    const at = await upstreamFor(target)
+    const payload = namedBody(body, at.model)
+    return new Promise((resolve, reject) => {
       const upstream = http.request(
         {
           hostname: UPSTREAM_HOST,
-          port: targetPort ?? upstreamPort(),
-          path: '/v1/chat/completions',
+          port: at.port,
+          path: `${at.base}/chat/completions`,
           method: 'POST',
-          headers: { 'content-type': 'application/json', 'content-length': String(payload.length) },
-          ...(pooled ? { agent: localAgent(targetPort ?? upstreamPort()) } : {})
+          headers: {
+            'content-type': 'application/json',
+            'content-length': String(payload.length),
+            ...(at.key ? { authorization: `Bearer ${at.key}` } : {})
+          },
+          ...(pooled ? { agent: localAgent(at.port) } : {})
         },
         (resp) => {
           const chunks: Buffer[] = []
@@ -1247,7 +1324,8 @@ function callLlamaJson(
                 err.status = resp.statusCode
                 err.fatal = true
                 reject(err)
-              } else resolve(parsed)
+              } else
+                resolve(at.id && parsed?.model === at.model ? { ...parsed, model: at.id } : parsed)
             } catch (e) {
               ;(e as { fatal?: boolean }).fatal = true
               reject(e)
@@ -1258,6 +1336,7 @@ function callLlamaJson(
       upstream.on('error', reject)
       upstream.end(payload)
     })
+  }
   return retryWithDeadline(attempt, {
     deadlineMs: retryUntil,
     isTransient: (err) => !(err as { fatal?: boolean }).fatal
@@ -1393,12 +1472,12 @@ async function handleSpecialistChat(
       await inlineChatImages(body)
       sanitizeChatMessages(body)
       activity.update({ backend: connection.computeBackend ?? 'Unknown', effectiveRequest: body })
-      const port = Number(new URL(connection.endpoint).port)
+      const target = targetOf(connection)
       const team = teamMode()
       if (isAsync(req, body)) {
         const ground = async (): Promise<unknown> => {
           try {
-            const result = await callLlamaJson(body, Date.now() + 45_000, port, team)
+            const result = await callLlamaJson(body, Date.now() + 45_000, target, team)
             activity.finish(result)
             return result
           } catch (error) {
@@ -1425,7 +1504,7 @@ async function handleSpecialistChat(
           Buffer.from(JSON.stringify(body)),
           Date.now() + 45_000,
           activity,
-          port,
+          target,
           true,
           release
         )
@@ -1436,7 +1515,7 @@ async function handleSpecialistChat(
           Buffer.from(JSON.stringify(body)),
           Date.now() + 45_000,
           activity,
-          port
+          target
         )
     }
   } catch (error) {
@@ -1449,11 +1528,31 @@ async function handleSpecialistChat(
   return true
 }
 
-/** What /v1/run needs from the gateway: the engine scan and the existing handler for each type. */
-/** What the engine report needs: the backend scan, plus Lemonade when it runs beside the app. */
-export async function engineReportDeps(): Promise<Pick<EngineRunDeps, 'facts' | 'lemonade'>> {
-  const { facts, lemonade } = await engineRunDeps()
-  return { facts, ...(lemonade ? { lemonade } : {}) }
+/** What the engine report needs: the backend scan, and the engines beside the core ones. */
+export function engineReportDeps(): Pick<EngineRunDeps, 'facts' | 'extraEngines'> {
+  return { facts: () => backendFacts(), extraEngines: extraEnginesHere }
+}
+
+/** MLX, LiteRT and ANEMLL, in the terms OGAI-E's own report uses. */
+async function extraEnginesHere(): Promise<LemonadeSystemInfo> {
+  const installed = { state: 'installed' }
+  const mlx = await mlxEngineStatus()
+  return {
+    ...(process.platform === 'darwin' ? { 'OS Version': 'macOS' } : {}),
+    recipes: {
+      ...(hasExtraEngine('litert')
+        ? { litert: { backends: { gpu: installed, cpu: installed } } }
+        : {}),
+      ...(hasExtraEngine('anemll') ? { anemll: { backends: { ane: installed } } } : {}),
+      ...(mlx
+        ? {
+            mlx: {
+              backends: { metal: mlx.state === 'installed' ? installed : { state: 'installable' } }
+            }
+          }
+        : {})
+    }
+  }
 }
 
 /** Call a registered gateway route in process and keep its JSON reply (/v1/run's video jobs). */
@@ -1482,89 +1581,48 @@ async function gatewayJson(
   return answered ? reply : null
 }
 
-/** Lemonade: one already running at an address given by hand, else the app's own. */
-async function lemonadeHost(): Promise<LemonadeHost | undefined> {
-  const url = process.env.OFFGRID_LEMONADE_URL
-  return url ? { url, key: process.env.OFFGRID_LEMONADE_KEY } : engineApi.ensure()
-}
-
-/** Run a /v1/run route once the engines are known; a failure to find them is answered, not left hanging. */
-async function withEngines(
-  res: http.ServerResponse,
-  route: (deps: EngineRunDeps) => Promise<void> | void
-): Promise<void> {
-  let deps: EngineRunDeps
-  try {
-    deps = await engineRunDeps()
-  } catch (error) {
-    json(res, 500, errBody(`Could not list the engines: ${(error as Error).message}`))
-    return
-  }
-  await route(deps)
+/** A failure to find the engines is answered, not left hanging. */
+function orSayWhy(res: http.ServerResponse, work: Promise<void>): Promise<void> {
+  return work.catch((error: unknown) => {
+    if (!res.headersSent)
+      json(res, 500, errBody(`Could not list the engines: ${(error as Error).message}`))
+    else res.end()
+  })
 }
 
 /** Our build of the chat engine counts the steps each chip does; an engine that keeps no count says nothing. */
 async function chatSteps(): Promise<ChatSteps | undefined> {
-  if (!llm.isReady()) return undefined
-  try {
-    const answer = await fetch(`http://${UPSTREAM_HOST}:${upstreamPort()}/ran_on`)
-    if (!answer.ok) return undefined
-    const chips = (await answer.json()) as Record<string, { ops?: number }>
-    const steps = Object.entries(chips).map(([chip, { ops }]) => [chip, ops ?? 0] as const)
-    return { engine: llm.enginePid(), steps: Object.fromEntries(steps) }
-  } catch {
-    return undefined
-  }
+  const chips = (await askLoadedModel('/ran_on')) as Record<string, { ops?: number }> | null
+  if (!chips) return undefined
+  const steps = Object.entries(chips).map(([chip, { ops }]) => [chip, ops ?? 0] as const)
+  return { engine: llm.enginePid(), steps: Object.fromEntries(steps) }
 }
 
-async function engineRunDeps(): Promise<EngineRunDeps> {
+/** What /v1/run needs from the gateway: the engine scan and the existing handler for each type. */
+function engineRunDeps(): EngineRunDeps {
   return {
-    facts: () => backendFacts(),
+    ...engineReportDeps(),
     handlers: {
       chat: handleChat,
       embed: (req, res, rid) => handleEmbeddings(req, res, rid, true),
-      rerank: handleRerank,
+      rerank: (req, res, rid) => handleRerank(req, res, rid, true),
       image: handleImagesUnified,
-      stt: handleTranscription,
+      stt: (req, res, rid) => handleTranscription(req, res, rid, true),
       tts: handleSpeech
     },
     gatewayJson,
     chatSteps,
     chatBackend: () => (llm.isReady() ? (llm.gpuBackend() ?? 'cpu') : undefined),
     readJson,
-    // The app's own handlers here are the engines /v1/run chose instead of the API.
-    captureRanOn: (sink, fn) => withRanOnCapture(sink, () => onAppEngines(fn)),
+    captureRanOn: withRanOnCapture,
     userPreference: getBackendPreference,
     withPreference: withRequestBackendPreference,
-    npuWait: async (model) => (await import('./npu-warm')).npuWait(model),
-    lemonade: await lemonadeHost(),
-    lemonadeDown: engineApi.down,
-    // MLX is only on Apple chips: elsewhere no model has an MLX form to choose.
-    ...(process.platform === 'darwin' && process.arch === 'arm64'
-      ? await (
-          await import('./model-server/mlx-twins')
-        ).mlxChoiceFor(lemonadeHost, () => engineApi.mlxLm())
-      : {}),
-    speechInput: tts.kokoroCoreInput,
+    chatCopies,
+    runWhole,
     prepareChat: async (chat, model) => {
       await prepareChatBody(chat, () => modelThinkingDialect(model))
       applyLocalChatThinking(chat, await modelThinkingDialect(model))
-    },
-    fetchImage,
-    // The chat model looks at the starting picture too, from a file, as in our own picture engine.
-    enhanceImagePrompt: async (prompt, start) => {
-      if (!start) return maybeEnhancePrompt(prompt)
-      const file = path.join(os.tmpdir(), `offgrid-imgref-${randomUUID()}.png`)
-      await fs.promises.writeFile(file, start)
-      try {
-        return await maybeEnhancePrompt(prompt, undefined, undefined, [file])
-      } finally {
-        await fs.promises.rm(file, { force: true })
-      }
-    },
-    imageDefaults: (model) =>
-      resolveImageDimensions({ id: model }, getSetting<ImageDimensionStore>('imageParams', {})),
-    videoDefaults: videoDefaultsHere
+    }
   }
 }
 
@@ -1686,7 +1744,7 @@ async function handleChat(
                 ...(move && device ? { device } : {})
               })
             }
-            if (move) await llm.restart()
+            if (move) await llm.moveToRequestedBackend()
             else await llm.init()
           }
           if (gone.signal.aborted) return
@@ -1711,19 +1769,25 @@ async function handleChat(
         })
         activity.update({ effectiveRequest: body, backend: llm.activeAccelerator() ?? 'Unknown' })
         if (proxyToSelectedRemote(res, body, activity)) return
+        const target = await localChatTarget()
         // This computer's model answers: as the app's chat does, thinking only when asked.
         applyLocalChatThinking(body, llm.currentThinkingDialect)
-        forward = Buffer.from(JSON.stringify(body))
-        activity.update({ effectiveRequest: body })
-        const takeover = llm.takeover()
-        const build = llm.build()
+        const chat = chatFor(body, target)
+        forward = Buffer.from(JSON.stringify(chat))
+        activity.update({
+          effectiveRequest: chat,
+          ...(target?.backend ? { backend: target.backend } : {})
+        })
+        // What llama-server says of itself holds only for a model it runs.
+        const takeover = target ? undefined : llm.takeover()
+        const build = target ? undefined : llm.build()
         activity.update({
           metrics: { ...(takeover ? { takeover } : {}), ...(build ? { build } : {}) }
         })
 
         // Async chat: run a non-streaming completion in the background and poll for it.
         if (isAsync(req, body)) {
-          const inlined = body
+          const inlined = chat
           let completion: Promise<unknown> | undefined
           await serve(
             res,
@@ -1734,7 +1798,7 @@ async function handleChat(
             () =>
               (completion = (async () => {
                 try {
-                  const result = await callLlamaJson(inlined, Date.now() + 45_000)
+                  const result = await callLlamaJson(inlined, Date.now() + 45_000, target)
                   activity.finish(result)
                   return result
                 } catch (error) {
@@ -1760,7 +1824,7 @@ async function handleChat(
             forward,
             Date.now() + 45_000,
             activity,
-            undefined,
+            target,
             false,
             undefined,
             early
@@ -1779,7 +1843,7 @@ async function handleChat(
 
 // ─── Kept-loaded models ──────────────────────────────────────────────────────
 
-/** A request for a model the gateway keeps loaded goes to the model router, one at a time per
+/** A request for a model the gateway keeps loaded goes to its own engine, one at a time per
  *  model, with no model swap and no wait behind the chat engine. */
 async function handleKeptModelChat(
   req: http.IncomingMessage,
@@ -1789,7 +1853,7 @@ async function handleKeptModelChat(
   buf: Buffer
 ): Promise<void> {
   const model = body.model as string
-  const port = keepLoadedPort()
+  const at = await keepLoadedAt(model)
   let early: EarlyStream | null = null
   const waitingStream = (): EarlyStream | null =>
     body.stream === true && !isAsync(req, body) ? (early ??= openEarlyStream(res, rid)) : null
@@ -1801,8 +1865,7 @@ async function handleKeptModelChat(
   } catch {
     // Image fetch failed — forward the request as it is so the model returns its own error.
   }
-  // The router knows the model by its router name.
-  forward = Buffer.from(JSON.stringify({ ...body, model: routerModelName(model) }))
+  forward = Buffer.from(JSON.stringify(body))
   if (!res.headersSent) res.setHeader('X-Request-Id', rid)
   const activity = new AIRequestHandle({
     modality: 'text',
@@ -1810,10 +1873,10 @@ async function handleKeptModelChat(
     model,
     request: body
   })
-  activity.update({ effectiveRequest: body, backend: 'Model router' })
-  if (port === null) {
-    activity.finish(undefined, new Error('The model router is not running.'))
-    json(res, 503, errBody('The model router is not running.'))
+  activity.update({ effectiveRequest: body, backend: at?.backend })
+  if (!at) {
+    activity.finish(undefined, new Error('This kept model is still loading.'))
+    json(res, 503, errBody('This kept model is still loading.'))
     return
   }
   if (isAsync(req, body)) {
@@ -1826,12 +1889,7 @@ async function handleKeptModelChat(
       async () => {
         const release = await keepLoadedLimiter(model).acquire()
         try {
-          const result = await callLlamaJson(
-            { ...body, model: routerModelName(model) },
-            Date.now() + 45_000,
-            port,
-            true
-          )
+          const result = await callLlamaJson(body, Date.now() + 45_000, at, true)
           activity.finish(result)
           return result
         } catch (error) {
@@ -1847,7 +1905,7 @@ async function handleKeptModelChat(
   }
   const release = await admitTeamRequest(keepLoadedLimiter(model), res, 0, 'caller', waitingStream)
   if (!release) return
-  proxyToLlama(req, res, forward, Date.now() + 45_000, activity, port, true, release, early)
+  proxyToLlama(req, res, forward, Date.now() + 45_000, activity, at, true, release, early)
 }
 
 // ─── Team-mode chat ──────────────────────────────────────────────────────────
@@ -1909,7 +1967,7 @@ async function prepareTeamChatModel(
         }
       }
       // The request planned another device than the one the server runs on: start it there.
-      if (move && !swap && (await llm.offRequestedBackend())) await llm.restart()
+      if (move && !swap && (await llm.offRequestedBackend())) await llm.moveToRequestedBackend()
       else await llm.init()
     })
   })
@@ -2118,7 +2176,14 @@ async function handleTeamChat(
         )
         if (!release) throw new Error('Model could not be selected.')
         try {
-          const result = await callLlamaJson(body, Date.now() + 45_000, undefined, true)
+          const target = await localChatTarget()
+          if (target) activity.update({ backend: target.backend })
+          const result = await callLlamaJson(
+            chatFor(body, target),
+            Date.now() + 45_000,
+            target,
+            true
+          )
           activity.finish(result)
           return result
         } catch (error) {
@@ -2149,7 +2214,23 @@ async function handleTeamChat(
   })
   activity.update({ effectiveRequest: body, backend: llm.activeAccelerator() ?? 'Unknown' })
   if (proxyToSelectedRemote(res, body, activity, true)) return
-  proxyToLlama(req, res, forward, Date.now() + 45_000, activity, undefined, true, release, early)
+  let target: LocalChatTarget | undefined
+  try {
+    target = await localChatTarget()
+  } catch (error) {
+    release()
+    ;(early as EarlyStream | null)?.stop()
+    activity.finish(undefined, error)
+    const failure = errMeta(error)
+    if (res.headersSent) endStreamWithError(res, errBodyFor(failure))
+    else json(res, failure.status, errBodyFor(failure))
+    return
+  }
+  if (target) {
+    forward = Buffer.from(JSON.stringify(chatFor(body, target)))
+    activity.update({ backend: target.backend })
+  }
+  proxyToLlama(req, res, forward, Date.now() + 45_000, activity, target, true, release, early)
 }
 
 /** /v1/completions in team mode: a turn on the local limiter, the chat retry window, pooled. */
@@ -2236,9 +2317,10 @@ async function handleEmbeddings(
 async function handleRerank(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  rid: string
+  rid: string,
+  viaRun = false
 ): Promise<void> {
-  const { query, documents, model } = await readJson(req)
+  const { query, documents, model, top_n } = await readJson(req)
   if (typeof query !== 'string' || !Array.isArray(documents) || !documents.length) {
     json(
       res,
@@ -2257,6 +2339,7 @@ async function handleRerank(
     const results = scores
       .map((score, index) => ({ index, relevance_score: Math.log(score / (1 - score)) }))
       .sort((a, b) => b.relevance_score - a.relevance_score)
+      .slice(0, viaRun && typeof top_n === 'number' && top_n > 0 ? top_n : undefined)
     jsonWithId(res, rid, { object: 'list', model: DOCUMENT_RERANKER, results })
   } catch (error) {
     json(res, 500, errBody((error as Error).message))
@@ -2268,31 +2351,21 @@ async function handleRerank(
 // then it's offloaded — models never co-reside in RAM (that's why long calls hand
 // back a request id to poll). Text, vision and image list every installed model so a
 // client can choose one per request; speech and transcription report the active pick.
-// llama-server's own /v1/models only knows the loaded text/vision LLM; we fetch
-// that and fold in the image, speech (TTS), and transcription (STT) models.
+// The loaded chat model leads; we fold in the image, speech (TTS), and transcription (STT) models.
 // Each entry carries a non-standard `kind` (chat/vision/image/speech/transcription).
-function fetchUpstreamModels(route = '/v1/models'): Promise<Record<string, unknown>> {
-  // Only this app's own running engine. Until it starts, the port may be another app's (an installed
-  // app beside a copy on a throwaway profile both prefer 8439), and its models are not ours to list.
-  if (!llm.isReady()) return Promise.resolve({})
-  return new Promise((resolve) => {
-    const r = http.request(
-      { hostname: UPSTREAM_HOST, port: upstreamPort(), path: route, method: 'GET' },
-      (pr) => {
-        let b = ''
-        pr.on('data', (d) => (b += d))
-        pr.on('end', () => {
-          try {
-            resolve(JSON.parse(b))
-          } catch {
-            resolve({})
-          }
-        })
-      }
-    )
-    r.on('error', () => resolve({}))
-    r.end()
-  })
+/** What the engine that holds the chat model says of it. Null when no model is loaded, or it does not say. */
+async function askLoadedModel(route: string): Promise<Record<string, unknown> | null> {
+  if (!llm.llamaModelLoaded()) return null
+  try {
+    const at = await llm.loadedAt()
+    if (!at) return null
+    const answer = await fetch(`http://${UPSTREAM_HOST}:${at.port}${namedPath(route, at.model)}`, {
+      headers: at.key ? { authorization: `Bearer ${at.key}` } : {}
+    })
+    return answer.ok ? ((await answer.json()) as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
 }
 
 async function handleModelsList(
@@ -2300,10 +2373,8 @@ async function handleModelsList(
   outputModalities?: string
 ): Promise<void> {
   const now = Math.floor(Date.now() / 1000)
-  const upstream = await fetchUpstreamModels()
-  const upData = Array.isArray(upstream.data) ? (upstream.data as Record<string, unknown>[]) : []
-  // Tag the LLM entries chat vs vision from their advertised capabilities.
-  let text: Record<string, unknown>[] = tagLlmEntries(upData)
+  const loaded = llm.llamaModelLoaded() ? llm.activeModelInfo() : null
+  let text = loaded ? [modelEntry(loaded.id, loaded.vision ? 'vision' : 'chat', now)] : []
   const activeRemote = getActiveRemoteVisionServer()
   if (activeRemote) {
     const reasoning = await remoteReasoningCapability(activeRemote)
@@ -2436,8 +2507,8 @@ async function handleModelsList(
     const downloaded = installedTextModelEntries(catalog, installed, now)
     if (downloaded.length) text = downloaded
     // Only the model llama-server is serving has known capabilities; the rest stay unknown.
-    const loadedId = upData.length ? llm.activeModelInfo()?.id : undefined
-    const props = loadedId ? await fetchUpstreamModels('/props') : null
+    const loadedId = loaded?.id
+    const props = loadedId ? await askLoadedModel('/props') : null
     const liveCaps = props ? liveChatCapabilities(props) : null
     text = leadWithActiveChatModel(
       text,
@@ -2449,12 +2520,11 @@ async function handleModelsList(
     )
   }
   // Chat models only another engine runs (an ANEMLL, MLX or LiteRT folder): listed so a request can name one.
-  const { extraEngineModels } = await import('./model-server/lemonade-process')
   const listed = new Set(text.map((entry) => entry.id))
   for (const { id, recipe } of extraEngineModels(llm.getModelsDir()))
     if (!listed.has(id)) text.push(modelEntry(id, 'chat', now, { engine: recipe }))
   text = text.filter((entry) => typeof entry.id !== 'string' || !cannotRun.has(entry.id))
-  // A kept model runs with the window its router plan gave it, not this Mac's engine setting.
+  // A kept model runs with the window its plan gave it, not this Mac's engine setting.
   text = text.map((entry) => {
     const kept = typeof entry.id === 'string' ? keepLoadedContextLength(entry.id) : null
     return kept === null ? entry : { ...entry, context_length: kept }
@@ -2495,7 +2565,8 @@ async function handleModelsList(
 async function handleTranscription(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  rid: string
+  rid: string,
+  viaRun = false
 ): Promise<void> {
   const ct = req.headers['content-type'] || ''
   if (!ct.includes('multipart/form-data')) {
@@ -2529,21 +2600,19 @@ async function handleTranscription(
     return
   }
   await selectRequestedModal('transcription', fields.model)
+  const format = (fields.response_format || '').toLowerCase()
+  const timed = viaRun && isTimedFormat(format) ? format : undefined
   const run = async (signal?: AbortSignal): Promise<unknown> => {
     try {
       await fs.promises.writeFile(tmp, file.data)
       // Team mode: the client leaving (signal) stops the transcription.
-      const options = signal ? { ...transcriptionOptions, signal } : transcriptionOptions
-      // Team mode: a resident whisper-server lane (model already loaded) when Whisper is active.
-      const onLane = teamMode()
-        ? await (
-            await import('./transcription/team-lanes')
-          ).transcribeOnTeamLane({ path: tmp }, options, teamConcurrency().transcription)
-        : null
-      const text = (
-        onLane ?? (await getActiveTranscription().transcribe({ path: tmp }, options))
-      ).text.trim()
-      return { text }
+      const options = {
+        ...transcriptionOptions,
+        ...(signal ? { signal } : {}),
+        ...(timed ? { timestamps: true } : {})
+      }
+      const heard = await getActiveTranscription().transcribe({ path: tmp }, options)
+      return timed ? timedTranscript(heard, timed) : { text: heard.text.trim() }
     } catch (error) {
       // Like chat and image: no model is a 409 that names the one to download, not a 500.
       if (!(error instanceof NoTranscriptionModelError)) throw error
@@ -2557,7 +2626,7 @@ async function handleTranscription(
       fs.promises.unlink(tmp).catch(() => {})
     }
   }
-  const wantsText = (fields.response_format || '').toLowerCase() === 'text'
+  const wantsText = format === 'text' || timed === 'srt' || timed === 'vtt'
   await serve(
     res,
     rid,
@@ -2622,11 +2691,11 @@ async function handleSpeech(
   const voice = typeof payload.voice === 'string' ? payload.voice : undefined
   const fmt = String(payload.response_format ?? '').toLowerCase()
   const run = async (signal?: AbortSignal): Promise<unknown> => {
-    // Team mode: several voices at once, one Kokoro worker each (the speech limiter bounds them);
-    // the client leaving (signal) stops before the next sentence.
+    // Team mode: several voices at once (the speech limiter bounds them); the client leaving
+    // (signal) stops the voice.
     const { dataUrl } = teamMode()
       ? await tts.synthesize(input, voice, undefined, {
-          parallel: { workers: teamConcurrency().speech },
+          parallel: true,
           signal,
           answerWhileDownloading: true
         })
@@ -2690,7 +2759,7 @@ async function streamTeamSpeech(
   try {
     const { dataUrl } = await onTeamTurn('speech', res, false, () =>
       tts.synthesize(input, voice, undefined, {
-        parallel: { workers: teamConcurrency().speech },
+        parallel: true,
         onPass: (pass) => send(pass.dataUrl),
         signal: gone.signal
       })
@@ -3062,7 +3131,6 @@ export async function startModelServer(
   )
 ): Promise<void> {
   await startGateway(port, false)
-  startEngineApi()
 }
 
 /** Start the gateway on `port`, or on the next free port above it unless `exactPort` holds it to
@@ -3115,7 +3183,7 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
     setDecisionGatewayModeSource(() => llm.gatewayMode())
   )
 
-  // The models the person keeps loaded start with the gateway, in their own router.
+  // The models the person keeps loaded start with the gateway.
   void applyKeepLoaded().catch((error) => console.error('[keep-loaded] start failed:', error))
 
   // Each request runs in its own scope, so the records it starts can name its API key.
@@ -3391,12 +3459,9 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
 
         // OGAI-E: one request shape for every type, routed by the shared engine router.
         if (url === '/v1/run' && method === 'POST')
-          return void withEngines(res, (deps) => handleRun(req, res, rid, deps))
-        const clip = /^\/v1\/run\/videos\/([\w-]+)\/content$/.exec(url)
-        if (clip && method === 'GET')
-          return void withEngines(res, (deps) => handleRunVideo(clip[1]!, res, deps))
+          return void orSayWhy(res, handleRun(req, res, rid, engineRunDeps()))
         if (url === '/v1/engines' && method === 'GET')
-          return void withEngines(res, (deps) => handleEngines(res, deps))
+          return void orSayWhy(res, handleEngines(res, engineRunDeps()))
         if (url === '/v1/embeddings' && method === 'POST')
           return void handleEmbeddings(req, res, rid)
         if (url === '/v1/audio/transcriptions' && method === 'POST')
@@ -3558,18 +3623,20 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
           return
         }
         // A kept model's /props (its chat template, so a client knows its thinking controls) comes
-        // from the router that serves it; without this a client asking about it gets the local
+        // from its own engine; without this a client asking about it gets the local
         // llama-server's 502 and drops thinking and its budget.
         if (url === '/props' && method === 'GET') {
           const model = new URLSearchParams(req.url?.split('?')[1]).get('model')
-          const port = keepLoadedPort()
-          if (model && port !== null && keepLoadedServes(model)) {
-            req.url = `/props?model=${encodeURIComponent(routerModelName(model))}`
-            return proxyToLlama(req, res, undefined, 0, undefined, port)
+          if (model && keepLoadedServes(model)) {
+            req.url = '/props'
+            void keepLoadedAt(model).then((at) =>
+              proxyToLlama(req, res, undefined, 0, undefined, at ?? undefined)
+            )
+            return
           }
         }
         // Rendering a kept model's prompt (a client checking how its template opens thinking) goes to
-        // the router too; the model is named in the body.
+        // that engine too; the model is named in the body.
         if (url === '/apply-template' && method === 'POST') {
           void (async () => {
             let bytes: Buffer
@@ -3584,14 +3651,15 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
             } catch {
               model = undefined
             }
-            const port = keepLoadedPort()
-            if (typeof model === 'string' && port !== null && keepLoadedServes(model)) {
-              const named = JSON.parse(bytes.toString('utf8')) as Record<string, unknown>
-              const routed = Buffer.from(
-                JSON.stringify({ ...named, model: routerModelName(model) })
+            if (typeof model === 'string' && keepLoadedServes(model))
+              return proxyToLlama(
+                req,
+                res,
+                bytes,
+                0,
+                undefined,
+                (await keepLoadedAt(model)) ?? undefined
               )
-              return proxyToLlama(req, res, routed, 0, undefined, port)
-            }
             proxyToLlama(req, res, bytes)
           })()
           return
@@ -3705,7 +3773,6 @@ export async function rebindModelServer(): Promise<void> {
 export function stopModelServer(): void {
   rebindPort = null
   shutdownKeepLoaded()
-  void engineApi.stop()
   server?.close()
   server = null
   keepAwake?.release()

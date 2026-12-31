@@ -11,6 +11,7 @@ import { defaultBrowserTarget } from './accessibility/ax-host'
 import { listBridgeBrowsers, removeBridgeBrowser } from './extension-bridge/bridge-electron'
 import { setupAIRequestLogIPC } from './ai-request-log-ipc'
 import { modelDisplayName } from '@offgrid/models'
+import { withAIRequestPurpose } from './ai-request-log'
 import { setupChatNextActionIpc } from './chat-next-action'
 import { setupGuideAskIpc, setupGuideEmbedIpc } from './guide-ask'
 import { setupArtifactPreviewIpc } from './artifact-preview-ipc'
@@ -41,6 +42,7 @@ import { setComputerUseSettings } from './computer-use-settings'
 import { COMPUTER_USE_SETTINGS_KEY } from '../shared/computer-use-settings'
 import { setWebUseSettings } from './web-use-settings'
 import { registerWebSearchIpc } from './web-search-settings'
+import { registerFasterAnswersIpc } from './faster-answers'
 import { WEB_USE_SETTINGS_KEY } from '../shared/web-use-settings'
 import { GATEWAY_ON_NETWORK_SETTING } from '../shared/ports'
 import {
@@ -79,8 +81,7 @@ import {
   startPerformancePack
 } from './performance-pack'
 import { engineUpdater } from './engine-updates-service'
-import { MLX_ENGINE_ID, type MlxEngineStatus } from '../shared/engine-updates'
-import { storeAllowsDownloadedEngines, storeDistribution } from './store-distribution'
+import { addMlxEngine, mlxEngineStatus } from './model-server/mlx-engine'
 import { notifyRagConversationChanged } from './rag-conversation-events'
 import { keepTaskResultsLast } from './tasks/task-result-chat'
 // import { llm } from './llm'; // Moved to dynamic import to support ESM
@@ -154,7 +155,10 @@ async function streamAnswer(
     // the slot even if fn throws, so we let errors propagate from inside.
     return modalityQueue.run(CHAT_JOB, async () => {
       const { result, modelName } = await runChatWithFallback(
-        () => llm.chatStream(prompt, images, () => {}, { thinking }),
+        () =>
+          withAIRequestPurpose('chat', () =>
+            llm.chatStream(prompt, images, () => {}, { thinking })
+          ),
         deviceFallbackNotices(event?.sender, streamId)
       )
       const response = toResponseGenerationResult(result)
@@ -175,18 +179,20 @@ async function streamAnswer(
     return await modalityQueue.run(CHAT_JOB, async () => {
       const { result, modelName } = await runChatWithFallback(
         () =>
-          llm.chatStream(
-            prompt,
-            images,
-            (text, kind) => {
-              noteChatStreamDelta(streamId, text, kind)
-              try {
-                sender.send('rag:stream', { streamId, type: kind, text })
-              } catch {
-                /* window gone */
-              }
-            },
-            { thinking, signal: controller.signal }
+          withAIRequestPurpose('chat', () =>
+            llm.chatStream(
+              prompt,
+              images,
+              (text, kind) => {
+                noteChatStreamDelta(streamId, text, kind)
+                try {
+                  sender.send('rag:stream', { streamId, type: kind, text })
+                } catch {
+                  /* window gone */
+                }
+              },
+              { thinking, signal: controller.signal }
+            )
           ),
         {
           signal: controller.signal,
@@ -249,20 +255,15 @@ export function setupIPC(): void {
     )
   })
   onPerformancePackInstalled(() => {
-    // Voice and search helpers restart onto the pack (Windows tests its ONNX CUDA addon first),
-    // and auto-managed settings move onto the CUDA engine.
+    // Voice and search load again onto the pack, and auto-managed settings move onto the CUDA engine.
     void (async () => {
-      const [{ invalidateBackendFacts }, { probeOnnxCuda }, { embeddings }, { ttsOnnxRuntime }] =
-        await Promise.all([
-          import('./backend-facts'),
-          import('./onnx-host/onnx-cuda-probe'),
-          import('./embeddings'),
-          import('./tts')
-        ])
+      const [{ invalidateBackendFacts }, { embeddings }, { ttsRuntime }] = await Promise.all([
+        import('./backend-facts'),
+        import('./embeddings'),
+        import('./tts')
+      ])
       invalidateBackendFacts()
-      await probeOnnxCuda()
-      invalidateBackendFacts()
-      await Promise.all([embeddings.restart(), ttsOnnxRuntime.restart()])
+      await Promise.all([embeddings.restart(), ttsRuntime.evict()])
     })().catch((error: unknown) => console.warn('[performance-pack] helper restart failed', error))
     void import('./best-settings')
       .then((m) => {
@@ -293,22 +294,8 @@ export function setupIPC(): void {
   ipcMain.handle('engine-updates:set-enabled', (_event, enabled: unknown) =>
     engineUpdater.setEnabled(enabled !== false)
   )
-  const mlx = async (add: boolean): Promise<MlxEngineStatus | undefined> => {
-    if (!storeAllowsDownloadedEngines(storeDistribution())) return undefined
-    const { engineApi } = await import('./model-server/engine-api')
-    if (!add) return engineApi.mlx
-    // The Mac's MLX engine folder is on demand: adding MLX downloads it from the engine store first.
-    const changed = (): void =>
-      BrowserWindow.getAllWindows().forEach((window) =>
-        window.webContents.send('mlx-engine:changed', engineApi.mlx)
-      )
-    return engineApi.addMlx(
-      (percent, waiting) => engineUpdater.add(MLX_ENGINE_ID, percent, waiting),
-      changed
-    )
-  }
-  ipcMain.handle('mlx-engine:status', () => mlx(false))
-  ipcMain.handle('mlx-engine:install', () => mlx(true))
+  ipcMain.handle('mlx-engine:status', () => mlxEngineStatus())
+  ipcMain.handle('mlx-engine:install', () => addMlxEngine())
   engineUpdater.start()
   // Logged models are named with the desktop catalog and registries once models-manager is loaded.
   let nameModel: ((ref: string) => string | null) | null = null
@@ -673,6 +660,7 @@ export function setupIPC(): void {
 
   // Settings → Tools → Web search. The key goes in, never back out.
   registerWebSearchIpc()
+  registerFasterAnswersIpc()
 
   // Browsers paired through the extension bridge, and which are connected (Tasks > Web Use).
   ipcMain.handle('extension-bridge:browsers', () => listBridgeBrowsers())
@@ -762,7 +750,7 @@ export function setupIPC(): void {
       const { decisionRuntime } = await import('./accessibility/decision-runtime')
       if (decisionRuntime.shouldBeRunning()) await decisionRuntime.restart()
     } else if (modality === 'tts') {
-      await (await import('./tts')).ttsOnnxRuntime.restart()
+      await (await import('./tts')).ttsRuntime.evict()
     } else if (modality === 'embeddings') {
       await (await import('./embeddings')).embeddings.restart()
     }
@@ -777,7 +765,7 @@ export function setupIPC(): void {
       // Chat, image and the task engines take the new backend at their next load (the UI says
       // so); voice and search helpers restart between requests onto it.
       if (modality === 'embeddings') void (await import('./embeddings')).embeddings.restart()
-      if (modality === 'tts') void (await import('./tts')).ttsOnnxRuntime.restart()
+      if (modality === 'tts') void (await import('./tts')).ttsRuntime.evict()
       return next
     }
   )
@@ -895,11 +883,21 @@ export function setupIPC(): void {
   ipcMain.handle('models:installed', () =>
     import('./models-manager').then((m) => m.listInstalled())
   )
-  ipcMain.handle('models:search', (_, query: string, kind?: string) =>
-    import('./models-manager').then((m) => m.searchModels(query, kind))
+  ipcMain.handle('models:search', (_, query: string, kind?: string, families?: string[]) =>
+    import('./models-manager').then((m) => m.searchModels(query, kind, families))
   )
   ipcMain.handle('models:files', (_, modelId: string) =>
     import('./models-manager').then((m) => m.getModelFiles(modelId))
+  )
+
+  ipcMain.handle('models:engines', () =>
+    import('./models/engine-versions').then((m) => m.listEngines())
+  )
+  ipcMain.handle('models:with-engine', (_, query: string, engine: 'litert' | 'mlx') =>
+    import('./models/engine-versions').then((m) => m.listModelsWithEngine(query, engine))
+  )
+  ipcMain.handle('models:engine-versions', (_, modelId: string) =>
+    import('./models/engine-versions').then((m) => m.listEngineVersions(modelId))
   )
 
   ipcMain.handle('models:download', async (_, modelId: string, fileName?: string) => {
@@ -1576,7 +1574,10 @@ export function setupIPC(): void {
     if (!streamId) {
       return modalityQueue.run(CHAT_JOB, async () => {
         const { result, modelName } = await runChatWithFallback(
-          (attempt) => toolChat(query, history || [], { ...(opts || {}), ...attempt }),
+          (attempt) =>
+            withAIRequestPurpose('chat', () =>
+              toolChat(query, history || [], { ...(opts || {}), ...attempt })
+            ),
           deviceFallbackNotices(sender, streamId)
         )
         return modelName ? { ...result, metrics: { ...result.metrics, modelName } } : result
@@ -1615,65 +1616,67 @@ export function setupIPC(): void {
       const { result, modelName } = await modalityQueue.run(CHAT_JOB, () =>
         runChatWithFallback(
           (attempt) =>
-            toolChat(query, history || [], {
-              ...opts,
-              ...attempt,
-              thinking: opts.thinking,
-              signal: controller.signal,
-              askUser,
-              onLiveOutput: sendWorkspace,
-              onDelta: (text, kind) => {
-                noteChatStreamDelta(streamId, text, kind)
-                try {
-                  sender.send('rag:stream', { streamId, type: kind, text })
-                } catch {
-                  /* window gone */
-                }
-              },
-              onStep: (call) => {
-                toolStarted = true
-                noteChatStreamToolStarted(streamId, call.name)
-                try {
-                  sender.send('rag:stream', {
-                    streamId,
-                    type: 'step',
-                    step: { kind: 'running_tool', name: call.name }
-                  })
-                } catch {
-                  /* window gone */
-                }
-              },
-              onActivity: (activity) => {
-                if (activity.kind === 'answer_discarded') resetChatStreamPartial(streamId)
-                try {
-                  sender.send('rag:stream', { streamId, type: 'step', step: activity })
-                } catch {
-                  /* window gone */
-                }
-              },
-              onToolResult: (call) => {
-                toolStarted = true
-                noteChatStreamToolCompleted(streamId, call.name, call.result, call.status)
-                try {
-                  sender.send('rag:stream', { streamId, type: 'tool_result', call })
-                } catch {
-                  /* window gone */
-                }
-              },
-              // A remote image server can start each picture while the model writes the next.
-              ...(imageGenerationRunsBesideChat()
-                ? {
-                    onImageRequest: (request: { prompt: string; enhancePrompt?: boolean }) => {
-                      toolStarted = true
-                      try {
-                        sender.send('rag:stream', { streamId, type: 'image_request', request })
-                      } catch {
-                        /* window gone */
+            withAIRequestPurpose('chat', () =>
+              toolChat(query, history || [], {
+                ...opts,
+                ...attempt,
+                thinking: opts.thinking,
+                signal: controller.signal,
+                askUser,
+                onLiveOutput: sendWorkspace,
+                onDelta: (text, kind) => {
+                  noteChatStreamDelta(streamId, text, kind)
+                  try {
+                    sender.send('rag:stream', { streamId, type: kind, text })
+                  } catch {
+                    /* window gone */
+                  }
+                },
+                onStep: (call) => {
+                  toolStarted = true
+                  noteChatStreamToolStarted(streamId, call.name)
+                  try {
+                    sender.send('rag:stream', {
+                      streamId,
+                      type: 'step',
+                      step: { kind: 'running_tool', name: call.name }
+                    })
+                  } catch {
+                    /* window gone */
+                  }
+                },
+                onActivity: (activity) => {
+                  if (activity.kind === 'answer_discarded') resetChatStreamPartial(streamId)
+                  try {
+                    sender.send('rag:stream', { streamId, type: 'step', step: activity })
+                  } catch {
+                    /* window gone */
+                  }
+                },
+                onToolResult: (call) => {
+                  toolStarted = true
+                  noteChatStreamToolCompleted(streamId, call.name, call.result, call.status)
+                  try {
+                    sender.send('rag:stream', { streamId, type: 'tool_result', call })
+                  } catch {
+                    /* window gone */
+                  }
+                },
+                // A remote image server can start each picture while the model writes the next.
+                ...(imageGenerationRunsBesideChat()
+                  ? {
+                      onImageRequest: (request: { prompt: string; enhancePrompt?: boolean }) => {
+                        toolStarted = true
+                        try {
+                          sender.send('rag:stream', { streamId, type: 'image_request', request })
+                        } catch {
+                          /* window gone */
+                        }
                       }
                     }
-                  }
-                : {})
-            }),
+                  : {})
+              })
+            ),
           {
             signal: controller.signal,
             canRetry: () => !toolStarted,
@@ -1693,7 +1696,10 @@ export function setupIPC(): void {
           }
         )
       )
-      if (result.imageRequests.length > 0) {
+      // Stopped: the chat makes no picture or clip after it, so nothing else would end this turn.
+      if (controller.signal.aborted) {
+        continuesAsMedia = false
+      } else if (result.imageRequests.length > 0) {
         continuesAsMedia = continueChatStreamWithImage(streamId)
       } else if (result.videoRequests?.length) {
         continuesAsMedia = continueChatStreamWithVideo(streamId)

@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { macEngineFolder } from './lib/macos-app-trust.mjs'
 
 const appArgument = process.argv[2]
 const app = appArgument ? path.resolve(appArgument) : undefined
@@ -17,10 +18,11 @@ if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
 }
 
 const resources = path.join(app, 'Contents', 'Resources')
+const engine = (name) => path.relative('Contents/Resources', macEngineFolder(app, name))
 const probes = [
   {
     name: 'llama-server',
-    relative: 'bin/llama/llama-server',
+    relative: `${engine('llama')}/llama-server`,
     args: ['--help'],
     // llama.cpp b9838+ dropped the "usage: llama-server [options]" banner; --help now leads
     // with "----- common params -----" and a flag list (e.g. the LLAMA_ARG_THREADS env note).
@@ -36,7 +38,7 @@ const probes = [
   },
   {
     name: 'Whisper',
-    relative: 'bin/whisper/whisper-cli',
+    relative: `${engine('whisper')}/whisper-cli`,
     args: ['--help'],
     output: /usage:.*whisper-cli[\s\S]*options:/i
   },
@@ -48,14 +50,14 @@ const probes = [
   },
   {
     name: 'image server',
-    relative: 'bin/sd/sd-server',
+    relative: `${engine('sd')}/sd-server`,
     args: ['--help'],
     output: /stable-diffusion\.cpp[\s\S]*usage:.*sd-server/is,
     libraryPath: true
   },
   {
     name: 'image CLI',
-    relative: 'bin/sd/sd-cli',
+    relative: `${engine('sd')}/sd-cli`,
     args: ['--help'],
     output: /stable-diffusion\.cpp[\s\S]*usage:.*sd-cli/is,
     libraryPath: true

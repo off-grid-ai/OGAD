@@ -58,7 +58,7 @@ import {
 } from '@offgrid/models'
 import { searchTheWeb } from './web-search-settings'
 import { toolPromptChars, toolPromptTokens } from './tools/prompt-budget'
-import { withAIRequestMetrics } from './ai-request-log'
+import { withAIRequestMetrics, withAIRequestPurpose } from './ai-request-log'
 import { checkCitations } from '@offgrid/rag/documents'
 import {
   describeRecordStatus,
@@ -82,7 +82,7 @@ import {
   historyContentForModel,
   LAUNCH_CLAIM_RETRY_INSTRUCTION
 } from './tools/task-launch-history'
-import { ANSWER_NOW_INSTRUCTION, emptyAnswerReason } from '../shared/empty-answer'
+import { askForAnswerNow, emptyAnswerReason } from '../shared/empty-answer'
 
 /** What a project chat's system prompt says about its knowledge base (Settings → Project knowledge). */
 function projectKnowledgeHint(mode: ProjectDocumentsMode | undefined): string {
@@ -670,7 +670,9 @@ export async function runTool(
     // registered extension counts, switched on or off (a connector with Connectors off is still a
     // real tool, refused here); a name no tool has gets the unknown-tool answer below.
     const known =
-      ext || TOOLS.some((t) => t.name === name) || getToolExtensions().some((e) => e.canHandle(name))
+      ext ||
+      TOOLS.some((t) => t.name === name) ||
+      getToolExtensions().some((e) => e.canHandle(name))
     if (available !== 'unrestricted' && known) {
       const offered = offeredToolDecision(name, available)
       if (offered.action === 'refuse') return { text: offered.message, status: 'failed' }
@@ -1763,7 +1765,7 @@ export async function toolChat(
     if (!answerFrom(content).trim() && !opts.signal?.aborted) {
       // Finished with nothing to say (often reasoning used the whole allowance): ask once more
       // for an answer from what is already here, then say why if there is still none.
-      const retryMessages = [...messages, { role: 'system', content: ANSWER_NOW_INSTRUCTION }]
+      const retryMessages = askForAnswerNow(messages)
       const retry = await withAIRequestMetrics(breakdownOf(retryMessages, []), () =>
         llm.streamChat(retryMessages, onDelta, {
           temperature: 0.3,
@@ -1840,15 +1842,14 @@ async function summarizeConversation(
   // A budget too small for the request throws inside the try, so excerpts are used instead.
   const maxTokens = Math.max(0, ctx - CONVERSATION_SUMMARY_MAX_TOKENS - 256)
   try {
-    const reply = await llm.streamChat(
-      conversationSummaryRequest(history, { maxTokens }),
-      () => {},
-      {
+    // The app writes this for itself: it is not the reply someone waits on.
+    const reply = await withAIRequestPurpose('background', () =>
+      llm.streamChat(conversationSummaryRequest(history, { maxTokens }), () => {}, {
         temperature: 0.2,
         maxTokens: CONVERSATION_SUMMARY_MAX_TOKENS,
         thinking: false,
         signal
-      }
+      })
     )
     if (signal?.aborted) return null
     return normalizeConversationSummary(

@@ -25,13 +25,6 @@ vi.mock('electron', () => ({
   }
 }))
 
-vi.mock('@huggingface/transformers', () => ({
-  env: {},
-  pipeline: async () => {
-    throw new Error('no embedding model in this journey')
-  }
-}))
-
 const JAPANESE =
   '東京オフィスの移転は来月の予定です。新しい会議室の予約は総務部が担当します。引っ越しの日程は後日連絡します。'
 const ENGLISH =

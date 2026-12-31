@@ -60,6 +60,10 @@ rsync -a --delete \
 rsync -a --delete --exclude node_modules --exclude .git \
   -e "ssh $SSH_OPTS" "$REPO_ROOT/../shared/" "$BOX:$(dirname "$BOX_DIR")/shared/" \
   || { say "rsync of shared failed"; exit 20; }
+# The same for ogai-e, with its built dist: the app runs that.
+rsync -a --delete --exclude node_modules --exclude .git \
+  -e "ssh $SSH_OPTS" "$REPO_ROOT/../ogai-e/" "$BOX:$(dirname "$BOX_DIR")/ogai-e/" \
+  || { say "rsync of ogai-e failed"; exit 20; }
 
 # Install only when the lockfile moved. A gate that reinstalls on every push is a gate people bypass.
 say "installing if the lockfile moved"
@@ -70,6 +74,7 @@ ssh $SSH_OPTS "$BOX" "set -e
   if [ ! -d node_modules ] || [ ! -f \"\$stamp\" ] || ! cmp -s package-lock.json \"\$stamp\"; then
     echo '[e2e-box] npm ci (first run or lockfile changed)'
     (cd ../shared && npm ci --no-audit --no-fund >/dev/null 2>&1 || true)
+    (cd ../ogai-e && npm run install:server >/dev/null 2>&1 || true)
     npm ci --no-audit --no-fund
     cp package-lock.json \"\$stamp\"
   else

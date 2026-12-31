@@ -273,7 +273,9 @@ describe('after the user opts in', () => {
     service.captureFromRenderer('boost_promo_shown', { surface: 'models' })
     await service.shutdown()
     const shown = (): unknown[] =>
-      fake!.events.filter((event) => event.event === 'boost_promo_shown').map((event) => event.properties.surface)
+      fake!.events
+        .filter((event) => event.event === 'boost_promo_shown')
+        .map((event) => event.properties.surface)
     expect(shown()).toEqual(['models'])
 
     // Opting out forgets the session's impressions with the session.
@@ -286,7 +288,7 @@ describe('after the user opts in', () => {
     expect(shown().slice(before)).toEqual(['models'])
   })
 
-  it('times flows and follows the setup funnel to the first message', async () => {
+  it('times flows and follows the setup funnel to the first reply', async () => {
     let now = 1_000
     const service = build({ now: () => now })
     service.optIn('setup')
@@ -296,6 +298,20 @@ describe('after the user opts in', () => {
     service.capture('model_loaded', { model: 'custom' })
     now += 500
     service.captureFromRenderer('message_sent', {})
+    // Work the app does for itself is not the reply the person waits for.
+    service.capture('generation_finished', {
+      modality: 'text',
+      outcome: 'done',
+      source: 'app',
+      purpose: 'background'
+    })
+    now += 500
+    service.capture('generation_finished', {
+      modality: 'text',
+      outcome: 'done',
+      source: 'app',
+      purpose: 'chat'
+    })
     service.flow({
       flow: 'connector_add',
       action: 'step',
@@ -323,13 +339,14 @@ describe('after the user opts in', () => {
       'download_started',
       'download_done',
       'model_loaded',
-      'first_message'
+      'first_message',
+      'first_reply'
     ])
     const finished = fake!.events.filter((event) => event.event === 'flow_finished')
     expect(finished[0]!.properties).toMatchObject({
       flow: 'onboarding',
       outcome: 'done',
-      duration_ms: 1_000,
+      duration_ms: 1_500,
       failed_step: null
     })
     expect(finished[1]!.properties).toMatchObject({
@@ -347,6 +364,31 @@ describe('after the user opts in', () => {
     )!
     expect(gate.properties.feature).toBe('meetings')
     expect(finished).toHaveLength(2)
+  })
+
+  it('sends the offer of a smarter model with fixed values only, seen once per session', async () => {
+    const service = build()
+    service.optIn('settings')
+    const shown = { moment: 'model_page', action: 'shown', from_level: 'quick' }
+    service.captureFromRenderer('step_up', shown)
+    service.captureFromRenderer('step_up', shown)
+    service.captureFromRenderer('step_up', { ...shown, action: 'open', name: 'My private model' })
+    service.captureFromRenderer('step_up', { ...shown, from_level: 'My private model' })
+    await service.shutdown()
+    const sent = fake!.events.filter((event) => event.event === 'step_up')
+    expect(sent.map((event) => event.properties.action)).toEqual(['shown', 'open'])
+    expect(JSON.stringify(sent)).not.toContain('private')
+  })
+
+  it('sends each step of the faster answers offer, from the fixed list only', async () => {
+    const service = build()
+    service.optIn('settings')
+    service.captureFromRenderer('faster_answers', { action: 'accepted', model: 'My private model' })
+    service.captureFromRenderer('faster_answers', { action: 'My private model' })
+    await service.shutdown()
+    const sent = fake!.events.filter((event) => event.event === 'faster_answers')
+    expect(sent.map((event) => event.properties.action)).toEqual(['accepted'])
+    expect(JSON.stringify(sent)).not.toContain('private')
   })
 
   it('sends the features snapshot once a calendar day', async () => {

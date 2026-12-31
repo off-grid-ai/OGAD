@@ -16,8 +16,8 @@ import {
   type NativeBackend,
   type OnnxDevice
 } from '@offgrid/models'
-import { binRoots, exe } from './runtime-env'
-import { gpuDeviceAvailable, sdDeviceAvailable } from './llm/gpu-device-probe'
+import { engineCards, onnxChipsHere } from 'ogai-e'
+import { binRoots, exe, ogaiEngineDir } from './runtime-env'
 import { performancePackStatus, installedPerformancePackBin } from './performance-pack'
 import { getBackendPreference } from './backend-preferences'
 import { cachedProbe, demoted } from './backend-facts-cache'
@@ -26,9 +26,7 @@ import {
   hasLinuxNvidiaDriver,
   hasWindowsNvidiaDriver
 } from './nvidia-driver'
-import { onnxCudaVerified } from './onnx-host/onnx-cuda-verified'
 import { cachedIntelNpuDriverVersion } from './intel-npu-driver'
-import { onnxQnnFact } from './onnx-qnn'
 
 /** The installed NVIDIA driver version, as last read (nvidia-driver.ts). */
 export function nvidiaDriverVersion(): string | null {
@@ -66,23 +64,21 @@ function scanEngineCandidates(modality: BackendModality, binaryName?: string): E
       ['whisper-vulkan', 'vulkan'],
       ['whisper-cpu', 'cpu']
     )
-    if (platform === 'darwin' && (!binaryName || binaryName === 'whisper-server')) {
-      folders.push(['whisper-server', 'metal'])
-    }
   }
   const names = binaryName
     ? [binaryName]
     : llama
       ? ['llama-server']
-      : modality === 'image'
-        ? ['sd-server', 'sd-cli']
-        : modality === 'video'
-          ? ['sd-cli']
-          : ['whisper-cli', 'whisper-server']
+      : modality === 'image' || modality === 'video'
+        ? ['sd-server']
+        : ['whisper-server']
+  // OGAI-E's own engines, the ones that come with the app, then the ones an engine pack brought.
+  const ogaiE = ogaiEngineDir()
+  const roots = [...(ogaiE ? [path.join(ogaiE, 'bin')] : []), ...binRoots()]
   const candidates: EngineCandidate[] = []
   const driver = nvidiaDriverVersion()
   for (const [folder, backend] of folders) {
-    for (const root of binRoots()) {
+    for (const root of roots) {
       for (const name of names) {
         const id = path.resolve(root, folder, exe(name))
         if (!fs.existsSync(id) || candidates.some((candidate) => candidate.id === id)) continue
@@ -150,18 +146,17 @@ async function probeCandidates(
   if (!['win32', 'linux'].includes(process.platform)) return candidates
   const usesSd = modality === 'image' || modality === 'video'
   if (!usesSd && !['llm', 'grounding', 'decision'].includes(modality)) return candidates
-  const probe = usesSd ? sdDeviceAvailable : gpuDeviceAvailable
   return Promise.all(
     candidates.map(async (candidate) => {
       // The NPU build is checked by its driver (scanEngineCandidates), not by a Vulkan or CUDA probe.
       if (!candidate.usable || candidate.backend === 'cpu' || candidate.backend === 'intel-npu')
         return candidate
-      const available = await cachedProbe(candidate.id, () =>
-        probe(candidate.id, candidate.backend === 'cuda' ? 'CUDA' : 'Vulkan', process.platform)
+      const { usable } = await cachedProbe(candidate.id, () =>
+        engineCards(candidate.id, usesSd ? 'sd' : 'llama', candidate.backend)
       )
       // With the NVIDIA driver present, a CUDA build that will not list a device failed itself: say so.
       const driverPresent = candidate.backend === 'cuda' && hasNvidiaDriver(process.platform)
-      return available
+      return usable
         ? candidate
         : {
             ...candidate,
@@ -172,39 +167,62 @@ async function probeCandidates(
   )
 }
 
+/** The memory of the largest card a chat engine lists, in MB, or null when it lists none. */
+export async function chatCardMemoryMB(step: NativeStep): Promise<number | null> {
+  const { cards } = await cachedProbe(step.path, () =>
+    engineCards(step.path, 'llama', step.backend)
+  )
+  const sizes = cards.flatMap(({ memory }) => (memory ? [memory.totalMB] : []))
+  return sizes.length ? Math.max(...sizes) : null
+}
+
 /** Availability checks only inspect installed files; launches use nativeLadder. */
 export function nativeBinaryInstalled(modality: BackendModality, binaryName: string): boolean {
   return scanEngineCandidates(modality, binaryName).length > 0
 }
+
+/** Search and voices on the NVIDIA card: OGAI-E's engine says whether it can, and the driver has to be new enough. */
+function onnxCudaFact(
+  chips: readonly string[],
+  driver: string | null,
+  installed: boolean
+): BackendFacts['onnxCuda'] {
+  if (process.platform !== 'win32' && process.platform !== 'linux')
+    return { usable: false, reason: { code: 'no-device' } }
+  if (!chips.includes('cuda'))
+    return { usable: false, reason: { code: installed ? 'not-installed' : 'needs-pack' } }
+  const floors =
+    process.platform === 'win32' ? NVIDIA_DRIVER_FLOORS.cuda12 : NVIDIA_DRIVER_FLOORS.cuda13
+  const need = floors[process.platform]
+  return nvidiaDriverMeets(driver, need)
+    ? { usable: true }
+    : { usable: false, reason: { code: 'driver-too-old', have: driver ?? 'unknown', need } }
+}
+
+const onnxNpuFact = (chips: readonly string[]): BackendFacts['onnxQnn'] =>
+  chips.includes('hexagon')
+    ? { usable: true }
+    : { usable: false, reason: { code: 'not-installed' } }
 
 function runtimeFacts(): BackendFacts {
   const status = performancePackStatus()
   const packBin = installedPerformancePackBin()
   const installed = packBin !== null
   const driver = nvidiaDriverVersion()
-  const floor = NVIDIA_DRIVER_FLOORS.cuda13.linux
-  const libraries = !!packBin && fs.existsSync(path.join(packBin, 'onnx-cuda', 'libcublasLt.so.13'))
-  const onnxCuda: BackendFacts['onnxCuda'] =
-    process.platform === 'win32'
-      ? onnxCudaVerified()
-      : process.platform === 'linux'
-        ? !installed || !libraries
-          ? { usable: false, reason: { code: 'needs-pack' } }
-          : !nvidiaDriverMeets(driver, floor)
-            ? {
-                usable: false,
-                reason: { code: 'driver-too-old', have: driver ?? 'unknown', need: floor }
-              }
-            : { usable: true }
-        : { usable: false, reason: { code: 'no-device' } }
+  const engines = ogaiEngineDir()
+  const onnxChips = engines
+    ? onnxChipsHere(engines, packBin ? path.join(packBin, 'onnx-cuda') : undefined)
+    : (['cpu'] as const)
   return {
     platform: process.platform,
     arch: process.arch,
     engines: {},
     nvidiaDriver: driver,
     pack: { offered: status.phase !== 'unavailable' && status.phase !== 'not-needed', installed },
-    onnxCuda,
-    ...(process.platform === 'win32' && process.arch === 'arm64' ? { onnxQnn: onnxQnnFact() } : {}),
+    onnxCuda: onnxCudaFact(onnxChips, driver, installed),
+    ...(process.platform === 'win32' && process.arch === 'arm64'
+      ? { onnxQnn: onnxNpuFact(onnxChips) }
+      : {}),
     demoted
   }
 }

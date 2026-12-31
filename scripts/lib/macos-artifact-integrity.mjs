@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { listPackage } from '@electron/asar'
-import { verifyReleaseAppTrust, verifyStrictAppTrust } from './macos-app-trust.mjs'
+import { macChatEngine, verifyReleaseAppTrust, verifyStrictAppTrust } from './macos-app-trust.mjs'
 
 const rawExecFileAsync = promisify(execFile)
 const execFileAsync = (executable, args) =>
@@ -17,7 +17,7 @@ export const REQUIRED_MAC_BUNDLE_FILES = Object.freeze([
   'Contents/MacOS/Off Grid AI Desktop',
   'Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework',
   'Contents/Resources/app.asar',
-  'Contents/Resources/bin/llama/llama-server',
+  'Contents/Resources/ogai-e/lemond',
   'Contents/Resources/bin/meeting-recorder',
   'Contents/Resources/bin/computer-use-capture',
   'Contents/Resources/bin/dictation-hotkey'
@@ -26,7 +26,7 @@ export const REQUIRED_MAC_BUNDLE_FILES = Object.freeze([
 export const REQUIRED_EXECUTABLE_FILES = new Set([
   'Contents/MacOS/Off Grid AI Desktop',
   'Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework',
-  'Contents/Resources/bin/llama/llama-server',
+  'Contents/Resources/ogai-e/lemond',
   'Contents/Resources/bin/meeting-recorder',
   'Contents/Resources/bin/computer-use-capture',
   'Contents/Resources/bin/dictation-hotkey'
@@ -102,12 +102,14 @@ function assertBundleRoot(bundle, label) {
 }
 
 function assertRequiredFiles(bundle, label) {
-  for (const relative of REQUIRED_MAC_BUNDLE_FILES) {
+  const chatEngine = macChatEngine(bundle)
+  for (const relative of [...REQUIRED_MAC_BUNDLE_FILES, chatEngine]) {
     const file = path.join(bundle, relative)
     if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
       throw new Error(`${label} bundle is missing required file: ${relative}`)
     }
-    if (REQUIRED_EXECUTABLE_FILES.has(relative) && (fs.statSync(file).mode & 0o111) === 0) {
+    const runs = relative === chatEngine || REQUIRED_EXECUTABLE_FILES.has(relative)
+    if (runs && (fs.statSync(file).mode & 0o111) === 0) {
       throw new Error(`${label} bundle required file is not executable: ${relative}`)
     }
   }
@@ -150,7 +152,7 @@ function compareManifests(reference, candidate) {
 }
 
 function compareRequiredDigests(referenceBundle, candidateBundle) {
-  for (const relative of REQUIRED_MAC_BUNDLE_FILES) {
+  for (const relative of [...REQUIRED_MAC_BUNDLE_FILES, macChatEngine(referenceBundle)]) {
     const referenceDigest = fileDigest(path.join(referenceBundle, relative))
     const candidateDigest = fileDigest(path.join(candidateBundle, relative))
     if (referenceDigest !== candidateDigest) {

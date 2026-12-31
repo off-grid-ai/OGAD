@@ -1,4 +1,4 @@
-import type { BoostPromoSurface } from '@offgrid/models'
+import type { BoostPromoSurface, HelperLevel } from '@offgrid/models'
 /**
  * The opt-in analytics contract shared by main, preload and the renderer.
  *
@@ -87,12 +87,30 @@ export const FEATURES = [
   'scribe_everywhere',
   'improve',
   'notes',
-  'vault'
+  'vault',
+  'vault_share',
+  'vault_share_saved',
+  'meeting_share',
+  'meeting_import'
 ] as const
+/** Used, but never switched on or off, so the daily snapshot leaves them out. */
+export const ACTION_ONLY_FEATURES: readonly string[] = [
+  'vault_share',
+  'vault_share_saved',
+  'meeting_share',
+  'meeting_import'
+]
 export type AnalyticsFeature = (typeof FEATURES)[number]
 
 export const FLOW_STEPS = {
-  onboarding: ['setup_shown', 'download_started', 'download_done', 'model_loaded', 'first_message'],
+  onboarding: [
+    'setup_shown',
+    'download_started',
+    'download_done',
+    'model_loaded',
+    'first_message',
+    'first_reply'
+  ],
   model_transfer: ['opened', 'device_picked', 'model_picked', 'started'],
   sync_pairing: ['opened', 'code_shown', 'code_entered', 'paired'],
   remote_server: ['opened', 'address_entered', 'tested', 'connected'],
@@ -107,6 +125,7 @@ export const FLOW_STEPS = {
     'final_finished',
     'exported'
   ],
+  meeting_import: ['opened', 'passphrase_asked', 'saved'],
   connector_add: ['opened', 'connector_picked', 'authorised'],
   pro_upgrade: ['gate_shown', 'paywall_viewed', 'purchased']
 } as const
@@ -207,6 +226,28 @@ export const MODEL_PICK_SOURCES = [
 ] as const
 export type ModelPickSource = (typeof MODEL_PICK_SOURCES)[number]
 
+/** The offer of a smarter model on a small model's page (OGAM has more moments; docs/ANALYTICS.md). */
+export const STEP_UP_MOMENTS = ['model_page'] as const
+export const STEP_UP_ACTIONS = ['shown', 'open'] as const
+export const STEP_UP_LEVELS = [
+  'quick',
+  'everyday',
+  'solid',
+  'strong',
+  'smartest'
+] as const satisfies readonly HelperLevel[]
+
+/** "Get faster answers" above the message box, step by step (docs/ANALYTICS.md). */
+export const FASTER_ANSWERS_ACTIONS = [
+  'shown',
+  'accepted',
+  'not_now',
+  'finished',
+  'faster',
+  'not_faster',
+  'space_freed'
+] as const
+
 export const THEME_MODES = ['system', 'light', 'dark'] as const
 
 /** Events the renderer may report, with the only properties main will forward. */
@@ -233,6 +274,14 @@ export interface RendererAnalyticsEvents {
   boost_promo_shown: { surface: BoostPromoSurface }
   boost_promo_clicked: { surface: BoostPromoSurface }
   boost_promo_dismissed: { surface: BoostPromoSurface }
+  /** A smarter model offered on a small one's page: seen (once per session), or opened. */
+  step_up: {
+    moment: (typeof STEP_UP_MOMENTS)[number]
+    action: (typeof STEP_UP_ACTIONS)[number]
+    from_level: HelperLevel
+  }
+  /** The offer of faster answers from the same model: each step, never the model or its speed. */
+  faster_answers: { action: (typeof FASTER_ANSWERS_ACTIONS)[number] }
   /** What was picked in onboarding (fixed group and feature ids, comma-joined), sent with the setup opt-in. */
   onboarding_picks: { groups: string; features: string }
   // Kept on the device for the daily snapshot.

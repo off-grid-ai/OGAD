@@ -238,7 +238,7 @@ test('keyboard focus follows navigation, form, dialog, and primary-action order 
     useCases.getByRole('radio', { name: 'All', exact: true }),
     'all use cases'
   )
-  for (const useCase of ['General', 'Coding', 'Writing', 'Legal', 'Vision', 'Lightweight']) {
+  for (const useCase of ['General', 'Coding', 'Writing', 'Legal', 'Reads photos', 'Lightweight']) {
     await page.keyboard.press('ArrowRight')
     await expectVisibleKeyboardFocus(
       useCases.getByRole('radio', { name: useCase, exact: true }),

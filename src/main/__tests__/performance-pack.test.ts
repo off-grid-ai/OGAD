@@ -101,14 +101,18 @@ async function settled(
   })
 }
 
-beforeEach(async () => {
+/** The app starts, on a temp profile that also holds the bundled manifest: the real runtime config. */
+async function startApp(): Promise<void> {
   vi.resetModules()
-  fixture.root = fs.mkdtempSync(path.join(os.tmpdir(), 'ogad-pack-test-'))
-  // The real runtime config, pointed at a temp profile that also holds the bundled manifest.
   ;(await import('../runtime-env')).configureRuntime({
     dataDir: fixture.root,
     resourceDirs: [fixture.root]
   })
+}
+
+beforeEach(async () => {
+  fixture.root = fs.mkdtempSync(path.join(os.tmpdir(), 'ogad-pack-test-'))
+  await startApp()
   fixture.driver = true
   fixture.driverVersion = null
   originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
@@ -381,6 +385,48 @@ describe('optional NVIDIA performance pack', () => {
     pack.startPerformancePack()
     expect((await settled('failed')).error).toMatch(/invalid resume range/)
     expect(fs.statSync(`${packRoot}.tar.gz.part`).size).toBe(prefix)
+  })
+
+  describe('Kev, which an older pack brought and the new one does not', () => {
+    const parent = (): string => path.join(fixture.root, 'performance-packs')
+    const pythonIn = (folder: string): string => path.join(folder, 'python', 'bin', 'python3')
+    const olderPack = (): string => {
+      const pack = path.join(parent(), 'cuda-2026-10-13-v1-0123456789ab')
+      const python = pythonIn(path.join(pack, 'bin', 'kev-runtime'))
+      fs.mkdirSync(path.dirname(python), { recursive: true })
+      fs.writeFileSync(python, 'python')
+      fs.writeFileSync(path.join(pack, 'verified.sha256'), 'x')
+      return pack
+    }
+
+    it('keeps its Python through the update and after the older pack is removed', async () => {
+      const older = olderPack()
+      const bytes = archive()
+      manifest(bytes)
+      await serve(bytes)
+      const pack = await import('../performance-pack')
+      const found = (): string[] =>
+        pack
+          .keptKevRuntimes()
+          .map(pythonIn)
+          .filter((file) => fs.existsSync(file))
+      pack.startPerformancePack()
+      await settled('installed')
+      await vi.waitFor(() => expect(pack.installedPerformancePackBin()).not.toContain(older))
+      expect(found()).toHaveLength(1)
+      await startApp()
+      const again = await import('../performance-pack')
+      again.activateInstalledPerformancePack()
+      expect(fs.existsSync(older)).toBe(false)
+      const kept = again
+        .keptKevRuntimes()
+        .map(pythonIn)
+        .filter((file) => fs.existsSync(file))
+      expect(kept).toEqual([pythonIn(path.join(parent(), 'kev-runtime'))])
+      // And once more: nothing removes it later.
+      again.activateInstalledPerformancePack()
+      expect(fs.existsSync(kept[0]!)).toBe(true)
+    })
   })
 
   it("removes an older pack's unfinished download", async () => {

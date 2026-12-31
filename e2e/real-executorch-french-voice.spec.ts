@@ -2,7 +2,7 @@
  * A non-English voice speaks through ExecuTorch: a French reply in the French Kokoro voice is
  * logged as ExecuTorch speech, returns playable WAV audio, and whisper hears the words back.
  *
- * No fakes: the ExecuTorch speech runtime (../executorch-speech or resources/bin), its French
+ * No fakes: OGAI-E's own engines (build/ogai-e), its French
  * voice assets, and whisper. Local only. It skips unless those are installed; the temp profile
  * borrows the model files and the voice cache.
  */
@@ -20,10 +20,7 @@ const REAL_MODELS = path.join(
 )
 const VOICE_CACHE = path.join(REAL_MODELS, '.cache', 'executorch-speech')
 const WHISPER = 'ggml-base.bin'
-const RUNTIME = [
-  path.resolve('resources/bin/executorch-speech'),
-  path.resolve('../executorch-speech/native/bin/executorch-speech')
-].find((candidate) => fs.existsSync(candidate))
+const RUNTIME = fs.existsSync(path.resolve('build/ogai-e/bin/executorch-speech/executorch-speech'))
 const HAVE_FRENCH = fs.existsSync(VOICE_CACHE)
   ? fs.readdirSync(VOICE_CACHE).some((file) => file.includes('ff_siwis'))
   : false

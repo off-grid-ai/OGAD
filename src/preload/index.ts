@@ -1,4 +1,5 @@
 import type { RuntimeBackend } from '../shared/runtime-backends'
+import type { FasterAnswersStatus, TimedAnswer } from '../shared/faster-answers'
 import { UI_MOTION_CHANNEL, type MotionPreference } from '../shared/ui-motion'
 import {
   ZOOM_CHANGED_CHANNEL,
@@ -740,13 +741,33 @@ const offGridApi = {
     return unsubscribe('model:download-progress', subscription)
   },
 
+  // "Get faster answers" above the message box
+  fasterAnswers: {
+    status: (again?: boolean): Promise<FasterAnswersStatus> =>
+      ipcRenderer.invoke('faster-answers:status', again),
+    accept: (answer?: TimedAnswer): Promise<FasterAnswersStatus> =>
+      ipcRenderer.invoke('faster-answers:accept', answer),
+    turnOn: (): Promise<FasterAnswersStatus> => ipcRenderer.invoke('faster-answers:turn-on'),
+    time: (answer: TimedAnswer): Promise<FasterAnswersStatus> =>
+      ipcRenderer.invoke('faster-answers:time', answer),
+    close: (answer?: TimedAnswer): Promise<FasterAnswersStatus> =>
+      ipcRenderer.invoke('faster-answers:close', answer),
+    freeSpace: (): Promise<FasterAnswersStatus> => ipcRenderer.invoke('faster-answers:free-space')
+  },
+
   // Off Grid AI model catalog (text, vision, image, voice, transcription)
   getModelCatalog: () => ipcRenderer.invoke('models:catalog'),
   checkForNewModels: () => ipcRenderer.invoke('models:check-for-new'),
   getInstalledModels: () => ipcRenderer.invoke('models:installed'),
   getModelVisionStatus: () => ipcRenderer.invoke('models:vision-status'),
-  searchModels: (query: string, kind?: string) => ipcRenderer.invoke('models:search', query, kind),
+  searchModels: (query: string, kind?: string, families?: string[]) =>
+    ipcRenderer.invoke('models:search', query, kind, families),
   getModelFiles: (modelId: string) => ipcRenderer.invoke('models:files', modelId),
+  /** The same model for this computer's other engines (MLX, LiteRT). */
+  getEngines: () => ipcRenderer.invoke('models:engines'),
+  getModelsWithEngine: (query: string, engine: 'litert' | 'mlx') =>
+    ipcRenderer.invoke('models:with-engine', query, engine),
+  getEngineVersions: (modelId: string) => ipcRenderer.invoke('models:engine-versions', modelId),
   downloadModel: (modelId: string, fileName?: string) =>
     ipcRenderer.invoke('models:download', modelId, fileName),
   cancelModelDownload: (modelId: string) => ipcRenderer.invoke('models:cancel-download', modelId),
@@ -1102,7 +1123,7 @@ const offGridApi = {
   // Provenance + picker options: which STT engine + model would run right now, and the installed
   // transcription models a picker can switch to (switch via setActiveModalModel('transcription')).
   getTranscriptionInfo: (): Promise<{
-    engine: 'whisper' | 'parakeet' | 'qwen3-asr' | 'whisper-resident' | 'remote'
+    engine: 'whisper' | 'parakeet' | 'qwen3-asr' | 'remote'
     modelId: string | null
     label: string
     language: string

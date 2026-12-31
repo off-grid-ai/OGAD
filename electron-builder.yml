@@ -13,6 +13,8 @@ copyright: © Off Grid AI
 # This hook runs before electron-builder emits artifactCreated, which is the event
 # that schedules publishing. A truncated DMG therefore cannot reach GitHub.
 artifactBuildCompleted: scripts/verify-electron-builder-artifact.mjs
+# The OGAI-E engines every installer carries.
+beforePack: scripts/before-pack.mjs
 afterPack: scripts/after-pack.mjs
 # Notarize + staple here, not with mac.notarize: the built-in staple gives Apple's ticket service only
 # seconds, and its connections from CI runners drop for longer (see scripts/notarize-mac.mjs).
@@ -22,9 +24,6 @@ afterSign: scripts/notarize-mac.mjs
 # app.asar.unpacked for Sharp and ONNX Runtime on every platform.
 asarUnpack:
   - 'node_modules/@img/sharp-libvips-linux-x64/lib/*.so*'
-  - 'node_modules/**/onnxruntime-node/bin/**/*'
-  # ONNX Runtime opens model files by path; it cannot read them inside app.asar.
-  - 'node_modules/@gutenye/ocr-models/assets/**/*'
 directories:
   buildResources: build
 files:
@@ -74,9 +73,12 @@ win:
         - '!llama-cuda/**'
         - '!cuda-runtime/**'
         - '!onnx-cuda/**'
-        - '!sd-cuda/**'
-        - '!whisper/**'
+        - '!sd*/**'
+        # OGAI-E brings Whisper and pictures; these are the NVIDIA pack's.
+        - '!whisper*/**'
         - '!kev-runtime/**'
+    - from: build/spelling
+      to: spelling
 nsisWeb:
   artifactName: ${name}-${version}-setup.${ext}
   # People asked to put the app on another drive. The assisted installer asks for the folder; updates
@@ -130,14 +132,15 @@ mac:
       to: bin
       filter:
         - '**/*'
-        # Kev's Python runtime downloads with a Kev model (resources/kev-runtime-packs.json).
+        # Kev's Python runtime downloads with a Kev model (OGAI-E's kev/runtimes.json).
         # Bundled, it pushed the update zip past the 1 GiB Squirrel.Mac can install.
         - '!kev-runtime/**'
+        # OGAI-E brings chat, pictures and clips.
+        - '!llama*/**'
+        - '!sd*/**'
         # CUDA ONNX Runtime arrives with the acceleration pack, never in an installer.
         - '!onnx-cuda/**'
-    - from: ../executorch-speech/native/bin/executorch-speech
-      to: bin/executorch-speech
-    - from: ../executorch-speech/generated/default-assets
+    - from: build/speech-assets
       to: speech-assets
   # NOTE: no afterSign re-sign. electron-builder already signs every nested
   # binary (resources/bin/*) with hardenedRuntime + these entitlements; the
@@ -167,15 +170,17 @@ linux:
       to: bin
       filter:
         - '**/*'
-        - '!llama-cuda/**'
+        # OGAI-E brings chat; llama-cuda is the NVIDIA pack's.
+        - '!llama*/**'
         - '!cuda-runtime/**'
         - '!onnx-cuda/**'
-        - '!sd-cuda/**'
-        - '!whisper-cuda/**'
+        - '!sd*/**'
+        # OGAI-E brings Whisper and pictures; these are the NVIDIA pack's.
+        - '!whisper*/**'
         - '!kev-runtime/**'
-    - from: ../executorch-speech/native/bin/executorch-speech
-      to: bin/executorch-speech
-    - from: ../executorch-speech/generated/default-assets
+    - from: build/spelling
+      to: spelling
+    - from: build/speech-assets
       to: speech-assets
   maintainer: Off Grid AI <hello@getoffgridai.co>
   category: Utility

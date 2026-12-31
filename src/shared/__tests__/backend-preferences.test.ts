@@ -10,6 +10,16 @@ describe('stored backend choices', () => {
     expect(backendChoices('embeddings', 'linux')).toEqual(['auto', 'cuda', 'webgpu', 'cpu'])
   })
 
+  it('offers only the processor on an Intel Mac, and drops a graphics choice moved there', () => {
+    expect(backendChoices('llm', 'darwin', 'x64')).toEqual(['auto', 'cpu'])
+    expect(backendChoices('tts', 'darwin', 'x64')).toEqual(['auto', 'cpu'])
+    const moved = { llm: 'metal', image: 'cpu' }
+    expect(normalizeBackendPreferences(moved, 'darwin', 'x64')).toMatchObject({
+      llm: 'auto',
+      image: 'cpu'
+    })
+  })
+
   it('discards invalid or unsupported saved values', () => {
     const result = normalizeBackendPreferences(
       { llm: 'vulkan', tts: 'webgpu', image: 'unknown' },

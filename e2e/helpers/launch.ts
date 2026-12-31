@@ -7,6 +7,7 @@ import {
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { installOgaiEngines } from '../../src/main/__tests__/harness/fake-ogai-engines'
 
 /**
  * The ONE seam every spec launches the app through.
@@ -115,6 +116,16 @@ const withCoverage = (env: Record<string, string>): Record<string, string> => {
   return { ...env, NODE_V8_COVERAGE: directory }
 }
 
+/** A spec that brings its own engine programs (OFFGRID_BIN_DIR) gets OGAI-E's folder around them, as every installer has:
+ *  the app asks OGAI-E for each model, and OGAI-E starts the spec's program. */
+const withOgaiEngines = (env: Record<string, string>): Record<string, string> => {
+  const { OFFGRID_BIN_DIR: programs, OFFGRID_USER_DATA: profile } = env
+  if (!programs || !profile || env.OFFGRID_ENGINE_FOLDER || env.OFFGRID_RESOURCE_DIR) return env
+  const folder = path.join(profile, 'e2e-ogai-e')
+  installOgaiEngines(folder, programs)
+  return { ...env, OFFGRID_ENGINE_FOLDER: folder }
+}
+
 export interface LaunchOptions {
   env?: Record<string, string | undefined>
   /** Leave launch-time offers (Tidy up) for the spec to answer, instead of "Not now". */
@@ -209,7 +220,7 @@ export const launchOffGrid = async (options: LaunchOptions = {}): Promise<Electr
   return offers(
     await electron.launch({
       args: [path.resolve(options.appEntry ?? '.'), ...extraArgs],
-      env,
+      env: withOgaiEngines(env),
       cwd: options.cwd
     })
   )

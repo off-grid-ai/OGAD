@@ -119,16 +119,6 @@ jobs:
             [ref]$errors
           ) | Out-Null
           if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
-      - name: Pull the Kev server launcher from LFS
-        shell: bash
-        run: |
-          set -euo pipefail
-          git lfs pull --include="resources/bin/kev-local-server.py" --exclude=""
-          if head -n 1 resources/bin/kev-local-server.py | grep -q '^version https://git-lfs.github.com/spec/'; then
-            echo "::error::Kev server launcher is still an LFS pointer"
-            exit 1
-          fi
-
       # Private pro source into pro/ → __OFFGRID_PRO__ true, so the exe bundles the
       # Pro layer (mirrors release.yml). Needed to exercise the Pro "coming soon"
       # gate on Windows. Pro stays license-gated at runtime; launch with
@@ -154,8 +144,6 @@ jobs:
           # The shared ref pinned on dispatch, else the branch that matches the build, else main.
           branch: ${{ inputs.build_ref || github.ref_name }}
           shared-ref: ${{ inputs.shared_ref }}
-          speech-ref: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # the release's ExecuTorch 1.5.1
-          speech-binary: 'false'
           python-version: '3.12'
           save-caches: 'false'
       - name: Drop nested .git from pro/
@@ -171,7 +159,7 @@ jobs:
           # libnut-win32 addon - an OPTIONAL dependency. If npm skips it or the
           # prebuild fails to land, the rail loads null and refuses every task
           # silently. Fail the build loudly instead, the same way
-          # fetch-win-binaries.ps1 fails on a missing llama-server.exe.
+          # fetch-win-binaries.ps1 fails on a missing ffmpeg.exe.
           $addon = "node_modules/@nut-tree-fork/libnut-win32/build/Release/libnut.node"
           if (-not (Test-Path $addon)) {
             Write-Error "Missing $addon - the Windows computer-use rail would refuse every task. Confirm @nut-tree-fork/libnut-win32 installed (optional dep)."
@@ -179,22 +167,15 @@ jobs:
           }
           Write-Host "OK: computer-use addon present ($((Get-Item $addon).Length) bytes)"
 
-      - name: Windows Vulkan Whisper
-        uses: ./.github/actions/windows-whisper
-
-      - name: Fetch Windows native binaries (llama/whisper/sd/ffmpeg)
+      - name: Fetch Windows native binaries (ffmpeg)
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # raises the GitHub API rate limit
         run: ./scripts/fetch-win-binaries.ps1
 
-      - name: Stage the pinned sherpa-onnx (Parakeet)
-        shell: bash
-        run: node scripts/fetch-sherpa.mjs --check
-
       - name: Build Kev server runtime (model weights excluded)
-        shell: pwsh
-        run: ./scripts/build-kev-runtime.ps1
+        shell: bash
+        run: bash ../ogai-e/packages/server/engines/build-kev.sh resources
 
       - name: Build (typecheck + bundle)
         run: npm run build
@@ -225,8 +206,8 @@ jobs:
       - name: Verify every Windows binary finds its DLLs on a clean install
         shell: bash
         # A DLL a binary imports must sit beside it or be part of Windows (0.0.58 crashed at launch:
-        # onnxruntime-node's binding shipped without the VC++ runtime). The main process must also
-        # open without loading ONNX Runtime.
+        # a native addon shipped without the VC++ runtime). The main process must also switch its
+        # libraries' own reports off before anything else.
         run: |
           node scripts/verify-windows-dll-imports.mjs dist/win-unpacked
           node scripts/verify-main-startup-imports.mjs out/main
@@ -299,8 +280,6 @@ jobs:
           # The shared ref pinned on dispatch, else the branch that matches the build, else main.
           branch: ${{ inputs.build_ref || github.ref_name }}
           shared-ref: ${{ inputs.shared_ref }}
-          speech-ref: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # the release's ExecuTorch 1.5.1
-          speech-binary: 'false'
           python-version: '3.12'
           save-caches: 'false'
       - name: Drop nested Pro Git metadata
@@ -310,10 +289,6 @@ jobs:
 
       - name: Install Linux build dependencies
         run: |
-          python3 -m pip install --no-cache-dir 'torch==2.11.0+cpu' PyYAML Jinja2 \
-            --index-url https://download.pytorch.org/whl/cpu \
-            --extra-index-url https://pypi.org/simple
-          python3 -c 'import torchgen, yaml, jinja2'
           sudo apt-get update -qq
           sudo apt-get install -y libgomp1 libvulkan1 libvulkan-dev glslc spirv-headers unzip
 
@@ -329,9 +304,8 @@ jobs:
 
       # Kev's CUDA Python runtime ships in the NVIDIA performance pack, not the installer
       # (electron-builder.yml leaves kev-runtime out). Check the built copy the pack takes.
-      - name: Verify Kev launcher and runtime
+      - name: Verify Kev runtime
         run: |
-          test -f dist/linux-unpacked/resources/bin/kev-local-server.py
           test ! -e dist/linux-unpacked/resources/bin/kev-runtime
           build/linux-bin/kev-runtime/python/bin/python3 -c 'import kev, torch, uvicorn; assert torch.version.cuda'
       - name: Verify Linux package inputs
@@ -339,7 +313,7 @@ jobs:
         run: |
           set -euo pipefail
           for variant in llama llama-cpu; do
-            engine="dist/linux-unpacked/resources/bin/$variant/llama-server"
+            engine="dist/linux-unpacked/resources/ogai-e/bin/$variant/llama-server"
             test -x "$engine"
             file "$engine" | grep -q 'ELF 64-bit.*x86-64'
             LD_LIBRARY_PATH="$(dirname "$engine")" ldd "$engine" | tee "$RUNNER_TEMP/$variant-ldd.txt"
@@ -348,7 +322,7 @@ jobs:
           done
           # The CUDA engines ship in the NVIDIA performance pack, not the installer
           # (electron-builder.yml leaves them out). Check the built copies the pack takes.
-          for folder in llama-cuda cuda-runtime whisper-cuda sd-cuda kev-runtime onnx-cuda; do
+          for folder in llama llama-cpu llama-cuda cuda-runtime whisper-cuda sd-cuda kev-runtime onnx-cuda; do
             test ! -e "dist/linux-unpacked/resources/bin/$folder"
           done
           test -x build/linux-bin/llama-cuda/llama-server
@@ -357,17 +331,14 @@ jobs:
             test -f "build/linux-bin/cuda-runtime/$library"
           done
           test -x build/linux-bin/whisper-cuda/whisper-cli
-          for helper in whisper/whisper-cli whisper-cpu/whisper-cli; do
-            test -x "dist/linux-unpacked/resources/bin/$helper"
-          done
           test -n "$(find dist -maxdepth 1 -name '*.AppImage' -print -quit)"
           test -n "$(find dist -maxdepth 1 -name '*.deb' -print -quit)"
           test -n "$(find dist -maxdepth 1 -name '*-linux.yml' -print -quit)"
 
       - name: Smoke-test local Linux voice
         run: |
-          bash scripts/probe-linux-voice.sh dist/linux-unpacked/resources/bin
-          node scripts/probe-linux-tts.mjs
+          bash scripts/probe-linux-voice.sh dist/linux-unpacked/resources
+          node scripts/probe-packaged-tts.mjs
 
       - name: Verify NVIDIA pack dependencies
         shell: bash

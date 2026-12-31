@@ -4,22 +4,19 @@
 // The runtime store publishes a signed engine index per platform (see src/shared/engine-updates.ts).
 // When "Keep engines up to date" is on (the default), the app checks it shortly after launch and
 // every few hours, downloads only the files it does not already have, starts the new engine once
-// to prove it runs, and then makes it the first engine searched. The previous release stays on
-// disk, and the CUDA pack's and the app's own engines stay behind both, so a launch that fails
-// falls back. CUDA engines install only on a machine with an NVIDIA GPU and the CUDA pack. The index
+// to prove it runs (one of our engine folders also answers from a model), and then makes it the first
+// engine searched. The previous release stays on disk, and the CUDA pack's and the app's own engines
+// stay behind both. One that fails on first use is left for the one before it (engine-record.ts). CUDA engines install only on a machine with an NVIDIA GPU and the CUDA pack. The index
 // also names the current CUDA pack, which is handed to the pack's own installer.
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import {
   engineFileUrl,
   engineFolderName,
   engineIndexUrl,
   enginesToInstall,
-  downgradesShippedLlama,
-  type ShippedLlamaPins,
+  type ShippedEnginePins,
   ENGINE_SIGNING_PUBLIC_KEY,
   parseEngineIndex,
   verifyEngineIndexSignature,
@@ -29,11 +26,17 @@ import {
   type EngineRelease,
   type EngineUpdateStatus
 } from '../shared/engine-updates'
+import {
+  activeEngineRoots,
+  enginesRoot,
+  readEngineRecord,
+  useEngineRoots,
+  writeEngineRecord,
+  type InstalledEngines
+} from './engine-record'
 import type { PerformancePackAsset } from '../shared/performance-pack'
-import { engineSpawnEnv } from './llm/spawn-env'
 import { WINDOWS_DLL_MISSING_REASON, windowsDllMissingExit } from './llama-error'
 
-const execFileAsync = promisify(execFile)
 const FIRST_CHECK_DELAY_MS = 60_000
 const CHECK_INTERVAL_MS = 6 * 60 * 60_000
 const INDEX_TIMEOUT_MS = 15_000
@@ -43,11 +46,13 @@ const SMOKE_TEST_TIMEOUT_MS = 30_000
 /** Everything outside this module the updater touches, injectable for tests. */
 export interface EngineUpdaterDeps {
   platform: NodeJS.Platform
+  /** The app's chip. The store's Mac engines are for Apple silicon, so an Intel Mac keeps the app's own. */
+  arch?: string
   /** The folder that holds `engines/`. */
   dataDir: () => string
   appVersion: () => string
-  /** The llama.cpp builds this app ships (their pins); a store llama older than its own is never installed or run. */
-  shippedLlama?: ShippedLlamaPins
+  /** The engine builds this app ships (their pins); a store engine older than its own is never installed or run. */
+  shippedPins?: ShippedEnginePins
   enabled: () => boolean
   setEnabled: (enabled: boolean) => void
   /** CUDA engines only help machines with an NVIDIA GPU. */
@@ -56,6 +61,8 @@ export interface EngineUpdaterDeps {
   packBin: () => string | null
   /** Receives the CUDA pack the index names. */
   onPerformancePack?: (asset: PerformancePackAsset) => void
+  /** Has an engine folder answer from a real model, and throws when it can't. */
+  prove?: (engineDir: string) => Promise<void>
   fetch?: typeof fetch
   indexUrl?: (platform: EnginePlatform) => string
   fileUrl?: (sha256: string) => string
@@ -98,12 +105,6 @@ export function supplyVcRuntime(
   return supplied
 }
 
-interface InstalledEngines {
-  platform: EnginePlatform
-  /** Active release per engine id, plus the one it replaced for rollback. */
-  engines: Record<string, { version: string; folder: string; previousFolder?: string }>
-}
-
 export interface EngineUpdater {
   status(): EngineUpdateStatus
   /** Folders to search for engine binaries, before the CUDA pack. */
@@ -125,13 +126,14 @@ async function sha256Of(file: string): Promise<string> {
 
 export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
   const doFetch = deps.fetch ?? fetch
-  const platform: EnginePlatform | null =
-    deps.platform === 'darwin' || deps.platform === 'linux' || deps.platform === 'win32'
+  const intelMac = deps.platform === 'darwin' && deps.arch === 'x64'
+  const platform: EnginePlatform | null = intelMac
+    ? null
+    : deps.platform === 'darwin' || deps.platform === 'linux' || deps.platform === 'win32'
       ? deps.platform
       : null
-  const root = (): string => path.join(deps.dataDir(), 'engines')
+  const root = (): string => enginesRoot(deps.dataDir())
   const filesDir = (): string => path.join(root(), 'files')
-  const recordPath = (): string => path.join(root(), 'installed.json')
   let phase: EngineUpdateStatus['phase'] = 'idle'
   let error: string | undefined
   let lastCheckedAt: number | undefined
@@ -141,26 +143,10 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
   let timer: ReturnType<typeof setTimeout> | null = null
   let notify: ((status: EngineUpdateStatus) => void) | undefined
 
+  /** The record, when it is this platform's: a data folder can be moved between computers. */
   function readRecord(): InstalledEngines | null {
-    if (!platform) return null
-    try {
-      const record: unknown = JSON.parse(fs.readFileSync(recordPath(), 'utf8'))
-      const candidate = record as Partial<InstalledEngines> | null
-      return candidate?.platform === platform &&
-        candidate.engines &&
-        typeof candidate.engines === 'object'
-        ? (candidate as InstalledEngines)
-        : null
-    } catch {
-      return null
-    }
-  }
-
-  function writeRecord(record: InstalledEngines): void {
-    fs.mkdirSync(root(), { recursive: true })
-    const temporary = `${recordPath()}.partial`
-    fs.writeFileSync(temporary, `${JSON.stringify(record, null, 2)}\n`)
-    fs.renameSync(temporary, recordPath())
+    const record = readEngineRecord(root())
+    return record?.platform === platform ? record : null
   }
 
   function installedVersions(): Record<string, string> {
@@ -188,19 +174,20 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
 
   const publish = (): void => notify?.(status())
 
-  function activeRoots(): string[] {
-    const record = readRecord()
-    if (!record) return []
-    // A machine that gained the CUDA pack keeps its earlier engine beside the CUDA one, which leads.
-    const cudaFirst = ([id]: [string, unknown]): number => (id.endsWith('-cuda') ? 0 : 1)
-    return Object.entries(record.engines)
-      .filter(
-        ([id, engine]) =>
-          !downgradesShippedLlama({ id, version: engine.version }, deps.shippedLlama)
-      )
-      .sort((a, b) => cudaFirst(a) - cudaFirst(b))
-      .map(([, engine]) => path.join(root(), engine.folder))
-      .filter((folder) => fs.existsSync(folder))
+  const activeRoots = (): string[] => activeEngineRoots(root(), readRecord(), deps.shippedPins)
+
+  /** The releases worth installing: not one that failed here, unless a person asks for that engine again. */
+  function toInstall(index: EngineIndex, asked?: string): EngineRelease[] {
+    const nvidia = deps.hasNvidiaGpu() && Boolean(deps.packBin())
+    const failed = readRecord()?.failed ?? {}
+    return enginesToInstall(
+      index,
+      installedVersions(),
+      deps.appVersion(),
+      { nvidia },
+      deps.shippedPins,
+      asked
+    ).filter((release) => release.id === asked || failed[release.id] !== release.version)
   }
 
   /** The published index, or null when the store publishes none for this platform (HTTP 404). */
@@ -227,7 +214,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
     ) {
       throw new Error('The engine index signature is not valid.')
     }
-    const index = parseEngineIndex(JSON.parse(body.toString('utf8')), platform!)
+    const index = parseEngineIndex(JSON.parse(body.toString('utf8')), platform!, deps.appVersion())
     if (!index) throw new Error('The engine index could not be read.')
     return index
   }
@@ -313,21 +300,10 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
   }
 
   async function smokeTest(folder: string, release: EngineRelease): Promise<void> {
-    const executable = path.join(folder, ...release.smokeTest.split('/'))
-    const env = {
-      ...process.env,
-      ...engineSpawnEnv({
-        platform: deps.platform,
-        binDir: path.dirname(executable),
-        currentEnv: process.env
-      })
-    }
     try {
-      await execFileAsync(executable, ['--version'], {
-        env,
-        timeout: SMOKE_TEST_TIMEOUT_MS,
-        windowsHide: true
-      })
+      // OGAI-E starts engines, this one too: once, before the app moves to it.
+      const { startsOnce } = await import('ogai-e')
+      await startsOnce(path.join(folder, ...release.smokeTest.split('/')), SMOKE_TEST_TIMEOUT_MS)
     } catch (err) {
       const code = (err as { code?: unknown } | null)?.code
       const detail = windowsDllMissingExit(typeof code === 'number' ? code : null)
@@ -336,6 +312,21 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
           ? err.message.split('\n')[0]
           : String(err)
       throw new Error(`The new ${release.id} engine did not start: ${detail}`)
+    }
+  }
+
+  /** One of our engine folders also answers from a model before it takes over. A failed one is not fetched again. */
+  async function prove(staging: string, release: EngineRelease): Promise<void> {
+    const engine = path.join(staging, 'engine')
+    if (!deps.prove || !fs.existsSync(path.join(engine, 'engine.json'))) return
+    try {
+      await deps.prove(engine)
+    } catch (err) {
+      const record = readRecord() ?? { platform: platform!, engines: {} }
+      record.failed = { ...record.failed, [release.id]: release.version }
+      writeEngineRecord(root(), record)
+      const why = err instanceof Error ? err.message : String(err)
+      throw new Error(`The new ${release.id} engine did not answer: ${why}`, { cause: err })
     }
   }
 
@@ -366,6 +357,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
     if (platform === 'win32') supplyVcRuntime(staging, release.files, deps.vcRuntimeDir?.() ?? null)
     try {
       await smokeTest(staging, release)
+      await prove(staging, release)
     } catch (err) {
       fs.rmSync(staging, { recursive: true, force: true })
       throw err
@@ -381,7 +373,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
       folder: folderName,
       ...(previousFolder ? { previousFolder } : {})
     }
-    writeRecord(record)
+    writeEngineRecord(root(), record)
     prune(record)
   }
 
@@ -415,16 +407,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
           console.warn('[engine-updates] CUDA pack offer failed', packError)
         }
       }
-      const nvidia = deps.hasNvidiaGpu() && Boolean(deps.packBin())
-      const pending = index
-        ? enginesToInstall(
-            index,
-            installedVersions(),
-            deps.appVersion(),
-            { nvidia },
-            deps.shippedLlama
-          )
-        : []
+      const pending = index ? toInstall(index) : []
       if (pending.length) {
         downloadedBytes = 0
         totalBytes = pending
@@ -435,7 +418,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
         for (const release of pending) {
           await install(release)
           // A smoke-tested engine serves the next request now, not after the rest of the batch.
-          process.env.OFFGRID_ENGINE_ROOTS = activeRoots().join(path.delimiter)
+          useEngineRoots(activeRoots())
         }
       }
       // Every file now lives in an installed engine folder, which the next update reuses, so the
@@ -450,7 +433,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
       downloadedBytes = 0
       totalBytes = 0
     }
-    process.env.OFFGRID_ENGINE_ROOTS = activeRoots().join(path.delimiter)
+    useEngineRoots(activeRoots())
     publish()
     return status()
   }
@@ -474,17 +457,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
     await running?.catch(() => undefined)
     const job = (async () => {
       const index = await fetchIndex()
-      const nvidia = deps.hasNvidiaGpu() && Boolean(deps.packBin())
-      const release = index
-        ? enginesToInstall(
-            index,
-            installedVersions(),
-            deps.appVersion(),
-            { nvidia },
-            deps.shippedLlama,
-            id
-          ).find((engine) => engine.id === id)
-        : undefined
+      const release = index && toInstall(index, id).find((engine) => engine.id === id)
       if (!release) {
         if (id in installedVersions()) return status()
         throw new Error('The engine store has no such engine for this app.')
@@ -506,7 +479,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
         totalBytes = 0
         phase = before
       }
-      process.env.OFFGRID_ENGINE_ROOTS = activeRoots().join(path.delimiter)
+      useEngineRoots(activeRoots())
       percent(100)
       publish()
       return status()
@@ -543,7 +516,7 @@ export function createEngineUpdater(deps: EngineUpdaterDeps): EngineUpdater {
       notify = callback
     },
     start() {
-      process.env.OFFGRID_ENGINE_ROOTS = activeRoots().join(path.delimiter)
+      useEngineRoots(activeRoots())
       if (platform) schedule(FIRST_CHECK_DELAY_MS)
     },
     stop() {

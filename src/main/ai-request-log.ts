@@ -45,6 +45,16 @@ export function withRanOnCapture<T>(records: RanOn[], fn: () => T): T {
 /** Who asked for this work: the browser extension, or (by default) the app or the gateway API. */
 const requestOrigin = new AsyncLocalStorage<'extension'>()
 
+/** What a text request is for, for usage statistics: a reply someone waits on in chat, a step of a
+ *  computer or web task, or (by default) something the app writes for itself. */
+export type AIRequestPurpose = 'chat' | 'task' | 'background'
+const requestPurpose = new AsyncLocalStorage<AIRequestPurpose>()
+
+/** Run `fn` as work with this purpose. Call it inside a queue job: a queued job runs in the queue's scope. */
+export function withAIRequestPurpose<T>(purpose: AIRequestPurpose, fn: () => T): T {
+  return requestPurpose.run(purpose, fn)
+}
+
 /** Where a request came from, for usage statistics. */
 export type AIRequestOrigin = 'app' | 'api' | 'extension'
 
@@ -55,6 +65,7 @@ export type AIRequestOrigin = 'app' | 'api' | 'extension'
 export interface AIRequestOutcome {
   modality: AIModality
   origin: AIRequestOrigin
+  purpose: AIRequestPurpose
   model?: string
   backend?: string
   status: 'completed' | 'failed' | 'cancelled'
@@ -222,6 +233,7 @@ export class AIRequestHandle {
   private readonly metricsScope?: Record<string, unknown>
   private readonly observed: boolean
   private readonly origin: AIRequestOrigin = currentOrigin()
+  private readonly purpose: AIRequestPurpose = requestPurpose.getStore() ?? 'background'
   private readonly hasImage: boolean
   private readonly hasInitImage: boolean
   private record: AIRequestRecord
@@ -405,10 +417,13 @@ export class AIRequestHandle {
         (typeof metrics?.computeBackend === 'string' ? metrics.computeBackend : undefined) ??
         this.record.backend
       const model = typeof output.model === 'string' ? output.model : this.record.model
+      const asksForTool = Array.isArray(output.toolCalls) && output.toolCalls.length > 0
       observer?.finished({
         id: this.id,
         modality: this.record.modality,
         origin: this.origin,
+        // A round that only asks for a tool is a step towards the reply, not the reply.
+        purpose: this.purpose === 'chat' && asksForTool ? 'background' : this.purpose,
         ...(model ? { model } : {}),
         ...(backend ? { backend } : {}),
         status: this.record.status,

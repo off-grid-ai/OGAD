@@ -1,53 +1,26 @@
 // @vitest-environment node
-// llm.ts and model-server.ts are coverage-excluded native/spawn/IPC shells; the selection logic is
-// behaviorally tested in free-port.test.ts. These source guards lock the WIRING so it can't silently
-// regress: (1) a port conflict falls back to a free port instead of throwing; (2) the gateway proxies
-// to the LIVE engine port, never a fixed constant.
+// model-server.ts is a coverage-excluded IPC shell; the selection logic is behaviorally tested in
+// free-port.test.ts. These source guards lock the WIRING so it can't silently regress: (1) a held gateway
+// port falls back to a free one instead of throwing; (2) the gateway proxies to the LIVE engine, never a
+// fixed constant.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const read = (rel: string): string => readFileSync(join(__dirname, '..', rel), 'utf8')
 
-describe('llm.ts — port conflict falls back to a free port', () => {
-  const src = read('llm.ts')
-
-  it('scans for a free port with pickFreePort when another app owns the preferred one', () => {
-    expect(src).toMatch(/pickFreePort\(this\.port/)
-    // The chosen free port becomes the live port.
-    expect(src).toMatch(/this\.port = free/)
-  })
-
-  it('only surfaces the hard conflict when NO free port is found (not on first collision)', () => {
-    // The throw is gated behind `free === null`, not fired unconditionally on liveOwners.
-    expect(src).toMatch(/if \(free === null\)[\s\S]*?throw new Error/)
-  })
-
-  it('falls back on ANY occupancy (isPortFree), not only a recognized live llama owner', () => {
-    // The decision keys on whether the port is free — so a NON-llama blocker (LM Studio, any app)
-    // triggers the fallback too, instead of dead-ending on bind. Guards against regressing to the
-    // old `liveOwners.length > 0` gate, which only caught recognized llama-server holders.
-    expect(src).toMatch(/if \(await isPortFree\(this\.port\)\)\s*{\s*return/)
-    expect(src).not.toMatch(/if \(ownership\.liveOwners\.length > 0\)/)
-  })
-
-  it('exposes the live port via getPort()', () => {
-    expect(src).toMatch(/getPort\(\): number\s*{\s*return this\.port/)
-  })
-})
-
 describe('model-server.ts — gateway proxies to the LIVE engine port', () => {
   const src = read('model-server.ts')
 
-  it('reads llm.getPort() for the upstream, not a fixed constant', () => {
-    expect(src).toMatch(/upstreamPort = \(\): number => llm\.getPort\(\)/)
+  it('asks llm where the loaded model answers, not a fixed constant', () => {
+    expect(src).toMatch(/target \?\? \(await llm\.loadedAt\(\)\)/)
     // No lingering fixed-constant upstream.
     expect(src).not.toMatch(/const UPSTREAM_PORT = LLAMA_SERVER_PORT/)
   })
 
-  it('every upstream request targets upstreamPort(), never a stale UPSTREAM_PORT', () => {
+  it('every upstream request targets that address, never a stale UPSTREAM_PORT', () => {
     expect(src).not.toMatch(/\bUPSTREAM_PORT\b/)
-    expect(src).toMatch(/port: upstreamPort\(\)/)
+    expect(src).toMatch(/const at = await upstreamFor\(target\)[\s\S]*?port: at\.port/)
   })
 })
 
@@ -94,8 +67,8 @@ describe('model-server.ts — the gateway itself falls back off a held port', ()
 describe('setup.ts — health pings read the LIVE ports, never fixed constants', () => {
   const src = read('setup.ts')
 
-  it('pings the live llama engine port via llm.getPort()', () => {
-    expect(src).toMatch(/pingJson\(llm\.getPort\(\)\)/)
+  it('asks the live engine through llm.healthCheck()', () => {
+    expect(src).toMatch(/await llm\.healthCheck\(\)/)
   })
 
   it('reads the live gateway (its state and getGatewayPort()), not a GATEWAY_PORT constant', () => {

@@ -3,8 +3,6 @@ import {
   pickTranscription,
   engineForActiveModel,
   effectiveEngine,
-  residentAwareEngine,
-  resolveTranscription,
   catalogEngine,
   modelsByEngine,
   transcriptionProvenance,
@@ -23,64 +21,49 @@ const svc = (available: boolean, tag: string): TranscriptionService => ({
 
 const three = (
   w: boolean,
-  p: boolean,
-  r: boolean
+  p: boolean
 ): {
   whisper: TranscriptionService
   parakeet: TranscriptionService
   qwen3Asr: TranscriptionService
-  whisperResident: TranscriptionService
 } => ({
   whisper: svc(w, 'w'),
   parakeet: svc(p, 'p'),
-  qwen3Asr: svc(p, 'q'),
-  whisperResident: svc(r, 'r')
+  qwen3Asr: svc(p, 'q')
 })
 
 describe('pickTranscription', () => {
   it('uses whisper by default', () => {
-    const r = pickTranscription('whisper', three(true, true, true))
+    const r = pickTranscription('whisper', three(true, true))
     expect(r.engine).toBe('whisper')
     expect(r.fellBack).toBe(false)
   })
 
   it('uses Parakeet when requested and available', () => {
-    const r = pickTranscription('parakeet', three(true, true, false))
+    const r = pickTranscription('parakeet', three(true, true))
     expect(r.engine).toBe('parakeet')
     expect(r.fellBack).toBe(false)
   })
 
   it('falls back to whisper when Parakeet is requested but not installed', () => {
-    const r = pickTranscription('parakeet', three(true, false, false))
+    const r = pickTranscription('parakeet', three(true, false))
     expect(r.engine).toBe('whisper')
     expect(r.fellBack).toBe(true)
   })
 
   it('uses Qwen3-ASR when requested and installed, and Whisper when its model is not', async () => {
-    const used = pickTranscription('qwen3-asr', three(true, true, false))
+    const used = pickTranscription('qwen3-asr', three(true, true))
     expect(used.engine).toBe('qwen3-asr')
     expect(await used.service.transcribe({ path: '/a.wav' })).toEqual({ text: 'q' })
-    expect(pickTranscription('qwen3-asr', three(true, false, false))).toMatchObject({
+    expect(pickTranscription('qwen3-asr', three(true, false))).toMatchObject({
       engine: 'whisper',
       fellBack: true
     })
   })
 
-  it('uses the resident whisper-server when requested and available', () => {
-    const r = pickTranscription('whisper-resident', three(true, false, true))
-    expect(r.engine).toBe('whisper-resident')
-    expect(r.fellBack).toBe(false)
-  })
-
-  it('degrades to one-shot whisper when whisper-resident is requested but not built', () => {
-    const r = pickTranscription('whisper-resident', three(true, false, false))
-    expect(r.engine).toBe('whisper')
-    expect(r.fellBack).toBe(true)
-  })
-
   it('never falls back for a whisper request even if whisper reports unavailable', () => {
     // whisper is the terminal fallback; selection doesn't second-guess it here.
-    const r = pickTranscription('whisper', three(false, true, true))
+    const r = pickTranscription('whisper', three(false, true))
     expect(r.engine).toBe('whisper')
     expect(r.fellBack).toBe(false)
   })
@@ -227,18 +210,6 @@ describe('engineForActiveModel', () => {
   })
 })
 
-describe('residentAwareEngine', () => {
-  it('routes a whisper choice to whisper-resident only in resident mode', () => {
-    expect(residentAwareEngine('whisper', 'resident')).toBe('whisper-resident')
-    expect(residentAwareEngine('whisper', 'on-demand')).toBe('whisper')
-  })
-
-  it('keeps Parakeet on its one-shot CLI regardless of mode (no resident server)', () => {
-    expect(residentAwareEngine('parakeet', 'resident')).toBe('parakeet')
-    expect(residentAwareEngine('parakeet', 'on-demand')).toBe('parakeet')
-  })
-})
-
 describe('effectiveEngine (fallback-aware labeling)', () => {
   // In the test environment the Parakeet runtime isn't installed, so a Parakeet
   // request must resolve to (and be labeled) 'whisper' — the exact provenance case.
@@ -299,51 +270,6 @@ describe('modelsByEngine (catalog partition by engine)', () => {
   })
 })
 
-describe('resolveTranscription (dispatcher: residency fold + fallback)', () => {
-  // Runs against the REAL service singletons. In the test env neither Parakeet nor the
-  // resident whisper-server is installed, so both degrade to one-shot whisper — the exact
-  // production fallback path. resolveTranscription must fold residency in FIRST, then apply
-  // that same availability fallback.
-  it('a plain whisper request stays whisper (no mode)', () => {
-    const r = resolveTranscription('whisper')
-    expect(r.engine).toBe('whisper')
-    expect(r.fellBack).toBe(false)
-  })
-
-  it('on-demand mode leaves a whisper request on one-shot whisper', () => {
-    const r = resolveTranscription('whisper', 'on-demand')
-    expect(r.engine).toBe('whisper')
-    expect(r.fellBack).toBe(false)
-  })
-
-  it('resident mode upgrades whisper toward the resident server, then degrades when it is not built', () => {
-    // whisper -> whisper-resident (residency fold) -> whisper (availability fallback).
-    const r = resolveTranscription('whisper', 'resident')
-    expect(r.engine).toBe('whisper')
-    expect(r.fellBack).toBe(true)
-  })
-
-  it('resident mode does NOT upgrade a Parakeet request (parakeet has no resident server)', () => {
-    // parakeet stays parakeet through the fold, then degrades to whisper (not installed).
-    const r = resolveTranscription('parakeet', 'resident')
-    expect(r.engine).toBe('whisper')
-    expect(r.fellBack).toBe(true)
-  })
-
-  it('a Parakeet request degrades to whisper when Parakeet is not installed', () => {
-    const r = resolveTranscription('parakeet')
-    expect(r.engine).toBe('whisper')
-    expect(r.fellBack).toBe(true)
-  })
-
-  it('matches effectiveEngine for the same request (single source of the fallback)', () => {
-    // resolveTranscription and effectiveEngine must agree — effectiveEngine delegates here.
-    for (const e of ['whisper', 'parakeet', 'whisper-resident'] as const) {
-      expect(resolveTranscription(e).engine).toBe(effectiveEngine(e))
-    }
-  })
-})
-
 describe('transcriptionProvenance — display label for the active STT choice', () => {
   const catalog = [
     { id: 'whisper-medium', name: 'Whisper Medium', files: [{ name: 'ggml-medium.bin' }] },
@@ -361,15 +287,6 @@ describe('transcriptionProvenance — display label for the active STT choice', 
 
   it('matches the active model by primary FILENAME too, not just id', () => {
     expect(transcriptionProvenance('whisper', 'ggml-medium.bin', catalog).label).toBe(
-      'Whisper · Whisper Medium'
-    )
-  })
-
-  it("labels 'whisper-resident' as Whisper (residency is not a separate product name)", () => {
-    expect(transcriptionProvenance('whisper-resident', 'whisper-medium', catalog).engine).toBe(
-      'whisper-resident'
-    )
-    expect(transcriptionProvenance('whisper-resident', 'whisper-medium', catalog).label).toBe(
       'Whisper · Whisper Medium'
     )
   })

@@ -16,7 +16,7 @@ export const EMBEDDING_MODELS = [
     id: 'Xenova/all-MiniLM-L6-v2',
     name: 'MiniLM L6',
     detail: 'Fast · English · 384 dimensions',
-    badge: 'Fastest',
+    badge: 'Fast',
     files: [650, 711661, 366, 90387606]
   },
   {

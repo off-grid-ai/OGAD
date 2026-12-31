@@ -1,9 +1,9 @@
 /**
  * Meaning search over records, against the real profile database: the embed queue the record
  * triggers fill, the background drain that writes vectors into record_vectors, the in-memory int8
- * index, and the hydrated hits a search returns. Electron and the embedding model are the only
- * controlled boundaries. The model is a bag-of-words embedder, so texts that share words are near
- * each other and the ranking can be read from the test data.
+ * index, and the hydrated hits a search returns. Electron and the search engine program are the only
+ * controlled boundaries. Texts that share words are near each other there, so the ranking can be read
+ * from the test data.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
@@ -13,8 +13,6 @@ import path from 'node:path'
 const PROFILE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-record-vectors-'))
 const originalDataDir = process.env.OFFGRID_DATA_DIR
 process.env.OFFGRID_DATA_DIR = PROFILE_DIR
-
-const model = vi.hoisted(() => ({ calls: 0, texts: [] as string[] }))
 
 vi.mock('electron', () => ({
   app: { getPath: () => PROFILE_DIR, isPackaged: false, getAppPath: () => process.cwd() },
@@ -26,40 +24,6 @@ vi.mock('electron', () => ({
   }
 }))
 
-vi.mock('@huggingface/transformers', () => {
-  const DIMENSIONS = 64
-  // One dimension per word (by a stable hash), normalized: shared words are what make texts near.
-  const embed = (text: string): number[] => {
-    const vector = new Array<number>(DIMENSIONS).fill(0)
-    const words = text
-      .replace(/^(query|passage): /, '')
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((word) => word.length > 2)
-    for (const word of words) {
-      let hash = 0
-      for (const char of word) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
-      vector[hash % DIMENSIONS]! += 1
-    }
-    const norm = Math.hypot(...vector) || 1
-    return vector.map((value) => value / norm)
-  }
-  return {
-    env: { backends: { onnx: { wasm: {} } } },
-    pipeline: async () => async (input: string | string[]) => {
-      const texts = Array.isArray(input) ? input : [input]
-      model.calls++
-      model.texts.push(...texts)
-      const rows = texts.map(embed)
-      return {
-        data: Float32Array.from(rows.flat()),
-        dims: [rows.length, DIMENSIONS],
-        tolist: () => rows
-      }
-    }
-  }
-})
-
 import { getDB } from '../database'
 import {
   embedRecordBacklog,
@@ -69,6 +33,24 @@ import {
   releaseRecordIndex
 } from '../records'
 import { writeMeeting, writeObservation } from './harness/capture-fixtures'
+import { configureRuntime } from '../runtime-env'
+import { embeddings } from '../embeddings'
+import { stopOgai } from '../ogai'
+import { installFakeLlamaEngine } from './harness/fake-llama-engine'
+import { installFakeSearchEngine, writeSearchModel } from './harness/fake-search-engine'
+
+installFakeLlamaEngine(path.join(PROFILE_DIR, 'bin'))
+const engine = installFakeSearchEngine(path.join(PROFILE_DIR, 'bin'))
+for (const id of ['Xenova/multilingual-e5-small'])
+  writeSearchModel(path.join(PROFILE_DIR, 'models'), id)
+let seen = 0
+/** The texts the engine was given since the last mark(). */
+const embedded = (): string[] =>
+  engine
+    .requests()
+    .slice(seen)
+    .flatMap(({ input = [] }) => input)
+const mark = (): void => void (seen = engine.requests().length)
 
 function moment(summary: string, ts = '2026-10-10 10:00:00'): number {
   return writeObservation(getDB(), { summary, surface: 'Notes', ts })
@@ -97,6 +79,7 @@ async function meaning(question: string, kinds?: string[]): Promise<string[]> {
 }
 
 beforeAll(() => {
+  configureRuntime({ dataDir: PROFILE_DIR, modelsDir: path.join(PROFILE_DIR, 'models') })
   // Pro's capture and meeting tables, as its schema creates them; a core DB test cannot import Pro.
   getDB().exec(`
     CREATE TABLE IF NOT EXISTS observations (
@@ -117,12 +100,13 @@ beforeAll(() => {
 
 beforeEach(() => {
   releaseRecordIndex()
-  model.calls = 0
-  model.texts.length = 0
+  mark()
 })
 
-afterAll(() => {
+afterAll(async () => {
   releaseRecordIndex()
+  await embeddings.shutdown()
+  await stopOgai()
   getDB().close()
   if (originalDataDir === undefined) delete process.env.OFFGRID_DATA_DIR
   else process.env.OFFGRID_DATA_DIR = originalDataDir
@@ -139,11 +123,11 @@ describe('record vectors', () => {
     await embedRecordBacklog()
     expect(recordIndexStatus()).toEqual({ vectors: 3, pending: 0 })
     // Records are embedded as passages, in batches.
-    expect(model.texts.every((text) => text.startsWith('passage: '))).toBe(true)
+    expect(embedded().every((text) => text.startsWith('passage: '))).toBe(true)
 
     expect((await meaning('finance budget quarterly'))[0]).toBe(`obs:${budget}`)
     // The question was embedded as a query.
-    expect(model.texts).toContain(`query: finance budget quarterly ${UNMATCHED_WORD}`)
+    expect(embedded()).toContain(`query: finance budget quarterly ${UNMATCHED_WORD}`)
     // Keyword search alone finds nothing for it: the hits above are meaning hits.
     const keywordOnly = await recordSearch(`finance budget quarterly ${UNMATCHED_WORD}`, {
       typeahead: true,
@@ -159,7 +143,7 @@ describe('record vectors', () => {
     const edited = moment('Hiking trip packing list')
     const unchanged = moment('Garden watering schedule')
     await embedRecordBacklog()
-    model.texts.length = 0
+    mark()
 
     getDB()
       .prepare('UPDATE observations SET summary = ? WHERE id = ?')
@@ -169,7 +153,7 @@ describe('record vectors', () => {
     await embedRecordBacklog()
 
     // The unchanged record leaves the queue without a forward pass; the edited one is embedded.
-    expect(model.texts).toEqual(['passage: Hiking trip permits and maps'])
+    expect(embedded()).toEqual(['passage: Hiking trip permits and maps'])
     expect(recordIndexStatus().pending).toBe(0)
     expect((await meaning('hiking permits maps'))[0]).toBe(`obs:${edited}`)
 

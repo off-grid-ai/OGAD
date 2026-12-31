@@ -36,9 +36,12 @@ import { registerToolExtension } from './tools'
 import { registerNativeActionTools } from './tools/nativeActionToolExtension'
 import { setupDesktopBackupIPC } from './backup/ipc'
 import { preloadPath } from './preload-path'
+import { useOwnDictionaries } from './spelling-dictionaries'
 import { rendererHtmlPath } from './renderer-path'
 import { getMainWindow, setMainWindow } from './main-window'
 import { setGatewayPowerBlocker, startModelServer, stopModelServer } from './model-server'
+import { measuredMlx } from './llm/measured-mlx'
+import { stopOgai, takeMeasuredMlxFrom } from './ogai'
 import { parseGatewayLaunchOverride } from '@offgrid/models'
 import { startMediaServer, stopMediaServer, mediaUrlFor } from './media-server'
 import { capturePathFromUrl, serveCaptureFile } from './ogcapture-serve'
@@ -56,6 +59,8 @@ import { mayUseIsolatedEvidenceInstance } from './bootstrap/isolated-evidence-in
  * is only partly headless - which is exactly the bug this fixes.
  */
 const windowPresentation = resolveWindowPresentation(process.env)
+
+takeMeasuredMlxFrom(measuredMlx)
 
 /** A shared meeting's link opened a free profile: Meetings says what it is and how to get it. False until a
  *  window has its screens up to show it (a locked database can hold the window back). */
@@ -142,6 +147,7 @@ registerCoreShutdownOwners(applicationShutdown, {
   stopModelRuntimes: shutdownRuntimes,
   stopModelDownloads: shutdownModelDownloads
 })
+applicationShutdown.register({ name: 'core:ogai-e', shutdown: stopOgai })
 // A clean quit is not a crash: no step that is mid-run now may stay blocked next launch.
 applicationShutdown.register({ name: 'core:native-steps', shutdown: () => nativeSteps().settle() })
 
@@ -451,6 +457,9 @@ async function applyHeadlessSpeedSettings(): Promise<void> {
   }
 }
 
+// Every session, the in-app browser's too, before it has a page to check.
+app.on('session-created', (created) => useOwnDictionaries(app, created))
+
 app.whenReady().then(async () => {
   // Server-only: run the gateway headless (see below). Read once: the unlock wait needs it too.
   const serverOnly =
@@ -482,7 +491,8 @@ app.whenReady().then(async () => {
     })
     .catch((error: unknown) => console.warn('[gpu-drivers] read failed', error))
   // A chat model downloaded on a machine whose Intel NPU can run it is compiled for the NPU in the background.
-  if (process.platform === 'win32') (await import('./npu-warm')).prewarmNpuOnDownload()
+  if (process.platform === 'win32')
+    (await import('./llm/prepare-downloaded')).prepareDownloadedModels()
   const { cleanupMovedModelStorage } = await import('./model-storage-move')
   const { modelsDir } = await import('./runtime-env')
   restoreCanonicalProductName()
@@ -873,7 +883,7 @@ app.whenReady().then(async () => {
           healthCheck: () => llm.healthCheck(),
           restart: () => llm.restartSameModel()
         })
-        const [{ embeddings }, { ttsOnnxRuntime }, { grounderRuntime }, { decisionRuntime }] =
+        const [{ embeddings }, { ttsRuntime }, { grounderRuntime }, { decisionRuntime }] =
           await Promise.all([
             import('./embeddings'),
             import('./tts'),
@@ -893,9 +903,15 @@ app.whenReady().then(async () => {
         }
         // A helper that died while asleep restarts on its next request; restart a running one
         // so it does not hold a lost GPU context.
+        const voice = {
+          get isRunning(): boolean {
+            return (ttsRuntime.footprintMB?.() ?? 0) > 0
+          },
+          restart: async () => ttsRuntime.evict()
+        }
         for (const [id, helper] of [
           ['search', embeddings],
-          ['voice', ttsOnnxRuntime]
+          ['voice', voice]
         ] as const) {
           registerResumeHealthTarget({
             id,
@@ -905,23 +921,6 @@ app.whenReady().then(async () => {
           })
         }
         const disposeResumeHealth = installEngineResumeHealth()
-        // Windows: test the pack's ONNX CUDA addon once per pack and driver, in a helper.
-        void import('./onnx-host/onnx-cuda-probe')
-          .then(async ({ probeOnnxCuda }) => {
-            if (!(await probeOnnxCuda())) return
-            ;(await import('./backend-facts')).invalidateBackendFacts()
-            await Promise.all([embeddings.restart(), ttsOnnxRuntime.restart()])
-          })
-          .catch((error: unknown) => console.warn('[ONNX] CUDA check failed to run', error))
-        // The check at launch waits for the search model; once an embedding has run, the model is on
-        // disk, so a check still owed runs now and moves voice and search onto CUDA when it passes.
-        if (process.platform === 'win32') {
-          embeddings.onEmbedded(() => {
-            void import('./onnx-host/onnx-cuda-probe')
-              .then((probe) => (probe.probeOwed() ? probe.probeOnnxCudaAndRestart() : false))
-              .catch((error: unknown) => console.warn('[ONNX] CUDA check failed to run', error))
-          })
-        }
         app.once('will-quit', disposeResumeHealth)
         applyQueueConfig(modalityQueue, readQueueConfig(getSetting))
         // Models stay loaded while they fit live memory; the queue frees only what it must.
@@ -1033,19 +1032,19 @@ app.on('window-all-closed', () => {
 // (which blocked launching LM Studio without a reboot). Defer the actual quit until the engine is
 // terminated (SIGTERM → SIGKILL if it hangs on a Metal/GGML shutdown abort), then quit for real.
 let engineUnloaded = false
+let quitting = false
+/** The engine gets 9 seconds to free the model. A quit never waits much longer than that. */
+const UNLOAD_WITHIN_MS = 12_000
+const SAVE_WITHIN_MS = 3_000
 app.on('before-quit', (event) => {
   if (engineUnloaded) {
     return
   }
   event.preventDefault()
+  // Asked again while the first request is still tidying up: that one quits.
+  if (quitting) return
+  quitting = true
   void (async () => {
-    if (process.platform === 'win32') {
-      try {
-        ;(await import('./npu-warm')).cancelNpuCompiles()
-      } catch {
-        /* best-effort — never block quit */
-      }
-    }
     // Stop the agent browser first so a playing video's audio dies immediately,
     // not whenever the process finally exits.
     try {
@@ -1056,7 +1055,13 @@ app.on('before-quit', (event) => {
     }
     try {
       const { llm } = await import('./llm')
-      await llm.unload()
+      const { repliesSaved } = await import('./chat-stream-state')
+      // Freeing the model ends the replies being written. Each chat then saves what it has.
+      const saved = repliesSaved(UNLOAD_WITHIN_MS + SAVE_WITHIN_MS)
+      const waited = new Promise<void>((resolve) => setTimeout(resolve, UNLOAD_WITHIN_MS).unref())
+      await Promise.race([llm.close(), waited])
+      const late = new Promise<void>((resolve) => setTimeout(resolve, SAVE_WITHIN_MS).unref())
+      await Promise.race([saved, late])
     } catch {
       /* best-effort — quit regardless so the app never hangs on exit */
     }

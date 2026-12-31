@@ -68,7 +68,7 @@ test('a pick for this Mac downloads, becomes the model in use, and Chat now answ
   await expect(picks.getByRole('listitem')).toHaveCount(3)
   await expect(picks).toContainText('Fast')
   await expect(picks).toContainText('Balanced')
-  await expect(picks).toContainText('Best')
+  await expect(picks).toContainText('Quality')
   // The ranking labels the person cannot act on are gone.
   await expect(page.getByText('Challenger', { exact: true })).toHaveCount(0)
 

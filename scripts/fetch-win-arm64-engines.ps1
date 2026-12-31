@@ -5,15 +5,11 @@
 #   native arm64  llama.cpp (Vulkan on the Adreno GPU, plus the CPU build), upstream ggml-org at the
 #                 base tag of resources/engine-pins.json llama.ref. Our fork's -ogaiN release has no
 #                 arm64 archives yet, so its additions (PTQ1_0 kernels, the MTP check) are absent here.
-#                 ONNX Runtime (search, voice) through onnxruntime-node's own win32/arm64 binding,
-#                 or the QNN build of it when -QnnDir is given (Snapdragon NPU for search).
-#   x64 (Prism)   whisper.cpp (CPU, and Vulkan from main's cache), stable-diffusion.cpp, sherpa-onnx (Parakeet), FFmpeg: no win-arm64 archive
-#                 at their pins (sherpa-onnx has one; switching it needs its own pin and hash).
+#   x64 (Prism)   whisper.cpp (CPU, and Vulkan from main's cache), stable-diffusion.cpp, FFmpeg: no win-arm64 archive
+#                 at their pins.
 #   left out      llama.cpp's CUDA and OpenVINO builds (no NVIDIA GPU or Intel NPU on a Snapdragon).
 #
 # Every download is checked against the SHA-256 GitHub records for the release asset.
-param([string]$QnnDir = '')
-
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 . "$PSScriptRoot\config\windows-vc-runtime.ps1"
@@ -64,25 +60,8 @@ Copy-Item -Path (Join-Path $cpu '*') -Destination (Join-Path $bin 'llama') -Recu
 Copy-Item -Path (Join-Path $vulkan '*') -Destination (Join-Path $bin 'llama') -Recurse -Force
 foreach ($name in @('llama', 'llama-cpu')) { Copy-VCRuntime (Join-Path $bin $name) 'arm64' }
 
-Write-Host '== ONNX Runtime, win32/arm64 =='
-$bindings = @(
-  (Join-Path $root 'node_modules\onnxruntime-node\bin\napi-v6\win32\arm64'),
-  (Join-Path $root 'node_modules\@huggingface\transformers\node_modules\onnxruntime-node\bin\napi-v6\win32\arm64')
-) | Where-Object { Test-Path -LiteralPath $_ }
-if (-not $bindings) { throw 'onnxruntime-node win32/arm64 binding folder not found: run npm ci first' }
-foreach ($binding in $bindings) {
-  if ($QnnDir) {
-    # The QNN binding (build-onnxruntime-qnn.yml): the same onnxruntime.dll, a binding that can load
-    # Qualcomm's plugin, and the plugin with its licences under qnn/.
-    Copy-Item -Path (Join-Path $QnnDir '*') -Destination $binding -Recurse -Force
-    if (-not (Test-Path (Join-Path $binding 'qnn\onnxruntime_providers_qnn.dll'))) { throw "QNN plugin missing under $binding" }
-  }
-  Copy-VCRuntime $binding 'arm64'
-  Write-Host "  $binding"
-}
-
 foreach ($p in @('llama\llama-server.exe', 'llama-cpu\llama-server.exe')) {
   $exe = Join-Path $bin $p
   if (-not (Test-Path -LiteralPath $exe)) { throw "REQUIRED arm64 runtime missing: $exe" }
 }
-Write-Host 'OK: native arm64 llama.cpp and ONNX Runtime staged; whisper, sd, sherpa and FFmpeg stay x64 (Prism).'
+Write-Host 'OK: native arm64 llama.cpp staged; whisper, sd and FFmpeg stay x64 (Prism).'

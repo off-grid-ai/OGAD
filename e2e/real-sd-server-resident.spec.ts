@@ -2,7 +2,7 @@
  * Real resident image server: with image residency on, an image shows forming before it is done,
  * and the second image is made by the same sd-server process.
  *
- * No fakes: the bundled sd-server (resources/bin/sd) and a real turbo checkpoint. Local only. It
+ * No fakes: OGAI-E's sd-server (build/ogai-e, from scripts/stage-ogai-e.mjs) and a real turbo checkpoint. Local only. It
  * skips unless the model is installed; the temp profile borrows the file by hard link.
  */
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
@@ -19,7 +19,7 @@ const REAL_MODELS = path.join(
   'Library/Application Support/Off Grid AI Desktop/models'
 )
 const IMAGE_MODEL = 'dreamshaper-xl-v2-turbo-Q8_0.gguf'
-const ENGINE = path.resolve('resources/bin/sd/sd-server')
+const ENGINE = path.resolve('build/ogai-e/bin/sd/sd-server')
 
 let app: ElectronApplication | null = null
 let page: Page

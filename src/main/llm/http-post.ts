@@ -85,10 +85,7 @@ function classifyServerError(
   // body unparseable to nlohmann, and a prompt whose media markers do not match its images cannot
   // be tokenized. Both are deterministic: the identical bytes fail identically, forever.
   if (/json\.exception|parse error|failed to tokenize/i.test(detail)) {
-    return {
-      kind: 'rejected',
-      message: `LLM Server Error: ${statusCode ?? '?'}${detail ? ` ${detail}` : ''}`
-    }
+    return { kind: 'rejected', message: detail }
   }
   if (GPU_FAULT_PATTERN.test(detail)) {
     return { kind: 'device_fault', message: 'The GPU stopped responding while answering.' }
@@ -101,7 +98,8 @@ function classifyServerError(
   // existed the generous reading was dangerous. Now it is the safe one.
   const refused = statusCode !== undefined && statusCode >= 400 && statusCode < 500
   const kind: ModelServerFailureKind = refused ? 'rejected' : 'unavailable'
-  return { kind, message: `LLM Server Error: ${statusCode ?? '?'}${detail ? ` ${detail}` : ''}` }
+  // Its own words when it gave any; the status is on the error for whoever needs it.
+  return { kind, message: detail || `LLM Server Error: ${statusCode ?? '?'}` }
 }
 
 /** The typed rejection for a non-200 response, carrying the reason with the message. */

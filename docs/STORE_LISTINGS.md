@@ -80,7 +80,7 @@ beside `platform` in `src/preload/index.ts`, so the renderer can hide controls.
 | Clipboard quick-paste, file copy | `pro/main/paste-command.ts` → null; `pro/main/clipboard.ts` uses Electron clipboard instead of osascript |
 | Accessibility text for capture | `pro/main/ax-text.ts` `readAxSnapshot()` unavailable branch |
 | Night wake (pmset) | `pro/main/capture-ipc.ts` `capture:set-night-wake` |
-| Kev Python runtime | `src/main/kev-runtime-pack.ts` `kevRuntimeAsset()` → null under `storeAllowsDownloadedEngines` |
+| Kev Python runtime | `src/main/ogai.ts` `kevSource()` → an empty list of `runtimes` under `storeAllowsDownloadedEngines` |
 | Buy links | `src/shared/product-links.ts` `PRO_PURCHASE_URL`; opened from `UpgradeScreen.tsx` and `license-ipc.ts` |
 
 Calendar, reminders and contacts use EventKit and Contacts, which work in the sandbox with their entitlements.

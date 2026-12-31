@@ -11,6 +11,9 @@ function ramGb(): number {
   return Math.round(os.totalmem() / 1e9)
 }
 
+/** True on an Intel Mac, where every engine runs on the processor. */
+export const processorOnly = (): boolean => process.platform === 'darwin' && process.arch === 'x64'
+
 /** Read performanceMode from settings, normalized to a RecMode (defaults balanced). */
 export function settingsMode(): RecMode {
   try {
@@ -23,7 +26,7 @@ export function settingsMode(): RecMode {
 export async function recommendChatModel(
   modeOverride?: RecMode
 ): Promise<{ id: string; name: string } | null> {
-  const { recommendForRam, pickModelsForDevice, pickForMode, toPickCandidate } =
+  const { recommendForRam, pickModelsForDevice, pickForMode, toPickCandidate, quickOnProcessor } =
     await import('@offgrid/models')
   const CATALOG = await desktopCatalog()
   const gb = ramGb()
@@ -38,17 +41,23 @@ export async function recommendChatModel(
       !isAppOnlyModel(m.id)
   )
   const picks = pickModelsForDevice(
-    pool.map((m) => toPickCandidate(m, totalBytes(m as never))),
+    pool
+      .map((m) => toPickCandidate(m, totalBytes(m as never)))
+      .filter((m) => !processorOnly() || quickOnProcessor(m)),
     gb
   )
   const picked = pool.find((m) => m.id === pickForMode(picks, mode))
   if (picked) return { id: picked.id, name: picked.name }
-  // A machine too small for any pick still gets the smallest chat model that fits.
+  // A machine too small for any pick still gets the smallest chat model that fits. People expect to add
+  // a photo, so this one reads them too, like every pick.
   const { chooseChatModel, recommendedParamCeiling } = await import('./model-sizing')
   const maxParams = Math.min(recommendForRam(gb).maxParams, recommendedParamCeiling(gb, mode))
-  const pick = chooseChatModel(pool as never, gb, maxParams, recommendBudgetFraction(mode)) as {
-    id: string
-    name: string
-  } | null
+  const seesPhotos = pool.filter((m) => m.kind === 'vision')
+  const pick = chooseChatModel(
+    seesPhotos as never,
+    gb,
+    maxParams,
+    recommendBudgetFraction(mode)
+  ) as { id: string; name: string } | null
   return pick ? { id: pick.id, name: pick.name } : null
 }

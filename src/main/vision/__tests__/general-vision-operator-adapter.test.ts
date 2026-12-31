@@ -7,7 +7,6 @@ import type { TaskExecutionPlan } from '../../../shared/task-execution-plan'
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   useModelBrain,
   writeGguf,
   type BrainReply,
@@ -123,7 +122,6 @@ beforeAll(async () => {
   // The vision model, loaded the way a Computer Use specialist is.
   for (const file of model.availableFiles) writeGguf(llm.getModelsDir(), file)
   llm.useRuntimeModel({ id: model.id, primary: model.primaryFile, mmproj: model.projectorFile })
-  ;(llm as unknown as { port: number }).port = await unusedPort()
   await llm.init()
 })
 

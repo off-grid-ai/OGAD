@@ -12,8 +12,18 @@ import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { DOCUMENT_EMBEDDER } from '../embedding-models'
+import {
+  installFakeVoiceEngines,
+  writeKokoro,
+  type FakeVoiceEngine
+} from './harness/fake-voice-engines'
 import { createOfflineFetchBoundary, type OfflineFetchBoundary } from './harness/offline-fetch'
-import { BLANK_PNG_BASE64, PICTURE_PNG_BASE64 as PNG_BASE64 } from './harness/fake-picture'
+import {
+  BLANK_PNG_BASE64,
+  installFakePainter,
+  paintedJobs,
+  PICTURE_PNG_BASE64 as PNG_BASE64
+} from './harness/fake-picture'
 
 const hostFetch = globalThis.fetch.bind(globalThis)
 
@@ -27,8 +37,7 @@ const fixture = (() => {
     llamaLog: path.join(root, 'llama-starts.log'),
     imageLog: path.join(root, 'image-runs.log'),
     blankGpuMarker: path.join(root, 'blank-gpu-image'),
-    ttsFailureMarker: path.join(root, 'fail-next-tts'),
-    ttsInputLog: path.join(root, 'tts-inputs.log')
+    fullMarker: path.join(root, 'memory-full')
   }
 })()
 
@@ -53,6 +62,7 @@ const IMAGE_MODEL = 'image-runtime-fixture.safetensors'
 let llm: typeof import('../llm').llm
 let generateImage: typeof import('../imagegen').generateImage
 let synthesize: typeof import('../tts').synthesize
+let voice: FakeVoiceEngine
 let startModelServer: typeof import('../model-server').startModelServer
 let stopModelServer: typeof import('../model-server').stopModelServer
 let gatewayPort: number
@@ -71,9 +81,9 @@ function installFakeLlamaBoundary(): void {
 const fs = require('node:fs')
 const http = require('node:http')
 const args = process.argv.slice(2)
-// The device probe (llm/gpu-device-probe.ts) asks what the build can run on; a CPU-only build lists none.
+// The device probe asks what the build can run on: one graphics card.
 if (args.includes('--list-devices')) {
-  console.log('Available devices:')
+  console.log('Available devices:\\n  Vulkan0: Test Card (8192 MiB, 8000 MiB free)')
   process.exit(0)
 }
 const port = Number(args[args.indexOf('--port') + 1])
@@ -87,11 +97,6 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/v1/models') {
     res.writeHead(200, { 'Content-Type': 'application/json' })
     res.end('{"data":[{"id":"runtime-fixture"}]}')
-    return
-  }
-  if (req.method === 'POST' && req.url === '/test/crash') {
-    res.writeHead(200, { 'Content-Type': 'text/plain' })
-    res.end('crashing', () => setTimeout(() => process.exit(23), 25))
     return
   }
   if (req.method === 'POST' && req.url === '/v1/chat/completions') {
@@ -112,49 +117,13 @@ server.listen(port, '127.0.0.1')
 }
 
 function installFakeImageBoundary(): void {
-  const executable = executablePath('sd', 'sd-cli')
-  fs.mkdirSync(path.dirname(executable), { recursive: true })
-  fs.writeFileSync(
-    executable,
-    `#!/usr/bin/env node
-const fs = require('node:fs')
-const args = process.argv.slice(2)
-const value = (flag) => args[args.indexOf(flag) + 1]
-if (args[0] === '--list-devices') process.exit(0) // the app asks which card this is; not a picture run
-fs.appendFileSync(process.env.OFFGRID_TEST_IMAGE_LOG, JSON.stringify(args) + '\\n')
-const onCpu = args.includes('--backend') && value('--backend') === 'cpu'
-const blank = !onCpu && fs.existsSync(process.env.OFFGRID_TEST_BLANK_GPU_MARKER || '')
-fs.writeFileSync(value('-o'), Buffer.from(blank ? '${BLANK_PNG_BASE64}' : '${PNG_BASE64}', 'base64'))
-`
-  )
-  fs.chmodSync(executable, 0o755)
-}
-
-function installFakeTtsBoundary(): void {
-  const executable = path.join(fixture.resourceDir, 'bin', 'executorch-speech')
-  fs.mkdirSync(path.dirname(executable), { recursive: true })
-  fs.writeFileSync(
-    executable,
-    `#!/usr/bin/env node
-const fs = require('node:fs')
-const args = process.argv.slice(2)
-const value = flag => args[args.indexOf(flag) + 1]
-let input = ''
-process.stdin.setEncoding('utf8')
-process.stdin.on('data', chunk => { input += chunk })
-process.stdin.on('end', () => {
-  if (fs.existsSync(process.env.OFFGRID_TEST_TTS_FAILURE_MARKER || '')) {
-    fs.rmSync(process.env.OFFGRID_TEST_TTS_FAILURE_MARKER, { force: true })
-    process.stderr.write('synthetic native TTS failure')
-    process.exitCode = 23
-    return
-  }
-  fs.appendFileSync(process.env.OFFGRID_TEST_TTS_INPUT_LOG, input + '\\n')
-  fs.writeFileSync(value('--output'), Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(60, 1)]))
-})
-`,
-    { mode: 0o755 }
-  )
+  const painter = { log: fixture.imageLog, resources: fixture.resourceDir }
+  const full = `(fs.existsSync(${JSON.stringify(fixture.fullMarker)}) ? { error: 'ggml_vulkan: Device memory allocation failed to allocate 4096 MB' } : {})`
+  installFakePainter(fixture.binDir, {
+    ...painter,
+    draws: `() => (fs.existsSync(${JSON.stringify(fixture.blankGpuMarker)}) ? { picture: '${BLANK_PNG_BASE64}' } : ${full})`
+  })
+  installFakePainter(fixture.binDir, { ...painter, folder: 'sd-cpu', draws: `() => (${full})` })
 }
 
 /**
@@ -240,10 +209,6 @@ beforeAll(async () => {
   process.env.OFFGRID_BIN_DIR = fixture.binDir
   process.env.OFFGRID_RESOURCE_DIR = fixture.resourceDir
   process.env.OFFGRID_TEST_LLAMA_LOG = fixture.llamaLog
-  process.env.OFFGRID_TEST_IMAGE_LOG = fixture.imageLog
-  process.env.OFFGRID_TEST_BLANK_GPU_MARKER = fixture.blankGpuMarker
-  process.env.OFFGRID_TEST_TTS_FAILURE_MARKER = fixture.ttsFailureMarker
-  process.env.OFFGRID_TEST_TTS_INPUT_LOG = fixture.ttsInputLog
 
   const modelsDir = path.join(fixture.dataDir, 'models')
   fs.mkdirSync(modelsDir, { recursive: true })
@@ -255,7 +220,8 @@ beforeAll(async () => {
   )
   installFakeLlamaBoundary()
   installFakeImageBoundary()
-  installFakeTtsBoundary()
+  voice = installFakeVoiceEngines(fixture.binDir, { executorch: false }).onnx
+  writeKokoro(modelsDir)
   offlineNetwork = createOfflineFetchBoundary(hostFetch)
   vi.stubGlobal('fetch', offlineNetwork.fetch)
 
@@ -285,13 +251,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   const ownedProcessIds = startedProcessIds()
-  const runtimePort = llm.getPort()
   stopModelServer()
   llm.stop()
-  await waitFor(
-    async () => (await portIsAvailable(gatewayPort)) && (await portIsAvailable(runtimePort)),
-    'owned model ports to be released'
-  )
+  await (await import('../ogai')).stopOgai()
+  await waitFor(() => portIsAvailable(gatewayPort), 'the gateway port to be released')
   await waitFor(
     () => ownedProcessIds.every((pid) => !processIsAlive(pid)),
     'native model processes to exit'
@@ -302,10 +265,6 @@ afterAll(async () => {
   delete process.env.OFFGRID_BIN_DIR
   delete process.env.OFFGRID_RESOURCE_DIR
   delete process.env.OFFGRID_TEST_LLAMA_LOG
-  delete process.env.OFFGRID_TEST_IMAGE_LOG
-  delete process.env.OFFGRID_TEST_BLANK_GPU_MARKER
-  delete process.env.OFFGRID_TEST_TTS_FAILURE_MARKER
-  delete process.env.OFFGRID_TEST_TTS_INPUT_LOG
   fs.rmSync(fixture.root, { recursive: true, force: true })
 })
 
@@ -323,13 +282,14 @@ describe('multimodal runtime reliability', () => {
       steps: 4
     })
     expect(image.dataUrl).toBe(`data:image/png;base64,${PNG_BASE64}`)
+    expect(image.computeBackend).toMatch(/^(Vulkan|Metal) \(Test card\)$/)
 
     expect(await llm.chat('after image')).toBe('chat recovered')
     expect(lineCount(fixture.llamaLog)).toBe(2)
   })
 
   it('takes a blank GPU frame as a failed run and renders the picture on the CPU engine', async () => {
-    const runsBefore = lineCount(fixture.imageLog)
+    const runsBefore = paintedJobs(fixture.imageLog).length
     fs.writeFileSync(fixture.blankGpuMarker, '')
     try {
       const image = await generateImage({
@@ -342,16 +302,28 @@ describe('multimodal runtime reliability', () => {
       })
       expect(image.dataUrl).toBe(`data:image/png;base64,${PNG_BASE64}`)
       expect(image.computeBackend).toBe('SD runtime (CPU only)')
-      const runs = fs.readFileSync(fixture.imageLog, 'utf8').trim().split(/\r?\n/).slice(runsBefore)
-      expect(runs).toHaveLength(2)
-      expect(JSON.parse(runs[1]!)).toEqual(expect.arrayContaining(['--backend', 'cpu']))
+      const runs = paintedJobs(fixture.imageLog).slice(runsBefore)
+      expect(runs.map(({ engine }) => engine)).toEqual(['sd', 'sd-cpu'])
     } finally {
       fs.rmSync(fixture.blankGpuMarker, { force: true })
     }
   })
 
+  it('says the memory ran out, by its code, when no chip has room for the picture', async () => {
+    const { generationErrorCode } = await import('../analytics/properties')
+    fs.writeFileSync(fixture.fullMarker, '')
+    try {
+      const failed = await generateImage({ prompt: 'A red ball', model: IMAGE_MODEL }).catch(
+        (error: unknown) => error
+      )
+      expect(generationErrorCode(failed)).toBe('out_of_memory')
+    } finally {
+      fs.rmSync(fixture.fullMarker, { force: true })
+    }
+  })
+
   it('refuses an over-budget image before native execution and runs only after explicit override', async () => {
-    const imageRunsBefore = lineCount(fixture.imageLog)
+    const imageRunsBefore = paintedJobs(fixture.imageLog).length
     const imagePath = path.join(fixture.dataDir, 'models', IMAGE_MODEL)
     fs.truncateSync(imagePath, 5_000_000_000)
     const totalMemory = vi.spyOn(os, 'totalmem').mockReturnValue(8_000_000_000)
@@ -360,10 +332,10 @@ describe('multimodal runtime reliability', () => {
       await expect(
         generateImage({ prompt: 'This must not execute', model: IMAGE_MODEL })
       ).rejects.toThrow(
-        `Not enough memory to run ${IMAGE_MODEL} (~7.0GB resident) on this 8GB machine. Pick a lighter image model`
+        /OFFGRID_IMAGE_MEMORY_LIMIT:.*needs about 7\.0 GB, too much for a computer with 8 GB\. Pick a smaller one/
       )
 
-      expect(lineCount(fixture.imageLog)).toBe(imageRunsBefore)
+      expect(paintedJobs(fixture.imageLog).length).toBe(imageRunsBefore)
 
       const overridden = await generateImage({
         prompt: 'The user explicitly accepted the memory risk',
@@ -379,7 +351,7 @@ describe('multimodal runtime reliability', () => {
         seed: 66,
         model: IMAGE_MODEL
       })
-      expect(lineCount(fixture.imageLog)).toBe(imageRunsBefore + 1)
+      expect(paintedJobs(fixture.imageLog).length).toBe(imageRunsBefore + 1)
     } finally {
       totalMemory.mockRestore()
       fs.writeFileSync(imagePath, 'safe image checkpoint')
@@ -394,6 +366,7 @@ describe('multimodal runtime reliability', () => {
     const encoder = 'Qwen3VL-8B-Instruct-Q4_K_M.gguf'
     const projector = 'mmproj-Qwen3VL-8B-Instruct-F16.gguf'
     const vae = 'qwen_image_2.1_vae.safetensors'
+    const { setResidencyMode } = await import('../runtime-residency')
     const source = path.join(fixture.root, 'edit-source.png')
     const companions = [model, encoder, projector, vae].map((name) => path.join(modelDir, name))
     const request = {
@@ -401,13 +374,14 @@ describe('multimodal runtime reliability', () => {
       model,
       initImage: source,
       enhancePrompt: false,
+      negativePrompt: 'blur',
       width: 512,
       height: 512,
       steps: 4
     }
     fs.writeFileSync(source, Buffer.from(PNG_BASE64, 'base64'))
     createValidGguf(companions[0]!)
-    const runsBefore = lineCount(fixture.imageLog)
+    const runsBefore = paintedJobs(fixture.imageLog).length
 
     try {
       await expect(generateImage(request)).rejects.toThrow('Qwen-Image 2.1 text encoder')
@@ -418,17 +392,21 @@ describe('multimodal runtime reliability', () => {
 
       const image = await generateImage(request)
       expect(image.dataUrl).toBe(`data:image/png;base64,${PNG_BASE64}`)
-      expect(lineCount(fixture.imageLog)).toBe(runsBefore + 1)
-      const args = JSON.parse(
-        fs.readFileSync(fixture.imageLog, 'utf8').trim().split(/\r?\n/).at(-1)!
-      ) as string[]
+      expect(paintedJobs(fixture.imageLog).length).toBe(runsBefore + 1)
+      const { args, body } = paintedJobs(fixture.imageLog).at(-1)!
       expect(args).toContainEqual(expect.stringContaining(encoder))
       expect(args).toContainEqual(expect.stringContaining(projector))
       expect(args).toContainEqual(expect.stringContaining(vae))
-      expect(args).toContain(source)
+      expect(body.ref_images).toEqual([PNG_BASE64])
       // The fixture engine is no NVIDIA CUDA rung, so the GPU cannot be shown to hold the weights: they offload.
       expect(args).toContain('--offload-to-cpu')
+      // Its avoid text is read only while the model stays loaded.
+      expect(body.negative_prompt).toBe('')
+      setResidencyMode('image', 'resident')
+      await generateImage(request)
+      expect(paintedJobs(fixture.imageLog).at(-1)!.body.negative_prompt).toBe('blur')
     } finally {
+      setResidencyMode('image', 'on-demand')
       for (const companion of companions) fs.rmSync(companion, { force: true })
       fs.rmSync(source, { force: true })
     }
@@ -454,7 +432,7 @@ describe('multimodal runtime reliability', () => {
       })
     })
 
-    expect(response.status).toBe(200)
+    expect(response.status, await response.clone().text()).toBe(200)
     expect(await response.json()).toMatchObject({
       choices: [{ message: { content: 'chat recovered' } }]
     })
@@ -550,15 +528,13 @@ describe('multimodal runtime reliability', () => {
     expect(initialAnswer).toBe('chat recovered')
 
     const startsBefore = lineCount(fixture.llamaLog)
-    const crash = await fetch(`http://127.0.0.1:${String(llm.getPort())}/test/crash`, {
-      method: 'POST'
-    })
-    expect(crash.status).toBe(200)
+    process.kill(startedProcessIds().at(-1)!, 'SIGKILL')
 
     await waitFor(() => !llm.isReady(), 'the crashed engine to be marked down')
 
-    fs.writeFileSync(fixture.ttsFailureMarker, 'fail once')
+    voice.fail('synthetic native TTS failure')
     await expect(synthesize(initialAnswer)).rejects.toThrow('synthetic native TTS failure')
+    voice.fail(null)
     const retriedSpeech = await synthesize(initialAnswer)
     expect(retriedSpeech.dataUrl).toMatch(/^data:audio\/wav;base64,/)
     expect(
@@ -580,7 +556,7 @@ describe('multimodal runtime reliability', () => {
     expect(lineCount(fixture.llamaLog) - startsBefore).toBe(1)
 
     const response = await responsePromise
-    expect(response.status).toBe(200)
+    expect(response.status, await response.clone().text()).toBe(200)
     const recovered = (await response.json()) as {
       choices: Array<{ message: { content: string } }>
     }
@@ -589,9 +565,9 @@ describe('multimodal runtime reliability', () => {
     })
     const recoveredSpeech = await synthesize(recovered.choices[0]!.message.content)
     expect(recoveredSpeech.dataUrl).toMatch(/^data:audio\/wav;base64,/)
-    expect(fs.readFileSync(fixture.ttsInputLog, 'utf8').trim().split(/\r?\n/)).toEqual([
-      'chat recovered',
-      'chat recovered'
+    expect(voice.requests().slice(-2)).toMatchObject([
+      { input: 'CHAT RECOVERED' },
+      { input: 'CHAT RECOVERED' }
     ])
   }, 10_000)
 

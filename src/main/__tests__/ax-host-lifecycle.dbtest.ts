@@ -20,14 +20,12 @@ import {
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   useModelBrain,
   writeGguf,
   type BrainRequest,
   type FakeLlamaEngine,
   type ModelBrain
 } from './harness/fake-llama-engine'
-import { holdDecisionPorts } from './harness/decision-port-lock'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-ax-host-'))
 const bin = path.join(root, 'bin')
@@ -122,10 +120,6 @@ let input: FakeInputDevice
 let engine: FakeLlamaEngine
 let brain: ModelBrain
 
-// Other test files that start Decision servers take turns with this one, file by file. Taken while
-// the file loads, so a wait for another file's turn is never a test's or hook's time.
-const releasePorts = await holdDecisionPorts()
-afterAll(releasePorts)
 /** The reasoning model's answer to each request; the default is set per test. */
 let reason: (request: BrainRequest) => string = () => ''
 
@@ -190,7 +184,6 @@ beforeAll(async () => {
   // The chat (reasoning) model: a local model in the shared engine.
   const chat = await importLocalModel(writeGguf(path.join(root, 'fixtures'), 'chat.gguf'))
   expect(await setActiveModel(chat.id!)).toEqual({ success: true })
-  ;(llm as unknown as { port: number }).port = await unusedPort()
   setComputerUseSettings({
     ...getComputerUseSettings(),
     modelStrategy: 'decision_plus_reasoning',

@@ -1,20 +1,8 @@
 // Pure transforms for the /v1/models response. No I/O. Extracted from
-// model-server.ts so the capability -> kind tagging, the model-entry builder,
-// and the ollama-style mirror are unit-testable. The handler still does the
+// model-server.ts so the model-entry builder and the ollama-style mirror are unit-testable. The handler still does the
 // actual upstream fetch + active-model lookups; it feeds the results here.
 
 import { detectThinkingDialect } from '../llm/thinking-dialect'
-
-/** Tag an upstream LLM entry chat vs vision from its advertised capabilities. */
-export function tagLlmEntry(m: Record<string, unknown>): Record<string, unknown> {
-  const caps = Array.isArray(m.capabilities) ? (m.capabilities as string[]) : []
-  return { ...m, kind: caps.includes('multimodal') || caps.includes('vision') ? 'vision' : 'chat' }
-}
-
-/** Tag every upstream LLM entry. */
-export function tagLlmEntries(upData: Record<string, unknown>[]): Record<string, unknown>[] {
-  return upData.map(tagLlmEntry)
-}
 
 /** Build a canonical /v1/models entry for a non-LLM modality pick. */
 export function modelEntry(

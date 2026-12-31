@@ -1,7 +1,7 @@
 /**
  * Real HTTP and SQLite integration for the local OpenAI-compatible gateway image seam.
  *
- * The bundled sd-cli executable is the only fake. The production gateway,
+ * The native sd-server program is the only fake. The production gateway,
  * image orchestration, modality queue, argument builder, filesystem persistence,
  * and response shaping all remain real.
  */
@@ -11,8 +11,13 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
-import { BLANK_IMAGE_MESSAGE } from '../imagegen/blank-image'
-import { PICTURE_PNG_BASE64 as PNG_BASE64, BLANK_PNG_BASE64 } from './harness/fake-picture'
+import { BLANK_IMAGE_MESSAGE } from '../imagegen/ogai-picture'
+import {
+  BLANK_PNG_BASE64,
+  installFakePainter,
+  paintedJobs,
+  PICTURE_PNG_BASE64 as PNG_BASE64
+} from './harness/fake-picture'
 
 const fixture = (() => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-gateway-image-'))
@@ -39,44 +44,21 @@ vi.mock('electron', () => ({
 
 const MODEL_NAME = 'gateway-image-fixture.safetensors'
 const KLEIN_NAME = 'flux-2-klein-4b-fixture-Q4_K_M.gguf'
-const REFS_LOG = path.join(fixture.root, 'refs.json')
-const CLI_PATH = path.join(fixture.binDir, 'sd', 'sd-cli')
+const JOBS = path.join(fixture.root, 'jobs.log')
+const ENGINE = path.join(fixture.binDir, 'sd', 'sd-server')
 
 let gatewayPort: number
 let startModelServer: (port?: number) => void
 let stopModelServer: () => void
 
 function installNativeRuntimeBoundary(): void {
-  fs.mkdirSync(path.dirname(CLI_PATH), { recursive: true })
-  fs.writeFileSync(
-    CLI_PATH,
-    `#!/usr/bin/env node
-const fs = require('node:fs')
-const args = process.argv.slice(2)
-const value = (flag) => args[args.indexOf(flag) + 1]
-if (value('-p') === 'Both references in one picture') {
-  const refs = args.flatMap((arg, i) => (arg === '-r' ? [args[i + 1]] : []))
-  fs.writeFileSync(${JSON.stringify(REFS_LOG)}, JSON.stringify({ refs, present: refs.map((ref) => fs.existsSync(ref)) }))
-  fs.writeFileSync(value('-o'), Buffer.from('${PNG_BASE64}', 'base64'))
-  process.exit(0)
-}
-const slow = value('-p') === 'A slow green cabin under stars'
-const blank = value('-p') === 'A blank green cabin under stars'
-const valid =
-  (value('-p') === 'A green cabin under stars' || slow || blank) &&
-  value('-W') === '640' &&
-  value('-H') === '384' &&
-  value('--steps') === '7' &&
-  value('-s') === '314'
-if (!valid) process.exit(17)
-process.stderr.write('1/7 - 0.01s/it\\n')
-const finish = () =>
-  fs.writeFileSync(value('-o'), Buffer.from(blank ? '${BLANK_PNG_BASE64}' : '${PNG_BASE64}', 'base64'))
-if (slow) setTimeout(finish, 10000)
-else finish()
-`
-  )
-  fs.chmodSync(CLI_PATH, 0o755)
+  installFakePainter(fixture.binDir, {
+    log: JOBS,
+    draws: `({ body }) => ({
+      picture: body.prompt === 'A blank green cabin under stars' ? '${BLANK_PNG_BASE64}' : undefined,
+      after: body.prompt === 'A slow green cabin under stars' ? 10000 : 0
+    })`
+  })
 }
 
 async function unusedPort(): Promise<number> {
@@ -123,10 +105,12 @@ beforeEach(() => {
   installNativeRuntimeBoundary()
 })
 
-afterAll(() => {
+afterAll(async () => {
   stopModelServer()
+  await (await import('../ogai')).stopOgai()
   delete process.env.OFFGRID_DATA_DIR
   delete process.env.OFFGRID_BIN_DIR
+  delete process.env.OFFGRID_RESOURCE_DIR
   fs.rmSync(fixture.root, { recursive: true, force: true })
 })
 
@@ -142,7 +126,6 @@ describe('model gateway image generation', () => {
     fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith(`offgrid-imgref-${process.pid}-`))
 
   it('passes every input_reference, in order, to a model that reads several', async () => {
-    fs.rmSync(REFS_LOG, { force: true })
     const imagesDir = path.join(fixture.dataDir, 'generated-images')
     const before = new Set(fs.existsSync(imagesDir) ? fs.readdirSync(imagesDir) : [])
     const response = await unified({
@@ -150,18 +133,14 @@ describe('model gateway image generation', () => {
       width: 640,
       height: 384,
       model: KLEIN_NAME,
-      input_references: [pictureUrl, { image_url: { url: pictureUrl } }]
+      input_references: [
+        pictureUrl,
+        { image_url: { url: `data:image/png;base64,${BLANK_PNG_BASE64}` } }
+      ]
     })
     expect(response.status).toBe(200)
     expect((await response.json()).data[0].b64_json).toBeTruthy()
-    const seen = JSON.parse(fs.readFileSync(REFS_LOG, 'utf8')) as {
-      refs: string[]
-      present: boolean[]
-    }
-    expect(seen.refs).toHaveLength(2)
-    expect(seen.refs[0]).toMatch(/-0\.png$/)
-    expect(seen.refs[1]).toMatch(/-1\.png$/)
-    expect(seen.present).toEqual([true, true])
+    expect(paintedJobs(JOBS).at(-1)!.body.ref_images).toEqual([PNG_BASE64, BLANK_PNG_BASE64])
     // Every temp file is gone once the picture is back.
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(leftoverRefs()).toEqual([])
@@ -212,6 +191,13 @@ describe('model gateway image generation', () => {
       usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }
     })
 
+    expect(paintedJobs(JOBS).at(-1)!.body).toMatchObject({
+      prompt: 'A green cabin under stars',
+      width: 640,
+      height: 384,
+      seed: 314,
+      sample_params: { sample_steps: 7 }
+    })
     const generated = fs
       .readdirSync(path.join(fixture.dataDir, 'generated-images'))
       .filter((name) => /^img-.*\.png$/.test(name))
@@ -249,7 +235,7 @@ describe('model gateway image generation', () => {
   })
 
   it('returns an actionable unavailable response when the native runtime is absent', async () => {
-    fs.rmSync(CLI_PATH)
+    fs.rmSync(ENGINE)
 
     const response = await fetch(`http://127.0.0.1:${String(gatewayPort)}/v1/images`, {
       method: 'POST',

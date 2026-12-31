@@ -12,13 +12,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   useModelBrain,
   writeGguf,
   type FakeLlamaEngine,
   type ModelBrain
 } from '../../__tests__/harness/fake-llama-engine'
-import { holdDecisionPorts } from '../../__tests__/harness/decision-port-lock'
 
 const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-web-decision-none-'))
 const previous = { data: process.env.OFFGRID_DATA_DIR, bin: process.env.OFFGRID_BIN_DIR }
@@ -93,11 +91,6 @@ const DONE = {
 let engine: FakeLlamaEngine
 let brain: ModelBrain
 
-// Other test files that start Decision servers take turns with this one, file by file. Taken while
-// the file loads, so a wait for another file's turn is never a test's or hook's time.
-const releasePorts = await holdDecisionPorts()
-afterAll(releasePorts)
-
 beforeAll(async () => {
   const chat = await importLocalModel(writeGguf(path.join(PROFILE, 'fixtures'), 'chat.gguf'))
   expect(await setActiveModel(chat.id!)).toEqual({ success: true })
@@ -108,27 +101,20 @@ beforeAll(async () => {
   engine = installFakeLlamaEngine(bin)
   brain = await useModelBrain(engine, (request) => {
     // The Decision model: one proposal (A) and "none of these" (B).
-    if (request.path === '/completion') {
+    if (request.path === '/v1/completions') {
       const none = policy.replies.shift() === 'none'
+      const top_probs = [
+        { token: 'A', prob: none ? 0.1 : 0.9 },
+        { token: 'B', prob: none ? 0.9 : 0.1 }
+      ]
       return {
-        json: {
-          content: none ? 'B' : 'A',
-          completion_probabilities: [
-            {
-              top_probs: [
-                { token: 'A', prob: none ? 0.1 : 0.9 },
-                { token: 'B', prob: none ? 0.9 : 0.1 }
-              ]
-            }
-          ]
-        }
+        json: { choices: [{ text: none ? 'B' : 'A', logprobs: { content: [{ top_probs }] } }] }
       }
     }
     // The reasoning model proposes reading the heading; it is told why the last step failed.
     policy.notes.push(/Recovery evidence: (.*)/.exec(request.prompt)?.[1] ?? '')
     return JSON.stringify({ candidates: [DONE] })
   })
-  ;(llm as unknown as { port: number }).port = await unusedPort()
 })
 
 afterAll(async () => {

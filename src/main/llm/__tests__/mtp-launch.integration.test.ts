@@ -280,7 +280,7 @@ describe('MTP installation and persisted launch contract', () => {
       true
     )
     const present = (name: string): boolean => name !== companion.name
-    expect(catalogEntryInstalled(entry, present, () => false)).toBe(true)
+    expect(catalogEntryInstalled(entry, present)).toBe(true)
     expect(visionStatus(entry, present)).toMatchObject({ supportsMtp: true, mtpInstalled: false })
     expect(visionStatus(entry, () => true)).toMatchObject({ supportsMtp: true, mtpInstalled: true })
   })

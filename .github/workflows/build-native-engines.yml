@@ -3,8 +3,7 @@ name: Build native engines
 # Builds the engine archives that macOS and Linux releases unpack, from the versions pinned in
 # resources/engine-pins.json, and smoke-tests each engine on its own platform:
 #   mac-native     llama.cpp, stable-diffusion.cpp and whisper.cpp from source (universal,
-#                  macOS 13+), plus the Kev runtime carried over from the current archive (rebuilt
-#                  when the MLX pin moved)
+#                  macOS 13+)
 #   linux-native   llama.cpp (Vulkan and CPU), stable-diffusion.cpp (Vulkan) from source,
 #                  plus whisper, FFmpeg, executorch-speech and licences carried over from the
 #                  current archive (or from a new whisper archive when whisper moved)
@@ -19,8 +18,20 @@ name: Build native engines
 # pin goes back to the base branch's, and the other engines still publish. The summary names it.
 on:
   workflow_dispatch:
+    inputs:
+      mac_runner:
+        # self-hosted = the team's own Mac (label ogai-release-mac), which waits for its turn; github =
+        # the hosted macos-15 runner, cancelled after 15 minutes when GitHub's pool has none free.
+        description: 'Where the macOS engines are built: self-hosted (our Mac) or github (macos-15)'
+        type: choice
+        options: [self-hosted, github]
+        default: self-hosted
   workflow_call:
     inputs:
+      mac_runner:
+        type: string
+        required: false
+        default: self-hosted
       ref:
         description: Branch to build from and commit the new archive pins to
         type: string
@@ -307,7 +318,9 @@ jobs:
 
   mac-native:
     needs: plan
-    runs-on: macos-15
+    # Our own Mac by default, as for publishing: on 30 Dec 2026 the hosted pool never gave this job a
+    # Mac, and the whole night's engine update was cancelled with it.
+    runs-on: ${{ inputs.mac_runner == 'github' && 'macos-15' || 'ogai-release-mac' }}
     timeout-minutes: 150
     outputs:
       held: ${{ steps.hold.outputs.held }}
@@ -317,7 +330,7 @@ jobs:
           ref: ${{ needs.plan.outputs.ref }}
           lfs: false
           persist-credentials: false
-      - name: Start from the current archive (Kev runtime, and any engine that is held)
+      - name: Start from the current archive (any engine that is held)
         run: |
           pin() { node -p "require('./resources/engine-pins.json').$1"; }
           curl -fL --retry 3 -o "$RUNNER_TEMP/base.tar.gz" \
@@ -325,16 +338,6 @@ jobs:
           echo "$(pin "archives['mac-native'].sha256")  $RUNNER_TEMP/base.tar.gz" | shasum -a 256 -c -
           mkdir -p "$RUNNER_TEMP/base"
           tar -xzf "$RUNNER_TEMP/base.tar.gz" -C "$RUNNER_TEMP/base"
-          rm -rf resources/bin/kev-runtime
-          cp -R "$RUNNER_TEMP/base/kev-runtime" resources/bin/kev-runtime
-      - name: Rebuild the Kev runtime when the MLX pin moved
-        id: mlx
-        continue-on-error: true
-        run: |
-          want=$(node -p "require('./resources/engine-pins.json').mlx.version")
-          have=$(resources/bin/kev-runtime/python/bin/python3 -c "import importlib.metadata as m; print(m.version('mlx'))" || true)
-          echo "Kev runtime MLX $have, pin $want"
-          [ "$have" = "$want" ] || bash scripts/build-kev-runtime.sh
       # The same compiler cache as linux-whisper, for the four engines this job compiles.
       - name: Locate the compiler cache
         run: |
@@ -377,7 +380,6 @@ jobs:
           LLAMA: ${{ steps.llama.outcome }}
           SD: ${{ steps.sd.outcome }}
           WHISPER: ${{ steps.whisper.outcome }}
-          MLX: ${{ steps.mlx.outcome }}
         run: |
           held=""
           restore() {
@@ -388,7 +390,6 @@ jobs:
           [ "$LLAMA" = success ] || restore llama llama
           [ "$SD" = success ] || restore sd sd
           [ "$WHISPER" = success ] || restore whisper whisper
-          [ "$MLX" = success ] || restore mlx kev-runtime
           echo "held=$(echo $held)" >> "$GITHUB_OUTPUT"
       - name: Save the compiler cache
         if: ${{ !cancelled() && steps.ccache.outputs.cache-hit != 'true' }}
@@ -420,7 +421,7 @@ jobs:
       - name: Package
         run: |
           name="ogad-mac-native-${{ needs.plan.outputs.stamp }}.tar.gz"
-          tar -czf "$RUNNER_TEMP/$name" -C resources/bin llama whisper kev-runtime sd
+          tar -czf "$RUNNER_TEMP/$name" -C resources/bin llama whisper sd
           mkdir -p out && mv "$RUNNER_TEMP/$name" out/
           (cd out && shasum -a 256 "$name" > mac-native.sha256 && echo "$name" > mac-native.name)
       - uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4

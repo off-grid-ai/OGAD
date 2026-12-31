@@ -1,65 +1,48 @@
-// Gateway "keep several models loaded": the chosen chat models stay loaded together in one
-// llama.cpp router (llama-server --models-preset <ini> --models-max N). A request whose `model` is in
-// the set goes to the router; everything else is served as before. The settings come from the shared
-// planner (planKeepLoaded); this module only gathers the facts, writes the preset and runs the process.
-
-import { spawn, type ChildProcess } from 'child_process'
-import fs from 'fs'
-import http from 'http'
-import os from 'os'
-import path from 'path'
-import {
-  KEEP_LOADED_CTX_SIZE,
-  keepLoadedGpuMemory,
-  keepLoadedPresetIni,
-  routerModelName,
-  planKeepLoaded,
-  type KeepLoadedFiles,
-  type KeepLoadedMachine,
-  type KeepLoadedModel,
-  type KeepLoadedPlan
-} from '../../shared/keep-loaded-plan'
+// "Keep several models loaded": the chat models the person picked stay in memory together, each on its own engine through
+// OGAI-E. OGAI-E plans how they fit; this remembers the choice, loads them and brings one back when it stops.
+import type { TogetherPlan } from '@ogai/sdk'
 import type {
   KeepLoadedCandidateContract,
   KeepLoadedModelStatusContract,
   KeepLoadedStateContract
 } from '../../shared/ipc-contracts'
 import { getSetting, saveSetting } from '../database'
-import { llm } from '../llm'
-import { readGgufExpertCount, readGgufKvShape } from '../models/gguf-metadata'
-import { resolveModelReference } from '../model-paths'
-import { binRoots, dataDir, exe } from '../runtime-env'
-import { engineSpawnEnv } from '../llm/spawn-env'
-import { enginePriority } from '../llm/engine-priority'
-import { gpuDeviceAvailable, probedGpuMemoryMB } from '../llm/gpu-device-probe'
-import { cudaVramMB } from '../llm/vram-probe'
-import { usableCpuCount } from '../cpu-cores'
-import { isPortFree, pickFreePort } from '../free-port'
+import { listOnOgai, OgaiServer, type ChatModelFiles, type LoadedAt } from '../llm/ogai-server'
+import { installedChatFiles } from '../llm/chat-files'
+import { chipName, ogai } from '../ogai'
+import { ogaiEngineDir } from '../runtime-env'
 import { UpstreamLimiter } from './upstream-limiter'
 
 const SETTING = 'gatewayKeptModels'
-const HOST = '127.0.0.1'
-const PREFERRED_PORT = 8460
-/** Restarts after an unexpected exit before the router stays down until the next change. */
+/** Its name for OGAI-E, so that the chat screen's own copy of the same model comes and goes without it. */
+const ROLE = 'kept'
+/** Times a model that stops by itself is brought back before it stays down until the next change. */
 const MAX_RESTARTS = 3
 const RESTART_DELAY_MS = 5_000
-const STATUS_TIMEOUT_MS = 2_000
+const NOTHING: TogetherPlan = {
+  fits: true,
+  models: [],
+  gpu: { used_gb: 0, budget_gb: 0 },
+  ram: { used_gb: 0, budget_gb: 0 },
+  threads: 0
+}
 
-type RouterState = 'off' | 'starting' | 'running' | 'error'
+interface Kept {
+  server: OgaiServer
+  status: KeepLoadedModelStatusContract['status']
+  context: number | null
+  /** The chip it runs on, as the app names it. */
+  backend: string
+  restarts: number
+}
 
-let router: ChildProcess | null = null
-let routerPort: number | null = null
-let state: RouterState = 'off'
-let message: string | undefined
-/** The ids the running router serves (the saved set once it started). */
-let serving = new Set<string>()
-/** Each served model's context window, as its plan loaded it. */
-let servingContext = new Map<string, number>()
-let restarts = 0
+let kept = new Map<string, Kept>()
+/** Moves on with every change, so what was still loading for the set before ends quietly. */
 let generation = 0
-/** The llama-server the router last launched with (null when it has not launched). */
+let state: KeepLoadedStateContract['router']['state'] = 'off'
+let message: string | null = null
+/** The engines the kept models were loaded on. A newer release waits until the person restarts them. */
 let launchedWith: string | null = null
-/** A newer llama.cpp is installed than the router runs; it moves when the person restarts it. */
 let engineUpdateReady = false
 const limiters = new Map<string, UpstreamLimiter>()
 
@@ -69,21 +52,26 @@ export function keptModelIds(): string[] {
   return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []
 }
 
-/** Whether the router serves this model id now. */
+/** Whether a request for this model goes to its kept engine. Until it has loaded, the gateway serves it as any other. */
 export function keepLoadedServes(modelId: string): boolean {
-  return state !== 'off' && state !== 'error' && routerPort !== null && serving.has(modelId)
+  return kept.get(modelId)?.status === 'loaded'
 }
 
-/** The context window a kept model runs with, or null when the router does not serve it. */
+/** The context window a kept model runs with, or null when it is not one. */
 export function keepLoadedContextLength(modelId: string): number | null {
-  return keepLoadedServes(modelId) ? (servingContext.get(modelId) ?? null) : null
+  return kept.get(modelId)?.context ?? null
 }
 
-export function keepLoadedPort(): number | null {
-  return routerPort
+/** Where a kept model answers, or null while it is not in memory. */
+export async function keepLoadedAt(
+  modelId: string
+): Promise<(Required<LoadedAt> & { backend: string }) | null> {
+  const one = kept.get(modelId)
+  const at = await one?.server.address()
+  return one && at ? { ...at, id: modelId, backend: one.backend } : null
 }
 
-/** One request at a time per kept model (each runs with one slot); extras wait their turn. */
+/** One request at a time per kept model (each runs one chat); extras wait their turn. */
 export function keepLoadedLimiter(modelId: string): UpstreamLimiter {
   let limiter = limiters.get(modelId)
   if (!limiter) {
@@ -93,369 +81,157 @@ export function keepLoadedLimiter(modelId: string): UpstreamLimiter {
   return limiter
 }
 
-// ─── Facts for the planner ───────────────────────────────────────────────────
-
-/** The llama-server the router runs: the fastest bundled engine (CUDA, then GPU, then CPU). */
-function routerServerPath(): string | null {
-  const paths = binRoots()
-    .flatMap((root) => [
-      path.join(root, 'llama-cuda', exe('llama-server')),
-      path.join(root, 'llama', exe('llama-server')),
-      path.join(root, 'llama-cpu', exe('llama-server')),
-      path.join(root, exe('llama-server'))
-    ])
-    .filter((p) => fs.existsSync(p))
-  return paths.sort((a, b) => enginePriority(a) - enginePriority(b))[0] ?? null
+/** The files of each model that is installed. */
+async function filesOf(ids: string[]): Promise<Map<string, ChatModelFiles>> {
+  const files = new Map<string, ChatModelFiles>()
+  for (const id of ids) {
+    const its = await installedChatFiles(id)
+    if (its) files.set(id, its)
+  }
+  return files
 }
 
-async function machineFacts(serverPath: string | null): Promise<KeepLoadedMachine> {
-  const totalRamGb = os.totalmem() / 1024 ** 3
-  const priority = serverPath ? enginePriority(serverPath) : 2
-  let gpuPresent = false
-  let gpuMb: number | null = null
-  if (process.platform !== 'darwin' && serverPath && priority < 2) {
-    const backend = priority === 0 ? 'CUDA' : 'Vulkan'
-    gpuPresent = await gpuDeviceAvailable(serverPath, backend, process.platform)
-    if (gpuPresent)
-      gpuMb =
-        probedGpuMemoryMB(serverPath, backend) ??
-        (backend === 'CUDA' ? (cudaVramMB()?.totalMB ?? null) : null)
-  }
-  const memory = keepLoadedGpuMemory({
-    platform: process.platform,
-    arch: process.arch,
-    gpuPresent,
-    reportedGpuGb: gpuMb === null ? null : gpuMb / 1024,
-    totalRamGb
-  })
-  // The chat engine keeps its own model loaded beside the router.
-  const chatGb = llm.isReady() ? llm.localWeightsGb() : 0
+/** How these models fit together on this computer, named as the app names them. Loads nothing. */
+async function planOf(files: Map<string, ChatModelFiles>): Promise<TogetherPlan> {
+  if (!files.size) return NOTHING
+  const ai = await ogai()
+  const names = new Map<string, string>()
+  for (const [id, its] of files) names.set(await listOnOgai(ai, its, ROLE), id)
+  const plan = await ai.planTogether([...names.keys()])
   return {
-    ...memory,
-    totalRamGb,
-    usableCores: usableCpuCount(),
-    ...(memory.gpuMemoryGb === null ? { reservedRamGb: chatGb } : { reservedGpuGb: chatGb })
+    ...plan,
+    models: plan.models.map((one) => ({ ...one, model: names.get(one.model) ?? one.model }))
   }
 }
 
-const sizeGb = (file: string | null | undefined): number => {
-  if (!file) return 0
-  try {
-    return fs.statSync(file).size / 1024 ** 3
-  } catch {
-    return 0
-  }
-}
-
-interface ModelFacts {
-  model: KeepLoadedModel
-  files: KeepLoadedFiles
-}
-
-/** The planner's view of one installed chat model, or null when it is not an installed one. */
-async function modelFacts(id: string): Promise<ModelFacts | null> {
-  const { resolveChatModelFiles } = await import('../models-manager')
-  const resolved = await resolveChatModelFiles(id)
-  if ('error' in resolved) return null
-  const modelPath = resolveModelReference(resolved.files.primary)
-  if (!fs.existsSync(modelPath)) return null
-  const mmprojPath = resolved.files.mmproj ? resolveModelReference(resolved.files.mmproj) : null
-  const mmproj = mmprojPath && fs.existsSync(mmprojPath) ? mmprojPath : null
-  const shape = readGgufKvShape(modelPath, fs)
-  return {
-    model: {
-      id,
-      weightsGb: sizeGb(modelPath),
-      mmprojGb: sizeGb(mmproj),
-      isMoe: readGgufExpertCount(modelPath, fs) > 0,
-      layers: shape?.blocks ?? 0,
-      kvShape: shape
-    },
-    files: { model: modelPath, mmproj }
-  }
-}
-
-async function factsFor(ids: string[]): Promise<ModelFacts[]> {
-  const facts = await Promise.all(ids.map((id) => modelFacts(id)))
-  return facts.filter((fact): fact is ModelFacts => fact !== null)
-}
-
-/** The plan for a set of models on this machine, without applying it. */
-export async function planFor(ids: string[]): Promise<KeepLoadedPlan> {
-  const facts = await factsFor(ids)
-  return planKeepLoaded(
-    await machineFacts(routerServerPath()),
-    facts.map((fact) => fact.model),
-    KEEP_LOADED_CTX_SIZE
-  )
-}
-
-// ─── The router process ──────────────────────────────────────────────────────
-
-function routerGet(route: string): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    if (routerPort === null) return reject(new Error('router not running'))
-    const req = http.get(
-      { host: HOST, port: routerPort, path: route, timeout: STATUS_TIMEOUT_MS },
-      (res) => {
-        let body = ''
-        res.setEncoding('utf8')
-        res.on('data', (chunk) => (body += chunk))
-        res.on('end', () => {
-          try {
-            resolve(JSON.parse(body))
-          } catch (error) {
-            reject(error)
-          }
-        })
-      }
-    )
-    req.on('timeout', () => req.destroy(new Error('router status timed out')))
-    req.on('error', reject)
-  })
-}
-
-function routerPost(route: string, payload: unknown): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (routerPort === null) return reject(new Error('router not running'))
-    const body = JSON.stringify(payload)
-    const req = http.request(
-      {
-        host: HOST,
-        port: routerPort,
-        path: route,
-        method: 'POST',
-        timeout: STATUS_TIMEOUT_MS,
-        headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }
-      },
-      (res) => {
-        res.resume()
-        res.on('end', () => resolve())
-      }
-    )
-    req.on('timeout', () => req.destroy(new Error('router request timed out')))
-    req.on('error', reject)
-    req.end(body)
-  })
-}
-
-/** Each kept model's state in the router: loaded, loading, unloaded or failed. */
-async function routerModelStatus(): Promise<Map<string, KeepLoadedModelStatusContract['status']>> {
-  const out = new Map<string, KeepLoadedModelStatusContract['status']>()
-  try {
-    const list = (await routerGet('/models')) as {
-      data?: { id?: string; status?: { value?: string; failed?: boolean } }[]
-    }
-    for (const entry of list.data ?? []) {
-      if (!entry.id) continue
-      const value = entry.status?.value
-      out.set(
-        entry.id,
-        entry.status?.failed
-          ? 'failed'
-          : value === 'loaded' || value === 'sleeping'
-            ? 'loaded'
-            : value === 'loading'
-              ? 'loading'
-              : 'unloaded'
-      )
-    }
-  } catch {
-    /* not answering yet */
-  }
-  return out
-}
-
-/** Ask the router to load every kept model it has not started on (load-on-startup covers the
- *  first start; this covers a model the router unloaded or failed to load). */
-async function loadMissing(ids: string[]): Promise<void> {
-  const status = await routerModelStatus()
-  await Promise.all(
-    ids
-      .map(routerModelName)
-      .filter(
-        (name) =>
-          status.has(name) && status.get(name) !== 'loaded' && status.get(name) !== 'loading'
-      )
-      .map((name) => routerPost('/models/load', { model: name }).catch(() => {}))
-  )
-}
-
-function stopRouter(): void {
-  generation += 1
-  const proc = router
-  router = null
-  routerPort = null
-  serving = new Set()
-  if (proc && proc.exitCode === null) proc.kill()
-}
-
-/** Wait until the router answers /models, or the process exits. */
-async function waitForRouter(proc: ChildProcess, mine: number): Promise<boolean> {
-  for (let i = 0; i < 120; i += 1) {
-    if (mine !== generation || proc.exitCode !== null) return false
-    try {
-      await routerGet('/models')
-      return true
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 500))
-    }
-  }
-  return false
-}
-
-/** Start (or restart) the router for the saved set. An empty set, or a set that does not fit,
- *  leaves it off and the gateway serves every model as before. */
+/** Load the saved set. An empty set, or one that does not fit, loads nothing, and the gateway serves every model as
+ *  it does without one. */
 export async function applyKeepLoaded(): Promise<void> {
-  stopRouter()
-  const mine = generation
+  const mine = await freeKept()
+  message = null
+  engineUpdateReady = false
   const ids = keptModelIds()
-  message = undefined
   if (!ids.length) {
     state = 'off'
     return
   }
   state = 'starting'
-  const serverPath = routerServerPath()
-  if (!serverPath) {
-    state = 'error'
-    message = 'The bundled llama.cpp engine is missing from this build.'
-    return
-  }
-  const facts = await factsFor(ids)
-  const plan = planKeepLoaded(
-    await machineFacts(serverPath),
-    facts.map((fact) => fact.model),
-    KEEP_LOADED_CTX_SIZE
-  )
-  if (mine !== generation) return
-  if (!plan.fits || !facts.length) {
-    state = 'error'
-    message = plan.message ?? 'None of the chosen models is installed.'
-    return
-  }
-  const presetFile = path.join(dataDir(), 'gateway-models.ini')
-  fs.mkdirSync(path.dirname(presetFile), { recursive: true })
-  fs.writeFileSync(
-    presetFile,
-    keepLoadedPresetIni(
-      plan.models,
-      Object.fromEntries(facts.map((fact) => [fact.model.id, fact.files]))
-    )
-  )
-  const port = await pickFreePort(PREFERRED_PORT, (candidate) => isPortFree(candidate, HOST))
-  if (mine !== generation) return
-  if (port === null) {
-    state = 'error'
-    message = 'No free port for the model router.'
-    return
-  }
-  const binDir = path.dirname(serverPath)
-  const args = [
-    '--models-preset',
-    presetFile,
-    '--models-max',
-    String(facts.length),
-    '--host',
-    HOST,
-    '--port',
-    String(port),
-    '--no-webui'
-  ]
-  console.warn(`[keep-loaded] starting router: ${serverPath} ${args.join(' ')}`)
-  let proc: ChildProcess
   try {
-    proc = spawn(serverPath, args, {
-      env: {
-        ...process.env,
-        ...engineSpawnEnv({ platform: process.platform, binDir, currentEnv: process.env })
-      },
-      stdio: ['ignore', 'ignore', 'pipe']
-    })
+    const files = await filesOf(ids)
+    const plan = await planOf(files)
+    if (mine !== generation) return
+    if (!files.size) throw new Error('None of the chosen models is installed.')
+    if (!plan.fits) throw new Error(plan.message)
+    launchedWith = ogaiEngineDir()
+    for (const { model: id } of plan.models) kept.set(id, keptModel(id))
+    // One at a time: each one finds the memory the one before it left.
+    for (const { model: id, settings } of plan.models) {
+      await load(id, files.get(id)!, settings, mine)
+      if (mine !== generation) return
+    }
+    const all = [...kept.values()]
+    if (all.some(({ status }) => status === 'loaded')) state = 'running'
+    else {
+      const [reason] = all.flatMap(({ server }) => server.loadFailure()?.reason ?? [])
+      throw new Error(reason ?? 'The kept models did not load.')
+    }
   } catch (error) {
+    if (mine !== generation) return
     state = 'error'
     message = error instanceof Error ? error.message : String(error)
-    return
+    console.error('[keep-loaded]', message)
   }
-  router = proc
-  routerPort = port
-  launchedWith = serverPath
-  engineUpdateReady = false
-  const stderrTail: string[] = []
-  proc.stderr?.setEncoding('utf8')
-  proc.stderr?.on('data', (chunk: string) => {
-    stderrTail.push(...chunk.split('\n').filter(Boolean))
-    stderrTail.splice(0, Math.max(0, stderrTail.length - 20))
-  })
-  proc.on('error', (error) => console.error('[keep-loaded] router error:', error))
-  proc.on('exit', (code) => {
-    if (mine !== generation) return
-    router = null
-    routerPort = null
-    serving = new Set()
-    state = 'error'
-    message =
-      `The model router stopped (exit ${code ?? 'signal'}). ${stderrTail.at(-1) ?? ''}`.trim()
-    console.error(`[keep-loaded] ${message}`)
-    if (restarts < MAX_RESTARTS) {
-      restarts += 1
-      setTimeout(() => {
-        if (mine === generation) void applyKeepLoaded()
-      }, RESTART_DELAY_MS)
-    }
-  })
-  if (!(await waitForRouter(proc, mine))) {
-    if (mine === generation) {
-      state = 'error'
-      message = 'The model router did not start.'
-      stopRouter()
-    }
-    return
-  }
-  serving = new Set(facts.map((fact) => fact.model.id))
-  servingContext = new Map(plan.models.map((model) => [model.id, model.ctxSize]))
-  state = 'running'
-  await loadMissing([...serving])
 }
 
-/** Save the set to keep loaded and restart the router with it. */
+type LoadSettings = TogetherPlan['models'][number]['settings']
+/** How each kept model was loaded, to bring it back the same way. */
+const loads = new Map<string, { files: ChatModelFiles; settings: LoadSettings; mine: number }>()
+
+function keptModel(id: string): Kept {
+  const server = new OgaiServer(
+    {
+      stopped: ({ failure }) => broughtDown(id, failure?.reason ?? 'It stopped by itself.'),
+      deviceFault: () => {},
+      changed: () => {}
+    },
+    ROLE
+  )
+  return { server, status: 'loading', context: null, backend: 'Unknown', restarts: 0 }
+}
+
+async function load(
+  id: string,
+  files: ChatModelFiles,
+  settings: LoadSettings,
+  mine: number
+): Promise<void> {
+  const one = kept.get(id)
+  if (!one || mine !== generation) return
+  loads.set(id, { files, settings, mine })
+  one.status = 'loading'
+  const loaded = await one.server.start(files, settings)
+  if (mine !== generation) return
+  one.status = loaded ? 'loaded' : 'failed'
+  one.context = loaded ? (settings.context ?? null) : null
+  if (loaded) one.backend = chipName(loaded.device)
+  else message = one.server.loadFailure()?.reason ?? 'A kept model did not load.'
+}
+
+function broughtDown(id: string, reason: string): void {
+  const one = kept.get(id)
+  const last = loads.get(id)
+  if (!one || !last || last.mine !== generation) return
+  message = reason
+  console.error(`[keep-loaded] ${id} stopped: ${reason}`)
+  if (one.restarts >= MAX_RESTARTS) {
+    one.status = 'failed'
+    return
+  }
+  one.restarts += 1
+  one.status = 'loading'
+  setTimeout(() => void load(id, last.files, last.settings, last.mine), RESTART_DELAY_MS)
+}
+
+/** Lets go of every kept model. Answers with the generation the caller now works in. */
+async function freeKept(): Promise<number> {
+  const mine = ++generation
+  const leaving = [...kept.values()]
+  kept = new Map()
+  loads.clear()
+  launchedWith = null
+  await Promise.all(leaving.map(({ server }) => server.terminate()))
+  return mine
+}
+
+/** Save the set to keep loaded and load it. */
 export async function setKeptModels(ids: string[]): Promise<KeepLoadedStateContract> {
   if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string'))
     throw new Error('Pick models by id.')
   saveSetting(SETTING, [...new Set(ids)])
-  restarts = 0
-  await applyKeepLoaded()
-  return keepLoadedState()
+  return restartKeepLoaded()
 }
 
-/** Stop the router (the gateway is stopping). */
+/** The gateway is stopping. */
 export function shutdownKeepLoaded(): void {
-  stopRouter()
-  launchedWith = null
+  void freeKept()
   state = 'off'
 }
 
-/**
- * The engines changed. An update installs each llama.cpp release in its own folder, so a router
- * still on the binary it launched with is on the old release (a model with a newer architecture
- * fails there). It keeps serving: the person restarts it when it suits them, as with an app update.
- * Returns whether an update is now waiting.
- */
+/** The engines changed. The kept models keep answering on the ones they have: the person restarts them when it suits
+ *  them, as with an app update. Returns whether an update is now waiting. */
 export function keepLoadedEnginesChanged(): boolean {
   if (state === 'off' || launchedWith === null) return false
-  const current = routerServerPath()
-  engineUpdateReady = Boolean(current && current !== launchedWith)
+  engineUpdateReady = ogaiEngineDir() !== launchedWith
   return engineUpdateReady
 }
 
-/** Whether a newer llama.cpp waits for the kept models (cheap: no plan, no probe). */
+/** Whether newer engines wait for the kept models (cheap: no plan, no probe). */
 export function keepLoadedEngineUpdateReady(): boolean {
   return engineUpdateReady
 }
 
-/** Restart the router on the newest engine, at the person's request. */
+/** Load the kept models again, on the newest engines, at the person's request. */
 export async function restartKeepLoaded(): Promise<KeepLoadedStateContract> {
-  restarts = 0
   await applyKeepLoaded()
   return keepLoadedState()
 }
@@ -480,24 +256,14 @@ async function candidates(): Promise<KeepLoadedCandidateContract[]> {
     .map((model) => ({ id: model.id, name: displayModelName(model.id) ?? model.name ?? model.id }))
 }
 
-/** What the Gateway screen shows: the saved set, its plan, the router and each model's state. */
+/** What the Gateway screen shows: the saved set, its plan and each model's state. */
 export async function keepLoadedState(ids = keptModelIds()): Promise<KeepLoadedStateContract> {
-  const [available, plan, live] = await Promise.all([
-    candidates(),
-    planFor(ids),
-    routerPort === null ? Promise.resolve(new Map()) : routerModelStatus()
-  ])
-  const models = ids.map((id) => ({
-    id,
-    status: (serving.has(id)
-      ? (live.get(routerModelName(id)) ?? 'loading')
-      : 'unloaded') as KeepLoadedModelStatusContract['status']
-  }))
+  const [available, plan] = await Promise.all([candidates(), filesOf(ids).then(planOf)])
   return {
     selected: keptModelIds(),
     candidates: available,
     plan,
-    router: { state, message: message ?? null, port: routerPort, engineUpdateReady },
-    models
+    router: { state, message, engineUpdateReady },
+    models: ids.map((id) => ({ id, status: kept.get(id)?.status ?? 'unloaded' }))
   }
 }

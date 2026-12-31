@@ -107,8 +107,13 @@ interface Connector {
   synced_count: number | null
 }
 
-// Simple Icons slugs → real brand logos via CDN. Missing/removed ones fall back
-// to the colored letter badge. (Logos are UI chrome, not user data.)
+// Brand logos from Simple Icons (CC0), kept in the app: fetched from the web, they would tell another
+// company each time this screen opens. One without a file falls back to the colored letter badge.
+const LOGOS = import.meta.glob<string>('../assets/logos/connectors/*.svg', {
+  eager: true,
+  query: '?url',
+  import: 'default'
+})
 const LOGO_SLUGS: Record<string, string> = {
   gmail: 'gmail',
   'google-calendar': 'googlecalendar',
@@ -216,7 +221,7 @@ function Badge({
   const slug = LOGO_SLUGS[id]
   const override = LOGO_OVERRIDE[id]
   const [failed, setFailed] = useState(false)
-  const src = override ?? (slug ? `https://cdn.simpleicons.org/${slug}` : '')
+  const src = override ?? LOGOS[`../assets/logos/connectors/${slug}.svg`]
   if (src && !failed) {
     return (
       <div className="flex h-9 w-9 shrink-0 items-center justify-center">
@@ -1198,7 +1203,9 @@ export function ConnectorsScreen(): ReactElement {
                         <div className="space-y-1">
                           {syncedItems.map((it) => (
                             <div key={it.id} className="flex items-start gap-2 text-xs">
-                              <span className="shrink-0 text-neutral-600">{it.ts.slice(5, 16)}</span>
+                              <span className="shrink-0 text-neutral-600">
+                                {it.ts.slice(5, 16)}
+                              </span>
                               {it.url ? (
                                 <a
                                   href={it.url}

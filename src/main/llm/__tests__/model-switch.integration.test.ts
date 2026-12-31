@@ -10,7 +10,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   writeGguf,
   type FakeLlamaEngine
 } from '../../__tests__/harness/fake-llama-engine'
@@ -48,7 +47,6 @@ async function startService(folders: string[]): Promise<void> {
   engine = installFakeLlamaEngine(binDir, folders)
   const { LLMService } = await import('../../llm')
   service = new LLMService()
-  ;(service as unknown as { port: number }).port = await unusedPort()
 }
 
 afterEach(() => {
@@ -78,6 +76,26 @@ describe('model switch during startup', () => {
     const newLoad = service.init()
     engine.release()
     await Promise.all([oldLoad, newLoad])
+
+    const launches = engine.launches()
+    expect(launches).toHaveLength(2)
+    expect(processAlive(first)).toBe(false)
+    expect(processAlive(launches[1]!.pid)).toBe(true)
+    expect(service.isReady()).toBe(true)
+  })
+
+  it('loads the model picked last when another is picked while the first still loads', async () => {
+    await startService(['llama'])
+    engine.hold()
+    const firstPick = service.init()
+    await vi.waitFor(() => expect(engine.launches()).toHaveLength(1), LAUNCH)
+    const first = engine.launches()[0]!.pid
+
+    service.reloadModel()
+    const nextMessage = service.init()
+    engine.release()
+    // The first pick was replaced, which is not a failure to report.
+    await Promise.all([firstPick, nextMessage])
 
     const launches = engine.launches()
     expect(launches).toHaveLength(2)

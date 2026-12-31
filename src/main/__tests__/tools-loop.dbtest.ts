@@ -41,6 +41,7 @@ import { toolPromptChars, toolPromptTokens } from '../tools/prompt-budget'
 import { setWebSearchSettings } from '../web-search-settings'
 import { HOOKS, registerHook, unregisterHook } from '../bootstrap/hookRegistry'
 import { NativeActionToolExtension, type ActionsPort } from '../tools/nativeActionToolExtension'
+import { chatAnsweredBy } from './harness/fake-llama-engine'
 
 let fake: FakeLlamaServer
 type FakeTurn = Parameters<FakeLlamaServer['enqueue']>[number]
@@ -50,15 +51,14 @@ function enqueueReactiveAfterEmptyPlan(...turns: FakeTurn[]): void {
   fake.enqueue(...turns)
 }
 
+/** Who speaks in each message the model was sent, in order. */
+const rolesOf = (request: Record<string, unknown> | undefined): string[] =>
+  (request?.messages as { role: string }[]).map((message) => message.role)
+
 beforeAll(async () => {
   fake = await startFakeLlamaServer()
-  // Point the REAL LLMService at the fake engine socket and mark it ready — init() then
-  // no-ops (early-returns when initialized), so no native binary spawns. Every other line
-  // of the service runs for real against the socket.
-  const svc = llm as unknown as { port: number; initialized: boolean; paused: boolean }
-  svc.port = fake.port
-  svc.initialized = true
-  svc.paused = false
+  // The engine is faked at its socket. The app's chat, the SDK and OGAI-E in front of it are real.
+  await chatAnsweredBy(fake.port)
 })
 beforeEach(() => fake.reset())
 afterAll(async () => {
@@ -120,6 +120,17 @@ describe('agentic tool loop — real toolChat + real LLMService over a fake llam
     )
     expect((await toolChat('what did Morgan send me?', [])).answer).toBe('Here is what I found.')
     expect(fake.requests).toHaveLength(2)
+    // Qwen's template refuses a system message after the first, and others want turns to alternate.
+    expect(rolesOf(fake.requests[1])).toEqual(['system', 'user'])
+
+    fake.reset()
+    enqueueReactiveAfterEmptyPlan(
+      { toolCalls: [{ name: 'calculator', args: { expression: '2+2' } }] },
+      { content: '', finishReason: 'stop' },
+      { content: 'It is 4.' }
+    )
+    expect((await toolChat('calculator: what is 2+2', [])).answer).toBe('It is 4.')
+    expect(rolesOf(fake.requests[2])).toEqual(['system', 'user', 'assistant', 'tool', 'user'])
 
     fake.reset()
     enqueueReactiveAfterEmptyPlan(

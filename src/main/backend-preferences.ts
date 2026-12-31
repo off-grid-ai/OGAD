@@ -14,7 +14,7 @@ import {
 const KEY = 'runtime:backend-preferences'
 
 export function getBackendPreferences(): BackendPreferences {
-  return normalizeBackendPreferences(getSetting<unknown>(KEY, {}), process.platform)
+  return normalizeBackendPreferences(getSetting<unknown>(KEY, {}), process.platform, process.arch)
 }
 
 /** One request's backend choice (a /v1/run plan or pin); the saved setting is untouched. */
@@ -47,7 +47,7 @@ export function setBackendPreference(
 ): BackendPreferences {
   if (
     !BACKEND_MODALITIES.includes(modality) ||
-    !backendChoices(modality, process.platform).includes(preference)
+    !backendChoices(modality, process.platform, process.arch).includes(preference)
   ) {
     throw new Error('Invalid model backend setting')
   }

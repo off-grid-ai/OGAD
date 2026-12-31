@@ -2,22 +2,22 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { app } from 'electron'
-import enginePins from '../../resources/engine-pins.json'
 import { createEngineUpdater } from './engine-updates'
 import { getSetting, saveSetting } from './database'
 import { offerPerformancePack } from './performance-pack'
-import { binRoots, dataDir } from './runtime-env'
+import { binRoots, dataDir, ogaiEngineDir, SHIPPED_ENGINE_PINS } from './runtime-env'
 import { storeAllowsDownloadedEngines, storeDistribution } from './store-distribution'
-import { hasLinuxNvidiaDriver, hasWindowsNvidiaDriver } from './transcription/whisper-runtime'
+import { hasLinuxNvidiaDriver, hasWindowsNvidiaDriver } from './nvidia-driver'
 
 /** Setting key; engines stay current unless the user turns this off. */
 const KEEP_ENGINES_UPDATED = 'keepEnginesUpdated'
 
 export const engineUpdater = createEngineUpdater({
   platform: process.platform,
+  arch: process.arch,
   dataDir,
   appVersion: () => app.getVersion(),
-  shippedLlama: { llama: enginePins.llama.ref, openvino: enginePins.llamaOpenvino.ref },
+  shippedPins: SHIPPED_ENGINE_PINS,
   enabled: () =>
     storeAllowsDownloadedEngines(storeDistribution()) &&
     getSetting<boolean>(KEEP_ENGINES_UPDATED, true) !== false,
@@ -27,10 +27,18 @@ export const engineUpdater = createEngineUpdater({
       ? hasWindowsNvidiaDriver()
       : process.platform === 'linux' && hasLinuxNvidiaDriver(),
   packBin: () => process.env.OFFGRID_PERFORMANCE_PACK_BIN ?? null,
-  // The app's own llama folder carries the Visual C++ runtime (scripts/fetch-win-binaries.ps1).
-  vcRuntimeDir: () =>
-    binRoots()
-      .map((root) => path.join(root, 'llama'))
-      .find((dir) => fs.existsSync(path.join(dir, 'VCRUNTIME140.dll'))) ?? null,
-  onPerformancePack: offerPerformancePack
+  // The Visual C++ runtime comes with OGAI-E's search engine, and with the app's own llama while it has one
+  // (scripts/fetch-win-binaries.ps1).
+  vcRuntimeDir: () => {
+    const ogaiE = ogaiEngineDir()
+    return (
+      [
+        ...(ogaiE ? [path.join(ogaiE, 'bin', 'ort-server')] : []),
+        ...binRoots().map((root) => path.join(root, 'llama'))
+      ].find((dir) => fs.existsSync(path.join(dir, 'VCRUNTIME140.dll'))) ?? null
+    )
+  },
+  onPerformancePack: offerPerformancePack,
+  prove: async (engineDir) =>
+    (await import('./prove-engine')).proveEngine(engineDir, ogaiEngineDir())
 })

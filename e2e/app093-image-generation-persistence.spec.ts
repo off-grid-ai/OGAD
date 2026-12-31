@@ -97,7 +97,7 @@ test.beforeEach(async () => {
   fs.mkdirSync(evidenceDir, { recursive: true })
 
   const boundarySource = path.resolve('e2e/fixtures/app093-image-runtime-boundary.mjs')
-  const boundaryExecutable = path.join(boundaryBinDir, 'sd', 'sd-cli')
+  const boundaryExecutable = path.join(boundaryBinDir, 'sd', 'sd-server')
   fs.copyFileSync(boundarySource, boundaryExecutable)
   fs.chmodSync(boundaryExecutable, 0o755)
   const chatExecutable = path.join(boundaryBinDir, 'llama', 'llama-server')

@@ -7,20 +7,14 @@ import { execFileSync } from 'node:child_process'
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const [maximum = '13.0', ...requestedRoots] = process.argv.slice(2)
 if (!/^\d+(?:\.\d+){0,2}$/.test(maximum)) throw new Error('Expected a macOS version, e.g. 13.0')
-const folderOverrides = new Map([
-  // Core ML image generation uses macOS 14 Core ML APIs.
-  ['coreml-sd', '14.0']
-])
-// Kev's runtime downloads with a Kev model (resources/kev-runtime-packs.json); the copy the
+// Kev's runtime downloads with a Kev model (OGAI-E's kev/runtimes.json); the copy the
 // engine archive puts here only serves the build's Python and never ships in the app.
 const unshipped = new Set(['kev-runtime'])
 const roots = requestedRoots.length
   ? requestedRoots.map((root) => path.resolve(root))
   : [
       path.join(repo, 'resources/bin'),
-      ...[path.resolve(repo, '../executorch-speech/native/bin')].filter((root) =>
-        fs.existsSync(root)
-      )
+      ...[path.join(repo, 'build/ogai-e')].filter((root) => fs.existsSync(root))
     ]
 const magicNumbers = new Set([
   'feedface',
@@ -63,8 +57,6 @@ function walk(file, root) {
   }
   if (!magicNumbers.has(header.toString('hex'))) return
   checked++
-  const folder = path.relative(root, file).split(path.sep)[0]
-  const limit = folderOverrides.get(folder) ?? maximum
   try {
     // Inspect all universal slices, including legacy LC_VERSION_MIN_MACOSX commands.
     const output = execFileSync('otool', ['-arch', 'all', '-l', file], {
@@ -78,7 +70,7 @@ function walk(file, root) {
     ].map((match) => match[1] ?? match[2])
     if (!versions.length) failures.push(`${file}: no macOS minimum version found`)
     for (const version of new Set(versions)) {
-      if (exceeds(version, limit)) failures.push(`${file}: minos ${version} exceeds ${limit}`)
+      if (exceeds(version, maximum)) failures.push(`${file}: minos ${version} exceeds ${maximum}`)
     }
   } catch (error) {
     failures.push(`${file}: cannot inspect Mach-O (${error.message})`)

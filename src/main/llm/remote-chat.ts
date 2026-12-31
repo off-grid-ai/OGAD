@@ -1,3 +1,4 @@
+import { ogaiChat } from './ogai-chat'
 import {
   completionAsStreamEvent,
   openRouterReasoningPayload,
@@ -5,6 +6,7 @@ import {
   RefusedFields
 } from '@offgrid/models'
 import type { RemoteTextModelConnection } from './remote-chat-types'
+import { isEngineConnection } from './engine-model'
 import { detectThinkingDialect, type ThinkingDialect } from './thinking-dialect'
 import {
   createCompletionStreamAccumulator,
@@ -133,10 +135,14 @@ export function remoteNativeToolCapability(
   return discovered
 }
 
+const isGrounder = (remote: RemoteTextModelConnection): boolean =>
+  remote.id.startsWith('local-grounder:')
+
 /** A model server on this machine reached through the remote seam: the local grounding specialist
- *  (grounder-runtime.ts). It holds memory here, so it is not a remote model. */
+ *  (grounder-runtime.ts), or the chat model of an engine beside llama.cpp (engine-model.ts). It holds
+ *  memory here, so it is not a remote model. */
 export function isLocalModelServer(remote: RemoteTextModelConnection): boolean {
-  return remote.id.startsWith('local-grounder:')
+  return isGrounder(remote) || isEngineConnection(remote)
 }
 
 /** Whether llama.cpp renders a thinking-on prompt that ends inside an open <think> block. Asked of
@@ -168,6 +174,7 @@ async function promptOpensThinking(remote: RemoteTextModelConnection): Promise<b
 export async function remoteReasoningCapability(
   remote: RemoteTextModelConnection
 ): Promise<RemoteReasoningCapability> {
+  if (remote.thinkingDialect) return { control: remote.thinkingDialect }
   const key = capabilityKey(remote)
   const cached = reasoningCapabilities.get(key)
   if (cached !== undefined) return cached
@@ -639,7 +646,9 @@ export async function streamRemoteChatCompletion(input: {
   log?.update({
     model: remote.model,
     backend: remote.computeBackend ?? (local ? 'Unknown' : 'Remote'),
-    ...(local ? { source: screenTaskRequestSource('Grounding specialist', 'grounding') } : {})
+    ...(isGrounder(remote)
+      ? { source: screenTaskRequestSource('Grounding specialist', 'grounding') }
+      : {})
   })
   const accumulator = createCompletionStreamAccumulator(
     (text, kind) => {
@@ -674,13 +683,23 @@ export async function streamRemoteChatCompletion(input: {
     const body = completionRequestBody(remote, request, reasoning)
     if (request.thinking && 'thinkingOpensInPrompt' in reasoning && reasoning.thinkingOpensInPrompt)
       accumulator.startInsideThinking()
-    const response = await postAdapted(remote, body, {
-      signal: watchdog.signal,
-      onSend: (sent) => log?.update({ effectiveRequest: sent })
-    })
-    watchdog.arm()
-    if (!response.body) throw new Error('Remote text model returned an empty response stream.')
-    await readCompletion(response, accumulator, watchdog.arm)
+    // A model on this computer is asked through OGAI-E's one call, not over a server's address.
+    if (local) {
+      const run = await ogaiChat()
+      log?.update({ effectiveRequest: body })
+      for await (const event of run(body, watchdog.signal)) {
+        watchdog.arm()
+        accumulator.push(event)
+      }
+    } else {
+      const response = await postAdapted(remote, body, {
+        signal: watchdog.signal,
+        onSend: (sent) => log?.update({ effectiveRequest: sent })
+      })
+      watchdog.arm()
+      if (!response.body) throw new Error('Remote text model returned an empty response stream.')
+      await readCompletion(response, accumulator, watchdog.arm)
+    }
     const result = accumulator.finish()
     log?.update({ response: result, metrics: { ...result.metrics } })
     writeDiagnosticLog('remote_chat', 'request.completed', {

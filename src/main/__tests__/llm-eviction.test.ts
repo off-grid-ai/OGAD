@@ -1,19 +1,17 @@
 // @vitest-environment node
 /**
  * Image generation evicts the chat engine before it starts. The llama-server executable is a
- * real process (harness/fake-llama-engine); LLMService spawns, signals and waits on it for real.
- * The OS is the only other boundary: one test makes the process ignore its signals, as an engine
- * stuck in an uninterruptible Metal abort does, and fakes the clock through the grace windows.
+ * real process (harness/fake-llama-engine), loaded and freed through OGAI-E as in the app. One test's
+ * engine can't be ended, as one stuck in an uninterruptible Metal abort, and the clock is faked
+ * through the wait for it.
  */
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type * as ChildProcessModule from 'child_process'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   writeGguf,
   type FakeLlamaEngine
 } from './harness/fake-llama-engine'
@@ -21,24 +19,12 @@ import {
 const PROFILE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-llm-eviction-'))
 const previousDataDir = process.env.OFFGRID_DATA_DIR
 const previousBinDir = process.env.OFFGRID_BIN_DIR
-const os_ = vi.hoisted(() => ({ ignoreSignals: false }))
 
 vi.mock('electron', () => ({
   app: { getPath: () => PROFILE_DIR, isPackaged: false, getAppPath: () => process.cwd() },
   safeStorage: { isEncryptionAvailable: () => false },
   BrowserWindow: { getAllWindows: () => [] }
 }))
-// The OS boundary: an engine in an uninterruptible state does not die on any signal.
-vi.mock('child_process', async (importOriginal) => {
-  const actual = await importOriginal<typeof ChildProcessModule>()
-  const spawn = ((...args: Parameters<typeof actual.spawn>) => {
-    const child = actual.spawn(...args)
-    if (os_.ignoreSignals) child.kill = () => true
-    return child
-  }) as typeof actual.spawn
-  return { ...actual, default: { ...actual, spawn }, spawn }
-})
-
 import { LLMService } from '../llm'
 
 let engine: FakeLlamaEngine
@@ -58,7 +44,6 @@ async function runningService(): Promise<LLMService> {
   process.env.OFFGRID_BIN_DIR = binDir
   engine = installFakeLlamaEngine(binDir)
   const svc = new LLMService()
-  ;(svc as unknown as { port: number }).port = await unusedPort()
   await svc.init()
   expect(svc.isReady()).toBe(true)
   return svc
@@ -66,7 +51,6 @@ async function runningService(): Promise<LLMService> {
 
 afterEach(() => {
   vi.useRealTimers()
-  os_.ignoreSignals = false
   for (const { pid } of engine?.launches() ?? [])
     if (processAlive(pid)) process.kill(pid, 'SIGKILL')
 })
@@ -82,8 +66,8 @@ afterAll(async () => {
 
 describe('LLM eviction for image generation', () => {
   it('refuses image admission while the chat engine will not stop', async () => {
-    os_.ignoreSignals = true
     const svc = await runningService()
+    engine.stuck()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const evict = Promise.resolve(svc.runtime.evict())
     const refused = expect(evict).rejects.toThrow('chat model did not stop')

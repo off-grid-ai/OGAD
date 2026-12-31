@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-10-27",
+  "updatedAt": "2026-12-30",
   "sections": {
     "models": [
       {
@@ -35,7 +35,8 @@
             "sha256": "0ee891eadc7bf0cae6289b249c74eb1ef420534351f6ef8b64d49f0ca6a926b0",
             "role": "mmproj"
           }
-        ]
+        ],
+        "publicScore": 265
       },
       {
         "id": "InternScience/Sage-A1.5-Q4_K_M-GGUF",
@@ -113,7 +114,8 @@
             "sha256": "3793e1e6e2266919d6e015287221b41100175a98eddaba92e111aed3b05c93c4",
             "role": "primary"
           }
-        ]
+        ],
+        "publicScore": 230
       },
       {
         "id": "RecursiveSI/flint-int4-gguf",
@@ -188,13 +190,13 @@
             "sizeBytes": 18898091584,
             "role": "primary"
           }
-        ]
+        ],
+        "publicScore": 231
       },
       {
         "id": "unsloth/Qwen3.6-35B-A3B-GGUF",
         "sourceModelId": "Qwen/Qwen3.6-35B-A3B",
         "quality": 18,
-        "supersededBy": "Sage A1.5 35B",
         "activeParams": 3,
         "name": "Qwen 3.6 35B A3B",
         "kind": "vision",
@@ -220,7 +222,8 @@
             "sha256": "8971ee4f331ff0a4c609374f32984b3d4e6dc086c0aa35f1d637fad1829e887f",
             "role": "mmproj"
           }
-        ]
+        ],
+        "publicScore": 260
       },
       {
         "id": "offgrid-ai/Qwen-Image-2.1-Turbo-GGUF",

@@ -64,22 +64,27 @@ if ($LASTEXITCODE -ne 0) {
 New-Item -ItemType Directory -Force -Path $Workspace | Out-Null
 $desktop = Join-Path $Workspace "desktop"
 $shared = Join-Path $Workspace "shared"
-$speech = Join-Path $Workspace "executorch-speech"
+$ogai = Join-Path $Workspace "ogai-e"
 $pro = Join-Path $desktop "pro"
 
 Sync-Repository "off-grid-ai/OGAD" $desktop $Branch
 Sync-Repository "off-grid-ai/shared" $shared $Branch
-Sync-Repository "off-grid-ai/executorch-speech" $speech "main"
+Sync-Repository "off-grid-ai/ogai-e" $ogai $Branch
 Sync-Repository "off-grid-ai/desktop-pro" $pro "main"
 
 & git -C $desktop lfs install
-& git -C $desktop lfs pull --include="resources/bin/kev-local-server.py" --exclude=""
 
 Write-Host "Preparing shared packages..."
 & npm --prefix $shared ci
 if ($LASTEXITCODE -ne 0) { throw "Shared dependency installation failed" }
 & npm --prefix $shared run build
 if ($LASTEXITCODE -ne 0) { throw "Shared package build failed" }
+
+Write-Host "Preparing OGAI-E..."
+& npm --prefix $ogai run install:server
+if ($LASTEXITCODE -ne 0) { throw "OGAI-E dependency installation failed" }
+& npm --prefix $ogai run build:server
+if ($LASTEXITCODE -ne 0) { throw "OGAI-E build failed" }
 
 Write-Host "Preparing Desktop..."
 $env:npm_config_python = (& py -3.12 -c "import sys; print(sys.executable)").Trim()
@@ -91,7 +96,8 @@ if ($LASTEXITCODE -ne 0) {
 if ($LASTEXITCODE -ne 0) { throw "Windows runtime setup failed" }
 
 if ($WithKev) {
-  & powershell -ExecutionPolicy Bypass -File (Join-Path $desktop "scripts/build-kev-runtime.ps1")
+  $bash = Join-Path (Split-Path (Split-Path (Get-Command git.exe).Source)) "bin/bash.exe"
+  & $bash ("$ogai/packages/server/engines/build-kev.sh" -replace '\\', '/') ("$desktop/resources" -replace '\\', '/')
   if ($LASTEXITCODE -ne 0) { throw "Kev runtime setup failed" }
 }
 

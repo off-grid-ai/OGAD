@@ -14,7 +14,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   writeGguf,
   type FakeLlamaEngine
 } from '../../__tests__/harness/fake-llama-engine'
@@ -23,12 +22,6 @@ import {
   installKevModel,
   type FakeKevRuntime
 } from '../../__tests__/harness/fake-kev-runtime'
-import { holdDecisionPorts } from '../../__tests__/harness/decision-port-lock'
-
-// Other test files that start Decision servers take turns with this one, file by file. Taken while
-// the file loads, so a wait for another file's turn is never a test's or hook's time.
-const releasePorts = await holdDecisionPorts()
-afterAll(releasePorts)
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-decision-loader-'))
 const BIN = path.join(ROOT, 'bin')
@@ -91,11 +84,15 @@ function installKev(modelId: string): void {
   installKevModel(modelsDir(), modelId)
 }
 
-/** llama-server's /completion body for one forced token with these option probabilities. */
+/** What llama-server says for one forced token with these option probabilities. */
 const tokenProbabilities = (probs: Record<string, number>): Record<string, unknown> => ({
-  content: 'A',
-  completion_probabilities: [
-    { top_probs: Object.entries(probs).map(([token, prob]) => ({ token, prob })) }
+  choices: [
+    {
+      text: 'A',
+      logprobs: {
+        content: [{ top_probs: Object.entries(probs).map(([token, prob]) => ({ token, prob })) }]
+      }
+    }
   ]
 })
 
@@ -159,7 +156,6 @@ beforeEach(async () => {
   kev.reply({
     answers: { decision: { choice: 'option_0', probabilities: { option_0: 1, option_1: 0 } } }
   })
-  ;(llm as unknown as { port: number }).port = await unusedPort()
   install(SELECTED)
   setComputerUseSettings({
     ...getComputerUseSettings(),
@@ -193,7 +189,7 @@ describe('decision model lifecycle', () => {
       expect(selectedDecisionModelId()).toBe(KEV_4B_ID)
       await withDecisionModel(() => decideWithDecisionModel('page', 'next?', ['A', 'B']))
     })
-    expect(kev.starts()[0]?.args[2]).toContain(path.join(modelsDir(), 'kev-4b'))
+    expect(kev.starts()[0]?.run).toContain(path.join(modelsDir(), 'kev-4b'))
     expect(modelCallRows()[0]).toContain(`,decider,${KEV_4B_ID},completed,`)
     // The shared chat engine was never handed the Decision model.
     expect(engine.launches()).toEqual([])
@@ -204,7 +200,7 @@ describe('decision model lifecycle', () => {
     installKev(KEV_9B_ID)
     setComputerUseSettings({ ...getComputerUseSettings(), decisionModelId: KEV_9B_ID })
     await withDecisionModel(() => decideWithDecisionModel('page', 'next?', ['A', 'B']))
-    expect(kev.starts()[0]?.args[2]).toContain(path.join(modelsDir(), 'kev-9b'))
+    expect(kev.starts()[0]?.run).toContain(path.join(modelsDir(), 'kev-9b'))
 
     kev.outOfMemory(true)
     await expect(withDecisionModel(async () => 'never')).rejects.toMatchObject({
@@ -254,15 +250,24 @@ describe('decision model lifecycle', () => {
     expect(modelCallRows()[0]).toContain(',structured_option_selection,ax,decider,')
   })
 
-  it('restarts a stopped dedicated runtime once before a decision', async () => {
+  it('answers a decision asked right after its engine stopped, starting it again once', async () => {
     await withDecisionModel(async () => {
       process.kill(deciderLaunches()[0]!.pid, 'SIGKILL')
-      await vi.waitFor(() => expect(decisionRuntime.running).toBe(false))
       await expect(decideWithDecisionModel('state', 'next?', ['A', 'B'])).resolves.toMatchObject({
         choice: 0
       })
     })
     expect(deciderLaunches()).toHaveLength(2)
+  })
+
+  it('takes the letter the model chose, whatever else the engine lists', async () => {
+    // As llama-server lists them: likeliest first, with words and spaced letters among them.
+    engine.reply(tokenProbabilities({ A: 0.6, B: 0.2, AB: 0.02, ' B': 0.01, ' A': 0.001 }))
+    const result = await withDecisionModel(() =>
+      decideWithDecisionModel('state', 'next?', ['A', 'B'])
+    )
+    expect(result.choice).toBe(0)
+    expect(result.confidence).toBeCloseTo(0.75)
   })
 
   it('does not count deliberate memory swaps as crashes', async () => {

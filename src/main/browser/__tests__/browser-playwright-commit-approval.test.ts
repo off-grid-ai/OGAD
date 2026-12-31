@@ -12,7 +12,6 @@ import type { SemanticDecision } from '../browser-playwright-policy'
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   useModelBrain,
   writeGguf,
   type FakeLlamaEngine,
@@ -58,7 +57,6 @@ beforeAll(async () => {
     if (!next) throw new Error('The model has no queued decision.')
     return JSON.stringify(decision(next))
   })
-  ;(llm as unknown as { port: number }).port = await unusedPort()
 })
 
 afterAll(async () => {

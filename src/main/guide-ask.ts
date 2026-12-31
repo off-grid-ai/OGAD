@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
 import type { ChatMessage } from './llm/chat-payload'
+import { withAIRequestPurpose } from './ai-request-log'
 import { CHAT_JOB, modalityQueue } from './modality-queue/queue'
 import { resolveTransformersPackage } from './model-paths'
 
@@ -31,10 +32,12 @@ export function setupGuideAskIpc(): void {
     if (!llm.hasTextModel()) return { error: 'no-model' }
     try {
       return await modalityQueue.run(CHAT_JOB, async () => {
-        const text = await llm.chatMessages(turns as ChatMessage[], undefined, 700, {
-          temperature: 0.2,
-          disableThinking: true
-        })
+        const text = await withAIRequestPurpose('chat', () =>
+          llm.chatMessages(turns as ChatMessage[], undefined, 700, {
+            temperature: 0.2,
+            disableThinking: true
+          })
+        )
         return text.trim() ? { answer: text.trim() } : { error: 'failed' as const }
       })
     } catch {

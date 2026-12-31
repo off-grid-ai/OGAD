@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import afterPack from '../../../scripts/after-pack.mjs'
-import { packagedResourcesDir } from '../../../scripts/prune-onnx-runtime.mjs'
+import { packagedResourcesDir, packageTarget } from '../../../scripts/package-target.mjs'
 import { thinMacUniversalBinaries } from '../../../scripts/thin-mac-binaries.mjs'
 
 // electron-builder's afterPack hook, run on a packaged tree in a temp folder. Every file here is
@@ -31,19 +31,6 @@ function packContext(electronPlatformName: string, arch: number): PackContext {
   }
 }
 
-/** The ONNX Runtime folders electron-builder copies for every platform and architecture. */
-function onnxRuntimes(context: PackContext, targets: string[]): string {
-  const runtimeRoot = path.join(
-    packagedResourcesDir(context),
-    'app.asar.unpacked/node_modules/onnxruntime-node/bin/napi-v6'
-  )
-  for (const target of targets) {
-    fs.mkdirSync(path.join(runtimeRoot, target), { recursive: true })
-    fs.writeFileSync(path.join(runtimeRoot, target, 'runtime.bin'), target)
-  }
-  return runtimeRoot
-}
-
 /** A file that starts with a universal Mach-O header: the fat magic and a slice count. */
 function fatHeader(file: string): Buffer {
   const header = Buffer.alloc(8)
@@ -54,10 +41,66 @@ function fatHeader(file: string): Buffer {
   return header
 }
 
+/** A file that starts with a single-chip Mach-O header. */
+function machO(file: string, cpuType: number): void {
+  const header = Buffer.alloc(32)
+  header.writeUInt32LE(0xfeedfacf, 0)
+  header.writeUInt32LE(cpuType, 4)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, header)
+}
+const ARM64 = 0x0100000c
+const X86_64 = 0x01000007
+
 describe('packaged app afterPack', () => {
-  it('prunes a Mac app to its ONNX Runtime and leaves files that are not Mach-O alone', async () => {
+  it('stops the Intel build when a program inside is for Apple silicon only', async () => {
+    const context = packContext('darwin', 1)
+    const resources = packagedResourcesDir(context)
+    machO(path.join(resources, 'bin', 'ffmpeg'), X86_64)
+    machO(path.join(resources, 'bin', 'meeting-recorder'), ARM64)
+    machO(path.join(resources, 'bin', 'text-extractor'), ARM64)
+
+    await expect(afterPack(context)).rejects.toThrow(
+      `Not built for x86_64: ${path.join('bin', 'meeting-recorder')} (arm64), ${path.join('bin', 'text-extractor')} (arm64)`
+    )
+  })
+
+  it('packs the Intel app when every program is for Intel, whatever npm packages carry', async () => {
+    const context = packContext('darwin', 1)
+    const resources = packagedResourcesDir(context)
+    machO(path.join(resources, 'bin', 'meeting-recorder'), X86_64)
+    machO(
+      path.join(resources, 'app.asar.unpacked/node_modules/pkg/prebuilds/darwin-arm64/a.node'),
+      ARM64
+    )
+
+    await expect(afterPack(context)).resolves.toBeUndefined()
+  })
+
+  // macOS swaps an update in only when it can clear the download mark from every file inside.
+  // Beta 220 shipped read-only licence texts, so its update was refused and the old app came back.
+  it.skipIf(process.platform === 'win32')(
+    'makes read-only files in a Mac app writable, so the update can be swapped in',
+    async () => {
+      const context = packContext('darwin', 3)
+      const engine = path.join(packagedResourcesDir(context), 'ogai-e', 'bin', 'server')
+      const licence = path.join(engine, 'licenses', 'Jinja.txt')
+      const program = path.join(engine, 'run.sh')
+      fs.mkdirSync(path.dirname(licence), { recursive: true })
+      fs.writeFileSync(licence, 'MIT\n', { mode: 0o444 })
+      fs.writeFileSync(program, '#!/bin/sh\n')
+      fs.chmodSync(program, 0o555)
+
+      await afterPack(context)
+
+      expect(fs.statSync(licence).mode & 0o777).toBe(0o644)
+      expect(fs.statSync(program).mode & 0o777).toBe(0o755)
+      expect(fs.readFileSync(licence, 'utf8')).toBe('MIT\n')
+    }
+  )
+
+  it('leaves files that are not Mach-O alone in a Mac app', async () => {
     const context = packContext('darwin', 3)
-    const runtimeRoot = onnxRuntimes(context, ['darwin/arm64', 'darwin/x64', 'linux/x64'])
     const resources = packagedResourcesDir(context)
     // A Java class file shares the fat magic; its second word is a class version, not a count.
     const classFile = path.join(resources, 'bin', 'Example.class')
@@ -68,31 +111,30 @@ describe('packaged app afterPack', () => {
 
     await afterPack(context)
 
-    expect(fs.existsSync(path.join(runtimeRoot, 'darwin/arm64/runtime.bin'))).toBe(true)
-    expect(fs.existsSync(path.join(runtimeRoot, 'darwin/x64'))).toBe(false)
-    expect(fs.existsSync(path.join(runtimeRoot, 'linux'))).toBe(false)
     expect(fs.readFileSync(classFile)).toHaveLength(8)
     expect(fs.readFileSync(tiny, 'utf8')).toBe('1\n')
   })
 
-  it('prunes a Linux app and never thins its files', async () => {
+  it('never thins the files of a Linux app', async () => {
     const context = packContext('linux', 1)
-    const runtimeRoot = onnxRuntimes(context, ['linux/x64', 'linux/arm64', 'win32/x64'])
     const universal = path.join(packagedResourcesDir(context), 'bin', 'engine')
     const header = fatHeader(universal)
 
     await afterPack(context)
 
-    expect(fs.existsSync(path.join(runtimeRoot, 'linux/x64/runtime.bin'))).toBe(true)
-    expect(fs.existsSync(path.join(runtimeRoot, 'linux/arm64'))).toBe(false)
-    expect(fs.existsSync(path.join(runtimeRoot, 'win32'))).toBe(false)
     expect(fs.readFileSync(universal)).toEqual(header)
   })
 
-  it('fails the build when the packaged ONNX Runtime is missing', async () => {
-    await expect(afterPack(packContext('darwin', 3))).rejects.toThrow(
-      /Packaged ONNX Runtime directory is missing/
-    )
+  it("names the target the way Node does, and stops at a chip it doesn't know", () => {
+    expect(packageTarget({ electronPlatformName: 'darwin', arch: 3 })).toEqual({
+      platform: 'darwin',
+      arch: 'arm64'
+    })
+    expect(packageTarget({ electronPlatformName: 'win32', arch: 1 })).toEqual({
+      platform: 'win32',
+      arch: 'x64'
+    })
+    expect(() => packageTarget({ electronPlatformName: 'linux', arch: 9 })).toThrow('9')
   })
 
   it('keeps every slice of a universal Mac build', () => {

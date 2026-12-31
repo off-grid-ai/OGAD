@@ -1,7 +1,5 @@
-// Shared binary/file resolver for the bundled transcription runtimes. whisper-cli
-// and parakeet-cli both need the same thing: "first path in a candidate list that
-// exists on disk, or null" over dev vs packaged layouts. Defined once here so the
-// resolver is a single source of truth rather than copy-pasted per engine.
+// Finds a program this app ships: the first path in a list of candidates that is on disk, over dev and packaged
+// layouts.
 
 import fs from 'fs'
 import path from 'path'

@@ -1,12 +1,12 @@
 name: Set up the desktop workspace
 description: >
-  Node, pro, shared and the speech runtime beside this checkout, the private UI package and
+  Node, pro, shared and OGAI-E beside this checkout, the private UI package and
   `npm ci`: the setup every building job runs first, in CI, release and the engine workflows. One
   definition, so one Node version and one set of cache keys, and the jobs cannot drift apart.
 
 inputs:
   cross-repo-token:
-    description: CI_CROSS_REPO_TOKEN, which reads desktop-pro, shared and executorch-speech.
+    description: CI_CROSS_REPO_TOKEN, which reads desktop-pro, shared and ogai-e.
     required: false
     default: ''
   ui-token:
@@ -43,14 +43,10 @@ inputs:
     description: The shared ref to build against. Empty takes the branch that matches this run, else main.
     required: false
     default: ''
-  speech-ref:
-    description: The executorch-speech commit. Empty takes its default branch.
+  ogai-ref:
+    description: The OGAI-E ref to build against. Empty takes the branch that matches this run, else main.
     required: false
     default: ''
-  speech-binary:
-    description: Pull the speech runtime's macOS binary from LFS. Jobs that never run it pass 'false'.
-    required: false
-    default: 'true'
   python-version:
     description: Python for node-gyp (Windows and Linux builds of the native modules) and the engine scripts. Empty sets up none.
     required: false
@@ -91,6 +87,7 @@ runs:
         PRO: ${{ inputs.pro }}
         PRO_REF: ${{ inputs.pro-ref }}
         SHARED_REF: ${{ inputs.shared-ref }}
+        OGAI_REF: ${{ inputs.ogai-ref }}
         HEAD_REF: ${{ inputs.branch || github.head_ref || github.ref_name }}
         BASE_REF: ${{ github.base_ref || 'main' }}
       run: |
@@ -123,9 +120,15 @@ runs:
         else
           shared=$(pick "$TOKEN" shared "$HEAD_REF" "$BASE_REF" main)
         fi
+        if [ -n "$OGAI_REF" ]; then
+          ogai=$OGAI_REF
+        else
+          ogai=$(pick "$TOKEN" ogai-e "$HEAD_REF" "$BASE_REF" main)
+        fi
+        echo "ogai=$ogai" >> "$GITHUB_OUTPUT"
         echo "pro=$pro" >> "$GITHUB_OUTPUT"
         echo "shared=$shared" >> "$GITHUB_OUTPUT"
-        echo "pro: $pro, shared: $shared"
+        echo "pro: $pro, shared: $shared, ogai-e: $ogai"
 
     - name: Check out pro into ./pro
       if: ${{ inputs.workspace == 'true' && inputs.pro == 'true' }}
@@ -252,36 +255,24 @@ runs:
           ${{ steps.caches.outputs.shared_dir }}/packages/*/dist
         key: ${{ steps.shared_cache.outputs.cache-primary-key }}
 
-    - name: Check out the private Desktop speech runtime
+    # The engine's server and SDK are file: dependencies on the sibling ogai-e checkout, like shared.
+    - name: Check out OGAI-E
       if: ${{ inputs.workspace == 'true' }}
       uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       with:
-        repository: off-grid-ai/executorch-speech
+        repository: off-grid-ai/ogai-e
         token: ${{ inputs.cross-repo-token }}
-        ref: ${{ inputs.speech-ref }}
-        path: _executorch_speech
-        fetch-depth: 1
-        lfs: false
-        # Kept only for the selective LFS pull below, which removes it before any project code runs.
-        persist-credentials: ${{ inputs.speech-binary }}
-    - name: Put the speech runtime beside this checkout
+        path: _ogai
+        ref: ${{ steps.refs.outputs.ogai }}
+        persist-credentials: false
+    - name: Put OGAI-E beside this checkout and build it
       if: ${{ inputs.workspace == 'true' }}
       shell: bash
-      env:
-        BINARY: ${{ inputs.speech-binary }}
       run: |
-        if [ ! -f _executorch_speech/package.json ]; then
-          echo "::error::off-grid-ai/executorch-speech was not checked out. Check CI_CROSS_REPO_TOKEN."
-          exit 1
-        fi
-        # Tests exercise the real native boundary, but ordinary CI does not need the 350 MB
-        # bundled English asset set used only by the Mac release.
-        if [ "$BINARY" = true ]; then
-          git -C _executorch_speech lfs pull --include='native/bin/executorch-speech' --exclude=''
-          git -C _executorch_speech config --unset-all http.https://github.com/.extraheader || true
-        fi
-        rm -rf ../executorch-speech
-        mv _executorch_speech ../executorch-speech
+        rm -rf ../ogai-e
+        mv _ogai ../ogai-e
+        npm --prefix ../ogai-e run install:server
+        npm --prefix ../ogai-e run build:server
 
     # @offgrid/operator-ui is a private package that core and Pro both render with. It is listed as
     # optional, so npm would skip it silently without access and the build would fail later; this

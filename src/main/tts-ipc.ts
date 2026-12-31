@@ -12,7 +12,7 @@ const offeredVoices = new Set<string>()
 export function setupTtsIpc(): void {
   const progressSender = (event: Electron.IpcMainInvokeEvent) => {
     let sample: ProgressRateSample | undefined
-    return (progress: import('@offgrid/executorch-speech').DownloadProgress): void => {
+    return (progress: import('./voices/voice-files').VoiceDownload): void => {
       if (event.sender.isDestroyed()) return
       const measured = sampleProgressRate(sample, {
         currentBytes: progress.downloadedBytes,
@@ -30,9 +30,9 @@ export function setupTtsIpc(): void {
     }
   }
 
-  // Parakeet is offered only where its sherpa-onnx runtime ships.
+  // Parakeet is offered only where the engines can hear with it.
   ipcMain.handle('transcription:parakeet-available', async () =>
-    (await import('./runtime-availability')).parakeetRuntimeInstalled()
+    (await import('./transcription/catalog-speech-model')).parakeetInstalled()
   )
   // A recording Whisper transcribed because Parakeet or Qwen3-ASR failed on it: every window
   // tells the person.

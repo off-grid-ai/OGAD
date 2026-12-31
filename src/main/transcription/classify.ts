@@ -1,16 +1,15 @@
 // Pure catalog-by-engine classification for transcription models. A LEAF module:
-// it imports only the model catalog, never the engine CLIs. This is deliberate -
-// whisper-cli and parakeet-cli need these classifiers, and select.ts needs both the
-// classifiers AND the CLI singletons. If the classifiers lived in select.ts (which
-// imports the CLIs), the CLIs importing them back would form a load-time cycle and
+// it imports only the model catalog, never the transcribers. This is deliberate -
+// the model finders need these classifiers, and select.ts needs both the
+// classifiers AND the transcribers. If the classifiers lived in select.ts (which
+// imports the transcribers), importing them back would form a load-time cycle and
 // select's `const ALL = { whisper, ... }` would read a not-yet-initialized singleton
 // (a temporal-dead-zone crash on boot). Keeping them here breaks that cycle.
 import { catalogModelsByKind } from '../models/remote-catalog'
 
 /**
- * The catalog `engine` field for a transcription model: whisper (no `engine`), parakeet (the
- * sherpa-onnx CLI) or qwen3-asr (llama.cpp). Never a runtime-only value (whisper-resident is a
- * residency mode, not a catalog model). Single source of truth for classifying a catalog entry.
+ * The catalog `engine` field for a transcription model: whisper (no `engine`), parakeet or
+ * qwen3-asr. Single source of truth for classifying a catalog entry.
  */
 export type CatalogTranscriptionEngine = 'whisper' | 'parakeet' | 'qwen3-asr'
 
@@ -28,8 +27,7 @@ export function catalogEngine(
 
 /**
  * The transcription catalog entries for one engine. The one place the catalog is
- * partitioned by engine - whisper-cli (its whisper guard), parakeet-cli and qwen3-asr
- * (their own engine's models) all call this instead of re-filtering `catalogModelsByKind`.
+ * partitioned by engine: whoever needs one engine's models calls this instead of re-filtering `catalogModelsByKind`.
  * Pure over the passed entries; the no-arg default reads the live catalog for callers.
  */
 export function modelsByEngine(

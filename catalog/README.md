@@ -6,8 +6,12 @@ without a release.
 
 - List only models added after the last release. The app already ships its own catalog.
 - Fast, Balanced and Best are picked on each machine from every model here and in the app, by
-  its own memory. A model needs `quality`, `params`, file `sizeBytes`, and an `org` from the known
-  makers (Qwen, google, meta, mistralai, microsoft, deepseek-ai, openai) to be picked.
+  its own memory. A model needs `publicScore`, `quality`, `params` and file `sizeBytes` to be picked.
+  `publicScore` is its score on the Artificial Analysis Progress Index
+  (artificialanalysis.ai/evaluations/artificial-analysis-progress-index), read from the page, never estimated. It alone
+  sets the order, and a chat model without one is never picked. `quality` ranks picks in apps released before it.
+  Other kinds use their own public test: image, video and voice, the Artificial Analysis arena vote; transcription, 100
+  minus the average word error rate on the Open ASR Leaderboard. There, a model without a score only fills an empty slot.
 - An entry with the same `id` as a bundled model replaces it. Entries never remove a model.
   To retire one, set `supersededBy`.
 - An entry with a missing or wrong required field is skipped. Required: `id`, `name`, `kind`
@@ -30,6 +34,7 @@ without a release.
         "params": 4,
         "minRamGb": 8,
         "quant": "Q4_K_M",
+        "publicScore": 231,
         "quality": 30,
         "releaseDate": "2026-10-20",
         "isNew": true,

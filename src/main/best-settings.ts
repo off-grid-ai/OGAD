@@ -7,7 +7,6 @@ import { usableCpuCount } from './cpu-cores'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { llm, type LlmSettings } from './llm'
-import { probedGpuMemoryMB } from './llm/gpu-device-probe'
 import { cudaVramMB } from './llm/vram-probe'
 import {
   backendChoicesFor,
@@ -15,7 +14,13 @@ import {
   type ModalityPlacement,
   type OnnxDevice
 } from '@offgrid/models'
-import { backendFacts, nativeLadder, onnxLadder, type NativeStep } from './backend-facts'
+import {
+  backendFacts,
+  chatCardMemoryMB,
+  nativeLadder,
+  onnxLadder,
+  type NativeStep
+} from './backend-facts'
 import { getBackendPreferences, setBackendPreference } from './backend-preferences'
 import { providerLabel } from './runtime-backends'
 import { getVideoMemoryMode, setVideoMemoryMode } from './video-memory'
@@ -48,7 +53,8 @@ async function applePerformanceCores(): Promise<number | null> {
 
 /** The GPU backend of the engine llama.cpp would load with, after its own device probe. */
 function nativeGpu(step: NativeStep | undefined): NativeGpu | null {
-  if (process.platform === 'darwin') return 'Metal'
+  // Our Metal engines are for Apple silicon; an Intel Mac runs on its processor.
+  if (process.platform === 'darwin') return process.arch === 'arm64' ? 'Metal' : null
   return step?.backend === 'cuda' ? 'CUDA' : step?.backend === 'vulkan' ? 'Vulkan' : null
 }
 
@@ -61,7 +67,6 @@ export async function detectMachine(): Promise<MachineProfile> {
     process.platform === 'darwin'
       ? undefined
       : (await nativeLadder('llm', undefined, 'auto')).find((candidate) => !candidate.cpuOnly)
-  const engine = step?.path
   const gpu = nativeGpu(step)
   return {
     platform: process.platform,
@@ -70,14 +75,17 @@ export async function detectMachine(): Promise<MachineProfile> {
     performanceCores: performance ?? Math.max(1, Math.floor(logical / 2)),
     totalRamGb: os.totalmem() / 1024 ** 3,
     gpu,
-    gpuMemoryGb: gpuMemoryGb(gpu, engine)
+    gpuMemoryGb: await gpuMemoryGb(gpu, step)
   }
 }
 
 /** The card's VRAM in GB, as the engine's own device list or nvidia-smi reports it. */
-function gpuMemoryGb(gpu: NativeGpu | null, engine: string | undefined): number | null {
+async function gpuMemoryGb(
+  gpu: NativeGpu | null,
+  step: NativeStep | undefined
+): Promise<number | null> {
   if (gpu !== 'CUDA' && gpu !== 'Vulkan') return null
-  const listedMB = engine ? probedGpuMemoryMB(engine, gpu) : null
+  const listedMB = step ? await chatCardMemoryMB(step) : null
   const totalMB = listedMB ?? (gpu === 'CUDA' ? (cudaVramMB()?.totalMB ?? null) : null)
   return totalMB === null ? null : totalMB / 1024
 }
@@ -119,7 +127,7 @@ async function placementFor(modality: PlacedModality): Promise<ModalityPlacement
         : {})
     }
   }
-  const [first] = await nativeLadder(modality, modality === 'video' ? 'sd-cli' : undefined)
+  const [first] = await nativeLadder(modality)
   if (!first) return null
   if (!first.cpuOnly) return { modality, place: 'gpu', engine: NATIVE_ENGINE[modality] }
   const blocked = backendChoicesFor(modality, await backendFacts(modality)).find(
@@ -158,7 +166,7 @@ const STATE_KEY = 'runtime:best-settings'
 let detected: Promise<MachineProfile> | null = null
 let applying: Promise<BestSettingsResult> | null = null
 
-function machineProfile(): Promise<MachineProfile> {
+export function machineProfile(): Promise<MachineProfile> {
   detected ??= detectMachine().catch((error: unknown) => {
     detected = null
     throw error

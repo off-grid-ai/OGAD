@@ -5,7 +5,8 @@
 //                        copy as cURL/Python/JS, browse schemas) rendered from the spec.
 //                        curl/SDKs (Accept: */*) get a plain-text quick reference instead.
 //
-// Scalar loads from a CDN at view time (the docs page only, never the API path).
+// Scalar loads from a CDN at view time (the docs page only, never the API path): one pinned version, checked by
+// its hash. The page itself may connect only to this gateway, and Scalar's own online extras are off.
 // The playground calls the live gateway directly — CORS is open on the server.
 
 import { GATEWAY_HOST } from '../shared/ports'
@@ -41,12 +42,29 @@ Open ${b}/docs in a browser for the interactive playground. Repo: docs/API.md.
 `
 }
 
+/** The docs page's script. The hash is the one jsDelivr publishes for this file: change both together. */
+const SCALAR = {
+  src: 'https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.89.0/dist/browser/standalone.js',
+  integrity: 'sha256-Ai3OecS0N3GsPMHi4ljGxiZ+q2g6qgA2npo1iqe6Hs0='
+}
+
 /** Interactive docs shell (Scalar API Reference) pointed at /openapi.json. */
 export function docsHtml(port: number): string {
   const b = `http://${GATEWAY_HOST}:${port}`
+  const policy = [
+    "default-src 'none'",
+    `script-src ${SCALAR.src}`,
+    "style-src 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "media-src 'self' data: blob:",
+    `connect-src 'self' ${b}`,
+    "base-uri 'none'",
+    "form-action 'none'"
+  ].join('; ')
   return `<!doctype html>
 <html lang="en"><head>
   <meta charset="utf-8"/>
+  <meta http-equiv="Content-Security-Policy" content="${policy}"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <title>Off Grid AI — Local API</title>
   <style>
@@ -65,8 +83,8 @@ export function docsHtml(port: number): string {
   </style>
 </head><body>
   <script id="api-reference" data-url="${b}/openapi.json"
-          data-configuration='{"theme":"none","darkMode":true,"hideDownloadButton":false,"defaultHttpClient":{"targetKey":"shell","clientKey":"curl"},"hiddenClients":["c","clojure","csharp","go","http","java","kotlin","objc","ocaml","php","powershell","r","ruby","swift","httpie","wget","undici","axios","ofetch","unirest","nsurlsession","asynchttp","nethttp","okhttp","restsharp","native","cohttp","webrequest","jquery","xhr"]}'></script>
-  <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
+          data-configuration='{"theme":"none","agent":{"disabled":true},"telemetry":false,"showDeveloperTools":"never","darkMode":true,"hideDownloadButton":false,"defaultHttpClient":{"targetKey":"shell","clientKey":"curl"},"hiddenClients":["c","clojure","csharp","go","http","java","kotlin","objc","ocaml","php","powershell","r","ruby","swift","httpie","wget","undici","axios","ofetch","unirest","nsurlsession","asynchttp","nethttp","okhttp","restsharp","native","cohttp","webrequest","jquery","xhr"]}'></script>
+  <script src="${SCALAR.src}" integrity="${SCALAR.integrity}" crossorigin="anonymous"></script>
 </body></html>`
 }
 

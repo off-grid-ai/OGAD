@@ -50,7 +50,7 @@ test.afterEach(async () => {
   fs.rmSync(profileDir, { recursive: true, force: true })
 })
 
-test('downloading the Smaller size of a model makes that size the one in use', async () => {
+test('downloading the Small size of a model makes that size the one in use', async () => {
   await page.getByRole('button', { name: 'Models', exact: true }).click()
   // A chat model none of whose files is pinned to a SHA-256: the stand-in bytes cannot match a pin.
   const catalog = (await page.evaluate(() =>
@@ -58,31 +58,51 @@ test('downloading the Smaller size of a model makes that size the one in use', a
       window as unknown as { api: { getModelCatalog: () => Promise<unknown> } }
     ).api.getModelCatalog()
   )) as {
-    models: { name: string; kind: string; replacedBy?: string; files: { sha256?: string }[] }[]
+    models: {
+      id: string
+      name: string
+      kind: string
+      replacedBy?: string
+      supersededBy?: string
+      files: { sha256?: string }[]
+    }[]
   }
   const model = catalog.models.find(
     (entry) =>
       (entry.kind === 'vision' || entry.kind === 'text') &&
+      // The list keeps replaced and outdone models folded away.
       !entry.replacedBy &&
+      !entry.supersededBy &&
       entry.files.length > 0 &&
       entry.files.every((file) => !file.sha256)
   )
   test.skip(!model, 'No chat model without pinned files')
   await page.getByRole('button', { name: model!.name, exact: true }).first().click()
   const panel = page.getByRole('dialog', { name: `${model!.name} details` })
-  const sizes = panel.getByRole('region', { name: 'Available model files' })
-  const smaller = sizes.locator('div.rounded').filter({ hasText: 'Smaller' }).first()
-  await expect(smaller).toBeVisible({ timeout: 60_000 })
-  const fileName = (await smaller.locator('p').last().textContent())!.trim()
-  expect(fileName).toMatch(/\.gguf$/)
-  await smaller.getByRole('button', { name: `Download ${fileName}` }).click()
+  const sizes = panel.getByRole('region', { name: 'Engines and sizes' })
+  const small = sizes.getByRole('button', { name: `Download ${model!.name}, Small` })
+  await expect(small).toBeVisible({ timeout: 60_000 })
+  // The page names sizes, not files: ask the app which files there are, and expect the smallest of the ones it offers.
+  const files = (await page.evaluate(
+    (id) =>
+      (
+        window as unknown as { api: { getModelFiles: (id: string) => Promise<unknown> } }
+      ).api.getModelFiles(id),
+    model!.id
+  )) as { fileName: string; sizeBytes: number }[]
+  const smallest = files
+    .filter(
+      ({ fileName }) => /\.gguf$/i.test(fileName) && !/mmproj|imatrix|-of-\d+/i.test(fileName)
+    )
+    .sort((a, b) => a.sizeBytes - b.sizeBytes)[0]!
+  await small.click()
 
-  await expect(page.getByRole('status').filter({ hasText: 'is ready.' })).toBeVisible({
-    timeout: 120_000
-  })
+  await expect(page.getByRole('status').filter({ hasText: `${model!.name} is ready` })).toBeVisible(
+    { timeout: 120_000 }
+  )
   const active = JSON.parse(
     fs.readFileSync(path.join(profileDir, 'models', 'active-model.json'), 'utf8')
   ) as { primary: string }
-  expect(active.primary).toBe(fileName)
+  expect(active.primary).toBe(smallest.fileName)
   await page.screenshot({ path: 'e2e/screenshots/model-chosen-size-active.png' })
 })

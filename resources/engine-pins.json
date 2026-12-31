@@ -38,20 +38,12 @@
   "whisper": {
     "repo": "ggml-org/whisper.cpp",
     "ref": "v1.9.5",
+    "minApp": "0.0.66",
     "commit": "d1be6fde11ac6e0407606b4e42fe72d34add8037",
     "winRef": "b5454",
     "sha256": {
       "win-cuda": "afef0b881c500958921c3f5523b50e59ee2ec9b6f5cbd25b324c51ed308a957a",
       "win-cpu": "6ba69e3482d7826214f90a6a9c84ca07782aec1e1d0c6a7c30c994fd5d816ccb"
-    }
-  },
-  "sherpa": {
-    "repo": "k2-fsa/sherpa-onnx",
-    "ref": "v2.0.4",
-    "sha256": {
-      "mac-universal": "b1bc569a86bedb086561a3545eade4516387938b76c5ad28bbff092e61812e2a",
-      "linux-x64": "941e4d2617bd6cc7a57c0b5db13d1066cecaf1972c500e885bbfd754d441f4d0",
-      "win-x64": "111d4a471e049b65137bef589837f4fdcab4d4732cc4e4a7f2412f16063d41bc"
     }
   },
   "ffmpeg": {
@@ -67,21 +59,6 @@
       "win-gpl": {
         "name": "ffmpeg-n9.0.2-28-g669f5ab083-win64-gpl-9.0.zip",
         "sha256": "1bb62cfd4bdc12a63a6a1151458ea5ae7001fd055202afc5463517028882a631"
-      }
-    }
-  },
-  "mlx": {
-    "version": "0.32.4",
-    "wheels": {
-      "mlx": {
-        "name": "mlx-0.32.4-cp312-cp312-macosx_14_0_arm64.whl",
-        "url": "https://files.pythonhosted.org/packages/69/b0/e726ce51e1b445e4ed08c2d0e036a01c7532f4d1a856328da546a6f883bd/mlx-0.32.4-cp312-cp312-macosx_14_0_arm64.whl",
-        "sha256": "ff1d7be54758ea3a875b8fe54eff13bed17ad9566505e301f5d7851bf869680f"
-      },
-      "mlx-metal": {
-        "name": "mlx_metal-0.32.4-py3-none-macosx_14_0_arm64.whl",
-        "url": "https://files.pythonhosted.org/packages/77/24/7e5b7ed5d28abacab4577c7a8dd1fca6e9058504f5f95ae4333c09420e2e/mlx_metal-0.32.4-py3-none-macosx_14_0_arm64.whl",
-        "sha256": "8019b2db622599267d66cc168b2f0dbf5af929790a6c3b3913e00eabc42a7947"
       }
     }
   },

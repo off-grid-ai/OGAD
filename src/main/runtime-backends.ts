@@ -220,8 +220,10 @@ export function providerLabel(device: string): string {
       {
         cuda: 'CUDA',
         dml: 'DirectML',
+        directml: 'DirectML',
         coreml: 'Core ML',
         qnn: 'NPU (QNN)',
+        hexagon: 'NPU (QNN)',
         webgpu: 'WebGPU',
         cpu: 'CPU',
         wasm: 'CPU (WASM)',

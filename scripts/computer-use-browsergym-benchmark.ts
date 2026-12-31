@@ -147,7 +147,7 @@ function startModelServer(
   port: number,
   contextSize: number
 ): ChildProcessWithoutNullStreams {
-  const binary = path.resolve('resources/bin/llama/llama-server')
+  const binary = path.resolve('build/ogai-e/bin/llama/llama-server')
   const binaryDirectory = path.dirname(binary)
   return spawn(
     binary,
@@ -649,8 +649,8 @@ async function runTask(input: {
           entropy: decision.result.entropy,
           distributions: decision.result.distributions,
           ...(decision.result.abstentionReason
-              ? { abstentionReason: decision.result.abstentionReason }
-              : {}),
+            ? { abstentionReason: decision.result.abstentionReason }
+            : {}),
           decisionMs: Number((performance.now() - decisionStartedAt).toFixed(1)),
           backend
         }
@@ -745,10 +745,7 @@ async function runTask(input: {
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('Benchmark requires user input:')) {
       outcome = 'human_required'
-    } else if (
-      !(error instanceof Error) ||
-      error.message !== 'OFFGRID_BROWSERGYM_EPISODE_ENDED'
-    ) {
+    } else if (!(error instanceof Error) || error.message !== 'OFFGRID_BROWSERGYM_EPISODE_ENDED') {
       throw error
     }
   }

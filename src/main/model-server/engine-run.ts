@@ -1,12 +1,9 @@
 import type http from 'node:http'
-import { AIRequestHandle } from '../ai-request-log'
-import type { AIModality } from '../../shared/ai-request-log'
 import { FALLBACK_HEADER } from './early-stream'
 import { Readable } from 'node:stream'
 import { randomUUID } from 'node:crypto'
 import {
   ENGINE_TYPES,
-  checkVideoSafety,
   planRoute,
   readChipFamily,
   missedChip,
@@ -23,42 +20,25 @@ import {
   backendPreferenceFor as preferenceFor,
   desktopEngines,
   lemonadeEngines,
-  DEFAULT_IMAGE_STRENGTH,
-  lemonadeImageRequest,
-  lemonadeVideoRequest,
-  resolveVideoRequest,
-  videoArchitecture,
-  type VideoGenerationRequestContract,
-  apiFirst,
-  lemonadeRecipeLeads,
   mergeHosts,
   ownEnginesFirst,
   type HostEngines,
   isDesktopEngineType as isDesktopType,
   reportedDevice,
   engineRanOn,
-  hostedEngine,
   type EngineRanOn,
+  type LemonadeSystemInfo,
   unsizedModel,
   type DesktopEngineType as DesktopType
 } from '@offgrid/models'
 
-import {
-  lemonadeInfo,
-  ranHeaders,
-  runOnLemonade,
-  sendLemonadeVideo,
-  type LemonadeBody,
-  type LemonadeHost,
-  wholeTranscriptFormat,
-  type NotDone
-} from './lemonade-host'
+import type { ChatCopies } from './chat-copies'
 import { pinAllows, pinMissed, pinOf, type EnginePin } from './engine-pin'
-import type { EngineApiDown } from './lemonade-process'
-import type { MlxChoice } from './mlx-choice'
+import { ranHeaders } from './ran-headers'
+import type { runWhole } from './run-whole'
 import type { EnginesReport } from '../../shared/engines-report'
 
-/** The model in every format this machine's engines read for the type: search is ONNX here, GGUF on Lemonade. */
+/** The model in every format this machine's engines read for the type. */
 function desktopModel(type: DesktopType, id: string, engines: HostEngines): EngineModel {
   const own = unsizedModel(type, id, DESKTOP_TYPES[type].format)
   const formats = engines.capabilities
@@ -111,74 +91,16 @@ export interface EngineRunDeps {
   userPreference: (modality: BackendModality) => BackendPreference
   /** Runs fn with one modality's backend setting replaced for this request only. */
   withPreference: <T>(modality: BackendModality, preference: BackendPreference, fn: () => T) => T
-  /** Lemonade, when it runs beside the app: a second host the router can plan onto. */
-  lemonade?: LemonadeHost
-  /** The app's own API while it is not running. */
-  lemonadeDown?: EngineApiDown
-  /** The chat model's richer version of a picture prompt, when the person has that on. */
-  enhanceImagePrompt?: (prompt: string, start?: Buffer) => Promise<string>
-  /** The same steps the app's own chat takes first: web pictures, message order, the thinking switch. */
-  prepareChat: (chat: Record<string, unknown>, model: string) => Promise<void>
-  /** The text as our core's voice reads it; throws for a voice it cannot speak. */
-  speechInput: (text: string, voice: string) => Promise<Record<string, unknown>>
-  /** A picture named by a data URL or an address. */
-  fetchImage: (reference: string) => Promise<{ data: Buffer }>
-  /** The person's size, steps and guidance for a picture model. */
-  imageDefaults?: (model: string) => Parameters<typeof lemonadeImageRequest>[2]
   /** Steps each chip has done for the chat model since it started, as the engine counts them. */
   chatSteps?: () => Promise<ChatSteps | undefined>
-  /** A video model's own settings on this computer. */
-  videoDefaults?: (weight: string) => Partial<VideoGenerationRequestContract>
-  /** Why a chat model cannot run on the Intel NPU yet (its first compile is running, or failed), starting that
-   *  compile; undefined when the NPU has it compiled. */
-  npuWait?: (model: string) => Promise<string | undefined>
-  /** A chat model installed both as a GGUF and as an MLX folder, and which of the two runs it here. */
-  mlxChoice?: (model: string) => MlxChoice | undefined
-  /** A chat on this model was answered: its pair may now be measured, with llama.cpp warm. */
-  mlxReplied?: (model: string) => void
-}
-
-/** This request's engines with the Intel NPU set aside for chat, and why: the GPU answers meanwhile. */
-function npuSetAside(engines: HostEngines, reason: string): HostEngines {
-  return {
-    ...engines,
-    capabilities: engines.capabilities.map((capability) =>
-      capability.runtime === 'llama.cpp'
-        ? { ...capability, devices: capability.devices.filter((device) => device !== 'intel-npu') }
-        : capability
-    ),
-    unavailable: [
-      ...engines.unavailable.filter(
-        (pair) => !(pair.runtime === 'llama.cpp' && pair.device === 'intel-npu')
-      ),
-      {
-        runtime: 'llama.cpp',
-        device: 'intel-npu',
-        types: ['chat'],
-        reason: { code: 'compiling', detail: reason }
-      }
-    ]
-  }
-}
-
-/** Every engine this machine offers: the desktop scan, plus Lemonade's own probe when it runs. */
-async function machineEngines(
-  deps: Pick<EngineRunDeps, 'facts' | 'lemonade'>,
-  recipe?: string
-): Promise<{
-  all: HostEngines
-  own: HostEngines
-  api?: HostEngines
-}> {
-  const own = desktopEngines(await deps.facts())
-  const info = deps.lemonade ? await lemonadeInfo(deps.lemonade) : undefined
-  if (!info) return { all: own, own }
-  const second = lemonadeEngines(info, recipe)
-  return {
-    all: mergeHosts(own, second),
-    own,
-    ...(deps.lemonade?.ours ? { api: second } : {})
-  }
+  /** Which copy of a chat model runs, when it is here in more forms than a GGUF. */
+  chatCopies?: (model: string) => Promise<ChatCopies>
+  /** Passes a chat to OGAI-E whole, for a model the app's own chat does not run. */
+  runWhole?: typeof runWhole
+  /** The same steps the app's own chat takes first: web pictures, message order, the thinking switch. */
+  prepareChat: (chat: Record<string, unknown>, model: string) => Promise<void>
+  /** The engines beside the core ones, for the engine report. */
+  extraEngines?: () => Promise<LemonadeSystemInfo>
 }
 
 export type RanOn = EngineRanOn
@@ -240,9 +162,11 @@ async function runVideoJob(
 
 /** The machine's engine report: every runtime and device, what is unusable and why, and each type's plan. */
 export async function enginesReport(
-  deps: Pick<EngineRunDeps, 'facts' | 'lemonade'>
+  deps: Pick<EngineRunDeps, 'facts' | 'extraEngines'>
 ): Promise<EnginesReport> {
-  const { all: engines, own } = await machineEngines(deps)
+  const own = desktopEngines(await deps.facts())
+  const extra = await deps.extraEngines?.()
+  const engines = extra ? mergeHosts(own, lemonadeEngines(extra)) : own
   const plans = Object.fromEntries(
     (Object.keys(DESKTOP_TYPES) as DesktopType[]).map((type) => {
       const plan = planRoute(ownEnginesFirst({ type, model: '', input: {} }, own), {
@@ -513,127 +437,66 @@ function engineRequest(
 
 type Moved = EngineRanOn['fallback_from'][number]
 
-/** The move to name in a reply when the API would have led this request but is not running. */
-function movedOffApi(down: EngineApiDown | undefined, request: EngineRequest): Moved | undefined {
-  if (!down || request.engine || request.provider?.order) return undefined
-  const device = down.device as EngineDevice
-  const wanted = request.device ?? request.provider?.prefer_devices?.[0]
-  if (wanted && wanted !== device) return undefined
-  if (!apiFirst(request.type, device) || !down.models.includes(request.model)) return undefined
-  return { runtime: 'lemonade', device, reason: down.reason }
+/** The app's name for its engines on the API, from when Lemonade was one of them: the type's own engine now. */
+function ownEngine(request: EngineRequest, own: HostEngines): EngineRequest {
+  if (request.engine !== 'lemonade') return request
+  const engine = own.capabilities.find(({ types }) => types.includes(request.type))?.runtime
+  return { ...request, engine }
 }
 
-const LOG_MODALITY: Record<DesktopType, AIModality> = {
-  chat: 'text',
-  embed: 'embedding',
-  rerank: 'embedding',
-  image: 'image',
-  stt: 'stt',
-  tts: 'tts',
-  video: 'video'
+/** The one engine whose models the app's own chat runs. */
+const APP_CHAT = 'llama.cpp'
+
+/** The model OGAI-E runs whole for this request: the one it names, or its faster copy when no engine is named. */
+function wholeModel(
+  { engine, model }: EngineRequest,
+  whole: string | undefined
+): string | undefined {
+  if (whole === undefined || engine === APP_CHAT) return undefined
+  return whole === model || !engine ? whole : undefined
 }
 
-/** The input as the request log keeps it: a recording as audio, not as one long word. */
-function loggedInput(input: Record<string, unknown>): Record<string, unknown> {
-  const { audio } = input
-  return typeof audio === 'string' && !audio.startsWith('data:')
-    ? { ...input, audio: `data:audio/wav;base64,${audio}` }
-    : input
+/** Whether a request allows another engine than the one it is given to. */
+function mayMove({ engine, device, provider }: EngineRequest): boolean {
+  if (provider?.allow_fallbacks !== undefined) return provider.allow_fallbacks
+  const word = device as string | undefined
+  return !engine && (!device || word === 'gpu' || word === 'npu')
 }
 
-const refused = (status: number, message: string, type = 'invalid_request_error'): NotDone => ({
-  status,
-  message,
-  type
-})
-
-/** The request as Lemonade's engines take it, with the app's own settings, or why it cannot go there. */
-async function lemonadeBody(
-  type: DesktopType,
-  body: Record<string, unknown>,
+/** Runs it on OGAI-E. The move to name when that failed and the app's chat takes over with the GGUF copy. */
+async function tryWhole(
   request: EngineRequest,
+  model: string,
+  { gguf }: ChatCopies,
+  stream: unknown,
+  res: http.ServerResponse,
   deps: EngineRunDeps
-): Promise<LemonadeBody | NotDone> {
-  const { model } = request
-  const payload: Record<string, unknown> = { ...request.input, ...(model ? { model } : {}) }
-  // Lemonade gets the same two gates as our own video API: Pro, then the safety check.
-  if (type === 'video') {
-    if (!(await deps.gatewayJson('GET', '/v1/videos/models')))
-      return { status: 402, message: PRO_VIDEO, type: 'pro_required' }
-    const verdict = checkVideoSafety({
-      text: typeof payload.prompt === 'string' ? payload.prompt : '',
-      hasPersonPhoto: Boolean(payload.image ?? payload.references),
-      consent: body.consent === true
-    })
-    if (!verdict.ok) return { status: 422, message: verdict.reason, type: 'safety_refused' }
-    if (videoArchitecture(model)) {
-      // Our own video API's defaults and prompt form, so a clip looks the same on either engine.
-      const asked = { ...payload, model } as unknown as VideoGenerationRequestContract
-      try {
-        const clip = resolveVideoRequest(asked, deps.videoDefaults?.(model))
-        const settings = lemonadeVideoRequest(model, clip)
-        Object.assign(payload, { ...settings, ...payload, prompt: settings.prompt })
-      } catch (cause) {
-        return refused(400, (cause as Error).message)
-      }
-    }
-  }
-  // ExecuTorch reads plain text itself; our core takes the app's own reading of it.
-  const readsText = deps.lemonade?.recipes?.[model] === 'executorch'
-  if (type === 'tts' && !readsText && !payload.raw_prompt && typeof payload.input === 'string') {
-    const voice = typeof payload.voice === 'string' ? payload.voice : ''
-    try {
-      if (voice) Object.assign(payload, await deps.speechInput(payload.input, voice))
-    } catch (cause) {
-      return refused(422, (cause as Error).message, 'voice_not_supported')
-    }
-  }
-  let revised: Record<string, unknown> | undefined
-  if (type === 'chat') {
-    // A picture that cannot be fetched stays as it was asked, so the model returns its own error.
-    await deps.prepareChat(payload, model).catch(() => undefined)
-  }
-  // Text past the model's limit is cut, as our own search does, not refused.
-  if (type === 'embed' || type === 'rerank') payload.truncate ??= true
-  // Our own picture engine's settings, so a picture looks the same on either engine.
-  if (type === 'image' && model) {
-    const [first] = Array.isArray(payload.input_references) ? payload.input_references : []
-    const reference = typeof first === 'string' ? first : first?.image_url?.url
-    delete payload.input_references
-    let start: Buffer | undefined
-    if (typeof reference === 'string') {
-      try {
-        start = (await deps.fetchImage(reference)).data
-      } catch (cause) {
-        return refused(400, `Could not read the starting picture: ${(cause as Error).message}`)
-      }
-      payload.init_image = start.toString('base64')
-      payload.strength ??= DEFAULT_IMAGE_STRENGTH
-    }
-    Object.assign(payload, lemonadeImageRequest(model, payload, deps.imageDefaults?.(model)))
-    if (typeof payload.prompt === 'string' && deps.enhanceImagePrompt) {
-      payload.prompt = await deps.enhanceImagePrompt(payload.prompt, start)
-      revised = { revised_prompt: payload.prompt }
-    }
-  }
-  const whole = type === 'stt' ? wholeTranscriptFormat(payload.response_format) : {}
-  if (whole.response_format) payload.response_format = whole.response_format
-  const form = type === 'stt' ? multipartBody(payload) : undefined
-  if (typeof form === 'string') return refused(400, form)
-  return form
-    ? {
-        body: new Uint8Array(form.body),
-        contentType: form.contentType,
-        ...(whole.sttReply ? { sttReply: whole.sttReply } : {})
-      }
-    : {
-        body: JSON.stringify({
-          ...payload,
-          ...(type === 'chat' && typeof body.stream === 'boolean' ? { stream: body.stream } : {})
-        }),
-        contentType: 'application/json',
-        notes: revised
-      }
+): Promise<{ done: true } | { moved: Moved }> {
+  const chat = { ...request.input, model }
+  // A picture that cannot be fetched stays as it was asked, so the model returns its own error.
+  await deps.prepareChat(chat, model).catch(() => undefined)
+  const { model: _model, ...input } = chat as Record<string, unknown>
+  const canMove = gguf !== undefined && mayMove(request)
+  const { engine, provider } = request
+  const failed = await deps.runWhole!(
+    {
+      type: 'chat',
+      model,
+      input,
+      ...(engine && engine !== 'lemonade' ? { engine } : {}),
+      ...(request.device ? { device: request.device } : {}),
+      // The app runs the GGUF copy itself, with the person's own settings.
+      ...(gguf === undefined
+        ? provider && { provider }
+        : { provider: { ...provider, allow_fallbacks: false } }),
+      ...(typeof stream === 'boolean' ? { stream } : {})
+    },
+    res,
+    { canMove }
+  )
+  return failed
+    ? { moved: { runtime: 'mlx', device: 'metal', reason: failed.message } }
+    : { done: true }
 }
 
 /**
@@ -658,42 +521,20 @@ export async function handleRun(
     return error(res, 400, `Field "type" must be one of: ${ENGINE_TYPES.join(', ')}.`)
   }
   const named = engineRequest(type, body, deps.userPreference(DESKTOP_TYPES[type].modality))
-  // A model in both forms runs on MLX where MLX was measured faster with the same answers, and when the
-  // request names the MLX folder; llama.cpp runs its GGUF when MLX cannot, and always once MLX has failed on it.
-  const twin = type === 'chat' ? deps.mlxChoice?.(named.model) : undefined
-  const toMlx =
-    twin &&
-    deps.lemonade?.recipes?.[twin.mlx] === 'mlx' &&
-    !twin.failed &&
-    !named.engine &&
-    (named.model === twin.mlx || twin.use === 'mlx')
-  const parsed = toMlx
-    ? { ...named, model: twin.mlx }
-    : twin?.failed && named.model === twin.mlx && !named.engine
-      ? { ...named, model: twin.gguf }
-      : named
-  const recipe = deps.lemonade?.recipes?.[parsed.model]
-  const found = await machineEngines(deps, recipe)
-  // The NPU compiles a chat model for minutes on its first use; meanwhile the GPU answers and says why.
-  const npuWaits =
-    (parsed.device as string | undefined) === 'npu' && type === 'chat' && deps.npuWait
-      ? await deps.npuWait(parsed.model)
-      : undefined
-  const engines = npuWaits ? npuSetAside(found.all, npuWaits) : found.all
-  const own = npuWaits ? npuSetAside(found.own, npuWaits) : found.own
-  const { api } = found
+  const copies = type === 'chat' && deps.runWhole ? await deps.chatCopies?.(named.model) : undefined
+  const whole = wholeModel(named, copies?.whole)
+  let moved: Moved | undefined
+  if (whole !== undefined && copies) {
+    const tried = await tryWhole(named, whole, copies, body.stream, res, deps)
+    if ('done' in tried) return
+    moved = tried.moved
+  }
+  const engines = desktopEngines(await deps.facts())
+  // An MLX folder that does not run here is asked of its GGUF copy.
+  const parsed = !named.engine && copies?.gguf ? { ...named, model: copies.gguf } : named
   // "npu" or "gpu" asks for this machine's chip of that kind, and says why when the work runs elsewhere.
-  const { request: asked, family } = readChipFamily(parsed, engines)
-  // A model the API does not carry goes straight to the app's engine, with no failed try first. An MLX
-  // model goes to the API, which runs MLX, with the app's llama.cpp behind it only when its GGUF is installed.
-  const ownOrder = [...new Set(own.capabilities.map((c) => c.runtime))]
-  const request =
-    recipe === 'mlx' && !asked.engine && !asked.provider?.order?.length
-      ? {
-          ...asked,
-          provider: { ...asked.provider, order: ['lemonade', ...(twin ? ownOrder : [])] }
-        }
-      : ownEnginesFirst(asked, own, lemonadeRecipeLeads(recipe) ? api : undefined)
+  const { request: asked, family } = readChipFamily(ownEngine(parsed, engines), engines)
+  const request = ownEnginesFirst(asked, engines)
   const model = request.model
   const plan = planRoute(request, { ...engines, model: desktopModel(type, model, engines) })
   const step = plan.steps[0]
@@ -706,41 +547,11 @@ export async function handleRun(
   const pin = pinOf(plan, request)
   const pinned = pin !== 'none'
   const { modality } = DESKTOP_TYPES[type]
-  let next: RouteStep | undefined
-  let moved: Moved | undefined =
-    pinned || deps.lemonade ? undefined : movedOffApi(deps.lemonadeDown, asked)
-  const planned = moved
-    ? { runtime: moved.runtime, device: moved.device }
-    : { runtime: step.runtime, device: step.device }
+  const planned = moved && { runtime: moved.runtime, device: moved.device }
   const missed = family && missedChip(family, type, step, engines)
   // A request that named no device still hears of a faster engine the person can unlock (the NVIDIA speed-up
   // download, a newer driver), after any real move, so the headers still name the move first.
   const waiting = family || pinned ? undefined : missedEngine(type, step, engines)
-  if (step.runtime === 'lemonade' && deps.lemonade) {
-    next = pinned ? undefined : plan.steps.find(({ runtime }) => runtime !== 'lemonade')
-    const host = deps.lemonade
-    const log = new AIRequestHandle({
-      modality: LOG_MODALITY[type],
-      source: 'API',
-      model,
-      request: loggedInput(request.input)
-    })
-    const canMove = Boolean(next)
-    // The prompt rewriter's own request belongs to the picture it is for.
-    const failed = await log.run(async () => {
-      const upstream = await lemonadeBody(type, body, request, deps)
-      return 'message' in upstream
-        ? upstream
-        : runOnLemonade(host, step, type, model, upstream, res, { pin, canMove, log })
-    })
-    if (!failed) return
-    log.finish(undefined, new Error(failed.message))
-    if (!next || failed.type === 'safety_refused' || failed.type === 'pro_required') {
-      return error(res, failed.status, failed.message, { type: failed.type })
-    }
-    // The engine that failed by name: MLX, for an MLX model Lemonade could not run.
-    moved = { runtime: hostedEngine(step), device: step.device, reason: failed.message }
-  }
   if (pinned && type === 'chat') {
     const loaded = reportedDevice(deps.chatBackend())
     if (loaded && !pinAllows(pin, step.device, loaded)) {
@@ -753,8 +564,6 @@ export async function handleRun(
     }
   }
 
-  // The app's own engine does the work: planned, or taking over from the API.
-  const runs = next && moved ? next : step
   const records: RanOnRecord[] = []
   const count = type === 'chat' ? deps.chatSteps : undefined
   const before = await count?.()
@@ -763,18 +572,18 @@ export async function handleRun(
     pin,
     step,
     () => {
-      const ran = ranOnFor(runs, records)
+      const ran = ranOnFor(step, records)
       const before = [...(missed ? [missed] : []), ...(moved ? [moved] : [])]
       if (!before.length && !waiting) return ran
       return {
         ...ran,
-        ...(moved ? { planned } : {}),
+        ...(planned ? { planned } : {}),
         fallback_from: [...before, ...ran.fallback_from, ...(waiting ? [waiting] : [])]
       }
     },
     count && (async () => stepsBetween(before, await count()))
   )
-  const preference = preferenceFor(runs.device)
+  const preference = preferenceFor(step.device)
   if (type === 'video') {
     const payload = { ...request.input, ...(model ? { model } : {}) }
     const job = (): Promise<void> => runVideoJob(deps, payload, out)
@@ -790,11 +599,9 @@ export async function handleRun(
     if (typeof built === 'string') return error(res, 400, built)
     inner = innerRequest(ROUTES[type], req, built.body, built.contentType)
   } else {
-    // MLX could not run it: llama.cpp runs the same model's GGUF.
-    const own = moved && twin && model === twin.mlx ? twin.gguf : model
     const payload = {
       ...request.input,
-      ...(own ? { model: own } : {}),
+      ...(model ? { model } : {}),
       ...(typeof body.stream === 'boolean' ? { stream: body.stream } : {})
     }
     inner = innerRequest(
@@ -810,16 +617,6 @@ export async function handleRun(
   await deps.captureRanOn(records, () =>
     preference ? deps.withPreference(modality, preference, run) : run()
   )
-  // Its pair is measured after a reply, not as the request arrives: llama.cpp then has the model loaded.
-  if (twin && !twin.measured && !twin.failed && res.statusCode < 400) deps.mlxReplied?.(twin.gguf)
-}
-
-/** GET /v1/run/videos/{id}/content: a clip a locked Lemonade made for /v1/run. */
-export async function handleRunVideo(
-  id: string,
-  res: http.ServerResponse,
-  deps: Pick<EngineRunDeps, 'lemonade'>
-): Promise<void> {
-  if (!deps.lemonade) return error(res, 404, `No finished video ${id}.`)
-  await sendLemonadeVideo(deps.lemonade, id, res)
+  // Its pair is timed after a reply, not as the request arrives: llama.cpp then has the model loaded.
+  if (!named.engine && res.statusCode < 400) copies?.replied?.()
 }

@@ -1,4 +1,4 @@
-import type { OptionDecision } from '../llm'
+import type { OptionDecision } from '../llm/option-decision'
 import { currentAIRequest } from '../ai-request-log'
 import { remoteModelUnreachable } from '../llm/remote-chat'
 import type {

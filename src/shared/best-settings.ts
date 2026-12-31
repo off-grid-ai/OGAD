@@ -93,7 +93,8 @@ export function bestKvCache(ctxSize: number, totalRamGb: number, weightsGb: numb
 
 /** The row of the shared fastest-settings table this machine belongs to. */
 export function speedDeviceClass(machine: Pick<MachineProfile, 'platform' | 'gpu'>): SpeedDeviceClass {
-  if (machine.platform === 'darwin') return 'mac'
+  // An Intel Mac runs the engines on its processor, so it has no Metal here.
+  if (machine.platform === 'darwin' && machine.gpu) return 'mac'
   if (machine.gpu === 'CUDA') return 'cuda'
   if (machine.gpu === 'Vulkan') return 'vulkan'
   return 'cpu'
@@ -101,7 +102,7 @@ export function speedDeviceClass(machine: Pick<MachineProfile, 'platform' | 'gpu
 
 /** The memory the GPU can hold the model in: the Metal working set on a Mac, VRAM elsewhere. */
 function gpuMemoryGb(machine: MachineProfile): number | null {
-  if (machine.platform === 'darwin') return machine.totalRamGb * METAL_WORKING_SET_SHARE
+  if (machine.platform === 'darwin' && machine.gpu) return machine.totalRamGb * METAL_WORKING_SET_SHARE
   return machine.gpu ? (machine.gpuMemoryGb ?? null) : null
 }
 

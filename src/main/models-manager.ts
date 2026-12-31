@@ -67,7 +67,7 @@ import {
   type VisionStatus
 } from './models/catalog-logic'
 import { writeDiagnosticLog } from './diagnostics-log'
-import { installKevRuntime, installedKevRuntimeRoot, kevRuntimeAsset } from './kev-runtime-pack'
+import { kevStillToFetch, kevSupported, ogai } from './ogai'
 import {
   modelPackageIdentity,
   modelTransferManifestFileError,
@@ -98,7 +98,7 @@ import { getComputerUseSettings, setComputerUseSettings } from './computer-use-s
 import { getWebUseSettings, setWebUseSettings } from './web-use-settings'
 import { clearTaskRolesFor, setTaskRoleModel } from './task-role-models'
 import { strategyTaskRoles } from '../shared/computer-use-settings'
-import { binRoots, dataDir, modelStorageError, requireModelStorage } from './runtime-env'
+import { dataDir, modelStorageError, requireModelStorage } from './runtime-env'
 import { discoverExternalModels, externalModels } from './external-models'
 import {
   modelMetadataFile,
@@ -112,7 +112,9 @@ import type {
   TransferableModelFile,
   TransferableModelSource
 } from './models/transferable-model'
-import { setInstalledModelSource } from './model-server/engine-api'
+import { addMlxEngine } from './model-server/mlx-engine'
+import { engineVersionEntry } from './models/engine-versions'
+import { engineModelSource } from '../shared/engine-model-id'
 
 // Bonsai's PTQ1_0 packs run on the bundled llama.cpp. Keep this entry here: the shared catalog
 // also feeds Mobile, whose llama.rn runtime cannot load PTQ1_0 yet.
@@ -507,13 +509,6 @@ function kevFolder(model: ModelEntry): string {
   return model.files[0]!.name.split('/')[0]!
 }
 
-export interface KevRuntimeArtifact {
-  checkpoint: string
-  base: string
-  python: string
-  script: string
-}
-
 /** The weight shards a SafeTensors index names. Empty when the index is missing or unreadable. */
 function indexedShards(base: string): string[] {
   try {
@@ -526,94 +521,31 @@ function indexedShards(base: string): string[] {
   }
 }
 
-interface KevRuntimeParts {
-  checkpoint: string
-  base: string
-  python: string | undefined
-  script: string | undefined
-  /** Every checkpoint and base file the server reads is on disk. */
-  modelReady: boolean
-}
-
-function resolveKevRuntimeParts(modelId: string): KevRuntimeParts | null {
-  if (!(
-    (process.platform === 'darwin' && process.arch === 'arm64') ||
-    process.platform === 'win32' ||
-    (process.platform === 'linux' && process.arch === 'x64')
-  )) {
-    return null
-  }
+/** Where a Kev model's two folders are, once every file it reads is on disk; null until then. */
+export function kevFolders(modelId: string = KEV_4B_ID): { main: string; base: string } | null {
   const model = KEV_MODELS.find((entry) => entry.id === modelId)
   if (!model) return null
-  const folder = kevFolder(model)
-  const modelRoot = path.join(llm.getModelsDir(), folder)
-  const checkpoint = path.join(modelRoot, 'checkpoint-v1.0') + path.sep
+  const modelRoot = path.join(llm.getModelsDir(), kevFolder(model))
+  const main = path.join(modelRoot, 'checkpoint-v1.0')
   // Only 4B ever had a pre-catalog base outside the models folder.
   const base =
     (model.id === KEV_4B_ID ? reusableKevBaseDir(llm.getModelsDir()) : null) ??
     path.join(modelRoot, 'base')
-  const pythonRelative =
-    process.platform === 'win32'
-      ? path.join('kev-runtime', 'python', 'python.exe')
-      : path.join('kev-runtime', 'python', 'bin', 'python3')
-  // The runtime downloaded with the model comes first; resources/bin keeps serving
-  // development checkouts and the platforms that still bundle it.
-  const installedRoot = installedKevRuntimeRoot()
-  const packagedPython = [...(installedRoot ? [installedRoot] : []), ...binRoots()]
-    .map((directory) => path.join(directory, pythonRelative))
-    .find((candidate) => fs.existsSync(candidate))
-  const legacyPython = path.join(
-    path.dirname(llm.getModelsDir()),
-    'decision-models',
-    'kev-source',
-    '.venv',
-    'bin',
-    'python'
-  )
-  const python = packagedPython ?? (fs.existsSync(legacyPython) ? legacyPython : undefined)
-  const script = binRoots()
-    .map((directory) => path.join(directory, 'kev-local-server.py'))
-    .find((candidate) => fs.existsSync(candidate))
   // The index names the shards: 4B has two, 9B four. A base missing any shard is incomplete.
   const shards = indexedShards(base)
   const required = [
-    path.join(checkpoint, 'head.pt'),
-    path.join(checkpoint, 'adapter_model.safetensors'),
+    path.join(main, 'head.pt'),
+    path.join(main, 'adapter_model.safetensors'),
     path.join(base, 'config.json'),
     path.join(base, 'model.safetensors.index.json'),
     ...shards.map((shard) => path.join(base, shard)),
     path.join(base, 'tokenizer.json'),
     path.join(base, 'tokenizer_config.json')
   ]
-  const modelReady =
+  const whole =
     shards.length > 0 &&
     required.every((file) => fileSizeOf(path.dirname(file), path.basename(file)) > 0)
-  return { checkpoint, base, python, script, modelReady }
-}
-
-/** Resolve the server runtime and the model downloaded from the Models screen. */
-export function resolveKevRuntimeArtifact(modelId: string = KEV_4B_ID): KevRuntimeArtifact | null {
-  const parts = resolveKevRuntimeParts(modelId)
-  return parts?.modelReady && parts.python && parts.script
-    ? { checkpoint: parts.checkpoint, base: parts.base, python: parts.python, script: parts.script }
-    : null
-}
-
-/** The runtime archive a Kev model still needs on this machine, or null when it has one
- *  (downloaded, bundled, or the legacy source checkout) or this platform bundles its own. */
-export function kevRuntimeToDownload(
-  modelId: string = KEV_4B_ID
-): ReturnType<typeof kevRuntimeAsset> {
-  const asset = kevRuntimeAsset()
-  if (!asset || !isKevModel(modelId)) return null
-  return resolveKevRuntimeParts(modelId)?.python ? null : asset
-}
-
-/** The model is on disk but its runtime is not: an install from before the runtime moved
- *  out of the Mac app. Starting Kev fetches the runtime first. */
-export function kevNeedsOnlyRuntime(modelId: string): boolean {
-  const parts = resolveKevRuntimeParts(modelId)
-  return Boolean(parts?.modelReady && kevRuntimeToDownload(modelId))
+  return whole ? { main, base } : null
 }
 
 const DESKTOP_CATALOG = [
@@ -843,11 +775,11 @@ export async function getCatalog(): Promise<{
   const servers = getRemoteVisionServerSettings().servers
   const remoteModels = remoteVisionInventoryModels(servers)
   // A model whose runtime is not on this machine is not offered for download: Kev without its
-  // runtime, Parakeet without sherpa-onnx. One already downloaded stays listed, so it can be
+  // runtime, Parakeet on engines that can't hear with it. One already downloaded stays listed, so it can be
   // deleted.
-  const { kevRuntimeInstalled, parakeetRuntimeInstalled } = await import('./runtime-availability')
-  const kev = kevRuntimeInstalled()
-  const parakeet = parakeetRuntimeInstalled()
+  const { parakeetInstalled } = await import('./transcription/catalog-speech-model')
+  const kev = kevSupported()
+  const parakeet = parakeetInstalled()
   const offered = models.filter((entry) => {
     const model = entry as { id?: string; engine?: string; files?: { name: string }[] }
     const runtimeMissing =
@@ -998,7 +930,6 @@ export async function getVisionStatuses(): Promise<Record<string, VisionStatus>>
 /** Catalog ids (plus imported local ids) whose files are fully present on disk. */
 export async function listInstalled(): Promise<string[]> {
   const CATALOG = await desktopCatalog()
-  const { isMfluxModelCached } = await import('./mflux')
   const dir = llm.getModelsDir()
   const roots = modelReadDirectories()
   const downloaded = reconcileDownloadedModelRegistry(dir, CATALOG as unknown as CatalogEntry[])
@@ -1007,8 +938,7 @@ export async function listInstalled(): Promise<string[]> {
     installedDownloadedIds: installedDownloadedIds(dir),
     downloaded,
     catalog: CATALOG as unknown as CatalogEntry[],
-    present: (name) => fileSizeOf(dir, name, roots) > 0,
-    mfluxCached: (id) => isMfluxModelCached(id)
+    present: (name) => fileSizeOf(dir, name, roots) > 0
   })
   const remoteInstalled = remoteVisionInventoryModels(getRemoteVisionServerSettings().servers).map(
     (model) => model.id
@@ -1061,14 +991,25 @@ export async function resolveComputerUseModelArtifact(
   }
 }
 
-export async function searchModels(query: string, kind?: string): Promise<unknown[]> {
+export async function searchModels(
+  query: string,
+  kind?: string,
+  /** Only these models, by family: the engine filter's answer. */
+  families?: string[]
+): Promise<unknown[]> {
   try {
     if (kind === 'embedding') {
       const { searchEmbeddingModels } = await import('./embedding-hub')
       return await searchEmbeddingModels(query)
     }
-    const { searchHuggingFace } = await import('@offgrid/models')
-    return await searchHuggingFace(query, { limit: 30, kind: kind as never })
+    const { searchHuggingFace, readableModelName } = await import('@offgrid/models')
+    const found = await searchHuggingFace(query, {
+      limit: 30,
+      kind: kind as never,
+      ...(families ? { families: new Set(families) } : {})
+    })
+    // A repo's name ("Qwen3.5-9B-MLX-4bit") is for machines; the card says who published it.
+    return found.map((model) => ({ ...model, name: readableModelName(model.name, model.id) }))
   } catch (err) {
     console.error('[models] HF search failed:', err)
     return []
@@ -1129,18 +1070,18 @@ function publishRefusal(
   return { success: false, error }
 }
 
-async function installKevRuntimeInJob(
+/** Tells OGAI-E about a Kev model that is whole. With the first one it fetches what they run on. */
+async function addKevModel(
   modelId: string,
-  asset: NonNullable<ReturnType<typeof kevRuntimeAsset>>,
   signal: AbortSignal,
   onBytes: (downloadedBytes: number) => void
 ): Promise<void> {
-  writeDiagnosticLog('models.download', 'kev-runtime.started', { modelId, version: asset.version })
-  await installKevRuntime(asset, { signal, onBytes })
-  writeDiagnosticLog('models.download', 'kev-runtime.completed', {
-    modelId,
-    version: asset.version
-  })
+  const checkpoints = kevFolders(modelId)
+  if (!checkpoints) throw new Error('The Kev model is missing some of its files.')
+  writeDiagnosticLog('models.download', 'kev-runtime.started', { modelId })
+  const onProgress = ({ done }: { done: number }): void => onBytes(done)
+  await (await ogai()).pull(modelId, { recipe: 'kev', checkpoints }, { signal, onProgress })
+  writeDiagnosticLog('models.download', 'kev-runtime.completed', { modelId })
 }
 
 /** Download a catalog entry or any Hugging Face repo id. Progress via callback
@@ -1214,7 +1155,12 @@ async function downloadModelInner(
   const { resolveHuggingFaceModel } = await import('@offgrid/models')
   const CATALOG = await desktopCatalog()
   const inCatalog = CATALOG.find((m) => m.id === modelId)
-  let entry = inCatalog ?? (await resolveHuggingFaceModel(modelId))
+  const otherEngine = engineModelSource(modelId)
+  let entry = otherEngine
+    ? ((await engineVersionEntry(modelId).catch(() => null)) as typeof inCatalog | null)
+    : (inCatalog ?? (await resolveHuggingFaceModel(modelId)))
+  if (otherEngine && !entry)
+    return publishRefusal(modelId, 'This version is no longer available.', onProgress)
   if (fileName && entry?.kind === 'video') {
     // The selected weights determine the encoder and VAE. Replacing only the
     // primary file can pair a Wan 2.2 variant with a Wan 2.1 default's VAE.
@@ -1372,22 +1318,6 @@ async function downloadModelInner(
   return downloadQueue.enqueue(
     modelId,
     async (signal) => {
-      if (entry.runtime === 'mflux') {
-        try {
-          const { downloadMfluxModel } = await import('./mflux')
-          await downloadMfluxModel(modelId, (pct: number) =>
-            send({ percent: pct, status: 'downloading' })
-          )
-          settingsChanged()
-          send({ percent: 100, status: 'completed' })
-          return { success: true }
-        } catch (err) {
-          const error = downloadFailureMessage(err)
-          send({ status: 'failed', error })
-          return { success: false, error }
-        }
-      }
-
       let activePartPath: string | null = null
       let activePartRecoverable = true
       try {
@@ -1418,12 +1348,15 @@ async function downloadModelInner(
         })
         // Catalog sizes plan the denominator; the file being fetched contributes its REAL
         // content-length instead, so the total sharpens as the job proceeds rather than drifting.
-        // A Kev model on a Mac also needs its Python runtime; it rides in the same job, so one
-        // progress bar covers the weights and the runtime.
-        const kevRuntime = kevRuntimeToDownload(modelId)
+        // The first Kev model on a Mac also brings the runtime they share; it rides in the same job, so one
+        // progress bar covers both.
+        const kevRuntimeBytes = isKevModel(modelId) ? kevStillToFetch() : 0
+        // The first MLX model brings MLX itself, side by side with its files.
+        const mlxReady = otherEngine?.format === 'mlx' ? addMlxEngine() : undefined
+        mlxReady?.catch(() => {})
         const plannedBytes = [
           ...pending.map((file) => file.sizeBytes ?? 0),
-          ...(kevRuntime ? [kevRuntime.bytes] : [])
+          ...(kevRuntimeBytes ? [kevRuntimeBytes] : [])
         ]
         const fileCount = plannedBytes.length
         const laterBytes = (index: number): number =>
@@ -1605,9 +1538,14 @@ async function downloadModelInner(
           })
         }
         if (signal.aborted) return interruptedResult(signal)
-        if (kevRuntime) {
-          await installKevRuntimeInJob(modelId, kevRuntime, signal, (written) =>
-            reportTransfer('Kev runtime', pending.length, written, kevRuntime.bytes)
+        const mlx = await mlxReady
+        // Cancelled while MLX was installing: nothing is registered.
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- aborted changes across the await.
+        if (signal.aborted) return interruptedResult(signal)
+        if (mlx && mlx.state !== 'installed') throw new Error(mlx.error ?? 'MLX did not install.')
+        if (kevRuntimeBytes) {
+          await addKevModel(modelId, signal, (written) =>
+            reportTransfer('Kev runtime', pending.length, written, kevRuntimeBytes)
           )
         }
         // An alternate file from a cataloged repository is a separate installed
@@ -1643,11 +1581,15 @@ async function downloadModelInner(
             files: entry.files.map((file) => file.name)
           })
         } else if (!inCatalog) {
+          const openedBy = otherEngine ? primaryFileName(entry) : undefined
           recordDownloaded(dir, {
             id: modelId,
             name: entry.name,
             kind: resolvedKind,
-            files: entry.files.map((f) => f.name)
+            // The file a model is opened by leads the record, whatever order they came in.
+            files: entry.files
+              .map((f) => f.name)
+              .sort((a, b) => Number(b === openedBy) - Number(a === openedBy))
           })
         }
         // If this download added the projector for the active chat model, turn its
@@ -1769,6 +1711,15 @@ function deleteTransferredModel(context: TransferredDeletionContext): DeleteMode
       fs.rmSync(path.join(dir, `${name}.part`), { force: true })
     } catch {
       /* the installed package remains authoritative */
+    }
+  }
+  // An MLX model's own folder goes with its files. Only an empty one: anything else in it is not ours.
+  for (const folder of new Set(target.files.map((name) => path.dirname(name)))) {
+    if (folder === '.') continue
+    try {
+      fs.rmdirSync(path.join(dir, folder))
+    } catch {
+      /* not empty, or already gone */
     }
   }
   removeDownloaded(dir, target.id)
@@ -1902,32 +1853,22 @@ async function deleteModelFiles(modelId: string): Promise<DeleteModelResult> {
       ? await installedVideoFileNames(primaryFileName(entry as unknown as CatalogEntry))
       : new Set<string>()
 
-  if (entry.runtime === 'mflux') {
+  for (const f of entry.files) {
+    if (retainedVideoFiles.has(f.name)) continue
     try {
-      const mod = await import('./mflux')
-      const del = (mod as Record<string, unknown>).deleteMfluxModel
-      if (typeof del === 'function') await (del as (id: string) => Promise<void>)(modelId)
-    } catch (e) {
-      console.warn('[models] mflux delete', e)
+      fs.rmSync(path.join(dir, f.name), { force: true })
+      freed++
+    } catch {
+      /* ignore */
     }
-  } else {
-    for (const f of entry.files) {
-      if (retainedVideoFiles.has(f.name)) continue
-      try {
-        fs.rmSync(path.join(dir, f.name), { force: true })
-        freed++
-      } catch {
-        /* ignore */
-      }
-      try {
-        fs.rmSync(path.join(dir, `${f.name}.part`), { force: true })
-      } catch {
-        /* ignore */
-      }
+    try {
+      fs.rmSync(path.join(dir, `${f.name}.part`), { force: true })
+    } catch {
+      /* ignore */
     }
-    // Drop it from the downloaded registry too (no-op for a catalog model).
-    if (findDownloaded(dir, modelId)) removeDownloaded(dir, modelId)
   }
+  // Drop it from the downloaded registry too (no-op for a catalog model).
+  if (findDownloaded(dir, modelId)) removeDownloaded(dir, modelId)
 
   // If this was the active chat model, clear the selection so we don't point at gone files.
   if (getActiveModel() === modelId) {
@@ -1941,8 +1882,7 @@ async function deleteModelFiles(modelId: string): Promise<DeleteModelResult> {
   // Clear any per-modality selection pointing at it — matching the id AND the
   // primary filename, because image picks are stored by filename (D6: without the
   // filename match, deleting the active image model left a dangling pointer).
-  const primaryFile =
-    entry.runtime === 'mflux' ? null : primaryFileName(entry as unknown as CatalogEntry)
+  const primaryFile = primaryFileName(entry as unknown as CatalogEntry)
   const modals = getAllActiveModals()
   ;(Object.keys(modals) as Modality[]).forEach((k) => {
     if (modalSelectionMatches(modals[k], modelId, primaryFile)) setModal(k, null)
@@ -2013,12 +1953,6 @@ export function resolveChatModelFiles(
   modelId: string
 ): Promise<{ files: LlamaModelFiles } | { error: string }> {
   return resolveLlamaModelFiles(modelId, isChatLoadable, 'the chat LLM')
-}
-
-/** The weights file an installed chat model loads, or null when it is not installed. */
-export async function chatModelFilePath(modelId: string): Promise<string | null> {
-  const resolved = await resolveChatModelFiles(modelId).catch(() => null)
-  return resolved && 'files' in resolved ? modelFilePath(llm.getModelsDir(), resolved.files.primary) : null
 }
 
 type DownloadListener = (modelId: string) => void
@@ -2335,7 +2269,7 @@ async function incompleteModelError(modelId: string): Promise<string | undefined
   if (modelId.startsWith('local:') || modelId.startsWith('external:')) return undefined
   if ((await listInstalled()).includes(modelId)) return undefined
   const entry = (await desktopCatalog()).find((model) => model.id === modelId)
-  if (!entry || entry.runtime === 'mflux') return undefined
+  if (!entry) return undefined
   const dir = llm.getModelsDir()
   const here = entry.files.filter((file) => fileSizeOf(dir, file.name) > 0).length
   if (here === 0) return undefined
@@ -2553,8 +2487,7 @@ function transferredFilesOnDisk(
 }
 
 /**
- * Resolve one installed, file-backed model for device transfer. Runtime caches such as mflux are
- * intentionally excluded because they are directory trees, not portable model files.
+ * Resolve one installed, file-backed model for device transfer.
  */
 export async function getTransferableModel(
   modelId: string,
@@ -2572,7 +2505,7 @@ export async function getTransferableModel(
     ? 'local'
     : downloaded
       ? 'downloaded'
-      : catalog && catalog.runtime !== 'mflux'
+      : catalog
         ? 'catalog'
         : null
   if (!source) return null
@@ -2611,11 +2544,6 @@ export async function getTransferableModel(
     files
   }
 }
-
-// The engine API lists what is installed, without importing this module (it sits below it).
-setInstalledModelSource(async () =>
-  Promise.all((await listInstalled()).map((id) => getTransferableModel(id)))
-)
 
 /**
  * Register model files only after the transfer owner has checksum-verified and atomically promoted

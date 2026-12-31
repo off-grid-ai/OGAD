@@ -205,32 +205,24 @@ export function mergeCatalog(opts: {
   ]
 }
 
-/** Whether a single catalog entry counts as installed. mflux entries defer to the
- *  runtime cache (`mfluxCached`); DFlash, MTP and a video model's tiny decoder are optional companions,
+/** Whether a single catalog entry counts as installed. DFlash, MTP and a video model's tiny decoder are optional companions,
  *  so a model downloaded before its list named one stays installed. */
-export function catalogEntryInstalled(
-  entry: CatalogEntry,
-  present: FilePresent,
-  mfluxCached: (id: string) => boolean
-): boolean {
-  if (entry.runtime === 'mflux') return mfluxCached(entry.id)
+export function catalogEntryInstalled(entry: CatalogEntry, present: FilePresent): boolean {
   const tiny = videoTinyDecoder(primaryFileName(entry) ?? '')
   const required = entry.files.filter(
-    (file) =>
-      !isDflashFileName(file.name) && !isMtpFileName(file.name) && file.name !== tiny
+    (file) => !isDflashFileName(file.name) && !isMtpFileName(file.name) && file.name !== tiny
   )
   return required.length > 0 && required.every((file) => present(file.name))
 }
 
 /** The installed-id list, in the exact live order: imported locals, installed HF
- *  downloads, then the catalog ids whose files are present (or mflux-cached). */
+ *  downloads, then the catalog ids whose files are present. */
 export function installedIds(opts: {
   locals: LocalModelLike[]
   installedDownloadedIds: Iterable<string>
   downloaded?: DownloadedModelLike[]
   catalog: CatalogEntry[]
   present: FilePresent
-  mfluxCached: (id: string) => boolean
 }): string[] {
   const downloadedIds = [...opts.installedDownloadedIds]
   const installed = new Set(downloadedIds)
@@ -246,7 +238,7 @@ export function installedIds(opts: {
   )
   const catalog = opts.catalog
     .filter((model) => !representedFamilies.has(model.id))
-    .filter((m) => catalogEntryInstalled(m, opts.present, opts.mfluxCached))
+    .filter((m) => catalogEntryInstalled(m, opts.present))
     .map((m) => m.id)
   const locals = opts.locals.filter((lm) => opts.present(lm.primary)).map((lm) => lm.id)
   return [...locals, ...downloadedIds, ...catalog]

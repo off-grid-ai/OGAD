@@ -135,20 +135,13 @@ export default defineConfig({
     build: {
       minify: coverageSourcemap ? false : 'esbuild',
       sourcemap: coverageSourcemap,
-      // The embedding worker is a SECOND main-process entry, bundled beside index.js so
-      // embeddings.ts can spawn it by path. It must not be folded into the main chunk: the point
-      // is that native ONNX inference runs off the thread that owns the window.
+      // Each worker is another main-process entry, bundled beside index.js so it can be started by path.
+      // It must not be folded into the main chunk: the point is that it runs off the thread that owns the window.
       rollupOptions: {
         input: {
           index: resolve('src/main/index.ts'),
-          'embeddings-worker': resolve('src/main/embeddings-worker.ts'),
           'documents-extract-worker': resolve('src/main/documents/extract-worker.ts'),
-          'documents-ocr-worker': resolve('src/main/documents/ocr-worker.ts'),
-          'tts-onnx-worker': resolve('src/main/tts-onnx-worker.ts'),
-          // Pro's Scribe grammar model runs in its own utility process, like tts-onnx-worker.
-          ...(proExists
-            ? { 'scribe-grammar-worker': resolve('pro/main/writing/grammar-worker.ts') }
-            : {})
+          'documents-scans-worker': resolve('src/main/documents/scans-worker.ts')
         }
       }
     },
@@ -160,12 +153,7 @@ export default defineConfig({
     // vault recovery-phrase feature (pro/main/vault/vault-recovery.ts).
     plugins: [
       externalizeDepsPlugin({
-        exclude: [
-          '@scure/bip39',
-          '@noble/hashes',
-          '@offgrid/executorch-speech',
-          'electron-context-menu'
-        ]
+        exclude: ['@scure/bip39', '@noble/hashes', 'electron-context-menu']
       })
     ],
     resolve: {

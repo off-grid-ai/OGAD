@@ -5,7 +5,6 @@ import path from 'node:path'
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   useModelBrain,
   writeGguf,
   type BrainReply,
@@ -83,7 +82,6 @@ beforeAll(async () => {
   process.env.OFFGRID_BIN_DIR = path.join(profile, 'bin')
   engine = installFakeLlamaEngine(path.join(profile, 'bin'))
   brain = await useModelBrain(engine, () => replies.shift() ?? 'Ready')
-  ;(llm as unknown as { port: number }).port = await unusedPort()
 })
 afterAll(async () => {
   unregisterToolExtension(extension.id, extension)

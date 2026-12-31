@@ -4,16 +4,18 @@
 // process boundary is our real code.
 //
 // The test steers it through files beside the binary, the way a real engine is steered by its
-// model: `hold` keeps /health at 503 "Loading model" (a slow load), `<folder>.oom` makes that engine
-// fail its load the way llama.cpp does when memory runs out, `reply.json` is the body of every
+// model: `hold` keeps /health at 503 "Loading model" (a slow load), `<folder>.fails` makes that engine
+// end while it loads, with its own words, `reply.json` is the body of every
 // POST, `chat-template` is the model's chat template that /props reports (a thinking model's
 // template mentions `enable_thinking`), and `launches.log` records every start as `<engine folder> <pid> <args>`. With `brain`
 // (a URL), every generation request is answered by the test's in-process model (useModelBrain):
 // the process stays real, the tokens come from the test, and a client that hangs up aborts it.
 import fs from 'node:fs'
 import http from 'node:http'
+import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
+import { installOgaiEngines } from './fake-ogai-engines'
 
 const SCRIPT = `#!/usr/bin/env node
 const fs = require('node:fs')
@@ -34,10 +36,13 @@ if (args.includes('--list-devices')) {
   process.exit(0)
 }
 fs.appendFileSync(path.join(root, 'launches.log'), folder + ' ' + process.pid + ' ' + args.join(' ') + '\\n')
-const oom = path.join(root, folder + '.oom')
-if (fs.existsSync(oom) && args.join(' ').includes(fs.readFileSync(oom, 'utf8'))) {
-  process.stderr.write('ggml_backend_cuda_buffer_type_alloc_buffer: allocating 4096.00 MiB on device 0: cudaMalloc failed: out of memory\\n')
-  process.exit(1)
+const fails = path.join(root, folder + '.fails')
+if (fs.existsSync(fails)) {
+  const { says, when } = JSON.parse(fs.readFileSync(fails, 'utf8'))
+  if (args.join(' ').includes(when)) {
+    process.stderr.write(says + '\\n')
+    process.exit(1)
+  }
 }
 // The OpenVINO build writes the compiled model into its cache folder while it loads; \`no-cache-write\`
 // makes that write fail, as a full or read-only disk does.
@@ -101,8 +106,14 @@ export interface FakeLlamaEngine {
   /** Make the engine in `folder` run out of memory while loading; with `whenArgsInclude`, only
    *  the launches whose arguments contain that text (one owner's launch, not another's). */
   outOfMemory(folder: string, whenArgsInclude?: string): void
+  /** The same, with the engine's own words for any other reason. */
+  failLoad(folder: string, says: string, whenArgsInclude?: string): void
+  /** The engine in `folder` loads again. */
+  mend(folder: string): void
   /** The JSON body the engine answers every POST with. */
   reply(body: unknown): void
+  /** The chat engine can no longer be ended, as one stuck in a GPU driver call. */
+  stuck(): void
   /** Make the OpenVINO build's compiled model cache write fail. */
   noCacheWrite(): void
   /** Every server start so far, oldest first; device probes are in probes(). */
@@ -118,7 +129,8 @@ function launchOf(line: string): { folder: string; pid: number; args: string[] }
   return { folder, pid: Number(pid), args }
 }
 
-/** Install the fake as `<binDir>/<folder>/llama-server` for each engine folder given. */
+/** Install the fake as `<binDir>/<folder>/llama-server` for each engine folder given, and as OGAI-E's engines, which
+ *  chat runs on. */
 export function installFakeLlamaEngine(
   binDir: string,
   folders: string[] = ['llama'],
@@ -130,6 +142,10 @@ export function installFakeLlamaEngine(
     fs.writeFileSync(executable, SCRIPT)
     fs.chmodSync(executable, 0o755)
   }
+  // An installed app carries OGAI-E's engines among its resources.
+  const resources = path.join(binDir, 'resources')
+  installOgaiEngines(path.join(resources, 'ogai-e'), binDir)
+  process.env.OFFGRID_RESOURCE_DIR = resources
   const read = (name: string): string[] => {
     try {
       return fs.readFileSync(path.join(binDir, name), 'utf8').split('\n').filter(Boolean)
@@ -137,13 +153,22 @@ export function installFakeLlamaEngine(
       return []
     }
   }
+  const failLoad = (folder: string, says: string, when = ''): void =>
+    fs.writeFileSync(path.join(binDir, `${folder}.fails`), JSON.stringify({ says, when }))
   return {
     binDir,
     hold: () => fs.writeFileSync(path.join(binDir, 'hold'), ''),
     release: () => fs.rmSync(path.join(binDir, 'hold'), { force: true }),
-    outOfMemory: (folder, whenArgsInclude = '') =>
-      fs.writeFileSync(path.join(binDir, `${folder}.oom`), whenArgsInclude),
+    outOfMemory: (folder, whenArgsInclude) =>
+      failLoad(
+        folder,
+        'ggml_backend_cuda_buffer_type_alloc_buffer: allocating 4096.00 MiB on device 0: cudaMalloc failed: out of memory',
+        whenArgsInclude
+      ),
+    failLoad,
+    mend: (folder) => fs.rmSync(path.join(binDir, `${folder}.fails`), { force: true }),
     reply: (body) => fs.writeFileSync(path.join(binDir, 'reply.json'), JSON.stringify(body)),
+    stuck: () => fs.writeFileSync(path.join(binDir, 'stuck'), ''),
     noCacheWrite: () => fs.writeFileSync(path.join(binDir, 'no-cache-write'), ''),
     launches: () => read('launches.log').map(launchOf),
     probes: () => read('probes.log').map(launchOf),
@@ -161,7 +186,7 @@ export interface BrainRequest {
 }
 
 /** A reply richer than text: reasoning, native tool calls, a finish reason, or a raw JSON body
- *  (llama-server's /completion shape, say). */
+ *  (how likely each token was, say). */
 export type BrainReply =
   | string
   | { json: unknown }
@@ -343,19 +368,17 @@ export function processAlive(pid: number): boolean {
 
 /**
  * The app's own chat engine for a gateway suite: a chat model on disk, made active the way the
- * app's import does, and the llama-server stand-in installed where the app looks for its engine,
- * on a free port of its own (never the installed app's 8439). The app starts it itself on the
- * first chat. Every generation request is passed to `upstream` (the suite's own model, with its
- * own timing), so the suite drives the reply while the engine start stays the app's real one.
- * Call before the suite imports the app's modules: the engine port is read when they load.
+ * app's import does, and the llama-server stand-in installed where OGAI-E looks for its engines.
+ * The app starts it itself on the first chat. Every generation request is passed to `upstream` (the
+ * suite's own model, with its own timing), so the suite drives the reply while the engine start stays
+ * the app's real one.
  */
 export async function appChatEngineThrough(
   root: string,
-  upstream: string
+  upstream: string,
+  binDir = path.join(root, 'engine-bin')
 ): Promise<{ engine: FakeLlamaEngine; model: string }> {
-  const binDir = path.join(root, 'engine-bin')
   process.env.OFFGRID_BIN_DIR = binDir
-  process.env.OFFGRID_LLAMA_PORT = String(await unusedPort())
   const engine = installFakeLlamaEngine(binDir)
   fs.writeFileSync(path.join(binDir, 'brain'), upstream)
   const manager = await import('../../models-manager')
@@ -363,4 +386,35 @@ export async function appChatEngineThrough(
   if (!model.id || !(await manager.setActiveModel(model.id)).success)
     throw new Error('The suite chat model could not be made active.')
   return { engine, model: model.id }
+}
+
+let answering: FakeLlamaEngine | null = null
+
+/**
+ * The app's chat, loaded through OGAI-E as a person's is, with its replies coming from the suite's model
+ * on `port` (harness/fake-llama-server). The engine joins the suite's own programs, when it has set a folder
+ * for them. Called again, it moves the loaded chat to another port. `readsPictures` gives the model a vision file.
+ */
+export async function chatAnsweredBy(
+  port: number,
+  { readsPictures = false }: { readsPictures?: boolean } = {}
+): Promise<void> {
+  const upstream = `http://127.0.0.1:${port}`
+  if (answering) {
+    fs.writeFileSync(path.join(answering.binDir, 'brain'), upstream)
+    return
+  }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-chat-'))
+  answering = (await appChatEngineThrough(root, upstream, process.env.OFFGRID_BIN_DIR)).engine
+  const { llm } = await import('../../llm')
+  if (readsPictures) {
+    const { modelMetadataFile } = await import('../../model-paths')
+    const active = modelMetadataFile('active-model.json')
+    const mmproj = path.basename(writeGguf(llm.getModelsDir(), 'mmproj-chat.gguf'))
+    fs.writeFileSync(
+      active,
+      JSON.stringify({ ...JSON.parse(fs.readFileSync(active, 'utf8')), mmproj })
+    )
+  }
+  await llm.init()
 }

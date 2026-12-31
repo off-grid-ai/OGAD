@@ -4,7 +4,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { configureRuntime, binRoots } from '../runtime-env'
-import { ffmpegBin } from '../transcription/whisper-cli'
+import { ffmpegBin } from '../transcription/bin-resolution'
 import { withElectronViteBuildLock } from './electron-vite-build-lock'
 
 const root = path.resolve(import.meta.dirname, '../../..')
@@ -77,16 +77,13 @@ describe.sequential('packaged helper artifact', () => {
     if (process.platform !== 'darwin') {
       // The external engine payload is synthetic. Actual electron-builder must
       // place it at the runtime's paths without fetching multi-GB native builds.
-      for (const helper of ['llama', 'whisper']) {
-        fs.mkdirSync(path.join(stagedBin, helper), { recursive: true })
-        fs.writeFileSync(
-          path.join(stagedBin, helper, `libfixture${librarySuffix}`),
-          Buffer.alloc(512, 7)
-        )
-      }
+      fs.mkdirSync(path.join(stagedBin, 'llama'), { recursive: true })
+      fs.writeFileSync(
+        path.join(stagedBin, 'llama', `libfixture${librarySuffix}`),
+        Buffer.alloc(512, 7)
+      )
       for (const relative of [
         `llama/llama-server${executableSuffix}`,
-        `whisper/whisper-cli${executableSuffix}`,
         `ffmpeg${executableSuffix}`
       ]) {
         fs.writeFileSync(
@@ -132,8 +129,6 @@ mac:
   extraResources:
     - from: ${yamlPath(stagedBin)}
       to: bin
-    - from: ${yamlPath(path.join(root, '..', 'executorch-speech', 'native', 'bin', 'executorch-speech'))}
-      to: bin/executorch-speech
   target:
     - dir
   notarize: false
@@ -170,22 +165,20 @@ linux:
     if (sandbox) fs.rmSync(sandbox, { recursive: true, force: true })
   })
 
-  it('places llama-server, ffmpeg, and Whisper at the paths used by packaged runtime resolution', () => {
+  it('places llama-server and ffmpeg at the paths used by packaged runtime resolution', () => {
     const [binRoot] = binRoots()
     expect(binRoot).toBe(path.join(resourcesDir, 'bin'))
 
     const llamaServer = path.join(binRoot!, 'llama', `llama-server${executableSuffix}`)
-    const whisperCli = path.join(binRoot!, 'whisper', `whisper-cli${executableSuffix}`)
     const ffmpeg = path.join(binRoot!, `ffmpeg${executableSuffix}`)
 
     assertPackagedExecutable(llamaServer)
-    assertPackagedExecutable(whisperCli)
     assertPackagedExecutable(ffmpeg)
     expect(ffmpegBin()).toBe(ffmpeg)
   })
 
-  it('copies every staged llama and Whisper native library into the packaged runtime directories', () => {
-    for (const helper of ['llama', 'whisper']) {
+  it('copies every staged llama native library into the packaged runtime directory', () => {
+    for (const helper of ['llama']) {
       const stagedDir = path.join(stagedBin, helper)
       const packagedDir = path.join(resourcesDir, 'bin', helper)
       const stagedDylibs = filesNamed(stagedDir, librarySuffix)
@@ -199,13 +192,5 @@ linux:
         expect(packaged.size, `${helper}/${name}`).toBeGreaterThan(200)
       }
     }
-  })
-
-  it.skipIf(process.platform !== 'darwin')('packages the native ExecuTorch speech runtime', () => {
-    const runtime = path.join(resourcesDir, 'bin', 'executorch-speech')
-    const stat = fs.statSync(runtime)
-    expect(stat.isFile()).toBe(true)
-    expect(stat.size).toBeGreaterThan(1_000_000)
-    expect(fs.readFileSync(runtime).subarray(0, 4).toString('hex')).toBe('cffaedfe')
   })
 })

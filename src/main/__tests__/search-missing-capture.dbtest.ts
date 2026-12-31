@@ -24,13 +24,6 @@ vi.mock('electron', () => ({
   }
 }))
 
-vi.mock('@huggingface/transformers', () => ({
-  env: {},
-  pipeline: async () => {
-    throw new Error('no embedding model in this journey')
-  }
-}))
-
 import { getDB } from '../database'
 import { ensureRagStoreSchema } from '../rag/store'
 import { ensureRecordSchema } from '../records'

@@ -1,0 +1,155 @@
+[
+ {
+  "id": "reply",
+  "name": "A chat reply",
+  "group": "Where it ran",
+  "platform": "Linux",
+  "what": "Today the computer app starts llama.cpp itself. After this change OGAI-E starts it, and the line under the reply still says which chip did the work.",
+  "step": "reply",
+  "file": "screens/reply.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Today",
+    "at": "2026-12-24T12:00:00Z",
+    "file": "screens/reply.jpg"
+   }
+  ]
+ },
+ {
+  "id": "moved",
+  "name": "A reply that moved to another chip",
+  "group": "Where it ran",
+  "platform": "Linux",
+  "what": "NVIDIA was made to fail here, so the reply ran on Vulkan and says so. The app decides that move today. After this change OGAI-E decides it.",
+  "step": "moved",
+  "file": "screens/moved.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Today",
+    "at": "2026-12-24T12:00:00Z",
+    "file": "screens/moved.jpg"
+   }
+  ]
+ },
+ {
+  "id": "picture",
+  "name": "A picture made through OGAI-E",
+  "group": "Gateway",
+  "platform": "Linux",
+  "what": "This one already ran through the one call. The Images screen in the app still starts its own engine.",
+  "step": "picture",
+  "file": "screens/picture.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Today",
+    "at": "2026-12-24T12:00:00Z",
+    "file": "screens/picture.jpg"
+   }
+  ]
+ },
+ {
+  "id": "engines",
+  "name": "Settings, Engines",
+  "group": "Engines",
+  "platform": "Linux",
+  "what": "Lists which engine does which job. It keeps its place and reads the list from OGAI-E.",
+  "step": "engines",
+  "file": "screens/engines.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Today",
+    "at": "2026-12-28T12:00:00Z",
+    "file": "screens/engines.jpg"
+   }
+  ]
+ },
+ {
+  "id": "engines-mac",
+  "name": "Settings, Engines on a Mac",
+  "group": "Engines",
+  "platform": "Mac",
+  "what": "The same screen on the Mac. This shot shows only the top of it, so it needs taking again.",
+  "step": "engines",
+  "file": "screens/engines-mac.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Today",
+    "at": "2026-12-28T12:00:00Z",
+    "file": "screens/engines-mac.jpg"
+   }
+  ]
+ },
+ {
+  "id": "cant-run",
+  "name": "A model that can’t run here",
+  "group": "Engines",
+  "platform": "Linux",
+  "what": "The card says why it won’t run. After this change the reason comes from OGAI-E, so anyone who uses our SDK gets it too.",
+  "step": "cant",
+  "file": "screens/cant-run.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Today",
+    "at": "2026-12-28T12:00:00Z",
+    "file": "screens/cant-run.jpg"
+   }
+  ]
+ },
+ {
+  "id": "cant-run-mac",
+  "name": "A model that can’t run, on a Mac",
+  "group": "Engines",
+  "platform": "Mac",
+  "what": "The same card on the Mac.",
+  "step": "cant",
+  "file": "screens/cant-run-mac.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Today",
+    "at": "2026-12-28T12:00:00Z",
+    "file": "screens/cant-run-mac.jpg"
+   }
+  ]
+ },
+ {
+  "id": "speed",
+  "name": "Speed settings",
+  "group": "Speculation",
+  "platform": "Linux",
+  "what": "Your settings stay. They now have a matching setting in OGAI-E, so nothing here is lost.",
+  "step": "speed",
+  "file": "screens/speed.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Today",
+    "at": "2026-12-28T12:00:00Z",
+    "file": "screens/speed.jpg"
+   }
+  ]
+ },
+ {
+  "id": "speed-mac",
+  "name": "Speed settings on a Mac",
+  "group": "Speculation",
+  "platform": "Mac",
+  "what": "The same settings on the Mac.",
+  "step": "speed",
+  "file": "screens/speed-mac.jpg",
+  "versions": [
+   {
+    "v": 1,
+    "label": "Today",
+    "at": "2026-12-28T12:00:00Z",
+    "file": "screens/speed-mac.jpg"
+   }
+  ]
+ }
+]

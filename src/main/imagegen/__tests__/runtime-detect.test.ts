@@ -1,32 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import {
-  hasMlmodelc,
-  isQwenImage21Model,
-  isZImageModel,
-  isQuantizedModel,
-  isMfluxModelId
-} from '../runtime-detect'
-
-describe('hasMlmodelc', () => {
-  it('true when a directory listing contains a .mlmodelc resource', () => {
-    expect(hasMlmodelc(['config.json', 'Unet.mlmodelc', 'merges.txt'])).toBe(true)
-  })
-  it('matches case-insensitively', () => {
-    expect(hasMlmodelc(['TextEncoder.MLMODELC'])).toBe(true)
-  })
-  it('false when no entry ends in .mlmodelc', () => {
-    expect(hasMlmodelc(['model.gguf', 'vae.safetensors'])).toBe(false)
-  })
-  it('false on an empty listing (edge)', () => {
-    expect(hasMlmodelc([])).toBe(false)
-  })
-  it('does not match a substring that is not the suffix', () => {
-    expect(hasMlmodelc(['notes.mlmodelc.txt'])).toBe(false)
-  })
-  it('false for an ANEMLL chat model, whose meta.yaml sits beside its Core ML parts', () => {
-    expect(hasMlmodelc(['meta.yaml', 'qwen_embeddings.mlmodelc', 'qwen_lm_head_lut6.mlmodelc'])).toBe(false)
-  })
-})
+import { isQuantizedModel, isQwenImage21Model, isZImageModel } from '@offgrid/models'
 
 describe('isZImageModel', () => {
   it('matches z-image, z_image and zimage spellings', () => {
@@ -60,13 +33,5 @@ describe('isQuantizedModel', () => {
   })
   it('false when a q is not followed by a digit (edge)', () => {
     expect(isQuantizedModel('quality-model.gguf')).toBe(false)
-  })
-})
-
-describe('isMfluxModelId (re-exported)', () => {
-  // MFLUX_MODELS is currently empty (mflux dormant) so nothing is an mflux id.
-  it('false for undefined and for any string while the mflux catalog is empty', () => {
-    expect(isMfluxModelId(undefined)).toBe(false)
-    expect(isMfluxModelId('mlx/anything')).toBe(false)
   })
 })

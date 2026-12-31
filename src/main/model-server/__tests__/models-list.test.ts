@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { tagLlmEntry, tagLlmEntries, modelEntry, ollamaMirror, specialistModelEntries, installedTextModelEntries, installedImageModelEntries, leadWithActiveChatModel, liveChatCapabilities, embeddingModelEntry } from '../models-list'
+import { modelEntry, ollamaMirror, specialistModelEntries, installedTextModelEntries, installedImageModelEntries, leadWithActiveChatModel, liveChatCapabilities, embeddingModelEntry } from '../models-list'
 
 describe('remote specialist discovery', () => {
   it('advertises installed grounding and decision models without exposing missing models or Chat twice', () => {
@@ -13,51 +13,6 @@ describe('remote specialist discovery', () => {
       { id: 'ui-mate', name: 'UI-Mate', kind: 'grounding_specialist', object: 'model', owned_by: 'off-grid', created: 1, capabilities: ['vision'], architecture: { input_modalities: ['text', 'image'], output_modalities: ['text'] } },
       { id: 'kev', name: 'Kev', kind: 'decision_specialist', object: 'model', owned_by: 'off-grid', created: 1, architecture: { input_modalities: ['text'], output_modalities: ['decisions'] } }
     ])
-  })
-})
-
-describe('tagLlmEntry', () => {
-  it('tags an entry with multimodal capability as vision', () => {
-    expect(tagLlmEntry({ id: 'm', capabilities: ['multimodal'] })).toEqual({
-      id: 'm',
-      capabilities: ['multimodal'],
-      kind: 'vision'
-    })
-  })
-
-  it('tags an entry advertising vision as vision', () => {
-    expect(tagLlmEntry({ id: 'm', capabilities: ['vision'] }).kind).toBe('vision')
-  })
-
-  it('tags an entry with neither as chat', () => {
-    expect(tagLlmEntry({ id: 'm', capabilities: ['completion'] }).kind).toBe('chat')
-  })
-
-  it('tags an entry with no capabilities array as chat', () => {
-    expect(tagLlmEntry({ id: 'm' }).kind).toBe('chat')
-    expect(tagLlmEntry({ id: 'm', capabilities: 'nope' }).kind).toBe('chat')
-  })
-
-  it('preserves the original fields', () => {
-    expect(tagLlmEntry({ id: 'm', object: 'model', extra: 1 })).toMatchObject({
-      id: 'm',
-      object: 'model',
-      extra: 1
-    })
-  })
-})
-
-describe('tagLlmEntries', () => {
-  it('tags every entry', () => {
-    const out = tagLlmEntries([
-      { id: 'a', capabilities: ['vision'] },
-      { id: 'b', capabilities: [] }
-    ])
-    expect(out.map((m) => m.kind)).toEqual(['vision', 'chat'])
-  })
-
-  it('returns an empty list unchanged', () => {
-    expect(tagLlmEntries([])).toEqual([])
   })
 })
 

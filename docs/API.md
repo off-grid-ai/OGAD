@@ -456,9 +456,9 @@ memory carefully (Apple Silicon shares RAM between CPU/GPU/ANE):
 | Service                       | Where                           | Used by                                       |
 | ----------------------------- | ------------------------------- | --------------------------------------------- |
 | `llama-server`                | `127.0.0.1:8439` (long-running) | chat, vision, completions, embeddings, models |
-| `whisper.cpp` (`whisper-cli`) | one-shot subprocess             | transcription                                 |
-| Kokoro-82M via `kokoro-js`    | in-process (onnxruntime)        | speech, voices                                |
-| `sd-cli` / `coreml-sd`        | one-shot subprocess             | image generation & edits                      |
+| `whisper-server` (on OGAI-E)  | resident subprocess             | transcription                                 |
+| Kokoro-82M on OGAI-E          | ort-server or executorch-speech | speech, voices                                |
+| `sd-server` (through OGAI-E)  | resident subprocess             | image generation & edits                      |
 
 The gateway (`src/main/model-server.ts`) is the only port you call (`7878`); it proxies
 or invokes the right backend per route. Models live in the app's `userData/models`

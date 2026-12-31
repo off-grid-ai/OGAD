@@ -20,6 +20,8 @@ import { SidePanel } from './SidePanel'
 import { ModelCapabilityIcons } from './ModelCapabilityIcons'
 import { Button } from './ui/button'
 import { IconTip } from './IconTip'
+import { EngineTag } from './EngineTag'
+import { chatEngineOfModel } from '../../../shared/engine-model-id'
 import { openModelSettingsPanel } from '@renderer/lib/model-settings-panel'
 import { TaskLineups } from './TaskLineups'
 import { ActiveModelSlot, type UnloadStatus } from './ActiveModelSlot'
@@ -95,13 +97,27 @@ function primaryVariant(m: ModelEntry): string | null {
 function optionMeta(m: ModelEntry): React.ReactNode {
   const size = modelSizeLabel(m)
   const icons = modelCapabilities(m).length ? <ModelCapabilityIcons model={m} /> : null
-  if (!size && !icons) return undefined
+  const engine = chatEngineOfModel(m)
+  if (!size && !icons && !engine) return undefined
   return (
     <>
+      {engine ? <EngineTag engine={engine} /> : null}
       {icons}
       {size ? <span className="tabular-nums">{size}</span> : null}
     </>
   )
+}
+
+/** Beside the chosen model's name: its engine, then what it can do. */
+function activeMarks(m: ModelEntry): React.ReactNode {
+  const engine = chatEngineOfModel(m)
+  const icons = modelCapabilities(m).length ? <ModelCapabilityIcons model={m} /> : null
+  return engine || icons ? (
+    <>
+      {engine ? <EngineTag engine={engine} /> : null}
+      {icons}
+    </>
+  ) : null
 }
 
 function openSettings(onClose: () => void): void {
@@ -367,7 +383,7 @@ export function ModelPicker({ onClose }: { onClose: () => void }): React.ReactEl
                   ? {
                       name: current.name,
                       remote: !!current.remoteServerId,
-                      capabilities: modelCapabilities(current).length ? <ModelCapabilityIcons model={current} /> : null,
+                      capabilities: activeMarks(current),
                       detail: current.remoteServerId
                         ? null
                         : mode === 'video'

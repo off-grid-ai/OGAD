@@ -122,7 +122,7 @@ function startModelServer(
   port: number,
   contextSize: number
 ): ChildProcessWithoutNullStreams {
-  const binary = path.resolve('resources/bin/llama/llama-server')
+  const binary = path.resolve('build/ogai-e/bin/llama/llama-server')
   const binaryDirectory = path.dirname(binary)
   const server = spawn(
     binary,

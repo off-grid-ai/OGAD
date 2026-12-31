@@ -2,13 +2,15 @@
  * User journey: start an image, navigate away (detach the first renderer observer),
  * return (attach a second observer), and receive the same main-owned job/result.
  * Production image job service, imagegen, modality queue, settings, and filesystem
- * stay real. Only the bundled native sd-cli executable is controlled.
+ * stay real. Only the native sd-server program is controlled.
  */
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { PICTURE_PNG_BASE64 as PNG_BASE64 } from './harness/fake-picture'
+import { chatAnsweredBy } from './harness/fake-llama-engine'
+import { startFakeLlamaServer } from './harness/fake-llama-server'
+import { installFakePainter, PICTURE_PNG_BASE64 as PNG_BASE64 } from './harness/fake-picture'
 
 const fixture = (() => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-image-navigation-'))
@@ -47,18 +49,7 @@ beforeAll(async () => {
   fs.mkdirSync(models, { recursive: true })
   fs.writeFileSync(path.join(models, IMAGE_MODEL), 'image checkpoint')
 
-  const executable = path.join(fixture.binDir, 'sd', 'sd-cli')
-  fs.mkdirSync(path.dirname(executable), { recursive: true })
-  fs.writeFileSync(
-    executable,
-    `#!/usr/bin/env node
-const fs = require('node:fs')
-const args = process.argv.slice(2)
-const output = args[args.indexOf('-o') + 1]
-setTimeout(() => fs.writeFileSync(output, Buffer.from('${PNG_BASE64}', 'base64')), 350)
-`
-  )
-  fs.chmodSync(executable, 0o755)
+  installFakePainter(fixture.binDir, { draws: '() => ({ after: 350 })' })
 
   const database = await import('../database')
   database.saveSetting('enhanceImagePrompts', false)
@@ -70,10 +61,12 @@ setTimeout(() => fs.writeFileSync(output, Buffer.from('${PNG_BASE64}', 'base64')
 })
 
 afterAll(async () => {
+  await (await import('../ogai')).stopOgai()
   const { getDB } = await import('../database')
   if (getDB().open) getDB().close()
   delete process.env.OFFGRID_DATA_DIR
   delete process.env.OFFGRID_BIN_DIR
+  delete process.env.OFFGRID_RESOURCE_DIR
   fs.rmSync(fixture.root, { recursive: true, force: true })
 })
 
@@ -128,6 +121,33 @@ describe('image generation across feature navigation', () => {
     detachRefresh()
     detachReturned()
   }, 15_000)
+
+  it('Stop while the wording is still being improved means no picture, and the next one draws', async () => {
+    const chat = await startFakeLlamaServer()
+    await chatAnsweredBy(chat.port)
+    const folder = path.join(fixture.dataDir, 'generated-images')
+    fs.mkdirSync(folder, { recursive: true })
+    const pictures = (): string[] => fs.readdirSync(folder).filter((name) => name.endsWith('.png'))
+    try {
+      const before = pictures()
+      // The wording starts to arrive and is still coming when the person presses Stop.
+      chat.enqueue({ content: 'A red ball in soft morning light', hold: true })
+      const stopped = jobs
+        .start({ prompt: 'A red ball', model: IMAGE_MODEL, enhancePrompt: true })
+        .catch((error: Error) => error)
+      await vi.waitFor(() => expect(jobs.status().enhancedPrompt).toContain('red ball'), 5_000)
+      expect(jobs.cancel()).toBe(true)
+
+      expect(await stopped).toMatchObject({ message: 'Image generation cancelled.' })
+      expect(jobs.status().phase).toBe('cancelled')
+      expect(pictures()).toEqual(before)
+
+      const next = await jobs.start({ prompt: 'A blue ball', model: IMAGE_MODEL })
+      expect(next.dataUrl).toBe(`data:image/png;base64,${PNG_BASE64}`)
+    } finally {
+      await chat.close()
+    }
+  }, 20_000)
 
   it('edits with the complete Qwen-Image 2.1 stack on the local image runner', async () => {
     const { generateImage } = await import('../imagegen')

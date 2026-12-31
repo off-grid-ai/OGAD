@@ -5,9 +5,9 @@
 // to do with the file in front of it. sharp ships libvips as `libvips-42.dll`, and
 // Windows resolves a DLL by NAME across the whole process: the first copy loaded
 // wins every later binding. A second sharp version anywhere in the tree therefore
-// broke ours with ERR_DLOPEN_FAILED — `embeddings.ts` loads @huggingface/transformers
-// (sharp 0.32 / libvips 8.14.5) at startup, so our sharp 0.35 asked that older DLL
-// for symbols it does not export. macOS binds by path and never showed it.
+// broke ours with ERR_DLOPEN_FAILED: a library loaded sharp 0.32 (libvips 8.14.5)
+// at startup, so our sharp 0.35 asked that older DLL for symbols it does not
+// export. macOS binds by path and never showed it.
 //
 // `package.json` overrides now hold the tree at one sharp, so that specific clash
 // cannot recur. The reason this module exists is the SECOND half of that failure:

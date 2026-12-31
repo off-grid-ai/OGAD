@@ -1,24 +1,28 @@
-// Transcription engine selection. Whisper (one-shot whisper-cli) is the default and
-// the terminal fallback. The opt-in engines degrade to it when their runtime or model isn't
-// installed, and Parakeet and Qwen3-ASR also hand a recording to it when they fail on it (the
-// person is told), so a missing or failing engine never breaks dictation or file transcription:
-//   - 'parakeet'         — NVIDIA Parakeet on the bundled sherpa-onnx CLI.
-//   - 'qwen3-asr'        — Qwen3-ASR on the bundled llama.cpp server.
-//   - 'whisper-resident' — the resident whisper-server (model stays warm) for live
-//                          interim, so ticks don't reload the model each call.
+// Which speech model hears a recording. All of them run through OGAI-E. Whisper is the default and the terminal
+// fallback. The opt-in ones degrade to it when their runtime or model isn't installed, and hand a recording to
+// it when they fail on it (the person is told), so a missing or failing engine never breaks dictation or
+// file transcription:
+//   - 'parakeet'  — NVIDIA Parakeet.
+//   - 'qwen3-asr' — Qwen3-ASR.
 // Everything that turns audio into text depends on this seam, never on a concrete
 // engine module: adding an engine is a new entry here + a new TranscriptionService.
 import type { TranscriptionService, TranscribeOptions } from './types'
-import { transcriptionService as whisper } from './whisper-cli'
-import { parakeetTranscription as parakeet } from './parakeet-cli'
-import { qwen3AsrTranscription as qwen3Asr } from './qwen3-asr'
+import {
+  freeTranscription,
+  parakeetTranscription as parakeet,
+  qwen3AsrTranscription as qwen3Asr,
+  transcriptionMB,
+  whisperTranscription as whisper
+} from './ogai-transcription'
 import { reportTranscriptionFallback } from './fallback-notice'
-import { whisperServer } from './whisper-server'
-import { whisperServerTranscription as whisperResident } from './whisper-server-transcription'
 import { getActiveModal } from '../active-models'
 import { modelDisplayName } from '@offgrid/models'
 import { catalogModelsByKind } from '../models/remote-catalog'
-import { needsMultilingualSpeech, transcriptionLanguages, type SpeechLanguage } from '@offgrid/speech'
+import {
+  needsMultilingualSpeech,
+  transcriptionLanguages,
+  type SpeechLanguage
+} from '@offgrid/speech'
 import type { ManagedRuntime } from '../runtime-manager'
 import { getSetting } from '../database'
 import { getActiveRemoteVisionServerForModality } from '../vision/remote-vision-server'
@@ -31,13 +35,12 @@ import { recordAIRequest } from '../ai-request-log'
 import { catalogEngine, modelsByEngine, type CatalogTranscriptionEngine } from './classify'
 export { catalogEngine, modelsByEngine, type CatalogTranscriptionEngine }
 
-export type TranscriptionEngine = 'whisper' | 'parakeet' | 'qwen3-asr' | 'whisper-resident'
+export type TranscriptionEngine = 'whisper' | 'parakeet' | 'qwen3-asr'
 
 interface Services {
   whisper: TranscriptionService
   parakeet: TranscriptionService
   qwen3Asr: TranscriptionService
-  whisperResident: TranscriptionService
 }
 
 /** The opt-in engines that hand a recording to Whisper when they fail on it. */
@@ -71,8 +74,7 @@ export function withWhisperFallback(
 /**
  * Pick the engine to use. Pure: takes the candidate services so the fallback logic is
  * testable without touching disk. An opt-in engine is honored only when available;
- * anything else (including an opt-in engine whose runtime isn't installed) resolves to
- * the one-shot whisper.
+ * anything else (including an opt-in engine whose runtime isn't installed) resolves to whisper.
  */
 export function pickTranscription(
   engine: TranscriptionEngine,
@@ -88,38 +90,15 @@ export function pickTranscription(
       }
     return { service: services.whisper, engine: 'whisper', fellBack: true }
   }
-  if (engine === 'whisper-resident') {
-    if (services.whisperResident.isAvailable())
-      return { service: services.whisperResident, engine: 'whisper-resident', fellBack: false }
-    return { service: services.whisper, engine: 'whisper', fellBack: true }
-  }
   return { service: services.whisper, engine: 'whisper', fellBack: false }
 }
 
-const ALL: Services = { whisper, parakeet, qwen3Asr, whisperResident }
+const ALL: Services = { whisper, parakeet, qwen3Asr }
 
-/**
- * The single dispatcher every real (non-test) caller goes through to resolve an engine
- * choice against the live service singletons + whisper fallback. `mode` folds in the STT
- * residency choice (resident routes a whisper pick to the warm whisper-server) before the
- * availability fallback runs, so residency + fallback are decided in ONE place. Returns
- * the chosen service, the engine actually used (post-fallback, for provenance), and
- * whether it fell back. Callers pick the field they need instead of each re-invoking
- * `pickTranscription(engine, ALL)`.
- */
-export function resolveTranscription(
-  engine: TranscriptionEngine,
-  mode?: ResidencyMode
-): { service: TranscriptionService; engine: TranscriptionEngine; fellBack: boolean } {
-  // Residency only upgrades a plain whisper request to the resident server; every other
-  // engine (parakeet, an already-resident request) is unaffected. Fold it in first so the
-  // availability fallback below still applies to the resulting engine.
-  const requested: TranscriptionEngine =
-    mode === 'resident' && engine === 'whisper' ? 'whisper-resident' : engine
-  return pickTranscription(requested, ALL)
+/** The engine for a choice, with the Whisper fallback, against the services this app runs. */
+function resolveTranscription(engine: TranscriptionEngine): ReturnType<typeof pickTranscription> {
+  return pickTranscription(engine, ALL)
 }
-
-type ResidencyMode = 'resident' | 'on-demand'
 
 /** Resolve the real singleton for an engine, with the whisper fallback wired in. */
 export function getTranscription(engine: TranscriptionEngine = 'whisper'): TranscriptionService {
@@ -131,8 +110,7 @@ export function getTranscription(engine: TranscriptionEngine = 'whisper'): Trans
  * value + catalog entries so it's testable. Core call sites (voice:transcribe, RAG audio)
  * have no pro dictation settings to read, so the active model's catalog `engine` field is
  * the single source of truth for which engine they should use. The active value may be a
- * catalog id or a primary filename — match either. (whisper-resident is a runtime choice,
- * not a catalog model, so it never comes from here.)
+ * catalog id or a primary filename — match either.
  */
 export function engineForActiveModel(
   active: string | null,
@@ -221,26 +199,6 @@ export function getLocalTranscription(
   return withConfiguredTranscriptionLanguage(getTranscription(engine), language)
 }
 
-/**
- * Team gateway mode: this machine's Whisper transcriptions on a resident whisper-server `lane` (the
- * model stays loaded) instead of a whisper-cli process per call, with the same language hint. Null
- * when a remote server is chosen, the active engine is not Whisper, or whisper-server is missing.
- */
-export function getTeamLaneTranscription(
-  lane: TranscriptionService,
-  readSetting: TranscriptionSettingReader = getSetting
-): TranscriptionService | null {
-  if (getActiveRemoteVisionServerForModality('transcription')) return null
-  const active = getActiveModal('transcription')
-  const engine = engineForActiveModel(active, catalogModelsByKind('transcription'))
-  if (engine !== 'whisper' || !lane.isAvailable()) return null
-  const language = resolveConfiguredTranscriptionLanguage(
-    sttLanguageSetting(readSetting),
-    transcriptionLanguages(engine, active)
-  )
-  return withConfiguredTranscriptionLanguage(lane, language)
-}
-
 /** Apply the user's language hint at the shared transcription seam. An explicit
  *  call-site hint still wins, so specialized import flows can override it. */
 export function withConfiguredTranscriptionLanguage(
@@ -312,7 +270,6 @@ export interface ActiveTranscriptionInfo {
 
 const ENGINE_LABEL: Record<TranscriptionEngine, string> = {
   whisper: 'Whisper',
-  'whisper-resident': 'Whisper',
   parakeet: 'Parakeet',
   'qwen3-asr': 'Qwen3-ASR'
 }
@@ -396,62 +353,17 @@ export function transcriptionModelOptions(
   ]
 }
 
-/** Map a chosen dictation engine + the STT residency mode to the engine to actually
- *  request. Pure. Residency only affects the whisper path: 'resident' routes whisper
- *  to the warm whisper-server ('whisper-resident'), which itself degrades to one-shot
- *  whisper-cli when its binary isn't built. Parakeet has no resident server, so it
- *  stays the one-shot CLI regardless of mode (honest — no false "resident"). This is the
- *  pure engine-picking half of resolveTranscription's `mode` fold, exported for callers
- *  (pro dictation) that need the requested engine without touching the service singletons. */
-export function residentAwareEngine(
-  chosen: 'whisper' | 'parakeet' | 'qwen3-asr',
-  mode: ResidencyMode
-): TranscriptionEngine {
-  if (chosen === 'whisper' && mode === 'resident') return 'whisper-resident'
-  return chosen
-}
-
 /** Is the Parakeet runtime installed (binary + model present)? */
 export function parakeetAvailable(): boolean {
   return parakeet.isAvailable()
 }
 
-/** Is the resident whisper-server runtime installed (binary + a model present)? */
-export function residentWhisperAvailable(): boolean {
-  return whisperResident.isAvailable()
-}
-
-/** STT as a ManagedRuntime for the shared residency seam. The resident STT holders are the
- *  whisper-server and the Qwen3-ASR llama-server; the whisper-cli and Parakeet paths are
- *  one-shot CLIs that free their model on exit. So evict stops the servers; each lazily
- *  re-spawns on its next transcription. */
+/** Speech to text as the shared memory planner sees it. Its models load again on the next transcription. */
 export const sttRuntime: ManagedRuntime = {
   modality: 'stt',
-  // Team mode's extra whisper-server lanes hold a model copy each: counted and freed with it.
-  footprintMB: () =>
-    whisperServer.residentMB() + qwen3Asr.residentMB() + (extraLanes?.residentMB() ?? 0),
-  evict: () => {
-    extraLanes?.stop()
-    whisperServer.stop()
-    qwen3Asr.stop()
-  },
-  release: () => {
-    extraLanes?.stop()
-    whisperServer.stop()
-    qwen3Asr.stop()
-  }
-}
-
-/** Team mode's extra transcription lanes, as the memory planner sees them. */
-export interface ExtraTranscriptionLanes {
-  residentMB(): number
-  stop(): void
-}
-let extraLanes: ExtraTranscriptionLanes | null = null
-
-/** The team-mode lanes register here, so the residency seam counts and frees them. */
-export function registerExtraTranscriptionLanes(lanes: ExtraTranscriptionLanes | null): void {
-  extraLanes = lanes
+  footprintMB: transcriptionMB,
+  evict: freeTranscription,
+  release: freeTranscription
 }
 
 /** The Transcription settings tab's view: active model, language, and choices. Shared by the
@@ -488,7 +400,7 @@ export async function readTranscriptionInfo(): Promise<
   )
   // The built-in Whisper entry is always listed; whether speech can become text depends on a model
   // file being there (or a remote server doing it).
-  const { whisperModel } = await import('./whisper-cli')
+  const { whisperModel } = await import('./whisper-model')
   const modelReady = info.engine === 'remote' || installed.length > 0 || whisperModel() != null
   return { ...info, modelReady }
 }

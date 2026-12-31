@@ -14,6 +14,7 @@ import {
   noteChatStreamVideoProgress,
   noteChatStreamToolCompleted,
   noteChatStreamToolStarted,
+  repliesSaved,
   takeChatStreamMessageId,
   endChatStream
 } from '../chat-stream-state'
@@ -232,7 +233,10 @@ describe('the reply being generated, as published to anything that follows it', 
     })
 
     expect(endChatStreamForConversation('conversation-1')).toBe(true)
-    expect(published.at(-1)).toEqual({ conversationId: 'conversation-1', completion: 'record_pending' })
+    expect(published.at(-1)).toEqual({
+      conversationId: 'conversation-1',
+      completion: 'record_pending'
+    })
   })
 
   it('starts a video phase with no text stream, and reserves a new row once the text was claimed', () => {
@@ -417,5 +421,31 @@ describe('the reply being generated, as published to anything that follows it', 
     // Deltas can outlive their binding (a retry, a stale transport). Accumulating them under an unknown
     // id would publish a conversation-less snapshot, or worse, grow unbounded.
     expect(published).toEqual([])
+  })
+})
+
+describe('waiting for replies to be saved before the app quits', () => {
+  it('is over at once when nothing is being written', async () => {
+    expect(await repliesSaved(0)).toBe(true)
+  })
+
+  it('waits past the end of the reply, until its record claims it', async () => {
+    bindChatStream('stream-quit', 'conversation-quit')
+    let saved: boolean | undefined
+    const waiting = repliesSaved(5_000).then((done) => (saved = done))
+
+    endChatStream('stream-quit', 'record_pending')
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    expect(saved).toBeUndefined()
+
+    takeChatStreamMessageId('conversation-quit')
+    await waiting
+    expect(saved).toBe(true)
+  })
+
+  it('gives up on a reply that is never saved', async () => {
+    bindChatStream('stream-lost', 'conversation-lost')
+    expect(await repliesSaved(60)).toBe(false)
+    endChatStream('stream-lost', 'discarded')
   })
 })

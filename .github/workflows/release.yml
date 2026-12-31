@@ -70,6 +70,7 @@ jobs:
       version: ${{ steps.bump.outputs.version }}
       sha: ${{ steps.bump.outputs.sha }}
       channel: ${{ steps.bump.outputs.channel }}
+      ogai_e: ${{ steps.ogai_e.outputs.commit }}
     steps:
       - name: Check the shared commit is a full sha
         env:
@@ -88,6 +89,10 @@ jobs:
         uses: ./.github/actions/setup-desktop
         with:
           workspace: 'false'
+      # Before anything is created: every platform builds this one OGAI-E commit.
+      - name: Resolve the pinned OGAI-E commit
+        id: ogai_e
+        run: bash scripts/resolve-ogai-e-commit.sh
       - name: Resolve channel + version
         id: bump
         run: |
@@ -140,14 +145,21 @@ jobs:
               --notes 'Rolling nightly build. Pre-release.'
           fi
 
-  # Single build: pro code bundled, license-gated. Publishes to the default update
-  # channel (latest-mac.yml).
+  # One app per chip, with pro code bundled and license-gated. The Apple silicon build publishes the
+  # release and its update feed (latest-mac.yml). The Intel build only adds its files; mac-feed then
+  # names them in that feed. An Intel build that fails leaves the release as it was.
   build-mac:
     needs: version
-    runs-on: ${{ inputs.mac_runner == 'github' && 'macos-15' || 'ogai-release-mac' }} # Our own Mac by default; macos-15 when asked.
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    continue-on-error: ${{ matrix.arch == 'x64' }}
+    # Apple silicon: our own Mac by default, macos-15 when asked. Intel: a real Intel Mac from GitHub, so
+    # the app and its engines start once on the chip they are for.
+    runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || (inputs.mac_runner == 'github' && 'macos-15' || 'ogai-release-mac') }}
     env:
       MACOSX_DEPLOYMENT_TARGET: '13.0'
-      SPEECH_REF: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # ExecuTorch 1.5.1 with Phonemis from our fork; the same commit on every platform
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -158,7 +170,7 @@ jobs:
             # binaries below. Fetching everything (~200 MB) blew the org's monthly LFS
             # bandwidth budget and failed the release checkout ("exceeded its LFS budget").
       - name: Pull shipped LFS binaries
-        run: git lfs pull --exclude="resources/bin/llama,resources/bin/whisper,resources/bin/kev-runtime,resources/bin/sd"
+        run: git lfs pull --exclude="resources/bin/kev-runtime"
       # Private pro source into pro/ → __OFFGRID_PRO__ true, at the commit Core pins.
       - name: Resolve pinned Pro source
         id: pro_source
@@ -176,36 +188,11 @@ jobs:
           ui-token: ${{ secrets.OPERATOR_UI_TOKEN }}
           pro-ref: ${{ steps.pro_source.outputs.ref }}
           shared-ref: ${{ inputs.shared_ref }}
+          ogai-ref: ${{ needs.version.outputs.ogai_e }}
           pro-token: ${{ secrets.PRO_REPO_TOKEN }}
-          speech-ref: ${{ env.SPEECH_REF }}
-          speech-binary: 'false'
           save-caches: 'false'
       - name: Drop nested .git from pro/
         run: rm -rf pro/.git # don't nest a repo inside the build tree
-      # The archive is built by build-native-engines.yml; its name and hash live in resources/engine-pins.json.
-      - name: Stage pinned macOS native engines
-        run: |
-          release=$(node -p "require('./resources/engine-pins.json').archives.release")
-          name=$(node -p "require('./resources/engine-pins.json').archives['mac-native'].name")
-          sha=$(node -p "require('./resources/engine-pins.json').archives['mac-native'].sha256")
-          curl -fL --retry 3 -o "$RUNNER_TEMP/mac-native.tar.gz" \
-            "https://github.com/off-grid-ai/OGAD/releases/download/$release/$name"
-          echo "$sha  $RUNNER_TEMP/mac-native.tar.gz" | shasum -a 256 -c -
-          tar -xzf "$RUNNER_TEMP/mac-native.tar.gz" -C resources/bin
-      - name: macOS image engine
-        uses: ./.github/actions/macos-image-engine
-      - name: Verify cached macOS engines
-        run: |
-          for variant in llama; do
-            test -x "resources/bin/$variant/llama-server"
-            DYLD_LIBRARY_PATH="resources/bin/$variant" "resources/bin/$variant/llama-server" --help >/dev/null
-          done
-          test -x resources/bin/whisper/whisper-cli
-          otool -l resources/bin/whisper/whisper-cli | grep -q LC_BUILD_VERSION
-          DYLD_LIBRARY_PATH=resources/bin/whisper resources/bin/whisper/whisper-cli --help >/dev/null
-          test -x resources/bin/sd/sd-cli
-          test -x resources/bin/sd/sd-server
-          DYLD_LIBRARY_PATH=resources/bin/sd resources/bin/sd/sd-cli --version
       # Compile the native meeting recorder (ScreenCaptureKit + AVFoundation) and stage
       # it into resources/bin so extraResources bundles it at Contents/Resources/bin —
       # the first path recorderBin() resolves in the packaged app (pro meeting-native.ts).
@@ -249,32 +236,21 @@ jobs:
           mkdir -p resources/bin
           cp scripts/actions-helper/actions-helper resources/bin/actions-helper
           chmod +x resources/bin/actions-helper
-      # The Mac app no longer bundles Kev's runtime; it downloads the archive pinned in
-      # resources/kev-runtime-packs.json with a Kev model. Prove that archive is published,
-      # matches its pin, and runs the bundled Kev launcher.
+      # OGAI-E fetches Kev's runtime with the first Kev model. Prove that the archive it names is
+      # published, matches its pin, and runs its Kev server.
       - name: Verify the published macOS Kev runtime
+        if: ${{ matrix.arch == 'arm64' }} # Kev's Mac runtime is MLX, which needs Apple silicon
         run: |
-          URL=$(node -p "require('./resources/kev-runtime-packs.json')['darwin-arm64'].url")
-          SHA=$(node -p "require('./resources/kev-runtime-packs.json')['darwin-arm64'].sha256")
-          BYTES=$(node -p "require('./resources/kev-runtime-packs.json')['darwin-arm64'].bytes")
+          URL=$(node -p "require('../ogai-e/packages/server/kev/runtimes.json')['darwin-arm64'].url")
+          SHA=$(node -p "require('../ogai-e/packages/server/kev/runtimes.json')['darwin-arm64'].sha256")
+          BYTES=$(node -p "require('../ogai-e/packages/server/kev/runtimes.json')['darwin-arm64'].bytes")
           curl -fL --retry 3 -o "$RUNNER_TEMP/kev-runtime.tar.gz" "$URL"
           test "$(stat -f %z "$RUNNER_TEMP/kev-runtime.tar.gz")" = "$BYTES"
           echo "$SHA  $RUNNER_TEMP/kev-runtime.tar.gz" | shasum -a 256 -c -
           mkdir -p "$RUNNER_TEMP/kev"
           tar -xzf "$RUNNER_TEMP/kev-runtime.tar.gz" -C "$RUNNER_TEMP/kev"
           "$RUNNER_TEMP/kev/kev-runtime/python/bin/python3" -c 'import kev, mlx_lm, torch, uvicorn'
-          "$RUNNER_TEMP/kev/kev-runtime/python/bin/python3" resources/bin/kev-local-server.py --help >/dev/null
-      # Parakeet's runtime: the sherpa-onnx CLI pinned in resources/engine-pins.json (`sherpa`),
-      # hash-checked, into resources/bin/parakeet. Its models download from the Models screen.
-      - name: Stage the pinned sherpa-onnx (Parakeet)
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node scripts/fetch-sherpa.mjs --check
-      - name: macOS speech runtime
-        uses: ./.github/actions/macos-speech-runtime
-        with:
-          token: ${{ secrets.CI_CROSS_REPO_TOKEN }}
-          speech-ref: ${{ env.SPEECH_REF }}
+          "$RUNNER_TEMP/kev/kev-runtime/python/bin/python3" ../ogai-e/packages/server/kev/kev-server.py --help >/dev/null
       # Stamp the resolved version into package.json so electron-builder picks the
       # right channel. For stable this matches the committed bump (no-op); for beta
       # it applies the -beta.<run> version (no commit needed — this checkout is
@@ -319,6 +295,8 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           OFFGRID_REQUIRE_RELEASE_TRUST: '1'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARCH: ${{ matrix.arch }}
+          DMG_SUFFIX: ${{ matrix.arch == 'x64' && '-intel' || '' }}
         run: |
           # Signing walks the bundled Kev/PyTorch runtime in parallel. The macOS
           # runner's default soft limit can make electron-builder fail with EMFILE.
@@ -334,12 +312,12 @@ jobs:
           node scripts/check-macos-minos.mjs 13.0
           # Build every artifact with publication disabled. The artifact hook verifies
           # both the updater ZIP and DMG before this command can complete.
-          npx electron-builder --mac --arm64 \
-            -c.dmg.artifactName='OffGrid-${version}.${ext}' \
+          npx electron-builder --mac "--$ARCH" \
+            -c.dmg.artifactName="OffGrid-\${version}$DMG_SUFFIX.\${ext}" \
             --publish never
           # electron-builder notarizes the app before it creates the DMG. Submit the
           # completed, signed DMG too, then staple its ticket for offline Gatekeeper.
-          DMG="dist/OffGrid-$VERSION.dmg"
+          DMG="dist/OffGrid-$VERSION$DMG_SUFFIX.dmg"
           xcrun notarytool submit "$DMG" \
             --key "$APPLE_API_KEY" \
             --key-id "$APPLE_API_KEY_ID" \
@@ -364,7 +342,6 @@ jobs:
           APP="$(find dist -maxdepth 2 -type d -name 'Off Grid AI Desktop.app' -print -quit)"
           test -n "$APP"
           test -s "$APP/Contents/Resources/performance-packs.json"
-          test -s "$APP/Contents/Resources/kev-runtime-packs.json"
           test ! -e "$APP/Contents/Resources/bin/kev-runtime"
           node scripts/probe-packaged-tts.mjs "$APP" --synthesize
       # Squirrel.Mac downloads the update zip into one buffer that doubles as it grows; past
@@ -385,18 +362,48 @@ jobs:
             fi
           done < <(find dist -maxdepth 1 -name '*-mac.zip' -print0)
           test "$FOUND" = 1
+      # A person can install the app and open it on a plane: the engines are in the package, so with a model in the
+      # folder it must answer. The packaged app itself is started, with every request to the internet refused.
+      - name: The packaged app answers with no internet
+        # Our own MacBook may have the app open; GitHub's Intel Mac never has.
+        if: ${{ matrix.arch == 'x64' }}
+        timeout-minutes: 20
+        run: |
+          models="$RUNNER_TEMP/offline-models"; mkdir -p "$models"
+          curl -fsSL --retry 3 -o "$models/LFM3-1.7B-Q4_K_M.gguf" \
+            https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/main/LFM3-1.7B-Q4_K_M.gguf
+          node scripts/update-test.mjs --offline-only --new "$(find dist -maxdepth 2 -name '*.app' -print -quit)" \
+            --models "$models" --work "$RUNNER_TEMP/offline-test" || { tail -n 60 "$RUNNER_TEMP/offline-test/app.log"; exit 1; }
       # Internal demo build: hand the signed+notarized DMG back as a run artifact and stop
       # (the publish steps below are all skipped). Repo-scoped, auto-expiring, no Release.
       - name: Upload signed DMG as a build artifact
         if: ${{ inputs.artifact_only }}
         uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4
         with:
-          name: OffGrid-macOS-${{ needs.version.outputs.version }}
+          name: OffGrid-macOS-${{ matrix.arch }}-${{ needs.version.outputs.version }}
           path: dist/OffGrid-*.dmg
           if-no-files-found: error
           retention-days: 14
+      - name: Add the Intel files to the release
+        if: ${{ !inputs.artifact_only && matrix.arch == 'x64' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          node scripts/prepare-mac-release-assets.mjs dist/latest-mac.yml dist dist/release-assets "$VERSION"
+          mkdir -p dist/intel-feed
+          mv dist/release-assets/latest-mac.yml dist/intel-feed/latest-mac.yml
+          gh release upload "v$VERSION" dist/release-assets/* --clobber
+      - name: Hand the Intel feed to mac-feed
+        if: ${{ !inputs.artifact_only && matrix.arch == 'x64' }}
+        uses: actions/upload-artifact@50769540e7f4bd5e21e526ee35c689e35e0d6874 # v4
+        with:
+          name: mac-intel-feed
+          path: dist/intel-feed/latest-mac.yml
+          if-no-files-found: error
+          retention-days: 3
       - name: Stage verified update assets and publish the release
-        if: ${{ !inputs.artifact_only }}
+        if: ${{ !inputs.artifact_only && matrix.arch == 'arm64' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.version.outputs.version }}
@@ -424,7 +431,7 @@ jobs:
             gh release edit "$TAG" --draft=false --prerelease
           fi
       - name: Migrate legacy Pro update channel (publish pro-mac.yml)
-        if: ${{ !inputs.artifact_only }}
+        if: ${{ !inputs.artifact_only && matrix.arch == 'arm64' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.version.outputs.version }}
@@ -454,9 +461,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.version.outputs.version }}
+          DMG_SUFFIX: ${{ matrix.arch == 'x64' && '-intel' || '' }}
         run: |
-          cp "dist/OffGrid-$VERSION.dmg" dist/OffGrid-latest.dmg
-          gh release upload "v$VERSION" dist/OffGrid-latest.dmg --clobber
+          cp "dist/OffGrid-$VERSION$DMG_SUFFIX.dmg" "dist/OffGrid-latest$DMG_SUFFIX.dmg"
+          gh release upload "v$VERSION" "dist/OffGrid-latest$DMG_SUFFIX.dmg" --clobber
       # Constant nightly download link. /releases/latest EXCLUDES pre-releases, so it
       # can never point at a beta build (that is exactly what keeps the STABLE link
       # safe). Nightly therefore gets its own fixed-tag 'nightly' release whose dmg is
@@ -468,25 +476,70 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.version.outputs.version }}
+          DMG_SUFFIX: ${{ matrix.arch == 'x64' && '-intel' || '' }}
         run: |
-          cp "dist/OffGrid-$VERSION.dmg" dist/OffGrid-nightly.dmg
+          cp "dist/OffGrid-$VERSION$DMG_SUFFIX.dmg" "dist/OffGrid-nightly$DMG_SUFFIX.dmg"
           # Ensure the rolling 'nightly' pre-release exists (kept separate from the
           # versioned -beta.N releases electron-builder makes for the updater feed),
           # then clobber its dmg so the link always serves the freshest nightly.
           gh release view nightly >/dev/null 2>&1 || \
             gh release create nightly --prerelease --title "Nightly (rolling)" \
               --notes "Rolling nightly build, auto-updated on every change. Pre-release — expect rough edges. Stable: https://github.com/off-grid-ai/OGAD/releases/latest"
-          gh release upload nightly dist/OffGrid-nightly.dmg --clobber
+          gh release upload nightly "dist/OffGrid-nightly$DMG_SUFFIX.dmg" --clobber
       # electron-builder creates the GitHub release with empty notes; attach the notes
       # generated above. Runs for BOTH channels (beta + stable) — the notes file and the
       # v$VERSION tag exist for beta too, so beta/nightly releases get their changelog on
       # the release page, not just stable.
       - name: Attach release notes
-        if: ${{ !inputs.artifact_only && success() }}
+        if: ${{ !inputs.artifact_only && success() && matrix.arch == 'arm64' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.version.outputs.version }}
         run: gh release edit "v$VERSION" --notes-file release-notes.md
+
+  # Every Mac reads the one feed the Apple silicon build published. Name the Intel files in it once both
+  # builds are on the release. Without an Intel build there is nothing to add.
+  mac-feed:
+    needs: [version, build-mac]
+    if: ${{ !inputs.artifact_only }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          lfs: false
+          persist-credentials: false
+      - name: Take the Intel feed
+        id: intel
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: mac-intel-feed
+          path: intel-feed
+      - name: Name the Intel files in the update feed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+          CHANNEL: ${{ needs.version.outputs.channel }}
+          INTEL: ${{ steps.intel.outcome }}
+        run: |
+          if [ "$INTEL" != success ]; then
+            echo "::warning title=No Intel Mac installer::This release has no Intel Mac app: its build failed. Intel Macs stay on their version."
+            {
+              echo '> [!WARNING]'
+              echo "> **No Intel Mac installer in $VERSION.** Its build failed. Every other installer is unaffected, and Intel Macs stay on their version."
+              echo '>'
+              echo "> See the \`build-mac (x64)\` job in [this run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh release download "v$VERSION" -p latest-mac.yml -D feed
+          node scripts/merge-mac-update-feed.mjs feed/latest-mac.yml intel-feed/latest-mac.yml
+          gh release upload "v$VERSION" feed/latest-mac.yml --clobber
+          # Older Pro builds read a copy under this name (see build-mac).
+          cp feed/latest-mac.yml feed/pro-mac.yml
+          if [ "$CHANNEL" = stable ]; then TAG="v$VERSION"; else TAG=nightly; fi
+          gh release upload "$TAG" feed/pro-mac.yml --clobber
 
   # Windows release build. Mirrors build-mac: it consumes the SAME resolved version
   # + channel from the `version` job and publishes the NSIS installer plus the
@@ -506,17 +559,8 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           ref: ${{ needs.version.outputs.sha }} # the exact bumped commit, same as build-mac
-          lfs: false # Pull only the cross-platform Kev launcher below, not the macOS LFS binaries
+          lfs: false # The LFS binaries are macOS ones
           persist-credentials: false # don't leave the token in .git/config for npm postinstall scripts
-      - name: Pull the Kev server launcher from LFS
-        shell: bash
-        run: |
-          set -euo pipefail
-          git lfs pull --include="resources/bin/kev-local-server.py" --exclude=""
-          if head -n 1 resources/bin/kev-local-server.py | grep -q '^version https://git-lfs.github.com/spec/'; then
-            echo "::error::Kev server launcher is still an LFS pointer"
-            exit 1
-          fi
       - name: Resolve pinned Pro source
         id: pro_source
         shell: bash
@@ -533,27 +577,19 @@ jobs:
           ui-token: ${{ secrets.OPERATOR_UI_TOKEN }}
           pro-ref: ${{ steps.pro_source.outputs.ref }}
           shared-ref: ${{ inputs.shared_ref }}
+          ogai-ref: ${{ needs.version.outputs.ogai_e }}
           pro-token: ${{ secrets.PRO_REPO_TOKEN }}
-          speech-ref: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # ExecuTorch 1.5.1 with Phonemis from our fork; the same commit on every platform
-          speech-binary: 'false'
           python-version: '3.12'
           save-caches: 'false'
       - name: Drop nested .git from pro/
         shell: bash
         run: rm -rf pro/.git # don't nest a repo inside the build tree
-      - name: Windows Vulkan Whisper
-        uses: ./.github/actions/windows-whisper
-      - name: Fetch Windows native binaries (llama/whisper/sd/ffmpeg)
+      - name: Fetch Windows native binaries (ffmpeg)
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # raises the GitHub API rate limit
           OFFGRID_INCLUDE_CUDA: '0'
         run: ./scripts/fetch-win-binaries.ps1
-      - name: Stage the pinned sherpa-onnx (Parakeet)
-        shell: bash
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node scripts/fetch-sherpa.mjs --check
       - name: Stamp build version
         run: npm version "${{ needs.version.outputs.version }}" --no-git-tag-version --allow-same-version
       - name: Stage native files and bundle
@@ -590,20 +626,32 @@ jobs:
         shell: bash
         run: |
           test -s dist/win-unpacked/resources/performance-packs.json
-          for binary in llama/llama-server.exe llama-cpu/llama-server.exe whisper-cpu/whisper-cli.exe whisper-vulkan/whisper-cli.exe whisper-vulkan/whisper-server.exe sd/sd-cli.exe sd-cpu/sd-cli.exe ffmpeg.exe parakeet/bin/sherpa-onnx-offline.exe parakeet/bin/onnxruntime.dll parakeet/LICENSE; do
-            test -s "dist/win-unpacked/resources/bin/$binary"
+          test -s dist/win-unpacked/resources/bin/ffmpeg.exe
+          for variant in llama llama-cpu llama-openvino; do
+            test -s "dist/win-unpacked/resources/ogai-e/bin/$variant/llama-server.exe"
           done
-          for folder in llama-cuda cuda-runtime sd-cuda whisper kev-runtime onnx-cuda; do
+          for folder in llama llama-cpu llama-openvino llama-cuda cuda-runtime sd sd-cpu sd-cuda whisper whisper-cpu kev-runtime onnx-cuda; do
             test ! -e "dist/win-unpacked/resources/bin/$folder"
           done
       - name: Verify every Windows binary finds its DLLs on a clean install
         shell: bash
         # A DLL a binary imports must sit beside it or be part of Windows (0.0.58 crashed at launch:
-        # onnxruntime-node's binding shipped without the VC++ runtime). The main process must also
-        # open without loading ONNX Runtime.
+        # a native addon shipped without the VC++ runtime). The main process must also switch its
+        # libraries' own reports off before anything else.
         run: |
           node scripts/verify-windows-dll-imports.mjs dist/win-unpacked
           node scripts/verify-main-startup-imports.mjs out/main
+      # A person can install the app and open it on a plane: the engines are in the package, so with a model in the
+      # folder it must answer. The packaged app itself is started, with every request to the internet refused.
+      - name: The packaged app answers with no internet
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          models="$RUNNER_TEMP/offline-models"; mkdir -p "$models"
+          curl -fsSL --retry 3 -o "$models/LFM3-1.7B-Q4_K_M.gguf" \
+            https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/main/LFM3-1.7B-Q4_K_M.gguf
+          node scripts/update-test.mjs --offline-only --new dist/win-unpacked \
+            --models "$models" --work "$RUNNER_TEMP/offline-test" || { tail -n 60 "$RUNNER_TEMP/offline-test/app.log"; exit 1; }
       - name: Report Windows native payload sizes
         shell: bash
         run: du -sh resources/bin/* | sort -h | tail -20
@@ -710,9 +758,8 @@ jobs:
           ui-token: ${{ secrets.OPERATOR_UI_TOKEN }}
           pro-ref: ${{ steps.pro_source.outputs.ref }}
           shared-ref: ${{ inputs.shared_ref }}
+          ogai-ref: ${{ needs.version.outputs.ogai_e }}
           pro-token: ${{ secrets.PRO_REPO_TOKEN }}
-          speech-ref: 18ef287fc8dea43a24b7d5fd308511f2d05fcd16 # ExecuTorch 1.5.1 with Phonemis from our fork; the same commit on every platform
-          speech-binary: 'false'
           python-version: '3.12'
           save-caches: 'false'
       - name: Drop nested Pro Git metadata
@@ -728,25 +775,9 @@ jobs:
             "https://github.com/off-grid-ai/OGAD/releases/download/$release/$name"
           echo "$sha  $RUNNER_TEMP/linux-native.tar.gz" | sha256sum -c -
           mkdir -p build/linux-bin
-          tar -xzf "$RUNNER_TEMP/linux-native.tar.gz" -C build/linux-bin
-          git lfs pull --include="resources/bin/kev-local-server.py" --exclude=""
-          if head -n 1 resources/bin/kev-local-server.py | grep -q '^version https://git-lfs.github.com/spec/'; then
-            echo 'Kev launcher is still an LFS pointer' >&2
-            exit 1
-          fi
-          install -Dm644 resources/bin/kev-local-server.py build/linux-bin/kev-local-server.py
-          install -Dm755 build/linux-bin/executorch-speech \
-            ../executorch-speech/native/bin/executorch-speech
+          tar -xzf "$RUNNER_TEMP/linux-native.tar.gz" -C build/linux-bin --exclude 'llama*' --exclude 'whisper*' --exclude 'sd*' --exclude '*executorch-speech'
       - name: Install Linux GPU runtime dependencies
         run: sudo apt-get update -qq && sudo apt-get install -y libgomp1 libvulkan1 libvulkan-dev glslc spirv-headers unzip
-      - name: Stage Vulkan loaders beside cached Linux engines
-        run: |
-          source="$(ldconfig -p | awk '$1 == "libvulkan.so.1" && /x86-64/ && !found { found=$NF } END { print found }')"
-          test -n "$source"
-          for folder in llama whisper; do
-            install -m 755 "$(readlink -f "$source")" "build/linux-bin/$folder/libvulkan.so.1"
-            test -s "build/linux-bin/$folder/libvulkan.so.1"
-          done
       - name: Typecheck Linux main process
         env:
           OFFGRID_FORCE_CORE: '0'
@@ -775,25 +806,19 @@ jobs:
       - name: Verify Linux package inputs
         run: |
           test -s dist/linux-unpacked/resources/performance-packs.json
-          provider="$(find dist/linux-unpacked/resources/app.asar.unpacked/node_modules \
-            -path '*/onnxruntime-node/*' -name libonnxruntime_providers_cuda.so -type f -print -quit)"
-          test -n "$provider"
-          test -s "$provider"
-          for folder in llama whisper; do
-            test -s "dist/linux-unpacked/resources/bin/$folder/libvulkan.so.1"
-          done
+          test -s dist/linux-unpacked/resources/ogai-e/bin/ort-server/libonnxruntime_providers_cuda.so
+          test -s dist/linux-unpacked/resources/ogai-e/bin/llama/libvulkan.so.1
           while IFS= read -r -d '' binary; do
             if file "$binary" | grep -q 'ELF.*executable'; then
               glibc="$(objdump -T "$binary" | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1 || true)"
               printf '[ci] %s highest GLIBC: %s\n' "$binary" "${glibc:-none (static binary)}"
             fi
-          done < <(find dist/linux-unpacked/resources/bin -type f -print0)
-          cmp resources/bin/kev-local-server.py dist/linux-unpacked/resources/bin/kev-local-server.py
-          for folder in llama-cuda cuda-runtime sd-cuda whisper-cuda kev-runtime onnx-cuda; do
+          done < <(find dist/linux-unpacked/resources/bin dist/linux-unpacked/resources/ogai-e/bin -type f -print0)
+          for folder in llama llama-cpu llama-prism llama-prism-cpu llama-cuda cuda-runtime sd sd-cpu sd-cuda whisper whisper-cpu whisper-cuda kev-runtime onnx-cuda; do
             test ! -e "dist/linux-unpacked/resources/bin/$folder"
           done
           for variant in llama llama-cpu; do
-            engine="dist/linux-unpacked/resources/bin/$variant/llama-server"
+            engine="dist/linux-unpacked/resources/ogai-e/bin/$variant/llama-server"
             test -x "$engine"
             file "$engine" | grep -q 'ELF 64-bit.*x86-64'
             LD_LIBRARY_PATH="$(dirname "$engine")" ldd "$engine" | tee "$RUNNER_TEMP/$variant-ldd.txt"
@@ -801,9 +826,9 @@ jobs:
             LD_LIBRARY_PATH="$(dirname "$engine")" "$engine" --version
           done
           for variant in llama; do
-            test -f "dist/linux-unpacked/resources/bin/$variant/libggml-vulkan.so"
+            test -f "dist/linux-unpacked/resources/ogai-e/bin/$variant/libggml-vulkan.so"
           done
-          for helper in whisper/whisper-cli whisper-cpu/whisper-cli ffmpeg; do
+          for helper in ffmpeg; do
             binary="dist/linux-unpacked/resources/bin/$helper"
             test -x "$binary"
             file "$binary" | grep -q 'ELF 64-bit.*x86-64'
@@ -811,20 +836,9 @@ jobs:
             if grep -q 'not found' "$RUNNER_TEMP/$(basename "$binary")-ldd.txt"; then exit 1; fi
           done
           dist/linux-unpacked/resources/bin/ffmpeg -version >/dev/null
-          dist/linux-unpacked/resources/bin/whisper/whisper-cli --help >/dev/null 2>&1
-          dist/linux-unpacked/resources/bin/whisper-cpu/whisper-cli --help >/dev/null 2>&1
-          for helper in sd/sd-cli sd/sd-server executorch-speech parakeet/bin/sherpa-onnx-offline; do
-            binary="dist/linux-unpacked/resources/bin/$helper"
-            test -x "$binary"
-            file "$binary" | grep -q 'ELF 64-bit.*x86-64'
-            LD_LIBRARY_PATH="$(dirname "$binary")" ldd "$binary" | tee "$RUNNER_TEMP/$(basename "$binary")-ldd.txt"
-            if grep -q 'not found' "$RUNNER_TEMP/$(basename "$binary")-ldd.txt"; then exit 1; fi
-          done
-          LD_LIBRARY_PATH=dist/linux-unpacked/resources/bin/sd \
-            dist/linux-unpacked/resources/bin/sd/sd-cli --list-devices | grep -q '^CPU'
-          dist/linux-unpacked/resources/bin/executorch-speech --probe
+          LD_LIBRARY_PATH=dist/linux-unpacked/resources/ogai-e/bin/sd-cpu \
+            dist/linux-unpacked/resources/ogai-e/bin/sd-cpu/sd-cli --list-devices | grep -q '^CPU'
           test -f dist/linux-unpacked/resources/speech-assets/index.json
-          test -f dist/linux-unpacked/resources/bin/whisper/LICENSE
           test -f dist/linux-unpacked/resources/bin/licenses/ffmpeg.txt
           test -f dist/linux-unpacked/resources/bin/licenses/libgomp1.txt
           test -f dist/linux-unpacked/resources/bin/licenses/libvulkan1.txt
@@ -832,9 +846,9 @@ jobs:
           test -n "$(find dist -maxdepth 1 -name '*.deb' -print -quit)"
           test -n "$(find dist -maxdepth 1 -name '*-linux.yml' -print -quit)"
       - name: Smoke-test local Linux voice transcription
-        run: bash scripts/probe-linux-voice.sh dist/linux-unpacked/resources/bin
+        run: bash scripts/probe-linux-voice.sh dist/linux-unpacked/resources
       - name: Smoke-test local Linux voice output
-        run: node scripts/probe-linux-tts.mjs
+        run: node scripts/probe-packaged-tts.mjs
       - name: Verify packaged Linux native modules
         run: |
           ELECTRON_RUN_AS_NODE=1 dist/linux-unpacked/off-grid-ai -e '
@@ -847,6 +861,16 @@ jobs:
             }
             console.log("packaged Linux native modules loaded")
           '
+      # A person can install the app and open it on a plane: the engines are in the package, so with a model in the
+      # folder it must answer. The packaged app itself is started, with every request to the internet refused.
+      - name: The packaged app answers with no internet
+        timeout-minutes: 20
+        run: |
+          models="$RUNNER_TEMP/offline-models"; mkdir -p "$models"
+          curl -fsSL --retry 3 -o "$models/LFM3-1.7B-Q4_K_M.gguf" \
+            https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/main/LFM3-1.7B-Q4_K_M.gguf
+          xvfb-run -a dbus-run-session -- node scripts/update-test.mjs --offline-only --new dist/linux-unpacked \
+            --models "$models" --work "$RUNNER_TEMP/offline-test" || { tail -n 60 "$RUNNER_TEMP/offline-test/app.log"; exit 1; }
       - name: Verify Linux artifact payloads
         run: |
           appimage="$(find dist -maxdepth 1 -name '*.AppImage' -print -quit)"
@@ -860,14 +884,14 @@ jobs:
           trap 'rm -rf -- "$extraction"' EXIT
           (cd "$extraction" && "$GITHUB_WORKSPACE/$appimage" --appimage-extract >/dev/null)
           for variant in llama llama-cpu; do
-            bundled="$(find "$extraction/squashfs-root" -path "*/resources/bin/$variant/llama-server" -type f -print -quit)"
+            bundled="$(find "$extraction/squashfs-root" -path "*/resources/ogai-e/bin/$variant/llama-server" -type f -print -quit)"
             test -n "$bundled"
-            cmp "dist/linux-unpacked/resources/bin/$variant/llama-server" "$bundled"
+            cmp "dist/linux-unpacked/resources/ogai-e/bin/$variant/llama-server" "$bundled"
           done
-          for helper in llama/libvulkan.so.1 whisper/libvulkan.so.1 whisper/whisper-cli whisper-cpu/whisper-cli whisper/LICENSE ffmpeg licenses/ffmpeg.txt sd/sd-cli sd/sd-server sd/libgomp.so.1 sd/libvulkan.so.1 executorch-speech parakeet/bin/sherpa-onnx-offline parakeet/lib/libonnxruntime.so parakeet/LICENSE licenses/libgomp1.txt licenses/libvulkan1.txt; do
-            bundled="$(find "$extraction/squashfs-root" -path "*/resources/bin/$helper" -type f -print -quit)"
+          for helper in ogai-e/bin/llama/libvulkan.so.1 bin/ffmpeg bin/licenses/ffmpeg.txt bin/licenses/libgomp1.txt bin/licenses/libvulkan1.txt; do
+            bundled="$(find "$extraction/squashfs-root" -path "*/resources/$helper" -type f -print -quit)"
             test -n "$bundled"
-            cmp "dist/linux-unpacked/resources/bin/$helper" "$bundled"
+            cmp "dist/linux-unpacked/resources/$helper" "$bundled"
           done
           test -z "$(find "$extraction/squashfs-root" -path '*/resources/bin/cuda-runtime/libcublasLt.so.12' -print -quit)"
           test -f "$(find "$extraction/squashfs-root" -path '*/resources/speech-assets/index.json' -type f -print -quit)"
@@ -877,14 +901,14 @@ jobs:
           rm -rf -- "$extraction/squashfs-root"
           dpkg-deb --extract "$deb" "$extraction/deb"
           for variant in llama llama-cpu; do
-            bundled="$(find "$extraction/deb" -path "*/resources/bin/$variant/llama-server" -type f -print -quit)"
+            bundled="$(find "$extraction/deb" -path "*/resources/ogai-e/bin/$variant/llama-server" -type f -print -quit)"
             test -n "$bundled"
-            cmp "dist/linux-unpacked/resources/bin/$variant/llama-server" "$bundled"
+            cmp "dist/linux-unpacked/resources/ogai-e/bin/$variant/llama-server" "$bundled"
           done
-          for helper in llama/libvulkan.so.1 whisper/libvulkan.so.1 whisper/whisper-cli whisper-cpu/whisper-cli whisper/LICENSE ffmpeg licenses/ffmpeg.txt sd/sd-cli sd/sd-server sd/libgomp.so.1 sd/libvulkan.so.1 executorch-speech parakeet/bin/sherpa-onnx-offline parakeet/lib/libonnxruntime.so parakeet/LICENSE licenses/libgomp1.txt licenses/libvulkan1.txt; do
-            bundled="$(find "$extraction/deb" -path "*/resources/bin/$helper" -type f -print -quit)"
+          for helper in ogai-e/bin/llama/libvulkan.so.1 bin/ffmpeg bin/licenses/ffmpeg.txt bin/licenses/libgomp1.txt bin/licenses/libvulkan1.txt; do
+            bundled="$(find "$extraction/deb" -path "*/resources/$helper" -type f -print -quit)"
             test -n "$bundled"
-            cmp "dist/linux-unpacked/resources/bin/$helper" "$bundled"
+            cmp "dist/linux-unpacked/resources/$helper" "$bundled"
           done
           test -z "$(find "$extraction/deb" -path '*/resources/bin/cuda-runtime/libcublasLt.so.12' -print -quit)"
           test -f "$(find "$extraction/deb" -path '*/resources/speech-assets/index.json' -type f -print -quit)"
@@ -976,7 +1000,7 @@ jobs:
   # channel and the Microsoft Store beta flight; stable → both stores' public listing. Branch
   # Builds packages the snap and the MSIX from this release's own .deb and Windows payload.
   stores:
-    needs: [version, build-mac, build-win, build-linux]
+    needs: [version, build-mac, mac-feed, build-win, build-linux]
     if: ${{ !inputs.artifact_only }}
     runs-on: ubuntu-latest
     permissions:
@@ -994,7 +1018,7 @@ jobs:
             -f store_build="${{ github.run_number }}"
 
   announce:
-    needs: [version, build-mac, build-win, build-linux]
+    needs: [version, build-mac, mac-feed, build-win, build-linux]
     if: ${{ !inputs.artifact_only }}
     runs-on: ubuntu-latest
     steps:

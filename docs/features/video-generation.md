@@ -11,8 +11,8 @@
 
 ## macOS runtime
 
-The bundled runtime is the stable-diffusion.cpp version in
-`resources/engine-pins.json`, with the decode-preview patches in `scripts/patches`.
+The app makes clips with the stable-diffusion.cpp that comes with OGAI-E. Installed
+versions from before that still get the engine in `resources/engine-pins.json` as an update, with the decode-preview patches in `scripts/patches`.
 Rebuild it with `bash scripts/build-sd-macos.sh`. The script prepares the pinned
 source with `scripts/prepare-image-runtime.mjs`, builds a universal Metal runtime
 for macOS 13 or later, and stages the CLI, server, and library in `resources/bin/sd`.

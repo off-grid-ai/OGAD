@@ -25,8 +25,8 @@
 # that reject the tool-call GBNF the app generates from MCP tool schemas.
 # Set OFFGRID_GH_TOKEN (or GITHUB_TOKEN) to avoid the unauthenticated API rate
 # limit (CI sets GITHUB_TOKEN automatically).
-# -EnginesOnly skips the app's node addons (onnxruntime-node): engine and CUDA-pack publishing
-# stage engines only and run without npm ci.
+# -EnginesOnly is for publishing engines and the NVIDIA pack. It also stages the Vulkan and CPU llama.cpp,
+# whisper.cpp and stable-diffusion.cpp, which an installer gets from OGAI-E.
 param([switch]$EnginesOnly)
 
 $ErrorActionPreference = 'Stop'
@@ -91,7 +91,7 @@ function Copy-Runtime($srcDir, $destName) {
 # PINNED to match the macOS engine (scripts/build-llama.sh). Overridable via env
 # for a coordinated cross-platform bump — keep it in lockstep with build-llama.sh.
 #
-# We ship CUDA, Vulkan, and CPU builds in that order:
+# The builds, best first (Vulkan and CPU only with -EnginesOnly):
 #   bin/llama-cuda <- NVIDIA CUDA build with shared bin/cuda-runtime DLLs.
 #   bin/llama      <- Vulkan build for AMD/Intel and NVIDIA CUDA fallback.
 #                     Needs the system Vulkan loader (vulkan-1.dll, present with
@@ -125,30 +125,21 @@ if ($LlamaRef -ne $DefaultLlamaRef) {
   }
   $LlamaHashes = $overrideHashes
 }
-Write-Host "== llama.cpp (pinned $LlamaRef): CUDA + Vulkan + CPU, OpenVINO $($Pins.llamaOpenvino.ref) =="
+Write-Host "== llama.cpp (pinned $LlamaRef): CUDA for NVIDIA; Vulkan + CPU with -EnginesOnly =="
 if ($IncludeCuda) {
   $x = Expand-Asset $Pins.llama.repo '^llama-.+-bin-win-cuda-12\.4-x64\.zip$' $LlamaRef $LlamaHashes.cuda
   Copy-Runtime $x 'llama-cuda' | Out-Null
   $x = Expand-Asset $Pins.llama.repo '^cudart-llama-bin-win-cuda-12\.4-x64\.zip$' $LlamaRef $LlamaHashes.cudart
   Copy-Runtime $x 'cuda-runtime' | Out-Null
 }
-$x = Expand-Asset $Pins.llama.repo 'bin-win-vulkan-x64\.zip$' $LlamaRef $LlamaHashes.vulkan
-Copy-Runtime $x 'llama' | Out-Null
-$x = Expand-Asset $Pins.llama.repo 'bin-win-cpu-x64\.zip$' $LlamaRef $LlamaHashes.cpu
-Copy-Runtime $x 'llama-cpu' | Out-Null
+if ($EnginesOnly) {
+  $x = Expand-Asset $Pins.llama.repo 'bin-win-vulkan-x64\.zip$' $LlamaRef $LlamaHashes.vulkan
+  Copy-Runtime $x 'llama' | Out-Null
+  $x = Expand-Asset $Pins.llama.repo 'bin-win-cpu-x64\.zip$' $LlamaRef $LlamaHashes.cpu
+  Copy-Runtime $x 'llama-cpu' | Out-Null
+}
 
-# bin/llama-openvino <- upstream's OpenVINO build of llama.cpp, run on the Intel NPU (GGML_OPENVINO_DEVICE=NPU,
-# spawn-env.ts). It carries its own OpenVINO runtime, NPU/GPU/CPU plugins, cache.json and licences, so the folder is
-# kept whole rather than flattened. Pinned by tag and hash in engine-pins.json (llamaOpenvino).
-$Ov = $Pins.llamaOpenvino
-$x = Expand-Asset $Ov.repo "^llama-$($Ov.ref)-bin-win-openvino-.+-x64\.zip$" $Ov.ref $Ov.sha256.'win-x64'
-$ovDest = Join-Path $bin 'llama-openvino'
-New-Item -ItemType Directory -Force -Path $ovDest | Out-Null
-$ovRoot = Get-ChildItem -Path $x -Recurse -Filter 'llama-server.exe' | Select-Object -First 1 | ForEach-Object { $_.DirectoryName }
-if (-not $ovRoot) { throw "llama-server.exe missing from the OpenVINO build $($Ov.ref)" }
-Get-ChildItem -Path $ovRoot -Force | Where-Object { $_.Name -notlike '*_debug.dll' } |
-  Copy-Item -Destination $ovDest -Recurse -Force
-
+if ($EnginesOnly) {
 # --- whisper.cpp (whisper-cli.exe + DLLs): CUDA GPU + CPU fallback -----------
 # The newest semantic release can have no binary assets. Pin the current build
 # release so Windows voice cannot disappear because GitHub's "latest" moved.
@@ -222,6 +213,7 @@ try {
 } catch { Write-Warning "stable-diffusion.cpp CPU fetch failed: $_" }
 
 }
+}
 
 # --- ffmpeg (GPL, win64) — single ffmpeg.exe flat in resources/bin -----------
 Write-Host '== ffmpeg =='
@@ -248,34 +240,16 @@ Get-ChildItem -Path $bin -Recurse -Filter '*.exe' -File |
   Select-Object -ExpandProperty DirectoryName -Unique |
   ForEach-Object { Copy-VCRuntime $_ }
 
-# onnxruntime-node's binding and onnxruntime.dll import the VC++ runtime too. Node loads an addon
-# with its own folder as the DLL search path, so the runtime must sit beside it: without it a clean
-# Windows install fails the load with error 126 (0.0.58 crashed at launch this way).
-$onnxBindings = @(
-  (Join-Path $PSScriptRoot '..\node_modules\onnxruntime-node\bin\napi-v6\win32\x64'),
-  (Join-Path $PSScriptRoot '..\node_modules\@huggingface\transformers\node_modules\onnxruntime-node\bin\napi-v6\win32\x64')
-) | Where-Object { Test-Path -LiteralPath $_ }
-if (-not $EnginesOnly) {
-  if (-not $onnxBindings) { throw 'onnxruntime-node win32/x64 binding folder not found: run npm ci first' }
-  $onnxBindings | ForEach-Object { Copy-VCRuntime ([System.IO.Path]::GetFullPath($_)) }
-}
-
 Write-Host 'resources/bin now contains (win64):'
 Get-ChildItem -Path $bin -Recurse -Include *.exe |
   ForEach-Object { Write-Host "  $($_.FullName.Replace($bin, '').TrimStart('\'))" }
 
-# Verify every runtime needed for chat, speech, and image generation. A failed
+# Verify every runtime this run stages. A failed
 # download must stop the build before an incomplete installer is uploaded.
-$llama = Join-Path $bin 'llama\llama-server.exe'
-if (-not (Test-Path -LiteralPath $llama)) {
-  Write-Error "REQUIRED binary missing: $llama (the llama.cpp fetch failed above). Cannot run the model server."
-  exit 1
-}
-foreach ($p in @(
-    (Join-Path $bin 'whisper-cpu\whisper-cli.exe'),
-    (Join-Path $bin 'sd\sd-cli.exe'),
-    (Join-Path $bin 'sd-cpu\sd-cli.exe'),
-    (Join-Path $bin 'ffmpeg.exe'))) {
+$required = @('ffmpeg.exe')
+if ($EnginesOnly) { $required += @('llama\llama-server.exe', 'llama-cpu\llama-server.exe', 'whisper-cpu\whisper-cli.exe', 'sd\sd-cli.exe', 'sd-cpu\sd-cli.exe') }
+foreach ($name in $required) {
+  $p = Join-Path $bin $name
   if (-not (Test-Path -LiteralPath $p)) { throw "REQUIRED Windows runtime missing: $p" }
 }
 if ($IncludeCuda) {
@@ -283,7 +257,12 @@ if ($IncludeCuda) {
       (Join-Path $bin 'llama-cuda\llama-server.exe'),
       (Join-Path $bin 'cuda-runtime\cudart64_12.dll'),
       (Join-Path $bin 'cuda-runtime\cublas64_12.dll'),
-      (Join-Path $bin 'cuda-runtime\cublasLt64_12.dll'),
+      (Join-Path $bin 'cuda-runtime\cublasLt64_12.dll'))) {
+    if (-not (Test-Path -LiteralPath $p)) { throw "REQUIRED Windows CUDA runtime missing: $p" }
+  }
+}
+if ($IncludeCuda -and $EnginesOnly) {
+  foreach ($p in @(
       (Join-Path $bin 'whisper\whisper-cli.exe'),
       (Join-Path $bin 'whisper\ggml-cuda.dll'),
       (Join-Path $bin 'whisper\cudart64_12.dll'),
@@ -298,7 +277,5 @@ if ($IncludeCuda) {
     if (-not (Test-Path -LiteralPath $p)) { throw "REQUIRED Windows CUDA runtime missing: $p" }
   }
 }
-$cpuLlama = Join-Path $bin 'llama-cpu\llama-server.exe'
-if (-not (Test-Path -LiteralPath $cpuLlama)) { throw "REQUIRED Windows runtime missing: $cpuLlama" }
 Write-Host ''
-Write-Host "OK: llama-server.exe present at $llama"
+Write-Host 'OK: every required Windows runtime is present.'

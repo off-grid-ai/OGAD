@@ -16,13 +16,7 @@ it('names our code and leaves the device boundary alone', () => {
     '@renderer/lib/api'
   ])
     expect(isOurs(ours)).toBe(true)
-  for (const boundary of [
-    'electron',
-    'node:fs',
-    'child_process',
-    '@huggingface/transformers',
-    'kokoro-js'
-  ])
+  for (const boundary of ['electron', 'node:fs', 'child_process', 'sharp'])
     expect(isOurs(boundary)).toBe(false)
   const sample = [
     "import { LLMService, llm } from '../llm'",

@@ -5,8 +5,8 @@
 // A native addon is loaded with its own folder as the search path, so a DLL next to electron.exe or
 // in another engine's folder does not count. The MSVC runtime (MSVCP140, VCRUNTIME140, ...) is not
 // part of Windows: a machine without the Visual C++ redistributable fails with error 126, "The
-// specified module could not be found". That is how 0.0.58 crashed at launch: onnxruntime-node's
-// binding shipped without the runtime beside it.
+// specified module could not be found". That is how 0.0.58 crashed at launch: a native addon
+// shipped without the runtime beside it.
 //
 // Usage: node scripts/verify-windows-dll-imports.mjs <packaged app folder, e.g. dist/win-unpacked>
 // Reads the PE import tables directly, so it runs on any OS. Delay-loaded imports are not checked:

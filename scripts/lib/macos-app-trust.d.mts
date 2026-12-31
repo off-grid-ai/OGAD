@@ -35,3 +35,5 @@ export function verifyReleaseAppTrust(
   expectedTeamId: string,
   boundary?: MacAppTrustBoundary
 ): Promise<CodeSignatureDetails>
+export function macEngineFolder(bundle: string, name: string): string
+export function macChatEngine(bundle: string): string

@@ -62,7 +62,7 @@ async function ask(text: string, reply: string): Promise<void> {
 
 /** The chat engine's row in Settings → Text: its "Now:" line. */
 async function openChatBackendRow(): Promise<ReturnType<Page['getByText']>> {
-  await page.getByTitle('Active models').click()
+  await page.getByRole('button', { name: 'Active models', exact: true }).click()
   await page.getByRole('button', { name: 'Settings', exact: true }).last().click()
   const row = page.getByText(/^Now: /).first()
   await expect(row).toBeVisible()

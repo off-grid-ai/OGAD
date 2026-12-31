@@ -34,13 +34,12 @@ jobs:
             '*/resources/bin/whisper-cpu/*' \
             '*/resources/bin/sd/*' \
             '*/resources/bin/licenses/*' \
-            '*/resources/bin/ffmpeg' \
-            '*/resources/bin/executorch-speech'
+            '*/resources/bin/ffmpeg'
           bin_root="$(find extracted -type d -path '*/resources/bin' -print -quit)"
           test -n "$bin_root"
           for file in llama/llama-server llama-cpu/llama-server \
             whisper/whisper-cli whisper-cpu/whisper-cli \
-            sd/sd-cli ffmpeg executorch-speech; do
+            sd/sd-cli ffmpeg; do
             test -x "$bin_root/$file"
           done
           ! find "$bin_root" -maxdepth 1 -type d -name '*cuda*' | grep -q .

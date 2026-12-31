@@ -126,6 +126,22 @@ export function currentChatStreamMessageId(
   return conversationId ? pendingMessageIds.get(conversationId) : undefined
 }
 
+const SAVE_CHECK_MS = 25
+
+/** Waits until the replies being written now have ended and their chats have saved them. True when all were. */
+export async function repliesSaved(withinMs: number): Promise<boolean> {
+  const conversations = new Set([...active.values()].map((stream) => stream.conversationId))
+  const writing = (): boolean =>
+    [...active.values()].some((stream) => conversations.has(stream.conversationId)) ||
+    [...conversations].some((id) => pendingMessageIds.has(id))
+  const until = Date.now() + withinMs
+  while (writing()) {
+    if (Date.now() >= until) return false
+    await new Promise((resolve) => setTimeout(resolve, SAVE_CHECK_MS))
+  }
+  return true
+}
+
 /** Fold one delta into the reply so far and publish the result. */
 export function noteChatStreamDelta(
   streamId: string | undefined,

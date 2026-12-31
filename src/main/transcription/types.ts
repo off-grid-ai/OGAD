@@ -1,9 +1,6 @@
 // The transcription seam. Everything that turns audio into text depends on this
-// interface, never on whisper-cli directly. WhisperCliTranscription is the only
-// implementation today; a Parakeet (sherpa-onnx) or Apple Speech backend can be
-// added later as a new class with zero changes to callers (dictation, meetings,
-// file ingest). Model selection, the ffmpeg 16 kHz-mono re-encode, and the
-// hallucination-suppression flags live behind here as the single source of truth.
+// interface. ogai-transcription.ts implements it for every model on this computer, through OGAI-E, and
+// select.ts for a remote server.
 
 export interface Seg {
   start: number
@@ -18,21 +15,21 @@ export interface Transcript {
 }
 
 export interface TranscribeOptions {
-  /** Cancel this one transcription. Native adapters must pass it to their process/request boundary. */
+  /** Cancel this one transcription.  */
   signal?: AbortSignal
   /** Model file: absolute path, or a filename resolved in the models dir.
    *  Defaults to the user's configured/auto-picked transcription model. */
   model?: string
   /** Spoken-language hint; 'auto' detects. Default 'auto'. */
   language?: string
-  /** Suppress non-speech tokens + the repetition loop (whisper -sns -mc 0). Default true. */
+  /** Leave silence out. Default true. */
   suppressNonSpeech?: boolean
-  /** Input is already 16 kHz mono PCM WAV — skip the ffmpeg re-encode. Default false. */
+  /** Input is already 16 kHz mono PCM WAV. OGAI-E sees that for itself. */
   alreadyWav16k?: boolean
   /** Initial-prompt text that biases recognition toward custom vocabulary
-   *  (names, jargon) — whisper's --prompt. Keep it short. */
+   *  (names, jargon) — Whisper only. Keep it short. */
   prompt?: string
-  /** Return per-utterance timestamped `segments` (drops whisper's -nt). Callers
+  /** Return per-utterance timestamped `segments`. Callers
    *  that need to interleave/diarize by time (meetings) set this; plain dictation
    *  leaves it off and reads only `text`. Default false. */
   timestamps?: boolean

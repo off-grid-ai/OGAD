@@ -28,73 +28,17 @@ import {
   MAX_TRANSCRIBE_AUDIO_BYTES
 } from '../bridge-limits'
 
-// The boundaries: the speech library (kokoro-js) under the real voice worker, the native
-// executables (ffmpeg and whisper-cli for transcription, llama-server for chat), Electron's
-// helper-process launcher, and the disk where a built app keeps the worker beside tts-onnx.
-const speech = vi.hoisted(() => ({
-  bytesPerChar: 8,
-  spoken: [] as Array<{ text: string; voice: string }>
+// The boundaries: the native programs (ffmpeg and Whisper for transcription, the voice's, llama-server for chat) and
+// Electron.
+vi.mock('electron', () => ({
+  app: {
+    getPath: () => process.env.OFFGRID_DATA_DIR,
+    isPackaged: false,
+    getAppPath: () => process.cwd()
+  },
+  safeStorage: { isEncryptionAvailable: () => false },
+  BrowserWindow: { getAllWindows: () => [] }
 }))
-vi.mock('kokoro-js', () => ({
-  KokoroTTS: {
-    from_pretrained: async () => ({
-      generate: async (text: string, options: { voice: string }) => {
-        speech.spoken.push({ text, voice: options.voice })
-        // An audible tone: the worker refuses silent audio, as it should.
-        const samples = Math.ceil((text.length * speech.bytesPerChar) / 2)
-        return {
-          data: Float32Array.from({ length: samples }, (_, i) => Math.sin(i / 8) * 0.3),
-          sampling_rate: 24000
-        }
-      }
-    })
-  }
-}))
-vi.mock('node:fs', async (original) => {
-  const actual = await original<typeof import('node:fs')>()
-  const existsSync = (file: import('node:fs').PathLike): boolean =>
-    String(file).endsWith('tts-onnx-worker.js') || actual.existsSync(file)
-  return { ...actual, existsSync, default: { ...actual, existsSync } }
-})
-// Electron's utility process, running the real voice worker in this process: messages cross the
-// same parentPort contract the helper process uses.
-vi.mock('electron', async () => {
-  const { EventEmitter } = await import('node:events')
-  return {
-    app: {
-      getPath: () => process.env.OFFGRID_DATA_DIR,
-      isPackaged: false,
-      getAppPath: () => process.cwd()
-    },
-    safeStorage: { isEncryptionAvailable: () => false },
-    BrowserWindow: { getAllWindows: () => [] },
-    utilityProcess: {
-      fork: () => {
-        const child = new EventEmitter() as InstanceType<typeof EventEmitter> & {
-          postMessage(message: unknown): void
-          kill(): boolean
-        }
-        const listeners: Array<(event: { data: unknown }) => void> = []
-        Object.defineProperty(process, 'parentPort', {
-          configurable: true,
-          value: {
-            on: (_event: string, listener: (event: { data: unknown }) => void) =>
-              listeners.push(listener),
-            postMessage: (message: unknown) => child.emit('message', message)
-          }
-        })
-        const ready = import('../../tts-onnx-worker')
-        child.postMessage = (message) =>
-          void ready.then(() => listeners.forEach((listener) => listener({ data: message })))
-        child.kill = () => {
-          child.emit('exit', 0)
-          return true
-        }
-        return child
-      }
-    }
-  }
-})
 
 const originalDataDir = process.env.OFFGRID_DATA_DIR
 const originalBinDir = process.env.OFFGRID_BIN_DIR
@@ -105,25 +49,25 @@ process.env.OFFGRID_BIN_DIR = bin
 const manager = await import('../../models-manager')
 const { llm } = await import('../../llm')
 const tts = await import('../../tts')
-const { installFakeLlamaEngine, unusedPort, processAlive } =
+const { installFakeLlamaEngine, processAlive } =
   await import('../../__tests__/harness/fake-llama-engine')
 const family = CATALOG.find((model) => model.id === 'unsloth/Qwen3.5-0.8B-GGUF')!
 const chatEngine = installFakeLlamaEngine(bin)
+const { installFakeWhisper, spokenWav } =
+  await import('../../__tests__/harness/fake-whisper-engine')
+const whisper = installFakeWhisper(bin, 'hello')
+const { installFakeVoiceEngines, writeKokoro } =
+  await import('../../__tests__/harness/fake-voice-engines')
+const { onnx: speech } = installFakeVoiceEngines(bin)
 
-// ffmpeg logs each recording it decodes (path and bytes) and copies it out; whisper-cli hears
-// " hello ", or fails while `whisper-fail` exists.
+// ffmpeg logs each recording it decodes (path and bytes) and writes speech out; Whisper hears
+// " hello ".
 const FFMPEG = `#!/usr/bin/env node
 const fs = require('node:fs')
 const path = require('node:path')
 const input = process.argv[process.argv.indexOf('-i') + 1]
 fs.appendFileSync(path.join(__dirname, 'decoded.log'), JSON.stringify({ input, bytes: fs.readFileSync(input).toString('base64') }) + '\\n')
-fs.copyFileSync(input, process.argv.at(-1))
-`
-const WHISPER = `#!/usr/bin/env node
-const fs = require('node:fs')
-const path = require('node:path')
-if (fs.existsSync(path.join(path.dirname(__dirname), 'whisper-fail'))) { process.stderr.write('engine failed'); process.exit(1) }
-process.stdout.write(' hello ')
+fs.copyFileSync(path.join(__dirname, 'speech.wav'), process.argv.at(-1))
 `
 const decoded = (): Array<{ input: string; bytes: string }> => {
   try {
@@ -147,16 +91,15 @@ beforeAll(async () => {
     )
   }
   fs.writeFileSync(path.join(dir, 'ggml-base.bin'), Buffer.alloc(1024, 1))
+  writeKokoro(dir)
   fs.writeFileSync(path.join(bin, 'ffmpeg'), FFMPEG, { mode: 0o755 })
-  fs.mkdirSync(path.join(bin, 'whisper'), { recursive: true })
-  fs.writeFileSync(path.join(bin, 'whisper', 'whisper-cli'), WHISPER, { mode: 0o755 })
-  ;(llm as unknown as { port: number }).port = await unusedPort()
+  fs.writeFileSync(path.join(bin, 'speech.wav'), spokenWav())
 })
 beforeEach(() => {
-  speech.bytesPerChar = 8
-  speech.spoken.length = 0
+  speech.pace(4)
+  speech.clear()
   fs.rmSync(path.join(bin, 'decoded.log'), { force: true })
-  fs.rmSync(path.join(bin, 'whisper-fail'), { force: true })
+  whisper.fails()
 })
 afterAll(() => {
   llm.stop()
@@ -262,7 +205,7 @@ describe('sealed models and audio', () => {
       })
     }
     expect(chatEngine.launches()).toHaveLength(0)
-    expect(speech.spoken).toEqual([])
+    expect(speech.requests()).toEqual([])
     expect(decoded()).toEqual([])
   })
 
@@ -316,7 +259,7 @@ describe('sealed models and audio', () => {
     expect((await s.call('audio.transcribe', requests[3][1])).body).toMatchObject({
       result: { text: 'hello' }
     })
-    // The recording reached the engine as a private .webm file with its bytes, then was removed.
+    // The recording reached the decoder as a private .webm file with its bytes, then was removed.
     const [recording] = decoded()
     expect(Buffer.from(recording!.bytes, 'base64')).toEqual(Buffer.from('RIFF'))
     expect(recording!.input).toMatch(/\.webm$/)
@@ -326,16 +269,16 @@ describe('sealed models and audio', () => {
     }
     expect(spoken.result.mimeType).toBe('audio/wav')
     expect(Buffer.from(spoken.result.audio, 'base64').subarray(0, 4).toString()).toBe('RIFF')
-    expect(speech.spoken).toEqual([{ text: 'Hello', voice: 'af_heart' }])
+    expect(speech.requests()).toMatchObject([{ input: 'HELLO', voice: 'af_heart' }])
     expect((await s.call('audio.speak', { text: 'Hi' })).body).toMatchObject({ ok: true })
     // No voice asked for: the default voice speaks.
-    expect(speech.spoken.at(-1)).toEqual({ text: 'Hi', voice: 'af_heart' })
+    expect(speech.requests().at(-1)).toMatchObject({ input: 'HI', voice: 'af_heart' })
   })
 
   it('cleans up the private recording file on engine failure', async () => {
     const s = await setup()
     await s.pair()
-    fs.writeFileSync(path.join(bin, 'whisper-fail'), '')
+    whisper.fails('engine failed')
     expect((await s.call('audio.transcribe', requests[3][1])).body).toMatchObject({
       error: expect.stringContaining('engine failed')
     })
@@ -387,7 +330,7 @@ describe('sealed models and audio', () => {
         `${method} ${JSON.stringify(params)}`
       ).toMatchObject({ ok: false })
     }
-    expect(speech.spoken).toEqual([])
+    expect(speech.requests()).toEqual([])
     expect(decoded()).toEqual([])
     expect(chatEngine.launches()).toHaveLength(launched)
   })
@@ -402,7 +345,7 @@ describe('sealed models and audio', () => {
     expect((await s.call('audio.transcribe', { audio, mimeType: 'audio/wav' })).body).toMatchObject(
       { ok: false, error: expect.stringContaining('Audio too large') }
     )
-    expect(speech.spoken).toEqual([])
+    expect(speech.requests()).toEqual([])
     expect(decoded()).toEqual([])
   })
 
@@ -416,13 +359,14 @@ describe('sealed models and audio', () => {
       MAX_SEALED_REQUEST_BYTES
     )
     // Speech just under the audio cap (a WAV header plus 16-bit samples).
-    speech.bytesPerChar = Math.floor((MAX_TRANSCRIBE_AUDIO_BYTES - 128 - 44) / MAX_SPEAK_TEXT_CHARS)
+    speech.pace((MAX_TRANSCRIBE_AUDIO_BYTES - 128 - 44) / MAX_SPEAK_TEXT_CHARS / 2)
     const reply2 = await s.call('audio.speak', { text: 'x'.repeat(MAX_SPEAK_TEXT_CHARS) })
     expect(reply2.body).toMatchObject({ ok: true })
     // Every character was spoken: none was cut off.
     expect(
-      speech.spoken
-        .map(({ text }) => text)
+      speech
+        .requests()
+        .map(({ input }) => input)
         .join('')
         .replace(/\s/g, '')
     ).toHaveLength(MAX_SPEAK_TEXT_CHARS)
@@ -435,7 +379,7 @@ describe('sealed models and audio', () => {
     const s = await setup()
     await s.pair()
     // Five characters of speech that come back larger than a sealed response can carry.
-    speech.bytesPerChar = Math.ceil((MAX_TRANSCRIBE_AUDIO_BYTES + 4096) / 5)
+    speech.pace((MAX_TRANSCRIBE_AUDIO_BYTES + 4096) / 5 / 2)
     expect((await s.call('audio.speak', { text: 'Hello' })).body).toMatchObject({
       ok: false,
       error: 'Speech audio too large for the sealed response.'

@@ -10,7 +10,7 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createEngineUpdater, type EngineUpdater } from '../engine-updates'
 import { binRoots, engineBuild, engineFolderDir } from '../runtime-env'
-import type { EngineRelease, ShippedLlamaPins } from '../../shared/engine-updates'
+import type { EngineRelease, ShippedEnginePins } from '../../shared/engine-updates'
 import enginePins from '../../../resources/engine-pins.json'
 
 const sha = (data: string | Buffer): string => createHash('sha256').update(data).digest('hex')
@@ -57,12 +57,17 @@ function publish(
   routes.set('/index.json.sig', Buffer.from(sign(null, index, signWith).toString('base64')))
 }
 
-function updater(fileIdleTimeoutMs?: number, shippedLlama?: ShippedLlamaPins): EngineUpdater {
+function updater(
+  fileIdleTimeoutMs?: number,
+  shippedPins?: ShippedEnginePins,
+  prove?: (engineDir: string) => Promise<void>
+): EngineUpdater {
   return createEngineUpdater({
     platform: 'linux',
     dataDir: () => dataDir,
     appVersion: () => '0.0.56',
-    shippedLlama,
+    shippedPins,
+    prove,
     enabled: () => enabled,
     setEnabled: (value) => {
       enabled = value
@@ -298,6 +303,33 @@ describe('engine updates', () => {
     expect((await engines.check()).installed).toEqual({ 'ogai-metal': 'lemonade-2' })
   })
 
+  it('leaves an Intel Mac on the engines that came with the app: the store’s Mac engines are for Apple silicon', async () => {
+    publish([{ version: 'b11551', server: engineScript('b11551') }])
+    const intel = createEngineUpdater({
+      platform: 'darwin',
+      arch: 'x64',
+      dataDir: () => dataDir,
+      appVersion: () => '0.0.56',
+      enabled: () => true,
+      setEnabled: () => {},
+      hasNvidiaGpu: () => false,
+      packBin: () => null,
+      indexUrl: () => `${base}/index.json`,
+      fileUrl: (hash) => `${base}/files/${hash}`,
+      publicKey
+    })
+    expect((await intel.check()).phase).toBe('unsupported')
+    expect(requested).toEqual([])
+
+    // A profile moved over from an Apple silicon Mac brings that Mac's engines with it.
+    const engines = path.join(dataDir, 'engines')
+    const folder = 'darwin-ogai-metal-r1'
+    fs.mkdirSync(path.join(engines, folder), { recursive: true })
+    const record = { platform: 'darwin', engines: { 'ogai-metal': { version: 'r1', folder } } }
+    fs.writeFileSync(path.join(engines, 'installed.json'), JSON.stringify(record))
+    expect(intel.activeRoots()).toEqual([])
+  })
+
   it('says so when a person adds an engine the store does not have', async () => {
     publish([])
     await expect(updater().add('ogai-metal')).rejects.toThrow('no such engine')
@@ -425,6 +457,52 @@ describe('engine updates', () => {
     expect(
       fs.readdirSync(path.join(dataDir, 'engines')).some((name) => name.startsWith('.staging'))
     ).toBe(false)
+  })
+
+  it('keeps the current engine when the new one can not answer, and does not fetch that one again', async () => {
+    const folder = (version: string): void => {
+      const config = Buffer.from(JSON.stringify({ backend: 'vulkan', models: [], version }))
+      const release: EngineRelease = {
+        id: 'ogai-vulkan',
+        version,
+        smokeTest: 'engine/lemond',
+        files: [
+          { path: 'engine/engine.json', sha256: sha(config), size: config.length },
+          {
+            path: 'engine/lemond',
+            sha256: sha(engineScript(version)),
+            size: engineScript(version).length,
+            mode: 0o755
+          }
+        ]
+      }
+      const index = Buffer.from(
+        JSON.stringify({ schemaVersion: 1, platform: 'linux', engines: [release] })
+      )
+      routes = new Map([
+        ['/index.json', index],
+        ['/index.json.sig', Buffer.from(sign(null, index, keys.privateKey).toString('base64'))],
+        [`/files/${sha(config)}`, config],
+        [`/files/${sha(engineScript(version))}`, engineScript(version)]
+      ])
+    }
+    const engines = updater(undefined, undefined, async (dir) => {
+      if (fs.readFileSync(path.join(dir, 'engine.json'), 'utf8').includes('b13800'))
+        throw new Error('it gave an empty answer')
+    })
+    folder('b13750-ogai1')
+    expect((await engines.check()).installed).toEqual({ 'ogai-vulkan': 'b13750-ogai1' })
+
+    folder('b13800-ogai1')
+    const status = await engines.check()
+    expect(status.error).toMatch(/did not answer: it gave an empty answer/)
+    expect(status.installed).toEqual({ 'ogai-vulkan': 'b13750-ogai1' })
+    requested = []
+    expect((await engines.check()).phase).toBe('up-to-date')
+    expect(requested.filter((url) => url.startsWith('/files/'))).toEqual([])
+
+    folder('b13801-ogai1')
+    expect((await engines.check()).installed).toEqual({ 'ogai-vulkan': 'b13801-ogai1' })
   })
 
   it('keeps the previous release for rollback and removes older ones', async () => {

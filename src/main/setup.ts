@@ -10,11 +10,10 @@ import { runtimeBackendSnapshot } from './runtime-backends'
 import os from 'os'
 import { videoPackError } from '@offgrid/models'
 import { totalBytes } from './model-sizing'
-import { hasSdBinary } from './imagegen/sd-runtime'
-import { ffmpegBin } from './transcription/whisper-cli'
+import { nativeBinaryInstalled } from './backend-facts'
+import { ffmpegBin } from './transcription/bin-resolution'
 import { getEmbeddingSetupModel, downloadEmbeddingModel } from './embedding-setup-download'
 import { modalityForKind } from './active-models-logic'
-import * as http from 'http'
 import { llm } from './llm'
 import { decideChatStatus } from './chat-health'
 import {
@@ -40,7 +39,7 @@ import type {
 } from '../shared/ipc-contracts'
 import type { RecMode } from './models/setup-types'
 import { getNativeHelperHealth } from './native-helper-health'
-import { recommendChatModel, settingsMode } from './chat-recommendation'
+import { processorOnly, recommendChatModel, settingsMode } from './chat-recommendation'
 import { baselineExtras, totalDownloadGb, fitMessage } from './models/setup-logic'
 
 export type ComponentStatus = SystemHealthComponentStatusContract
@@ -50,35 +49,6 @@ export type SystemHealth = SystemHealthContract
 import type { SetupItem, SetupPlan, SetupProgress } from '../shared/setup-contract'
 export type { SetupItem, SetupPlan, SetupProgress } from '../shared/setup-contract'
 export type SetupProgressCb = (p: SetupProgress) => void
-
-/** GET a localhost endpoint, parse JSON, with a short timeout. null on any failure. */
-function pingJson(port: number, path = '/health', timeoutMs = 1500): Promise<unknown | null> {
-  return new Promise((resolve) => {
-    const req = http.get({ host: '127.0.0.1', port, path, timeout: timeoutMs }, (res) => {
-      if (!res.statusCode || res.statusCode >= 400) {
-        res.resume()
-        resolve(null)
-        return
-      }
-      let body = ''
-      res.on('data', (c) => {
-        body += c
-      })
-      res.on('end', () => {
-        try {
-          resolve(JSON.parse(body))
-        } catch {
-          resolve(body ? {} : null)
-        }
-      })
-    })
-    req.on('error', () => resolve(null))
-    req.on('timeout', () => {
-      req.destroy()
-      resolve(null)
-    })
-  })
-}
 
 function ramGb(): number {
   return Math.round(os.totalmem() / 1e9)
@@ -91,7 +61,7 @@ function ramGb(): number {
 export async function getChatHealth(): Promise<HealthComponent> {
   const activeModel = getActiveModel()
   const modelsExist = llm.modelsExist()
-  const llamaHealth = await pingJson(llm.getPort())
+  const answers = await llm.healthCheck()
   const { getActiveRemoteVisionServer } = await import('./vision/remote-vision-server')
   const remote = getActiveRemoteVisionServer()
   const { status, detail } = decideChatStatus({
@@ -99,7 +69,7 @@ export async function getChatHealth(): Promise<HealthComponent> {
       ? `${displayModelName(remoteVisionModelId(remote.id, remote.model)) ?? remote.model} · ${remote.name}`
       : null,
     // A healthy socket is not sufficient: another app/profile can own this port.
-    healthy: !!llamaHealth && llm.isReady(),
+    healthy: llm.isReady() && (answers || !!llm.engineModel()),
     loading: llm.isStarting(),
     modelsExist,
     activeModel: displayModelName(activeModel),
@@ -111,7 +81,7 @@ export async function getChatHealth(): Promise<HealthComponent> {
     label: 'Chat model',
     status,
     detail,
-    port: llm.getPort(),
+    port: (await llm.loadedAt())?.port,
     canRestart: modelsExist
   }
 }
@@ -210,7 +180,13 @@ export async function getSystemHealth(): Promise<SystemHealth> {
     ...getNativeHelperHealth()
   ]
 
-  return { ramGb: ramGb(), activeModel, activeModelName: displayModelName(activeModel), components }
+  return {
+    ramGb: ramGb(),
+    processorOnly: processorOnly(),
+    activeModel,
+    activeModelName: displayModelName(activeModel),
+    components
+  }
 }
 
 /** Choose the best chat/vision model that fits this machine's RAM. Prefers a
@@ -381,7 +357,7 @@ export async function getSetupPlan(mode?: RecMode): Promise<SetupPlan> {
   }
 
   const missingRuntime = [
-    !hasSdBinary('sd-cli') ? 'video engine' : null,
+    !nativeBinaryInstalled('video', 'sd-server') ? 'video engine' : null,
     !ffmpegBin() ? 'video encoder' : null
   ].filter(Boolean)
   const videoRuntimeIssue = missingRuntime.length
@@ -483,16 +459,17 @@ async function activateChat(
   emit({ phase: 'start', message: 'Starting the local model server...', modelId: item.id })
   await llm.restart()
   emit({ phase: 'verify', message: 'Verifying...', modelId: item.id })
-  if (!(await pingJson(llm.getPort(), '/health', 3000))) {
+  // Another engine's model is up once restart() returns; llama-server has nothing to answer for it.
+  if (!llm.engineModel() && !(await llm.healthCheck())) {
     return `${item.name} is installed, but the local server is not ready.`
   }
   return null
 }
 
-/** The first chat model a new person gets on "Start chatting": LFM3 1.7B. A 1.1 GB download, so
- *  chat works in minutes, and still smart (reasoning and tool use). The model sized to this computer
+/** The first chat model a new person gets on "Start chatting": LFM3 VL 2B. A 1.5 GB download, so
+ *  chat works in minutes, and it can see photos. The model sized to this computer
  *  stays one click away in Set up your local AI. Mobile starts on the same model. */
-export const STARTER_CHAT_MODEL_ID = 'LiquidAI/LFM3-1.7B-GGUF'
+export const STARTER_CHAT_MODEL_ID = 'LiquidAI/LFM3-VL-2B-GGUF'
 
 /** Quick start: download the starter chat model and make it active. Does nothing when a chat model is
  *  already active (local or remote), so it never replaces a choice someone made. */
@@ -507,7 +484,7 @@ export async function quickStart(
     }
   }
   if (getActiveModalities().text) return { success: true }
-  // The e2e suite walks onboarding many times a run: it never downloads 1.1 GB unless a spec asks.
+  // The e2e suite walks onboarding many times a run: it never downloads 1.5 GB unless a spec asks.
   if (process.env.OFFGRID_E2E_HEADLESS === '1' && process.env.OFFGRID_E2E_QUICK_START !== '1') {
     return { success: true }
   }

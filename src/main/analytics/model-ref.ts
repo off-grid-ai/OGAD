@@ -1,4 +1,5 @@
 import { CATALOG } from '@offgrid/models'
+import { engineModelSource } from '../../shared/engine-model-id'
 import { quantOf } from './properties'
 
 export interface ModelRef {
@@ -28,6 +29,14 @@ export function modelRef(value: string | null | undefined, allowRepo = false): M
   const name = fileName(value)
   const byFile = CATALOG.find((entry) => entry.files.some((file) => file.name === name))
   if (byFile) return { model: byFile.id, quant: byFile.quant ?? quantOf(name) }
+  // An MLX or LiteRT model's ID names the public repo it was downloaded from.
+  const engineModel = allowRepo ? engineModelSource(value) : null
+  if (engineModel) {
+    return {
+      model: engineModel.repoId,
+      quant: quantOf(engineModel.name ?? engineModel.repoId)
+    }
+  }
   if (allowRepo && HF_REPO.test(value) && !value.includes('..')) {
     return { model: value, quant: quantOf(value) }
   }

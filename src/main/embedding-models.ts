@@ -1,6 +1,4 @@
-// The embedding and reranking models, as data. Kept apart from embeddings-core so main-process
-// modules can name a model without loading @huggingface/transformers and ONNX Runtime: inference
-// runs in the helper process (embeddings-worker), never beside the window.
+// The embedding and reranking models, as data. OGAI-E runs them (search/search-engine.ts).
 
 /** A sentence embedder and the prefixes its training expects on questions and passages. */
 export interface EmbedderSpec {

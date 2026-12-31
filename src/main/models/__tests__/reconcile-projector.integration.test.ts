@@ -8,7 +8,6 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import {
   installFakeLlamaEngine,
   processAlive,
-  unusedPort,
   type FakeLlamaEngine
 } from '../../__tests__/harness/fake-llama-engine'
 import fs from 'node:fs'
@@ -69,7 +68,6 @@ beforeEach(async () => {
   fs.rmSync(modelsDir(), { recursive: true, force: true })
   fs.rmSync(path.join(testRoot, 'bin'), { recursive: true, force: true })
   engine = installFakeLlamaEngine(path.join(testRoot, 'bin'))
-  ;(llm as unknown as { port: number }).port = await unusedPort()
   putFile(PRIMARY)
 })
 afterEach(() => {

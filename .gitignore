@@ -11,33 +11,25 @@ src/main/google-client.ts
 # Local reference component library (not part of the app build)
 component-library-animations/
 
-# Bundled MLX (mflux) Python env — large, rebuilt via scripts/build-mflux-env.sh
-resources/bin/mflux/
 resources/bin/kev-runtime/
 
 # Off Grid AI SD-GGUF conversion build dir
 build-sd-gguf/
 build/linux-bin/
+build/ogai-e/
+build/speech-assets/
+build/spelling/
+build/ogai-packs/
 build/image-macos/
-
-# Swift build artifacts (embedded repos)
-electron/coreml-sd/.build/
-electron/coreml-sd/.swiftpm/
-electron/accessibility/ocr
 
 # Bundled runtime binaries live in Git LFS (see .gitattributes) so CI can bundle
 # them. Only the heavy optional runtimes we don't ship are excluded.
-resources/bin/coreml-sd/
-resources/bin/mflux/
 # Parakeet STT runtime: the sherpa-onnx pinned in resources/engine-pins.json, staged by
 # scripts/fetch-sherpa.mjs in every release job, not committed. Devs stage it with the same script.
 resources/bin/parakeet/
 # Pro MultipeerConnectivity helper - built from the private Pro repo and staged for packaging.
 resources/bin/proximity-helper
 resources/bin/scribe-overlay
-resources/bin/speaker-diarize
-resources/bin/speaker-diarize.exe
-resources/bin/speaker-diarization-models/
 resources/bin/keychain-bootstrap.node
 resources/bin/location.node
 # Gateway probe scratch output

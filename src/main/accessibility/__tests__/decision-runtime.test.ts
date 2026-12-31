@@ -1,12 +1,10 @@
 /**
- * The Decision runtime starts a local model server, asks it to choose, and stops it. The
- * executables are the only fake: llama-server (harness/fake-llama-engine) for the Decider, and
- * Kev's Python server for Kev. Model files sit in a temp models folder the way a download leaves
- * them; the catalog, artifact resolution, engine ladder, ports, launch arguments and the HTTP
- * calls are production code.
+ * The Decision runtime loads a model, asks it to choose, and frees it. The engine programs are the
+ * only fake: OGAI-E's (harness/fake-llama-engine) for the Decider, and Kev's Python for Kev.
+ * Model files sit in a temp models folder the way a download leaves them; the catalog, artifact
+ * resolution, the SDK, OGAI-E's server and the HTTP calls are the real ones.
  */
 import fs from 'node:fs'
-import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,12 +20,6 @@ import {
   type FakeKevRuntime,
   type KevStart
 } from '../../__tests__/harness/fake-kev-runtime'
-import { holdDecisionPorts } from '../../__tests__/harness/decision-port-lock'
-
-// Other test files that start Decision servers take turns with this one, file by file. Taken while
-// the file loads, so a wait for another file's turn is never a test's or hook's time.
-const releasePorts = await holdDecisionPorts()
-afterAll(releasePorts)
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-decision-runtime-'))
 const previous = { data: process.env.OFFGRID_DATA_DIR, bin: process.env.OFFGRID_BIN_DIR }
@@ -41,6 +33,7 @@ vi.mock('electron', () => ({
 import { DecisionRuntime, DecisionRuntimeError } from '../decision-runtime'
 import { DECIDER_2B, KEV_4B_ID, KEV_9B_ID } from '../../models-manager'
 import { llm } from '../../llm'
+import { stopOgai } from '../../ogai'
 
 let bin: string
 let engine: FakeLlamaEngine
@@ -67,11 +60,15 @@ const installKev = (modelId: string): { checkpoint: string; base: string } =>
 const kevStarts = (): KevStart[] => kev.starts()
 const kevReply = (body: unknown): void => kev.reply(body)
 
-/** llama-server's /completion body for one forced token with these option probabilities. */
+/** What llama-server says for one forced token with these option probabilities. */
 const tokenProbabilities = (probs: Record<string, number>): Record<string, unknown> => ({
-  content: 'B',
-  completion_probabilities: [
-    { top_probs: Object.entries(probs).map(([token, prob]) => ({ token, prob })) }
+  choices: [
+    {
+      text: 'B',
+      logprobs: {
+        content: [{ top_probs: Object.entries(probs).map(([token, prob]) => ({ token, prob })) }]
+      }
+    }
   ]
 })
 
@@ -85,6 +82,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await Promise.all(runtimes.splice(0).map((created) => created.shutdown()))
+  await stopOgai()
   for (const { pid } of [...engine.launches(), ...kevStarts()])
     if (processAlive(pid)) process.kill(pid, 'SIGKILL')
 })
@@ -111,7 +109,6 @@ describe('DecisionRuntime', () => {
     expect(fs.realpathSync(modelArg)).toBe(
       fs.realpathSync(path.join(modelsDir(), DECIDER_2B.files[0]!.name))
     )
-    expect(launch?.args).toContain(String(decision.activePort))
 
     await decision.start(DECIDER_2B.id)
     expect(engine.launches()).toHaveLength(1)
@@ -120,7 +117,7 @@ describe('DecisionRuntime', () => {
       confidence: 0.8,
       probabilities: [0.2, 0.8]
     })
-    expect(engine.requests().some((line) => line.startsWith('POST /completion'))).toBe(true)
+    expect(engine.requests().some((line) => line.startsWith('POST /v1/completions'))).toBe(true)
     await expect(decision.health()).resolves.toBe(true)
 
     await decision.shutdown()
@@ -133,35 +130,25 @@ describe('DecisionRuntime', () => {
     })
   })
 
-  it('reports a missing model, exhausted ports, and a missing engine', async () => {
+  it('reports a missing model, a Kev model without all its files, and a missing engine', async () => {
     await expect(runtime().start(DECIDER_2B.id)).rejects.toEqual(
       expect.objectContaining<Partial<DecisionRuntimeError>>({ code: 'missing' })
     )
 
-    installDecider()
-    // Every port the runtime may use (8459 and the 19 after it) is held by another program.
-    const held: http.Server[] = []
-    for (let port = 8459; port < 8479; port++) {
-      const server = http.createServer()
-      await new Promise<void>((resolve) => {
-        server.once('error', () => resolve())
-        server.listen(port, '127.0.0.1', () => resolve())
-      })
-      held.push(server)
-    }
-    try {
-      await expect(runtime().start(DECIDER_2B.id)).rejects.toThrow('No private port')
-    } finally {
-      await Promise.all(held.map((server) => new Promise((resolve) => server.close(resolve))))
-    }
+    // Kev is not complete until every file it reads is there.
+    const { base } = installKev(KEV_4B_ID)
+    fs.rmSync(path.join(base, 'model-1.safetensors'))
+    await expect(runtime().start(KEV_4B_ID)).rejects.toMatchObject({ code: 'missing' })
+    expect(kevStarts()).toHaveLength(0)
 
-    fs.rmSync(path.join(bin, 'llama'), { recursive: true, force: true })
+    installDecider()
+    fs.rmSync(path.join(bin, 'resources'), { recursive: true, force: true })
     await expect(runtime().start(DECIDER_2B.id)).rejects.toThrow('engine is missing')
     expect(engine.launches()).toHaveLength(0)
   })
 
-  it('uses the Kev choice endpoint and normalizes its distribution', async () => {
-    const { checkpoint } = installKev(KEV_4B_ID)
+  it('asks Kev, and gives how likely each option is', async () => {
+    const { checkpoint, base } = installKev(KEV_4B_ID)
     kevReply({
       answers: {
         decision: { choice: 'option_1', probabilities: { option_0: 2, option_1: 6, option_2: 2 } }
@@ -174,18 +161,16 @@ describe('DecisionRuntime', () => {
       confidence: 0.6,
       probabilities: [0.2, 0.6, 0.2]
     })
-    const [start] = kevStarts()
-    expect(start?.args).toEqual([
-      path.join(bin, 'kev-local-server.py'),
-      '--run',
-      checkpoint,
-      '--port',
-      String(decision.activePort)
-    ])
-    expect(fs.realpathSync(start!.cwd)).toBe(fs.realpathSync(checkpoint))
+    expect(kevStarts()).toMatchObject([{ run: checkpoint, base }])
+    expect(decision.running).toBe(true)
+    await expect(decision.health()).resolves.toBe(true)
+
+    await decision.shutdown()
+    expect(processAlive(kevStarts()[0]!.pid)).toBe(false)
+    await expect(decision.health()).resolves.toBe(false)
   })
 
-  it('runs Kev 9B on its own installed checkpoint through the same Kev endpoint', async () => {
+  it('runs Kev 9B on its own installed checkpoint the same way', async () => {
     installKev(KEV_4B_ID)
     const { checkpoint, base } = installKev(KEV_9B_ID)
     kevReply({
@@ -194,7 +179,7 @@ describe('DecisionRuntime', () => {
     const decision = runtime()
     await decision.start(KEV_9B_ID)
     const [start] = kevStarts()
-    expect(start?.args[2]).toBe(checkpoint)
+    expect(start?.run).toBe(checkpoint)
     expect(start?.base).toBe(base)
     await expect(decision.decide('screen', 'next?', ['A', 'B'])).resolves.toEqual({
       choice: 0,
@@ -203,18 +188,31 @@ describe('DecisionRuntime', () => {
     })
   })
 
+  it('answers a decision asked after Kev stopped by itself', async () => {
+    installKev(KEV_4B_ID)
+    const decision = runtime()
+    await decision.start(KEV_4B_ID)
+    process.kill(kevStarts()[0]!.pid, 'SIGKILL')
+    await vi.waitFor(async () => expect(await decision.health()).toBe(false))
+    await expect(decision.decide('screen', 'next?', ['A', 'B'])).resolves.toMatchObject({
+      choice: 0
+    })
+    expect(kevStarts()).toHaveLength(2)
+  })
+
   it('rejects invalid Kev responses and classifies startup memory failures', async () => {
     installKev(KEV_4B_ID)
     kevReply({ answers: { decision: { choice: 'unknown', probabilities: {} } } })
     const kev = runtime()
     await kev.start(KEV_4B_ID)
-    await expect(kev.decide('screen', 'next?', ['A'])).rejects.toThrow('invalid Decision response')
+    await expect(kev.decide('screen', 'next?', ['A', 'B'])).rejects.toThrow(
+      'did not say how likely each answer is'
+    )
     await kev.shutdown()
 
-    // The GPU engine runs out of memory, then the same engine CPU-only does too.
+    // The GPU runs out of memory, and so does the CPU after it.
     installDecider()
     engine.outOfMemory('llama')
     await expect(runtime().start(DECIDER_2B.id)).rejects.toMatchObject({ code: 'out_of_memory' })
-    expect(engine.launches()).toHaveLength(2)
   })
 })

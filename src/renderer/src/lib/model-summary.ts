@@ -35,7 +35,7 @@ export function modelFileGuidance(
     totalBytes: number | null
     fit: ReturnType<typeof fitLevel> | null
     split: boolean
-    labels: string[]
+    recommended: boolean
   }
 > {
   const rows = files.filter(isModelWeightFile).map((file) => {
@@ -90,20 +90,12 @@ export function modelFileGuidance(
       Math.abs(a.bits! - 4) - Math.abs(b.bits! - 4) ||
       a.totalBytes! - b.totalBytes!
   )[0]
-  const smallest = rows
-    .filter((row) => !row.split && row.totalBytes !== null && row.bits !== null)
-    .sort((a, b) => a.totalBytes! - b.totalBytes!)[0]
-  const highestBits = Math.max(0, ...rows.map((row) => row.bits ?? 0))
   return new Map(
     rows.map((row) => [
       row.fileName,
       {
         ...row,
-        labels: [
-          ...(row.fileName === balanced?.fileName ? ['Recommended'] : []),
-          ...(row.fileName === smallest?.fileName ? ['Smaller'] : []),
-          ...(row.bits === highestBits ? ['Best quality'] : [])
-        ]
+        recommended: row.fileName === balanced?.fileName
       }
     ])
   )
