@@ -77,6 +77,28 @@ describe('packaged app afterPack', () => {
     await expect(afterPack(context)).resolves.toBeUndefined()
   })
 
+  // macOS swaps an update in only when it can clear the download mark from every file inside.
+  // Beta 220 shipped read-only licence texts, so its update was refused and the old app came back.
+  it.skipIf(process.platform === 'win32')(
+    'makes read-only files in a Mac app writable, so the update can be swapped in',
+    async () => {
+      const context = packContext('darwin', 3)
+      const engine = path.join(packagedResourcesDir(context), 'ogai-e', 'bin', 'server')
+      const licence = path.join(engine, 'licenses', 'Jinja.txt')
+      const program = path.join(engine, 'run.sh')
+      fs.mkdirSync(path.dirname(licence), { recursive: true })
+      fs.writeFileSync(licence, 'MIT\n', { mode: 0o444 })
+      fs.writeFileSync(program, '#!/bin/sh\n')
+      fs.chmodSync(program, 0o555)
+
+      await afterPack(context)
+
+      expect(fs.statSync(licence).mode & 0o777).toBe(0o644)
+      expect(fs.statSync(program).mode & 0o777).toBe(0o755)
+      expect(fs.readFileSync(licence, 'utf8')).toBe('MIT\n')
+    }
+  )
+
   it('leaves files that are not Mach-O alone in a Mac app', async () => {
     const context = packContext('darwin', 3)
     const resources = packagedResourcesDir(context)
