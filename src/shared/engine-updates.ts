@@ -279,6 +279,7 @@ export function enginesToInstall(
       installed[engine.id] !== engine.version &&
       (!engine.onDemand || engine.id in installed || engine.id === asked) &&
       !downgradesShippedEngine(engine, shippedPins) &&
+      !isShippedEngine(engine, shippedPins) &&
       (!engine.minAppVersion || appVersionAtLeast(appVersion, engine.minAppVersion)) &&
       (machine.nvidia ? engine.skipOn !== 'nvidia' : !engineNeedsNvidia(engine))
   )
@@ -337,6 +338,12 @@ export function downgradesShippedEngine(
   return (
     compareEngineOrder(store, own) < 0 || (isForkBuild(shipped) && !isForkBuild(release.version))
   )
+}
+
+/** Whether a store engine is the very build this app came with. The NVIDIA builds share a pin with the app's own engine,
+ *  but come in a download of their own, so they never count. */
+function isShippedEngine(engine: EngineRelease, pins: ShippedEnginePins | undefined): boolean {
+  return !engineNeedsNvidia(engine) && engine.version === shippedPinFor(engine.id, pins)
 }
 
 /** Whether a llama.cpp release or pin name is one of our fork's builds: b13741-ogai1. */
