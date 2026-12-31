@@ -59,8 +59,11 @@ export async function listEngineVersions(modelId: string): Promise<EngineVersion
 
 /** Every file in the models folder's own terms: an MLX model keeps its files in a folder of its name. */
 function filesOf(version: ModelVersion): CatalogEntry['files'] {
+  // Many LiteRT repos call their file `model.litertlm`, so its repo is part of its name here.
   const local = (file: ModelVersionFile): string =>
-    version.format === 'mlx' ? `${version.name}/${file.path}` : version.name
+    version.format === 'mlx'
+      ? `${version.name}/${file.path}`
+      : `${version.repoId.replace('/', '--')}--${version.name}`
   const isPrimary = (file: ModelVersionFile): boolean =>
     version.format === 'litert' || file.path === 'config.json'
   // config.json comes last: a folder without it is not a model yet, so a half-finished download is never served.

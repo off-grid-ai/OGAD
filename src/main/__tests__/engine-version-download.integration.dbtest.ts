@@ -22,8 +22,14 @@ const GGUF_REPO = 'unsloth/Qwen3.5-0.8B-GGUF'
 const LITERT_REPO = 'litert-community/Qwen3.5-0.8B'
 const FILE = 'Qwen3.5-0.8B_int8.litertlm'
 const ID = `litert:${LITERT_REPO}/${FILE}`
+/** Its name in the models folder. */
+const LOCAL = `litert-community--Qwen3.5-0.8B--${FILE}`
+/** Another model whose repo gave its file the same name. */
+const OTHER_REPO = 'someone/Another-Model'
+const OTHER_ID = `litert:${OTHER_REPO}/${FILE}`
 const base = ['base_model:Qwen/Qwen3.5-0.8B', 'base_model:quantized:Qwen/Qwen3.5-0.8B']
 const bytes = Buffer.alloc(2_000, 3)
+const otherBytes = Buffer.alloc(2_000, 7)
 const modelsDir = path.join(dataDir, 'models')
 
 const repos: Record<string, object> = {
@@ -33,6 +39,11 @@ const repos: Record<string, object> = {
     downloads: 100,
     tags: ['litert-lm', 'litert', ...base],
     siblings: [{ rfilename: FILE, size: bytes.length }]
+  },
+  [OTHER_REPO]: {
+    id: OTHER_REPO,
+    tags: ['litert-lm', 'litert'],
+    siblings: [{ rfilename: FILE, size: otherBytes.length }]
   }
 }
 const asked: string[] = []
@@ -119,7 +130,8 @@ beforeEach(() => {
       if (url.pathname.startsWith('/api/models/'))
         return json(repos[url.pathname.slice('/api/models/'.length)] ?? null)
       if (url.pathname.endsWith('.json')) return new Response('', { status: 404 })
-      return new Response(bytes, { headers: { 'content-length': String(bytes.length) } })
+      const file = url.pathname.startsWith(`/${OTHER_REPO}/`) ? otherBytes : bytes
+      return new Response(file, { headers: { 'content-length': String(file.length) } })
     })
   )
 })
@@ -162,12 +174,28 @@ describe('a version for another engine', () => {
     const { models } = (await manager.getCatalog()) as { models: { id: string; name: string }[] }
     expect(models.find(({ id }) => id === ID)?.name).toBe('Qwen 3.5 0.8B')
     expect((await manager.activateModel(ID)).success).toBe(true)
-    expect(llm.engineModel()).toMatchObject({ format: 'litert', name: FILE })
+    expect(llm.engineModel()).toMatchObject({ format: 'litert', name: LOCAL })
 
     expect((await manager.deleteModel(ID)).success).toBe(true)
     expect(await manager.listInstalled()).not.toContain(ID)
-    expect(fs.existsSync(path.join(modelsDir, FILE))).toBe(false)
+    expect(fs.existsSync(path.join(modelsDir, LOCAL))).toBe(false)
     expect(llm.engineModel()).toBeNull()
+  })
+
+  it('never takes the file of another model that has the same file name', async () => {
+    expect(await manager.downloadModel(ID)).toEqual({ success: true })
+    expect(await manager.downloadModel(OTHER_ID)).toEqual({ success: true })
+    expect(await manager.listInstalled()).toEqual(expect.arrayContaining([ID, OTHER_ID]))
+
+    for (const [id, weights] of [
+      [ID, bytes],
+      [OTHER_ID, otherBytes]
+    ] as const) {
+      expect((await manager.activateModel(id)).success).toBe(true)
+      expect(fs.readFileSync(llm.engineModel()!.path).equals(weights)).toBe(true)
+    }
+    expect((await manager.deleteModel(OTHER_ID)).success).toBe(true)
+    expect(await manager.listInstalled()).toContain(ID)
   })
 })
 
@@ -239,10 +267,10 @@ describe.skipIf(process.platform === 'win32')('the chosen model on its own engin
   it('runs from where its files are, after the models folder moved away from them', async () => {
     const old = path.join(dataDir, 'left-behind')
     fs.mkdirSync(old, { recursive: true })
-    fs.renameSync(path.join(modelsDir, FILE), path.join(old, FILE))
+    fs.renameSync(path.join(modelsDir, LOCAL), path.join(old, LOCAL))
     const selected = vi
       .spyOn(llm, 'engineModel')
-      .mockReturnValue({ format: 'litert', name: FILE, path: path.join(old, FILE) })
+      .mockReturnValue({ format: 'litert', name: LOCAL, path: path.join(old, LOCAL) })
     await llm.init()
     expect(llm.isReady()).toBe(true)
     selected.mockRestore()
@@ -267,7 +295,7 @@ describe.skipIf(process.platform === 'win32')('the chosen model on its own engin
       url.endsWith('/chat/completions')
     )) {
       // Its own name for the model, its key, and no thinking unless someone asked for it.
-      expect(body.model).toBe(FILE)
+      expect(body.model).toBe(LOCAL)
       expect(key).toMatch(/^Bearer /)
       expect(body.chat_template_kwargs).toMatchObject({ enable_thinking: false })
     }
