@@ -1087,19 +1087,6 @@ describe('web tools — real parsers over fetch faked at the network boundary', 
     expect(r.answer).toContain('42')
   })
 
-  it('never answers with a bare bracket tag: runs the tool it names, then answers', async () => {
-    fake.enqueue({ content: '[use tool: calculator]' }, { content: 'It is 42.' })
-    const contentDeltas: string[] = []
-    const r = await toolChat('calculator: what is 6*7', [], {
-      onDelta: (t, k) => {
-        if (k === 'content') contentDeltas.push(t)
-      }
-    })
-    expect(r.toolCalls.map((c) => c.name)).toContain('calculator')
-    expect(contentDeltas.join('')).toBe('It is 42.')
-    expect(r.answer).toBe('It is 42.')
-  })
-
   it('backfills the user query when the model calls web_search with an empty query', async () => {
     // A small model calls web_search with no query. The loop must backfill the
     // user's message so a real search runs instead of erroring on an empty query.

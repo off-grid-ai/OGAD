@@ -9,7 +9,7 @@
 //      and emits {text, kind} events, tracking the reasoning/answer channel.
 
 import { maxPartialTagSuffix, REASONING_DELIMITERS, TOOL_CALL_OPENERS } from '@offgrid/sync'
-import { BRACKET_TOOL_CALL_START, QWEN_TOOL_CALL_START } from '../tools/tool-call-parse'
+import { QWEN_TOOL_CALL_START } from '../tools/tool-call-parse'
 
 type DeltaKind = 'content' | 'reasoning'
 
@@ -212,7 +212,6 @@ export function createToolMarkupFilter(emit: (text: string) => void): {
   const suppressOpeners = [
     ...TOOL_CALL_OPENERS,
     QWEN_TOOL_CALL_START,
-    BRACKET_TOOL_CALL_START,
     '<|tool_call|>',
     '<invoke'
   ].map((value) => value.toLowerCase())

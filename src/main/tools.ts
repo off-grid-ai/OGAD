@@ -14,7 +14,7 @@ import type { ResponseCutoffContract } from '../shared/ipc-contracts'
 import { SEARCH_KB_TOOL } from '@offgrid/rag'
 import { stripChatControlTokens } from '@offgrid/sync'
 import { isMemoryToolAllowed } from './tools/memory-scope'
-import { parseToolCallsFromText, stripToolCallMarkup } from './tools/tool-call-parse'
+import { parseToolCallsFromText, stripQwenToolCallMarkup } from './tools/tool-call-parse'
 import {
   getSetting,
   saveSetting,
@@ -1436,7 +1436,7 @@ export async function toolChat(
   const replyReserve = Math.min(1024, Math.max(256, Math.floor(ctx * 0.1)))
   const maxPromptChars = Math.max(0, ctx - replyReserve) * 4
   const answerFrom = (content: string): string => {
-    return stripChatControlTokens(stripToolCallMarkup(content))
+    return stripChatControlTokens(stripQwenToolCallMarkup(content))
   }
   let round = 0
   // Every call this response made or declined, in order, for repeat detection.
@@ -1613,7 +1613,7 @@ export async function toolChat(
         // Small models sometimes call a search tool with no query — backfill the
         // user's message so the search isn't empty (rather than erroring out).
         if (
-          (c.name === 'web_search' || c.name === 'brave_search' || c.name === 'search_documents') &&
+          (c.name === 'web_search' || c.name === 'brave_search') &&
           !String((c.args as { query?: unknown }).query ?? '').trim()
         ) {
           c.args = { ...c.args, query }
@@ -1852,7 +1852,9 @@ async function summarizeConversation(
       })
     )
     if (signal?.aborted) return null
-    return normalizeConversationSummary(stripChatControlTokens(stripToolCallMarkup(reply.content)))
+    return normalizeConversationSummary(
+      stripChatControlTokens(stripQwenToolCallMarkup(reply.content))
+    )
   } catch (error) {
     console.warn('[tools] conversation summary failed; keeping excerpts', error)
     return null

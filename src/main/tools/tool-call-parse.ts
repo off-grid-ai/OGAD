@@ -14,28 +14,8 @@ export interface ParsedCall {
 /** Qwen's text-form wrapper is not part of the shared Gemma delimiter set. */
 export const QWEN_TOOL_CALL_START = '<|tool_call_start|>'
 
-/** LFM3 VL 2B's made-up form: `[use tool: search_documents]`, sometimes with `'|end tool_call|'`. */
-export const BRACKET_TOOL_CALL_START = '[use tool:'
-const BRACKET_TOOL_CALL = /\[use tool:\s*([A-Za-z_][\w.-]*)\s*\](?:\s*'?\|end tool_call\|'?)?/gi
-
-export function stripToolCallMarkup(text: string): string {
-  return text
-    .replace(/<\|tool_call_start\|>[\s\S]*?(?:<\|tool_call_end\|>|$)/gi, '')
-    .replace(BRACKET_TOOL_CALL, '')
-}
-
-/** A bracket tag counts as a call only when the reply is nothing else (or its arguments): with an
- *  answer beside it, the answer stands and the tag is only removed. */
-function bracketCall(text: string): ParsedCall | null {
-  const [tag] = text.matchAll(BRACKET_TOOL_CALL)
-  if (!tag) return null
-  const rest = text.replace(BRACKET_TOOL_CALL, '').trim()
-  if (!rest) return { name: tag[1]!, args: {} }
-  if (!rest.startsWith('{') || !rest.endsWith('}')) return null
-  const args = parseLenient(rest)
-  return args && typeof args === 'object' && !Array.isArray(args)
-    ? { name: tag[1]!, args: args as Record<string, unknown> }
-    : null
+export function stripQwenToolCallMarkup(text: string): string {
+  return text.replace(/<\|tool_call_start\|>[\s\S]*?(?:<\|tool_call_end\|>|$)/gi, '')
 }
 
 // Lenient JSON: tolerate the mistakes small models make — curly quotes, trailing
@@ -156,9 +136,6 @@ export function parseToolCallsFromText(text: string): ParsedCall[] {
     }
   }
   if (calls.length) return calls
-
-  const bracket = bracketCall(text)
-  if (bracket) return [bracket]
 
   if (!text.includes('{')) return []
 
