@@ -30,8 +30,12 @@ import { FEATURE_NAMES as NAME } from '@offgrid/features'
 // pro/ submodule is present and activated, the real screens (registered via
 // screenRegistry/navRegistry) take over these same routes.
 
-/** Buy Pro — live now, $119 once or $7.99/month, one license across up to 5 devices. */
+/** Buy Pro: the checkout page. */
 export const PRO_PAY_URL = PRO_PURCHASE_URL
+
+/** What buying Pro means. No amount here: the checkout has today's price, in the buyer's currency. */
+export const PRO_TERMS =
+  'Pay once or monthly. Works on up to 5 devices. Everything runs on your device, with no account.'
 
 /** The jobs the "What it does for you" page groups features by, in page order. */
 export const FEATURE_GROUPS = [

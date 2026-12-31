@@ -3,7 +3,7 @@
  * iPad held sideways. Every pick is a tile with a real screen of it, filling the window; a click
  * opens its guide page (the picture beside the words, More like this under it). The pages, pictures
  * and Ask box are the guide's own, so they match what the app shows later. Under a Pro feature: the
- * price, Get Pro and Enter license key. Under Integrations: the connections, inline.
+ * terms, Get Pro and Enter license key. Under Integrations: the connections, inline.
  */
 import { t } from '@offgrid/i18n'
 import { useMemo, useState, type JSX } from 'react'
@@ -20,6 +20,7 @@ import type { ViewMode } from '@renderer/lib/view-modes'
 import { AskPane, TopicDetail } from '../FeatureGuide'
 import { QuickConnections } from '../QuickConnections'
 import { LicenseActivation } from '../pro/UpgradeScreen'
+import { PRO_TERMS } from '../pro/proCatalog'
 import { WhatWeShareDialog } from '../analytics/WhatWeShareDialog'
 import { Button } from '../ui/button'
 import { GuideTiles } from '../guide/GuideTiles'
@@ -40,9 +41,7 @@ function ProOffer(): JSX.Element {
       className="grid gap-3 rounded-xl border border-border bg-card/60 p-4"
       data-testid="onboarding-pro-offer"
     >
-      <p className="text-sm text-foreground">
-        Pro: $119 once or $7.99 a month. One license covers up to 5 devices.
-      </p>
+      <p className="text-sm text-foreground">{PRO_TERMS}</p>
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
