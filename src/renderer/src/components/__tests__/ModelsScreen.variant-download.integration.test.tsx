@@ -53,9 +53,7 @@ describe('<ModelsScreen/> Hugging Face variant download', () => {
     expect(panel.closest('[data-testid="side-panel-layer"]')).toBeTruthy()
     const sizes = within(panel).getByRole('region', { name: 'Engines and sizes' })
     // It runs one way only, so there is nothing to choose; each size goes by its bits, never by its file.
-    expect(
-      await within(sizes).findByRole('button', { name: /^Download .*, 16-bit/ })
-    ).toBeTruthy()
+    expect(await within(sizes).findByRole('button', { name: /^Download .*, 16-bit/ })).toBeTruthy()
     expect(within(sizes).queryByRole('radio')).toBeNull()
     expect(within(sizes).getByText(/llama\.cpp/)).toBeTruthy()
     expect(within(sizes).queryByText(/\.gguf/)).toBeNull()
@@ -119,7 +117,9 @@ describe('<ModelsScreen/> Hugging Face variant download', () => {
       // It opens on llama.cpp, with MLX beside it: only the chosen engine's sizes are listed.
       const mlx = await within(sizes).findByRole('radio', { name: /MLX/ })
       expect(
-        within(sizes).getByRole('radio', { name: /llama\.cpp/ }).getAttribute('aria-checked')
+        within(sizes)
+          .getByRole('radio', { name: /llama\.cpp/ })
+          .getAttribute('aria-checked')
       ).toBe('true')
       await user.click(mlx)
       expect(within(sizes).getAllByRole('button', { name: /^Download/ })).toHaveLength(1)
@@ -182,6 +182,77 @@ describe('<ModelsScreen/> Hugging Face variant download', () => {
     } finally {
       delete bridge.getEngines
       delete bridge.getEngineVersions
+      delete bridge.getModelsWithEngine
+    }
+  })
+
+  it("opens the engine's size from the card, and says nothing about photos it cannot read", async () => {
+    const version = {
+      id: 'mlx:mlx-community/Qwen3.5-9B-MLX-4bit',
+      format: 'mlx',
+      org: 'mlx-community',
+      name: 'Qwen 3.5 9B',
+      sizeBytes: 5_000_000_000,
+      readsImages: false
+    }
+    const bridge = (window as unknown as { api: Record<string, unknown> }).api
+    const catalog = bridge.getModelCatalog
+    const model = { id: catalogRepo, name: 'Qwen3.5-9B-GGUF', kind: 'vision', files: [] }
+    bridge.getModelCatalog = async () => ({ kinds: ['text'], models: [model] })
+    bridge.getEngines = async () => ['mlx']
+    bridge.getEngineVersions = async () => [version]
+    bridge.getModelsWithEngine = async () => ['qwen3.5-9b']
+    try {
+      const { ModelsScreen } = await import('../ModelsScreen')
+      const user = userEvent.setup()
+      render(<ModelsScreen />)
+      await user.click(await screen.findByRole('combobox', { name: 'All engines' }))
+      await user.click(await screen.findByRole('option', { name: 'MLX' }))
+      const card = (await screen.findByText('Qwen3.5-9B-GGUF')).closest(
+        '[role="listitem"]'
+      ) as HTMLElement
+      await user.click(within(card).getByRole('button', { name: 'Download' }))
+      expect(downloadModel).not.toHaveBeenCalled()
+
+      const panel = await screen.findByRole('dialog', { name: 'Qwen3.5-9B-GGUF details' })
+      await within(panel).findByRole('radio', { name: /MLX/, checked: true })
+      expect(within(panel).queryByRole('img', { name: /photo|image|vision/i })).toBeNull()
+      await user.click(within(panel).getByRole('radio', { name: /llama\.cpp/ }))
+      expect(within(panel).getByRole('img', { name: /photo|image|vision/i })).toBeTruthy()
+
+      await user.click(within(panel).getByRole('radio', { name: /MLX/ }))
+      await user.click(within(panel).getByRole('button', { name: 'Download' }))
+      expect((downloadModel.mock.calls as unknown[][])[0]?.[0]).toBe(version.id)
+    } finally {
+      bridge.getModelCatalog = catalog
+      delete bridge.getEngines
+      delete bridge.getEngineVersions
+      delete bridge.getModelsWithEngine
+    }
+  })
+
+  it('keeps nothing of one engine when the look-up for another fails', async () => {
+    const bridge = (window as unknown as { api: Record<string, unknown> }).api
+    bridge.getEngines = async () => ['mlx', 'litert']
+    bridge.getModelsWithEngine = async (_query: string, engine: string) => {
+      if (engine === 'litert') throw new Error('offline')
+      return ['qwen3.5-9b']
+    }
+    try {
+      const { ModelsScreen } = await import('../ModelsScreen')
+      const user = userEvent.setup()
+      render(<ModelsScreen />)
+      const choose = async (from: string, to: string): Promise<void> => {
+        await user.click(await screen.findByRole('combobox', { name: from }))
+        await user.click(await screen.findByRole('option', { name: to }))
+      }
+      await user.type(screen.getByPlaceholderText('Search models…'), 'Qwen')
+      await choose('All engines', 'MLX')
+      await screen.findByText('Qwen3.5-9B-GGUF')
+      await choose('All engines', 'LiteRT')
+      await waitFor(() => expect(screen.queryByText('Qwen3.5-9B-GGUF')).toBeNull())
+    } finally {
+      delete bridge.getEngines
       delete bridge.getModelsWithEngine
     }
   })

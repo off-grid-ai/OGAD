@@ -1053,6 +1053,8 @@ export function ModelsScreen({
       return
     }
     setSearching(true)
+    // The families found for another engine say nothing about this one.
+    if (lookupEngine) setEngineFamilies(null)
     // A slow answer for an earlier query must never replace the results the user is looking at:
     // the request is abandoned the moment a newer query supersedes it.
     let live = true
@@ -1762,8 +1764,11 @@ export function ModelsScreen({
               size="icon-xs"
               variant="ghost"
               aria-label="Download"
-              // A model with several sizes, or a search result, opens its panel to pick the size.
-              onClick={() => (choosesQuant || isHf ? openDetail(m) : download(m.id))}
+              // A model with several sizes, a search result, or a list of another engine's models opens the
+              // panel to pick the size.
+              onClick={() =>
+                choosesQuant || isHf || lookupEngine ? openDetail(m) : download(m.id)
+              }
               className="text-neutral-300 hover:text-emerald-500"
             >
               <IconDownload className="h-3.5 w-3.5" />
@@ -2697,8 +2702,12 @@ export function ModelsScreen({
             const version = (
               shownSizes.find((size) => size.version && isActive(size.version.id)) ??
               shownSizes.find(isHere) ??
-              page.group?.choices.find((choice) => choice.word === 'Recommended')?.item
+              page.group?.choices.find((choice) => choice.word === 'Recommended')?.item ??
+              shownSizes[0]
             )?.version
+            // An engine's copy can leave out the part that reads photos.
+            const shownKind =
+              m.kind === 'vision' && version?.readsImages === false ? 'text' : m.kind
             const target: ShownModel = version
               ? {
                   ...m,
@@ -2752,7 +2761,7 @@ export function ModelsScreen({
                       </h2>
                       {pickLabel && pickChip(pickLabel)}
                       <span className="flex items-center gap-1">
-                        <ModelCapabilityIcons model={m} />
+                        <ModelCapabilityIcons model={{ ...m, kind: shownKind }} />
                       </span>
                     </div>
                   </div>
@@ -2777,7 +2786,7 @@ export function ModelsScreen({
                     <ModelStory
                       id={m.sourceModelId ?? m.id}
                       madeFrom={m.madeFrom}
-                      readsPhotos={m.kind === 'vision'}
+                      readsPhotos={shownKind === 'vision'}
                       paramsBillion={m.params}
                       downloads={m.downloads}
                       likes={m.likes}
