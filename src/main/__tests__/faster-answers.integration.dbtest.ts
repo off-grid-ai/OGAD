@@ -25,7 +25,6 @@ import { forgetDetectedMachine } from '../best-settings'
 import { configureRuntime } from '../runtime-env'
 import { deleteSetting, getDB } from '../database'
 import { llm } from '../llm'
-import { drivers } from '../nvidia-driver'
 import { stopOgai } from '../ogai'
 import {
   acceptFasterAnswers,
@@ -58,7 +57,12 @@ const writeExtra = (): void => {
 }
 
 beforeAll(() => {
-  vi.spyOn(drivers, 'hasNvidia').mockImplementation(() => profile.nvidia)
+  // The driver is the kernel's /dev/nvidiaN: every other folder is the real disk.
+  const readdirSync = fs.readdirSync
+  vi.spyOn(fs, 'readdirSync').mockImplementation(((dir: fs.PathLike, ...rest: unknown[]) =>
+    String(dir) === '/dev'
+      ? ['null', ...(profile.nvidia ? ['nvidia0'] : [])]
+      : (readdirSync as (...args: unknown[]) => unknown)(dir, ...rest)) as typeof fs.readdirSync)
   writeGguf(models, MODEL)
   writeGguf(models, 'mmproj-Qwen3.5-4B-BF16.gguf')
   fs.writeFileSync(
