@@ -68,14 +68,15 @@ it('keeps a question waiting for the first model when Chat is closed and opened 
   const boundary = new ChatBoundary()
   installBoundary(boundary)
   // The model and the downloads are read from the main process: answers that arrive a moment later.
-  const main = { status: 'downloading', active: null as string | null }
+  const main = { status: 'downloading', carriesOn: false, active: null as string | null }
   const inventory = new Set<() => void>()
   const later = async <T,>(value: () => T): Promise<T> => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     return value()
   }
   Object.assign(window.api, {
-    listDownloads: () => later(() => [{ modelId: 'first-model', status: main.status }]),
+    listDownloads: () =>
+      later(() => [{ modelId: 'first-model', status: main.status, carriesOn: main.carriesOn }]),
     getModelCatalog: () =>
       later(() => ({ models: [{ id: 'first-model', name: 'First model', kind: 'text' }] })),
     getActiveModel: () => later(() => main.active),
@@ -91,14 +92,21 @@ it('keeps a question waiting for the first model when Chat is closed and opened 
   await send('Asked while it downloads', user)
   await screen.findByRole('group', { name: 'Queued message 1' })
 
-  chat.unmount()
-  renderChat({ conversationId: 'conversation-a' })
-  await screen.findByRole('button', { name: 'Get a model' })
-  await act(async () => void (await later(() => null)))
-  expect(boundary.calls).toHaveLength(0)
-  expect(screen.getByRole('group', { name: 'Queued message 1' })).toBeTruthy()
+  const openAgain = async (open: ReturnType<typeof renderChat>): Promise<typeof open> => {
+    open.unmount()
+    const next = renderChat({ conversationId: 'conversation-a' })
+    await screen.findByRole('button', { name: 'Get a model' })
+    await act(async () => void (await later(() => null)))
+    expect(boundary.calls).toHaveLength(0)
+    expect(screen.getByRole('group', { name: 'Queued message 1' })).toBeTruthy()
+    return next
+  }
+  const reopened = await openAgain(chat)
+  // The app was closed too: the download stopped there, and it carries on a moment after the start.
+  Object.assign(main, { status: 'failed', carriesOn: true })
+  await openAgain(reopened)
 
-  main.status = 'completed'
+  Object.assign(main, { status: 'completed', carriesOn: false })
   main.active = 'first-model'
   await act(async () => inventory.forEach((changed) => changed()))
   await waitFor(() => expect(boundary.calls).toHaveLength(1))

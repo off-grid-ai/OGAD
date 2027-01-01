@@ -8,6 +8,8 @@
 export interface ArrivingDownload {
   modelId: string
   status?: 'queued' | 'downloading' | 'completed' | 'failed' | 'cancelled'
+  /** A quit cut it off, and it starts again by itself when the app is open again. */
+  carriesOn?: boolean
 }
 
 export interface ArrivingCatalogEntry {
@@ -15,7 +17,14 @@ export interface ArrivingCatalogEntry {
   kind?: string
 }
 
-/** The chat models downloading or queued right now. */
+/** Downloading, in the queue, or about to carry on after a quit. */
+export function onItsWay(download: ArrivingDownload): boolean {
+  return (
+    download.status === 'downloading' || download.status === 'queued' || Boolean(download.carriesOn)
+  )
+}
+
+/** The chat models on their way right now. */
 export function arrivingChatModelIds(
   downloads: readonly ArrivingDownload[],
   catalog: readonly ArrivingCatalogEntry[]
@@ -23,7 +32,7 @@ export function arrivingChatModelIds(
   const kindOf = new Map(catalog.map((model) => [model.id, model.kind]))
   return downloads
     .filter((download) => {
-      if (download.status !== 'downloading' && download.status !== 'queued') return false
+      if (!onItsWay(download)) return false
       const kind = kindOf.get(download.modelId)
       return kind === undefined || kind === 'text' || kind === 'vision'
     })

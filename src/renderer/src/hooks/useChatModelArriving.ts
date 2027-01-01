@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { arrivingChatModelIds, type ArrivingDownload } from '../lib/chat-model-arriving'
+import { arrivingChatModelIds, onItsWay, type ArrivingDownload } from '../lib/chat-model-arriving'
 
 // Not every window that hosts chat wires every model API, as useActiveModelSummary reads them.
 type ArrivalApi = Partial<
@@ -44,9 +44,7 @@ export function useChatModelArriving(): {
       const readId = ++latestRead
       try {
         const downloads: ArrivingDownload[] = (await api?.listDownloads?.()) ?? []
-        const running = downloads.some(
-          (download) => download.status === 'downloading' || download.status === 'queued'
-        )
+        const running = downloads.some(onItsWay)
         // The catalog says which download is a chat model; read it only when one is running.
         const catalog = running ? await api?.getModelCatalog?.() : undefined
         const arrivingIds = arrivingChatModelIds(downloads, catalog?.models ?? [])
