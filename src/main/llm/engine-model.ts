@@ -2,10 +2,11 @@
 // chat reaches it over the same connection a model server uses.
 import fs from 'node:fs'
 import path from 'node:path'
+import { modelContext } from 'ogai-e'
 import { CHAT_ENGINE_NAMES } from '@offgrid/models'
 import type { EngineFormat } from '../../shared/engine-model-id'
 import type { RemoteTextModelConnection } from './remote-chat-types'
-import { detectThinkingDialect } from './thinking-dialect'
+import { detectThinkingDialect } from 'ogai-e'
 
 export interface EngineModel {
   format: EngineFormat
@@ -46,20 +47,9 @@ function chatTemplate(folder: string): string | undefined {
   }
 }
 
-/** The context a LiteRT file is usually built for. */
-const LITERT_CONTEXT = 4096
-
 /** The context the model was made for. */
-export function engineModelContext({ format, path: at }: EngineModel): number {
-  if (format === 'litert') {
-    const built = /(?:ekv|ctx|_h|_c)(\d{4,6})(?=[-_.])/i.exec(path.basename(at))
-    return built ? Number(built[1]) : LITERT_CONTEXT
-  }
-  const config = readJson(path.join(at, 'config.json'))
-  const text = (config.text_config as Record<string, unknown> | undefined) ?? config
-  const most = text.max_position_embeddings
-  return typeof most === 'number' && most > 0 ? most : Number.MAX_SAFE_INTEGER
-}
+export const engineModelContext = (model: EngineModel): number =>
+  modelContext(model.path) ?? Number.MAX_SAFE_INTEGER
 
 /** The connection chat uses for this model. It has no address: OGAI-E is asked for it by name. */
 export function engineConnection(model: EngineModel): RemoteTextModelConnection {
