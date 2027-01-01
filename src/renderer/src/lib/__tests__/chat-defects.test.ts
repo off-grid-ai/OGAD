@@ -163,8 +163,6 @@ describe('restored stream ownership and cancellation', () => {
     observeOwnedRun(detail, 'a', 'send-new', {
       ...state,
       cancelledRef,
-      queuedRef: { current: {} },
-      setQueuedByConv: vi.fn(),
       cancelRag,
       activeStream: () => 'new-stream'
     })
@@ -187,8 +185,6 @@ describe('restored stream ownership and cancellation', () => {
     const dependencies = {
       ...state,
       cancelledRef: { current: new Set<string>() },
-      queuedRef: { current: {} },
-      setQueuedByConv: vi.fn(),
       cancelRag: vi.fn()
     }
     observeOwnedRun(
@@ -202,7 +198,6 @@ describe('restored stream ownership and cancellation', () => {
       action: 'cancel' as const,
       conversationId: 'a',
       runId: targetRun(owner, 'a'),
-      preserveQueue: true,
       claimed: false
     }
     observeOwnedRun(cancel, 'a', 'send-held', dependencies)
@@ -218,8 +213,7 @@ describe('restored stream ownership and cancellation', () => {
       ...state,
       activeConversationId: 'a',
       cancelledRef: { current: new Set() },
-      queuedRef: { current: {} },
-      setQueuedByConv: vi.fn(),
+      signalQueue: vi.fn(),
       setAttachWarn: vi.fn(),
       stopLiveTask: async () => {
         state.streamConvRef.current = new Map([['send-new', 'a']])
@@ -229,8 +223,6 @@ describe('restored stream ownership and cancellation', () => {
         observeOwnedRun(detail, 'a', 'send-new', {
           ...state,
           cancelledRef: { current: new Set() },
-          queuedRef: { current: {} },
-          setQueuedByConv: vi.fn(),
           cancelRag,
           activeStream: () => 'new-stream'
         }),
@@ -281,6 +273,30 @@ describe('durable conversation queues', () => {
     await third.ready
     expect(third.ref.current).toEqual({ b: queues.b })
     expect(restoreChatQueues({ a: [null, { text: 'missing attachments' }] })).toEqual({})
+  })
+  it('keeps what Stop paused, and its pause, after the app reopens', async () => {
+    const saved: Record<string, unknown> = {}
+    const storage = {
+      getSettings: async () => structuredClone(saved),
+      saveSetting: async (key: string, value: unknown) => {
+        saved[key] = structuredClone(value)
+      }
+    }
+    const first = createChatQueueStore(storage)
+    await first.ready
+    await first.publish(queues)
+    first.signal('a', 'stop')
+    first.signal('empty', 'stop')
+    await first.flush()
+    const reopened = createChatQueueStore(storage)
+    await reopened.ready
+    expect(reopened.ref.current.a).toEqual(queues.a)
+    expect(['a', 'b', 'empty'].map(reopened.paused)).toEqual([true, false, false])
+    reopened.signal('a', 'resume')
+    await reopened.flush()
+    const third = createChatQueueStore(storage)
+    await third.ready
+    expect(third.paused('a')).toBe(false)
   })
   it('keeps queued messages until sending and coalesces repeated drains', () => {
     let scheduled: (() => void) | undefined
@@ -480,8 +496,7 @@ it.each(['stop-first', 'terminal-first', 'unclaimed-cancel', 'concurrent'])(
       ...first,
       activeConversationId: 'a',
       cancelledRef: { current: new Set() },
-      queuedRef: { current: {} },
-      setQueuedByConv: vi.fn(),
+      signalQueue: vi.fn(),
       setAttachWarn: vi.fn(),
       stopLiveTask: async () => true,
       dispatch: vi.fn(),

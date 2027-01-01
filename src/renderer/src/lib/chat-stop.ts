@@ -1,8 +1,7 @@
 import type { TaskSession } from './task-session-store'
-import type { ChatQueues } from './chat-queue-store'
+import type { ChatQueueSignal } from '@offgrid/sync'
 import type { TurnPersistence } from './chat-turn-persistence'
 import type { RunEvent } from './chat-run-owner'
-import { clearQueue } from './chat-queue'
 import {
   captureStopTarget,
   preparingRunIds,
@@ -21,8 +20,7 @@ export interface StopDependencies extends Pick<
 > {
   activeConversationId: string | null
   cancelledRef: { current: Set<string> }
-  queuedRef: { current: ChatQueues }
-  setQueuedByConv: (queues: ChatQueues) => void
+  signalQueue: (cid: string, signal: ChatQueueSignal) => void
   stopLiveTask: (task: Pick<TaskSession, 'taskId' | 'journeyId' | 'kind'>) => Promise<boolean>
   setAttachWarn: (warning: string | null) => void
   dispatch: (detail: RunEvent) => void
@@ -51,8 +49,7 @@ export async function stopChatRun(
     cancelledRef,
     streamConvRef,
     messagesByConvRef,
-    queuedRef,
-    setQueuedByConv,
+    signalQueue,
     setAttachWarn,
     answerByStream,
     reasoningByStream,
@@ -78,10 +75,8 @@ export async function stopChatRun(
     requestedTarget ??
     captureStopTarget(streamConvRef.current, messagesByConvRef.current[convId] ?? [], convId)
   if (requestedTarget && targetRun(streamConvRef.current, convId) !== cancelledRunId) return
-  if (!preserveQueue && queuedRef.current[convId]?.length) {
-    queuedRef.current = clearQueue(queuedRef.current, convId)
-    setQueuedByConv({ ...queuedRef.current })
-  }
+  // Stop pauses what is waiting. A message sent now caused this stop itself, so it goes.
+  signalQueue(convId, preserveQueue ? 'resume' : 'stop')
   // Keep the turn busy until the video job publishes its terminal state.
   // The cancel IPC only requests an abort; clearing ownership here lets
   // Resend truncate the chat while the old engine is still stopping.
@@ -106,7 +101,6 @@ export async function stopChatRun(
   const detail: RunEvent = {
     action: 'cancel',
     conversationId: convId,
-    preserveQueue,
     runId: cancelledRunId,
     stream: streamingId
       ? {

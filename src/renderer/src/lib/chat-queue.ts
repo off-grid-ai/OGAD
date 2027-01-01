@@ -36,12 +36,3 @@ export function dequeue<T>(
 export function queuedCount(byConv: Record<string, unknown[]>, convId: string | null): number {
   return convId ? (byConv[convId]?.length ?? 0) : 0
 }
-
-/** Drop every queued send for a conversation (used when the user hits Stop) without
- *  touching other conversations' queues. Immutable. */
-export function clearQueue<T>(byConv: Record<string, T[]>, convId: string): Record<string, T[]> {
-  if (!(convId in byConv)) return byConv
-  const next = { ...byConv }
-  delete next[convId]
-  return next
-}

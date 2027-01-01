@@ -1524,7 +1524,7 @@ describe('<MemoryChat/> - chat lifecycle integration (#36-#42, #47-#48)', () => 
     }
   )
 
-  it('ordinary Stop after remount saves one partial and discards both queued drafts', async () => {
+  it('ordinary Stop after remount saves one partial and keeps both queued drafts for after the next message', async () => {
     const boundary = new ChatBoundary()
     installBoundary(boundary)
     const user = userEvent.setup()
@@ -1562,9 +1562,16 @@ describe('<MemoryChat/> - chat lifecycle integration (#36-#42, #47-#48)', () => 
     await waitFor(() => expect(boundary.calls).toHaveLength(2))
     boundary.resolve(1, 'The urgent reply is complete.')
     await screen.findByText('The urgent reply is complete.')
+    await waitFor(() => expect(boundary.calls).toHaveLength(3))
+    boundary.resolve(2, 'First queued reply.')
+    await waitFor(() => expect(boundary.calls).toHaveLength(4))
+    boundary.resolve(3, 'Second queued reply.')
+    await screen.findByText('Second queued reply.')
     expect(boundary.calls.map(({ query }) => query)).toEqual([
       'Hold this reply open.',
-      'Send this ahead of the queue.'
+      'Send this ahead of the queue.',
+      'Queue this first.',
+      'Queue this second.'
     ])
     expect(
       boundary.messages['conversation-a']!.filter(
@@ -1871,7 +1878,7 @@ describe('<MemoryChat/> - chat lifecycle integration (#36-#42, #47-#48)', () => 
     expect(imageSources().some((src) => src.includes('fox-1.png'))).toBe(true)
   })
 
-  it('Stop after remount saves an unclaimed partial once and clears both queued drafts', async () => {
+  it('Stop after remount saves an unclaimed partial once and holds both queued drafts until Send', async () => {
     const boundary = new ChatBoundary()
     boundary.activeRagStreams.push({
       streamId: 'orphan-stop',
@@ -1922,12 +1929,18 @@ describe('<MemoryChat/> - chat lifecycle integration (#36-#42, #47-#48)', () => 
       )
     ).toHaveLength(1)
     expect(screen.getAllByText('Unclaimed partial')).toHaveLength(1)
-    expect(screen.queryByText(/\d queued/)).toBeNull()
-    await send('Send ahead of the discarded queue.', user)
+    await screen.findByText('2 queued')
+    await user.click(screen.getByRole('button', { name: 'Send queued messages' }))
     await waitFor(() => expect(boundary.calls).toHaveLength(1))
-    boundary.resolve(0, 'Urgent completed')
-    await screen.findByText('Urgent completed')
-    expect(boundary.calls.map(({ query }) => query)).toEqual(['Send ahead of the discarded queue.'])
+    boundary.resolve(0, 'First completed')
+    await waitFor(() => expect(boundary.calls).toHaveLength(2))
+    boundary.resolve(1, 'Second completed')
+    await screen.findByText('Second completed')
+    expect(boundary.calls.map(({ query }) => query)).toEqual([
+      'Queue this first.',
+      'Queue this second.'
+    ])
+    expect(screen.queryByText(/\d queued/)).toBeNull()
   })
 
   it('persists the selected answer and retains its full record after failed regeneration', async () => {

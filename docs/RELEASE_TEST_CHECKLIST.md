@@ -25,7 +25,7 @@ Highest-value manual check - this was the original bug.
 - [ ] Click stop during that pre-stream phase → generation aborts, no error bubble, no half-written answer.
 - [ ] Ask again; let it start streaming tokens; click stop mid-stream → partial answer is kept, stream ends cleanly.
 - [ ] Turn **Tools** on (composer `+` menu), ask something → stop appears and aborts the tools run too.
-- [ ] Queue a second message while one is generating, then stop → queued message is dropped, UI returns to idle.
+- [ ] Queue a second message while one is generating, then stop → the queued message stays, marked "Paused after Stop", and goes when you press **Send** or after your next message.
 - [ ] Image mode: start a generation, click **Stop** → image job cancels, no error bubble.
 
 ## 2. ctxSize default (commit `refactor(config)…`, P0.3)

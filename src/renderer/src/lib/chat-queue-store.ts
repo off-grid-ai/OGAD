@@ -1,3 +1,4 @@
+import { chatQueueHeld, chatQueueHoldAfter, type ChatQueueSignal } from '@offgrid/sync'
 import {
   MAX_PASTED_ATTACHMENT_TEXT_CHARS,
   persistedChatQueues,
@@ -9,6 +10,8 @@ import { createQueueDrainer } from './chat-queue-drain'
 import type { ChatQueues } from './chat-queue-types'
 export type { ChatQueues, QueuedTurn } from './chat-queue-types'
 export const CHAT_QUEUE_SETTINGS_KEY = 'chatQueuedMessages'
+/** Conversations whose waiting messages Stop paused. Kept, so reopening the app doesn't send them. */
+export const CHAT_QUEUE_PAUSED_SETTINGS_KEY = 'chatQueuePaused'
 interface QueueStorage extends QueueAttachmentLoader {
   getSettings(): Promise<Record<string, unknown>>
   saveSetting(key: string, value: unknown): Promise<unknown>
@@ -70,6 +73,10 @@ export interface ChatQueueStore {
   ref: { current: ChatQueues }
   ready: Promise<void>
   drain: ReturnType<typeof createQueueDrainer>
+  /** Stop paused this conversation's waiting messages until the user sends something. */
+  paused: (conversationId: string) => boolean
+  /** What just happened to the conversation: Stop pauses its queue, sending releases it. */
+  signal: (conversationId: string, signal: ChatQueueSignal) => void
   subscribe: (listener: (queues: ChatQueues) => void) => () => void
   publish: (queues: ChatQueues) => Promise<void>
   flush: () => Promise<void>
@@ -77,18 +84,44 @@ export interface ChatQueueStore {
 export function createChatQueueStore(storage: QueueStorage): ChatQueueStore {
   const ref: { current: ChatQueues } = { current: {} }
   const listeners = new Set<(queues: ChatQueues) => void>()
+  const held = new Set<string>()
   let writes = Promise.resolve()
+  const save = (key: string, value: unknown): Promise<void> => {
+    writes = writes
+      .catch(() => {})
+      .then(async () => {
+        await ready
+        await storage.saveSetting(key, value)
+      })
+    return writes
+  }
   const ready = storage.getSettings().then(async (settings) => {
     ref.current = await reloadQueueAttachments(
       restoreChatQueues(settings[CHAT_QUEUE_SETTINGS_KEY]),
       storage
     )
+    const paused = settings[CHAT_QUEUE_PAUSED_SETTINGS_KEY]
+    if (Array.isArray(paused))
+      for (const id of paused) if (typeof id === 'string' && ref.current[id]?.length) held.add(id)
     for (const listener of listeners) listener(ref.current)
   })
   return {
     ref,
     ready,
     drain: createQueueDrainer((callback) => setTimeout(callback, 30)),
+    paused: (conversationId) => held.has(conversationId),
+    signal(conversationId, signal) {
+      const waiting = (ref.current[conversationId] ?? []).map(() => ({ conversationId }))
+      const pause = waiting.length > 0 && chatQueueHeld(chatQueueHoldAfter(signal), waiting)
+      if (pause === held.has(conversationId)) return
+      if (pause) held.add(conversationId)
+      else held.delete(conversationId)
+      ref.current = { ...ref.current }
+      for (const listener of listeners) listener(ref.current)
+      void save(CHAT_QUEUE_PAUSED_SETTINGS_KEY, [...held]).catch((error) =>
+        console.error('Failed to save the paused queue:', error)
+      )
+    },
     subscribe(listener: (queues: ChatQueues) => void) {
       listeners.add(listener)
       listener(ref.current)
@@ -100,14 +133,7 @@ export function createChatQueueStore(storage: QueueStorage): ChatQueueStore {
       ref.current = queues
       for (const listener of listeners) listener(queues)
       // Take a snapshot now; later ref mutations must not change a queued write.
-      const snapshot = persistedChatQueues(queues)
-      writes = writes
-        .catch(() => {})
-        .then(async () => {
-          await ready
-          await storage.saveSetting(CHAT_QUEUE_SETTINGS_KEY, snapshot)
-        })
-      return writes
+      return save(CHAT_QUEUE_SETTINGS_KEY, persistedChatQueues(queues))
     },
     flush: () => writes
   }

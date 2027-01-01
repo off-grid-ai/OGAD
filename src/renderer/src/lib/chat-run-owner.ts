@@ -1,8 +1,7 @@
 import type { ChatMessage } from '../components/MemoryChat/types'
 import type { AssistantTimelineEntry } from './message-persistence'
-import type { ChatQueues, QueuedTurn } from './chat-queue-store'
+import type { QueuedTurn } from './chat-queue-store'
 import type { TurnPersistence } from './chat-turn-persistence'
-import { clearQueue } from './chat-queue'
 import { matchesRunCancel } from './chat-run-lifecycle'
 export type RunEvent = {
   action: 'query' | 'attach' | 'detach' | 'cancel' | 'started' | 'settled'
@@ -10,7 +9,6 @@ export type RunEvent = {
   owner?: Map<string, string>
   claimed?: boolean
   conversations?: string[]
-  preserveQueue?: boolean
   runId?: string
   messages?: ChatMessage[]
   queue?: QueuedTurn[]
@@ -31,16 +29,12 @@ export function observeOwnedRun(
     'answerByStream' | 'reasoningByStream' | 'timelineByStream' | 'toolCallsByStream'
   > & {
     cancelledRef: { current: Set<string> }
-    queuedRef: { current: ChatQueues }
-    setQueuedByConv: (queues: ChatQueues) => void
     cancelRag: (id: string) => void
     activeStream?: () => string | undefined
   }
 ): void {
   const {
     cancelledRef,
-    queuedRef,
-    setQueuedByConv,
     answerByStream,
     reasoningByStream,
     timelineByStream,
@@ -74,10 +68,6 @@ export function observeOwnedRun(
   if (runId.startsWith('prepare-')) cancelledRef.current.add(runId)
   const streamId = activeStream?.()
   if (streamId) cancelRag(streamId)
-  if (!detail.preserveQueue) {
-    queuedRef.current = clearQueue(queuedRef.current, convId)
-    setQueuedByConv({ ...queuedRef.current })
-  }
   if (detail.stream) {
     const { id, answer, reasoning, timeline, tools } = detail.stream
     answerByStream.current[id] = answer
