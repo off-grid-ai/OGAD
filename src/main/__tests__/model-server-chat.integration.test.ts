@@ -564,6 +564,14 @@ describe('model gateway chat streaming', () => {
       expect(await answered.json()).toMatchObject({ choices: [{ message: { content: 'whole' } }] })
       expect(upstreamRequest).toEqual({ messages })
       expect((await ask('/props')).status).toBe(200)
+      // llama-server's short names reach the same answers.
+      const short = await ask('/chat/completions', { model: suiteModel, messages })
+      expect(await short.json()).toMatchObject({
+        model: suiteModel,
+        choices: [{ message: { content: 'whole' } }]
+      })
+      expect(await (await ask('/models')).json()).toEqual(await (await ask('/v1/models')).json())
+      expect((await ask('/v1/health')).status).toBe(200)
       // Loading, freeing and watching models is this app's work: no other program reaches OGAI-E's own routes here.
       for (const path of ['/v1/events', '/v1/queue', '/v1/nothing'])
         expect((await ask(path)).status).toBe(404)

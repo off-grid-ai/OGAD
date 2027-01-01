@@ -973,7 +973,7 @@ async function modelThinkingDialect(id: string): Promise<ThinkingDialect> {
   const { getTransferableModel } = await import('./models-manager')
   const files = (await getTransferableModel(id))?.files ?? []
   const main = files.find(({ name }) => name.endsWith('.gguf') && !/mmproj/i.test(name))
-  return (main && (await readGgufTemplateTraits(main.path))?.thinking) ?? 'enable-thinking'
+  return (main && readGgufTemplateTraits(main.path)?.thinking) ?? 'enable-thinking'
 }
 
 // Run a modality op either sync (await + media-specific responder) or async
@@ -1937,6 +1937,13 @@ async function handleTeamChat(
   })
 }
 
+/** llama-server's other names for what this app answers itself. */
+const SHORT_NAMES: Record<string, string> = {
+  'GET /models': '/v1/models',
+  'GET /v1/health': '/health',
+  'POST /chat/completions': CHAT_ROUTE
+}
+
 /** A request only the chat engine itself answers: a prompt written by hand, a template, a count of tokens. */
 async function handleEngineCall(
   req: http.IncomingMessage,
@@ -1957,10 +1964,11 @@ async function handleEngineCall(
   }
   if (completes) return handleCompletion(res, body!)
   // A kept model's chat template comes from its own engine, so a client knows its thinking controls.
-  const named = body ? body.model : new URLSearchParams(req.url?.split('?')[1]).get('model')
+  const query = req.url?.split('?')[1]
+  const named = body?.model ?? new URLSearchParams(query).get('model')
   const kept = KEPT_ENGINE_ROUTES.has(url) && typeof named === 'string' && keepLoadedServes(named)
   const target = kept ? ((await keepLoadedAt(named)) ?? undefined) : undefined
-  return passOn(res, { path: url, method, body, target })
+  return passOn(res, { path: query ? `${url}?${query}` : url, method, body, target })
 }
 const KEPT_ENGINE_ROUTES = new Set(['/props', '/apply-template'])
 
@@ -2948,8 +2956,9 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
           return
         }
 
-        const url = (req.url || '/').split('?')[0]! // split() always yields >= 1 element
         const method = req.method || 'GET'
+        const asked = (req.url || '/').split('?')[0]! // split() always yields >= 1 element
+        const url = SHORT_NAMES[`${method} ${asked}`] ?? asked
 
         // Check before reading bodies, starting work, serving results, or forwarding aliases.
         // MCP and paired extension traffic use their existing, separate credentials.

@@ -28,6 +28,13 @@ export interface LocalModel {
   backend?: string
 }
 
+interface Asked {
+  /** With the query the client sent. */
+  path: string
+  method?: string
+  body?: Record<string, unknown> | unknown[]
+}
+
 export interface Waiting {
   /** Keep trying until then while the model is on its way. Left out, one try is all it gets. */
   until?: number
@@ -42,6 +49,19 @@ async function answering(target: LocalModel | undefined): Promise<LocalModel> {
   return { model: at.model, id: at.id }
 }
 
+/** The model is named in the body, or in the address when the body has no room for a name. The rest stays as it came. */
+function named(
+  { path, method = 'POST', body }: Asked,
+  model: string
+): { path: string; method: string; body?: string } {
+  if (body && !Array.isArray(body))
+    return { path, method, body: JSON.stringify({ ...body, model }) }
+  const [route, query] = path.split('?')
+  const asked = new URLSearchParams(query)
+  asked.set('model', model)
+  return { path: `${route}?${asked}`, method, ...(body ? { body: JSON.stringify(body) } : {}) }
+}
+
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** A reply whose whole text was read, ready to be read again. */
@@ -50,25 +70,24 @@ const again = (text: string, { status, headers }: Response): Response =>
 
 /** Ask the model, and wait for one that is still loading or coming back. */
 async function ask(
-  request: { path: string; method?: string; body?: Record<string, unknown> },
+  request: Asked,
   target: LocalModel | undefined,
   { until = 0, quietMs, signal }: Waiting & { signal?: AbortSignal }
 ): Promise<{ reply: Response; at: LocalModel }> {
-  const { path, method = 'POST', body } = request
   const attempt = async (): Promise<{ reply: Response; at: LocalModel }> => {
     for (;;) {
       const at = await answering(target)
+      const { path, ...sent } = named(request, at.model)
       const reply = await (
         await ogai()
-      ).pass(body ? path : `${path}?model=${encodeURIComponent(at.model)}`, {
-        method,
-        ...(body ? { body: JSON.stringify({ ...body, model: at.model }) } : {}),
+      ).pass(path, {
+        ...sent,
         ...(quietMs === undefined ? {} : { timeoutMs: quietMs }),
         signal
       })
       if (reply.status !== 503) return { reply, at }
       const text = await reply.text()
-      if (!body || !text.includes('Loading model')) return { reply: again(text, reply), at }
+      if (!request.body || !text.includes('Loading model')) return { reply: again(text, reply), at }
       await wait(LOADING_AGAIN_MS)
       signal?.throwIfAborted()
     }
@@ -93,10 +112,7 @@ const parsed = (text: string): unknown => {
   }
 }
 
-export interface PassOn extends Waiting {
-  path: string
-  method?: string
-  body?: Record<string, unknown>
+export interface PassOn extends Waiting, Asked {
   /** Left out, the loaded chat model answers. */
   target?: LocalModel
   activity?: AIRequestHandle
