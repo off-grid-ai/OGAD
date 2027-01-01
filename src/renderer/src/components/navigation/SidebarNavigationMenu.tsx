@@ -61,6 +61,7 @@ export function SidebarNavigationMenu<Item extends { view: string; label: string
                 aria-label={
                   !open && activeItem ? `${group.label}, current: ${activeItem.label}` : group.label
                 }
+                aria-current={!open && activeItem ? true : undefined}
                 className={`group relative flex h-9 w-full items-center rounded-lg py-2 text-neutral-500 hover:bg-neutral-500/10 hover:text-white ${
                   expanded
                     ? 'gap-2 px-3 text-left text-[11px] uppercase tracking-[0.14em]'

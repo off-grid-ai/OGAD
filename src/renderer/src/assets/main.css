@@ -294,7 +294,11 @@ button:disabled,
    a beamed slot draw no outline; buttons inside the slot (attach, model, mic) keep the ring above,
    since the beam does not mark them. Slots: operator-ui alive/field-slots. */
 :root[data-user-modality='keyboard']
-  :is([data-slot='input-control'], [data-slot='textarea-control'], [data-slot='select-trigger']):focus-visible,
+  :is(
+    [data-slot='input-control'],
+    [data-slot='textarea-control'],
+    [data-slot='select-trigger']
+  ):focus-visible,
 :root[data-user-modality='keyboard']
   :is(
     [data-slot='input-group'],
@@ -321,7 +325,10 @@ button:disabled,
     [data-slot='autocomplete-input-group'],
     [data-slot='number-field-group'],
     [data-slot='input-group']
-  ):is(:focus-visible, :has(:focus-visible)):not([aria-invalid='true'], :has([aria-invalid='true'])) {
+  ):is(:focus-visible, :has(:focus-visible)):not(
+    [aria-invalid='true'],
+    :has([aria-invalid='true'])
+  ) {
   box-shadow: none;
   border-color: var(--color-input);
 }
@@ -341,8 +348,8 @@ button:disabled,
    radius, so the beam traced a square box round a rounded field. Give the group the control's
    corners, so the beam follows the field it marks. */
 :is([data-slot='combobox-input-group'], [data-slot='autocomplete-input-group']):has(
-    > [data-slot='input-control']
-  ) {
+  > [data-slot='input-control']
+) {
   border-radius: var(--radius-lg);
 }
 
@@ -541,6 +548,28 @@ code {
 }
 [data-scrolling]::-webkit-scrollbar-thumb:hover {
   background-color: var(--color-muted-foreground);
+}
+
+/* OverflowFade: an edge with more past it fades out over about a row. A row brought into view, by the app or by the
+   keyboard, stops clear of the fade. */
+.overflow-fade {
+  --fade: min(2.5rem, 25%);
+  scroll-padding-block: var(--fade);
+}
+.overflow-fade[data-more='below'] {
+  mask-image: linear-gradient(to bottom, black calc(100% - var(--fade)), transparent);
+}
+.overflow-fade[data-more='above'] {
+  mask-image: linear-gradient(to bottom, transparent, black var(--fade));
+}
+.overflow-fade[data-more='above below'] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black var(--fade),
+    black calc(100% - var(--fade)),
+    transparent
+  );
 }
 
 /* Keep the collapsed rail scrollable without a full scrollbar over its icons. */
@@ -1059,7 +1088,9 @@ code {
 
 /* Reading measure (ui-balance §5): chat prose stops at 68 characters a line. Code blocks,
    tables and images keep the column's full width, so nothing scrolls that did not before. */
-.chat-measure :where(p, li, blockquote, h1, h2, h3, h4, h5, h6) { max-width: 68ch; }
+.chat-measure :where(p, li, blockquote, h1, h2, h3, h4, h5, h6) {
+  max-width: 68ch;
+}
 
 /* Find in the open chat (MemoryChat/components/ChatFind.tsx). */
 ::highlight(chat-find) {
