@@ -8,7 +8,7 @@
 // receives (toolChat's documents) and what the user sees and clicks are the terminal artifacts.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, waitFor, cleanup } from '@testing-library/react'
+import { render, screen, waitFor, cleanup, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryChat } from '../MemoryChat'
 import { TooltipProvider } from '../ui/tooltip'
@@ -157,5 +157,35 @@ describe('<MemoryChat/> given documents by its host', () => {
     // The cited passage is the host's to show, even from an answer that names its old fingerprint.
     await user.click(await screen.findByRole('button', { name: /part 2/ }, { timeout: 3000 }))
     expect(opened).toEqual([['[1:05] Dev: The pilot costs $40k.', 'The pilot costs $40k [S1].']])
+  })
+
+  it("opens a file of the chat's project from the source that cites it", async () => {
+    installApi()
+    const readProjectDocument = vi.fn(async (projectId: string, documentId: string) =>
+      projectId === 'pricing' && documentId === 'oldfingerprint'
+        ? { name: 'pilot.txt', kind: 'text', path: '/uploads/pilot.txt', text: MEETING_TEXT }
+        : null
+    )
+    Object.assign((globalThis as unknown as { window: { api: object } }).window.api, {
+      listProjects: async () => [{ id: 'pricing', name: 'Pricing' }],
+      readProjectDocument
+    })
+    const user = userEvent.setup()
+    render(
+      <TooltipProvider>
+        <MemoryChat openTarget={{ projectId: 'pricing' }} />
+      </TooltipProvider>
+    )
+
+    const textarea = await screen.findByPlaceholderText(
+      /ask about .*pricing/i,
+      {},
+      { timeout: 3000 }
+    )
+    fireEvent.change(textarea, { target: { value: 'What does the pilot cost?' } })
+    await user.click(screen.getByRole('button', { name: /^send$/i }))
+    await user.click(await screen.findByRole('button', { name: /part 2/ }, { timeout: 3000 }))
+
+    expect(await screen.findByText('pilot.txt', {}, { timeout: 3000 })).toBeTruthy()
   })
 })

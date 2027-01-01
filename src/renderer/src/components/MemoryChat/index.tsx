@@ -4733,21 +4733,34 @@ export function MemoryChat({
           given.find((document) => document.id === documentId) ??
           (!attachment && given.length === 1 ? given[0] : undefined)
         if (own?.onOpen) return own.onOpen(passage ?? '', answer ?? '')
-        if (!attachment) return
-        closePanels()
-        const isPdf = attachment.kind === 'pdf' && !!attachment.path
-        setViewer({
-          title: attachment.name,
-          text: isPdf ? '' : attachment.text || '',
-          path: attachment.path,
-          kind: isPdf ? 'pdf' : attachment.kind,
-          renderer: isPdf ? 'document' : 'text',
-          ...(isPdf ? { page } : {})
+        const show = (file: {
+          name: string
+          kind: string
+          path?: string | undefined
+          text?: string | undefined
+        }): void => {
+          closePanels()
+          const isPdf = file.kind === 'pdf' && !!file.path
+          setViewer({
+            title: file.name,
+            text: isPdf ? '' : file.text || '',
+            path: file.path,
+            kind: isPdf ? 'pdf' : file.kind,
+            renderer: isPdf ? 'document' : 'text',
+            ...(isPdf ? { page } : {})
+          })
+        }
+        if (attachment) return show(attachment)
+        // A file of the chat's project is not attached to any message; the project holds it.
+        if (!activeProjectId) return
+        void window.api.readProjectDocument(activeProjectId, documentId).then((file) => {
+          if (file) show(file)
         })
       }
     }),
     [
       activeConversationId,
+      activeProjectId,
       closePanels,
       installedSkillNames,
       onNavigateToChat,
