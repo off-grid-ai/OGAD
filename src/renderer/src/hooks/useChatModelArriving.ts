@@ -18,11 +18,16 @@ const ACTIVATION_GRACE_MS = 15_000
 
 /**
  * Whether a chat model is on its way: downloading, landed and about to be made active, or starting.
+ * `read` turns true once the downloads were looked at; before that, `arriving` says nothing yet.
  * The counter moves when the installed models or the chat engine change, so the active-model
  * summary re-reads the moment the model becomes active.
  */
-export function useChatModelArriving(): { arriving: boolean; inventoryRevision: number } {
-  const [downloading, setDownloading] = useState(false)
+export function useChatModelArriving(): {
+  arriving: boolean
+  read: boolean
+  inventoryRevision: number
+} {
+  const [downloading, setDownloading] = useState<boolean>()
   const [settling, setSettling] = useState(false)
   const [starting, setStarting] = useState(false)
   const [inventoryRevision, setInventoryRevision] = useState(0)
@@ -97,5 +102,9 @@ export function useChatModelArriving(): { arriving: boolean; inventoryRevision: 
     }
   }, [])
 
-  return { arriving: downloading || settling || starting, inventoryRevision }
+  return {
+    arriving: Boolean(downloading) || settling || starting,
+    read: downloading !== undefined,
+    inventoryRevision
+  }
 }

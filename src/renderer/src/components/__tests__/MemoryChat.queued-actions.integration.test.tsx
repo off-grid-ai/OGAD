@@ -63,3 +63,44 @@ it('sends a selected queued message first through Enter and keeps the other mess
     )
   ).toHaveLength(1)
 })
+
+it('keeps a question waiting for the first model when Chat is closed and opened again', async () => {
+  const boundary = new ChatBoundary()
+  installBoundary(boundary)
+  // The model and the downloads are read from the main process: answers that arrive a moment later.
+  const main = { status: 'downloading', active: null as string | null }
+  const inventory = new Set<() => void>()
+  const later = async <T,>(value: () => T): Promise<T> => {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    return value()
+  }
+  Object.assign(window.api, {
+    listDownloads: () => later(() => [{ modelId: 'first-model', status: main.status }]),
+    getModelCatalog: () =>
+      later(() => ({ models: [{ id: 'first-model', name: 'First model', kind: 'text' }] })),
+    getActiveModel: () => later(() => main.active),
+    getActiveModelIds: () => later(() => (main.active ? [main.active] : [])),
+    onModelInventoryChanged: (listener: () => void) => {
+      inventory.add(listener)
+      return () => inventory.delete(listener)
+    }
+  })
+  const user = userEvent.setup()
+  const chat = renderChat({ conversationId: 'conversation-a' })
+  await screen.findByRole('button', { name: 'Get a model' })
+  await send('Asked while it downloads', user)
+  await screen.findByRole('group', { name: 'Queued message 1' })
+
+  chat.unmount()
+  renderChat({ conversationId: 'conversation-a' })
+  await screen.findByRole('button', { name: 'Get a model' })
+  await act(async () => void (await later(() => null)))
+  expect(boundary.calls).toHaveLength(0)
+  expect(screen.getByRole('group', { name: 'Queued message 1' })).toBeTruthy()
+
+  main.status = 'completed'
+  main.active = 'first-model'
+  await act(async () => inventory.forEach((changed) => changed()))
+  await waitFor(() => expect(boundary.calls).toHaveLength(1))
+  expect(boundary.calls[0]!.query).toBe('Asked while it downloads')
+})

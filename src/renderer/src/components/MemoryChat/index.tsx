@@ -1094,16 +1094,22 @@ export function MemoryChat({
   const waitingForModel = Boolean(modelSummary.known && !modelSummary.name && modelArrival.arriving)
   const waitingForModelRef = useRef(waitingForModel)
   waitingForModelRef.current = waitingForModel
-  const wasWaitingForModel = useRef(false)
+  // What waited before this screen opened goes only once it is known that no model is still on its way, and which
+  // replies are running. Until then it would be sent at once, and answered "No chat model yet".
+  const queueHeld = waitingForModel || modelSummary.known === undefined || !modelArrival.read
+  const queueHeldRef = useRef(queueHeld)
+  queueHeldRef.current = queueHeld
+  const runsRestoredRef = useRef(false)
+  const wasQueueHeld = useRef(false)
   useEffect(() => {
     // The model landed: send what waited for it, in order, in every conversation.
-    if (wasWaitingForModel.current && !waitingForModel) {
+    if (wasQueueHeld.current && !queueHeld) {
       for (const convId of Object.keys(queuedRef.current)) {
         if ((queuedRef.current[convId] ?? []).length > 0) drainQueue(convId)
       }
     }
-    wasWaitingForModel.current = waitingForModel
-  }, [waitingForModel])
+    wasQueueHeld.current = queueHeld
+  }, [queueHeld])
   const [canvasWidth, setCanvasWidth] = useState<number | null>(null) // px; null = default 30vw
   const [dragOver, setDragOver] = useState(false)
   // Safety net so the "Drop files to attach" overlay never gets stuck: a drag that
@@ -3476,7 +3482,8 @@ export function MemoryChat({
       blocked: () =>
         cancelledRef.current.has(convId) ||
         generatingRef.current.has(convId) ||
-        waitingForModelRef.current ||
+        !runsRestoredRef.current ||
+        queueHeldRef.current ||
         queueStore.paused(convId),
       publish: setQueuedByConv,
       send: (item) =>
@@ -4416,11 +4423,15 @@ export function MemoryChat({
             withRestoredStream(previous, restored)
           )
         }
+        runsRestoredRef.current = true
         for (const cid of Object.keys(queuedRef.current)) {
           if (!generatingRef.current.has(cid)) drainQueue(cid)
         }
       })
-      .catch((error) => console.error('Failed to reattach active chat streams:', error))
+      .catch((error) => {
+        runsRestoredRef.current = true
+        console.error('Failed to reattach active chat streams:', error)
+      })
     return () => {
       disposed = true
       off()
