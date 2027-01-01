@@ -77,6 +77,17 @@ export async function statOrNull(p: string): Promise<Stats | null> {
   }
 }
 
+/** True only when nothing is at `p`. A path the system will not let us look at is not missing. */
+export async function isMissing(p: string): Promise<boolean> {
+  try {
+    await fs.stat(p)
+    return false
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    return code === 'ENOENT' || code === 'ENOTDIR'
+  }
+}
+
 export async function listFolder(
   dir: string,
   depth: number,
