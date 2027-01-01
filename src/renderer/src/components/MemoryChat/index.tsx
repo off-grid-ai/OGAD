@@ -44,7 +44,7 @@ import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 import { appendTimelineEvent, applyStreamEvent } from '@renderer/lib/stream-reducer'
 import { useActiveModelSummary } from '@renderer/hooks/useActiveModelSummary'
 import { useChatModelArriving } from '@renderer/hooks/useChatModelArriving'
-import { shouldFollowBottom } from '@renderer/lib/scroll-follow'
+import { movedByLayout, shouldFollowBottom } from '@renderer/lib/scroll-follow'
 import {
   attachmentKindFor,
   describeAttachment,
@@ -1223,16 +1223,45 @@ export function MemoryChat({
   // Whether streamed output should keep scrolling to the bottom. Set from the container's onScroll
   // so it tracks the USER'S intent: pinned-to-bottom = follow; scrolled up = leave them be.
   const followBottomRef = useRef(true)
-  const onScrollFollow = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    const followsBottom = shouldFollowBottom(e.currentTarget)
-    followBottomRef.current = followsBottom
-    setShowScrollToBottom(!followsBottom)
+  // The messages' height when last laid out or followed, to tell the person's scroll from the
+  // browser moving the view because the messages changed size.
+  const settledHeightRef = useRef<number | null>(null)
+  const settleHeight = useCallback((): void => {
+    settledHeightRef.current = scrollRef.current?.scrollHeight ?? null
   }, [])
-  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'auto'): void => {
-    followBottomRef.current = true
-    setShowScrollToBottom(false)
-    bottomRef.current?.scrollIntoView({ block: 'end', behavior })
-  }, [])
+  const watchHeight = useCallback(
+    (messagesArea: HTMLDivElement): (() => void) => {
+      const observer = new ResizeObserver(settleHeight)
+      observer.observe(messagesArea)
+      return () => observer.disconnect()
+    },
+    [settleHeight]
+  )
+  const scrollToBottom = useCallback(
+    (behavior: ScrollBehavior = 'auto'): void => {
+      followBottomRef.current = true
+      setShowScrollToBottom(false)
+      bottomRef.current?.scrollIntoView({ block: 'end', behavior })
+      settleHeight()
+    },
+    [settleHeight]
+  )
+  const onScrollFollow = useCallback(
+    (e: React.UIEvent<HTMLDivElement>) => {
+      const followsBottom = shouldFollowBottom(e.currentTarget)
+      if (
+        !followsBottom &&
+        followBottomRef.current &&
+        movedByLayout(e.currentTarget, settledHeightRef.current)
+      ) {
+        scrollToBottom()
+        return
+      }
+      followBottomRef.current = followsBottom
+      setShowScrollToBottom(!followsBottom)
+    },
+    [scrollToBottom]
+  )
   // Per-conversation generation lock + queue: a send belongs to its OWN conversation,
   // never the active tab. generatingRef is the synchronous source of truth for the
   // queue decision; generatingConvs mirrors it for rendering.
@@ -5572,7 +5601,7 @@ export function MemoryChat({
                           )}
                         </div>
                       ) : (
-                        <div className="w-full px-6 py-5">
+                        <div ref={watchHeight} className="w-full px-6 py-5">
                           {/* New turns rise in. Rows are keyed by position, not message id, so a draft id
                     swapping for its saved id (or a streamed answer settling) never replays the entrance. */}
                           <AnimatePresence initial={false}>

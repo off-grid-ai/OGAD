@@ -22,3 +22,11 @@ export const FOLLOW_THRESHOLD_PX = 120
 export function shouldFollowBottom(m: ScrollMetrics, threshold = FOLLOW_THRESHOLD_PX): boolean {
   return distanceFromBottom(m) <= threshold
 }
+
+/** True when a scroll came from the content changing size, not from the person: a finished answer is
+ *  laid out again, gets shorter for a moment, and the browser moves the view up. Its scroll event
+ *  arrives before the new height has settled; a person scrolls over a height that has.
+ *  `settledHeight` is the content's height when it was last laid out or followed to its end. */
+export function movedByLayout(m: ScrollMetrics, settledHeight: number | null): boolean {
+  return settledHeight !== null && m.scrollHeight !== settledHeight
+}
