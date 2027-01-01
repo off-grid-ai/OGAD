@@ -200,9 +200,9 @@ it('adds no start to a file that already has one', () => {
   expect(Object.fromEntries(counted)).toEqual(STARTS_IN)
 })
 
-/** Any way to reach another program or computer. */
+/** Any way to reach another program or computer, `(secure ? https : http).get` too. */
 const A_CALL =
-  /(?<![.\w])fetch\s*\(|\bglobalThis\.fetch\b|\bhttps?\s*\.\s*(?:request|get)\s*\(|\bnet\s*\.\s*(?:fetch|request|connect|createConnection)\b|new (?:WebSocket|XMLHttpRequest|EventSource)\s*\(/
+  /(?<![.\w])fetch\s*\(|\bglobalThis\.fetch\b|\bhttps?\s*\.\s*(?:request|get)\s*\(|\bhttps\s*:\s*http\b|\bnet\s*\.\s*(?:fetch|request|connect|createConnection)\b|new (?:WebSocket|XMLHttpRequest|EventSource)\s*\(/
 /** Every file that does, and who answers. An address can sit in a variable, so the file is named, not the address. */
 const ASKS_NO_ENGINE = {
   'pro/main/console.ts': "the company's own console",
@@ -233,9 +233,12 @@ const ASKS_NO_ENGINE = {
   'shared/sync/src/vault-share-client.ts': 'the paired computer',
   'src/main/accessibility/remote-decision.ts': 'a server the person added',
   'src/main/analytics/client.ts': 'usage statistics',
+  'src/main/browser/browser-agent-models.ts':
+    'servers named by hand for the development benchmark; no screen offers them',
   'src/main/documents/ocr.ts': 'the download of a model',
   'src/main/imagegen.ts': 'the download of a model',
   'src/main/llm/remote-chat.ts': 'a server the person added',
+  'src/main/mcp-server.ts': 'a picture sent by its address',
   'src/main/mcp.ts': 'a connector the person added',
   'src/main/models-manager.ts': 'the download of a model',
   'src/main/models/remote-catalog.ts': 'our list of models',
@@ -253,7 +256,6 @@ const ASKS_NO_ENGINE = {
   'src/renderer/src/preview/Preview.tsx': "the preview's own words"
 }
 const LEFT_CALLS = {
-  'src/main/browser/browser-agent-models.ts': 'piece 2',
   'src/main/llm/http-post.ts': 'piece 4',
   'src/main/llm/stream.ts': 'no caller left: delete',
   'src/main/model-server.ts': 'piece 2',
@@ -399,7 +401,6 @@ const COPIED_RULES: Record<
   'how to ask a model to think': {
     says: /enable_thinking|reasoning_strength|reasoning_format/,
     left: {
-      'src/main/browser/browser-agent-models.ts': 'piece 2',
       'src/main/llm.ts': 'piece 4',
       'src/main/llm/chat-payload.ts': 'no piece',
       'src/main/llm/thinking-dialect.ts': 'no piece',
@@ -409,6 +410,8 @@ const COPIED_RULES: Record<
       'shared/models/src/model-card.ts': "what a model's own page says",
       'shared/models/src/refused-fields.ts': 'a server the person added',
       'src/main/api-docs.ts': 'an example on the page about our API',
+      'src/main/browser/browser-agent-models.ts':
+        'servers named by hand for the development benchmark',
       'src/main/llm/remote-chat.ts': 'a server the person added'
     }
   }
