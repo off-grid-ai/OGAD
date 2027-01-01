@@ -181,8 +181,6 @@ async function currentPlan(): Promise<
     weightsGb: llm.localWeightsGb(),
     supportsMtp: current.supportsMtp === true,
     modelMaxCtx: current.modelMaxCtx ?? null,
-    isMoe: llm.localModelIsMoe(),
-    hasMmproj: llm.localModelHasProjector(),
     ...(own ? { ownSpeculation: own } : {})
   })
   return { machine, plan, fingerprint: bestSettingsFingerprint(machine, llm.localModelFile()) }

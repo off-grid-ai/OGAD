@@ -590,7 +590,6 @@
   "src/main/models/__tests__/download-queue.test.ts": 0.0,
   "src/main/models/__tests__/download-verify.test.ts": 0.0,
   "src/main/models/__tests__/gguf-metadata.test.ts": 0.0,
-  "src/main/models/__tests__/gguf.test.ts": 0.0,
   "src/main/models/__tests__/hf-image-download-kind.integration.test.ts": 2.1,
   "src/main/models/__tests__/kev-runtime-download.integration.test.ts": 0.6,
   "src/main/models/__tests__/kev-runtime.integration.test.ts": 0.5,

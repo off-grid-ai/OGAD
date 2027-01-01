@@ -5,7 +5,8 @@
 
 import type { LoadSettings } from '@ogai/sdk'
 import type { KvCacheType, PerformanceMode } from '../model-sizing'
-import type { GatewayMode, GpuPlacement } from '@offgrid/models'
+import type { GatewayMode } from '@offgrid/models'
+import type { GpuPlacement } from 'ogai-e'
 
 export type SpeculativeDecodingMode = 'off' | 'ngram' | 'mtp' | 'draft' | 'dflash'
 

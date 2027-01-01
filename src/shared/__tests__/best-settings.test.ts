@@ -166,7 +166,7 @@ describe('planBestSettings speculation and placement', () => {
     gpu: 'CUDA',
     gpuMemoryGb
   })
-  const moe = { weightsGb: 18, supportsMtp: true, modelMaxCtx: 262_144, isMoe: true }
+  const moe = { weightsGb: 18, supportsMtp: true, modelMaxCtx: 262_144 }
 
   it('turns MTP on only when the whole model fits in VRAM', () => {
     expect(planBestSettings(cudaPc(32), moe).chat).toMatchObject({

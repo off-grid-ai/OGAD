@@ -1,22 +1,22 @@
 // "Use the fastest settings": one pure decision from the detected machine and the active
 // chat model to every speed setting the app owns (each modality's processor, the chat
 // engine's launch settings, which engines stay in memory, and the screenshot size).
-// The main process detects the hardware and applies the plan; this file only decides.
+// The main process detects the hardware and applies the plan. OGAI-E decides what is fastest for
+// the chat engine and what stays in memory; this file adds the app's own choices and the words.
 
 import {
-  fastestKvCache,
   planFastestSettings,
-  METAL_WORKING_SET_SHARE,
-  type GpuPlacement,
-  type SpeedDeviceClass,
+  worthKeepingLoaded,
+  type EngineType,
+  type FastestSettings,
+  type SpeedKvCache,
   type SpeedSpeculativeMode
-} from '@offgrid/models'
+} from 'ogai-e'
 import { type BackendModality, type BackendPreference } from './backend-preferences'
 import { DEFAULT_CTX_SIZE } from './llm-defaults'
 import type { Modality } from './runtime-residency-types'
 
 export type NativeGpu = 'Metal' | 'CUDA' | 'Vulkan'
-type KvCache = 'f16' | 'q8_0' | 'q4_0'
 
 export interface MachineProfile {
   platform: string
@@ -36,22 +36,12 @@ export interface ChatModelProfile {
   weightsGb: number
   supportsMtp: boolean
   modelMaxCtx: number | null
-  /** A mixture-of-experts model. */
-  isMoe?: boolean
-  hasMmproj?: boolean
   /** The person's own draft-model or DFlash choice, kept by the plan. */
   ownSpeculation?: { mode: 'draft' | 'dflash'; draftModel: string; draftMax: number }
 }
 
-export interface BestChatSettings {
-  gpuPlacement: GpuPlacement
-  gpuLayers: number
-  flashAttn: boolean
-  kvCacheType: KvCache
+export interface BestChatSettings extends FastestSettings {
   ctxSize: number
-  threads: number
-  speculativeDecoding: SpeedSpeculativeMode
-  speculativeDraftMax: number
   draftModel: string
 }
 
@@ -77,33 +67,10 @@ const BACKEND_ORDER: BackendModality[] = [
   'decision',
   'embeddings'
 ]
-const MANY_RAM_GB = 32
-const ENOUGH_RAM_GB = 16
 
 /** The fastest available processor for one modality, chosen from what the platform offers. */
 function bestBackend(): BackendPreference {
   return 'auto'
-}
-
-/** f16 when RAM holds the context at full precision (the reference path), else the
- *  lightest quantization that still fits. */
-export function bestKvCache(ctxSize: number, totalRamGb: number, weightsGb: number): KvCache {
-  return fastestKvCache(ctxSize, totalRamGb, weightsGb)
-}
-
-/** The row of the shared fastest-settings table this machine belongs to. */
-export function speedDeviceClass(machine: Pick<MachineProfile, 'platform' | 'gpu'>): SpeedDeviceClass {
-  // An Intel Mac runs the engines on its processor, so it has no Metal here.
-  if (machine.platform === 'darwin' && machine.gpu) return 'mac'
-  if (machine.gpu === 'CUDA') return 'cuda'
-  if (machine.gpu === 'Vulkan') return 'vulkan'
-  return 'cpu'
-}
-
-/** The memory the GPU can hold the model in: the Metal working set on a Mac, VRAM elsewhere. */
-function gpuMemoryGb(machine: MachineProfile): number | null {
-  if (machine.platform === 'darwin' && machine.gpu) return machine.totalRamGb * METAL_WORKING_SET_SHARE
-  return machine.gpu ? (machine.gpuMemoryGb ?? null) : null
 }
 
 function bestChatSettings(machine: MachineProfile, model: ChatModelProfile): BestChatSettings {
@@ -111,47 +78,28 @@ function bestChatSettings(machine: MachineProfile, model: ChatModelProfile): Bes
     model.modelMaxCtx && model.modelMaxCtx > 0
       ? Math.min(DEFAULT_CTX_SIZE, model.modelMaxCtx)
       : DEFAULT_CTX_SIZE
-  // The rules live in the shared table (@offgrid/models planFastestSettings): Auto GPU placement,
-  // MTP only when the whole model fits in GPU memory, otherwise no speculation. The
-  // person's own draft-model or DFlash choice is kept.
+  // The person's own draft-model or DFlash choice is kept.
   const own = model.ownSpeculation
-  const plan = planFastestSettings({
-    machine: {
-      device: speedDeviceClass(machine),
-      totalRamGb: machine.totalRamGb,
-      gpuMemoryGb: gpuMemoryGb(machine),
-      performanceCores: machine.performanceCores
-    },
-    model: {
-      weightsGb: model.weightsGb,
-      isMoe: model.isMoe === true,
-      hasMtpHead: model.supportsMtp,
-      hasMmproj: model.hasMmproj === true
-    },
-    ctxSize,
-    overrides: own ? { speculativeDecoding: own.mode, speculativeDraftMax: own.draftMax } : {}
-  })
-  return {
-    gpuPlacement: plan.gpuPlacement,
-    gpuLayers: plan.gpuLayers,
-    flashAttn: plan.flashAttn,
-    kvCacheType: plan.kvCacheType,
-    ctxSize,
-    threads: plan.threads,
-    speculativeDecoding: plan.speculativeDecoding,
-    speculativeDraftMax: plan.speculativeDraftMax,
-    draftModel: own ? own.draftModel : ''
-  }
+  const fastest = planFastestSettings(
+    machine,
+    { weightsGb: model.weightsGb, hasMtpHead: model.supportsMtp, ...(own ? { own } : {}) },
+    ctxSize
+  )
+  return { ...fastest, ctxSize, draftModel: own?.draftModel ?? '' }
 }
 
-/** Engines kept in memory skip their cold start. More RAM keeps more of them ready. */
+/** What this app calls each kind of model that can stay in memory. */
+const KEPT: Partial<Record<EngineType, Modality>> = {
+  image: 'image',
+  stt: 'stt',
+  tts: 'tts',
+  embed: 'embeddings'
+}
+
+/** Engines kept in memory skip their cold start. */
 function bestResidency(totalRamGb: number): Partial<Record<Modality, 'resident'>> {
-  if (totalRamGb >= MANY_RAM_GB) {
-    return { image: 'resident', stt: 'resident', tts: 'resident', embeddings: 'resident' }
-  }
-  if (totalRamGb >= ENOUGH_RAM_GB)
-    return { stt: 'resident', tts: 'resident', embeddings: 'resident' }
-  return {}
+  const kept = worthKeepingLoaded(totalRamGb).flatMap((type) => KEPT[type] ?? [])
+  return Object.fromEntries(kept.map((modality) => [modality, 'resident' as const]))
 }
 
 function processorName(machine: MachineProfile): string {
@@ -166,7 +114,7 @@ const KEPT_LABEL: Partial<Record<Modality, string>> = {
   tts: 'voice',
   embeddings: 'search'
 }
-const KV_LABEL: Record<KvCache, string> = {
+const KV_LABEL: Record<SpeedKvCache, string> = {
   f16: 'a full-precision (f16) cache',
   q8_0: 'a q8_0 cache',
   q4_0: 'a q4_0 cache'

@@ -9,14 +9,10 @@ import {
   sdImagePackFor,
   type SDImagePack
 } from '@offgrid/models'
+import { ggufArchitecture } from 'ogai-e'
 import { taesdFilename } from '../../shared/image-defaults'
 import { modelEntryNames, resolveModelAsset } from '../model-paths'
-import {
-  ggufArchitecture,
-  unetArchitecture,
-  unetOnlyErrorMessage,
-  usesSdxlCompanions
-} from './unet-architecture'
+import { unetArchitecture, unetOnlyErrorMessage, usesSdxlCompanions } from './unet-architecture'
 
 /** A model's files by the names OGAI-E gives them. */
 export type PictureModelFiles = { main: string } & Record<string, string>
@@ -69,14 +65,6 @@ function isComplete(file: string): boolean {
   }
 }
 
-function architectureOf(file: string): string | null {
-  try {
-    return ggufArchitecture(head(file, 1_000_000))
-  } catch {
-    return null
-  }
-}
-
 const PACK_NAMES = {
   'qwen-image-2.1': 'Qwen-Image 2.1',
   'z-image': 'Z-Image',
@@ -124,7 +112,7 @@ export function pictureModelFiles(
   const decoder = resolveTaesd(base)
   const small: Record<string, string> = decoder ? { tiny_decoder: decoder } : {}
   if (isComplete(model)) return { main: model, ...small }
-  const architecture = unetArchitecture(architectureOf(model), base)
+  const architecture = unetArchitecture(ggufArchitecture(model), base)
   const clipL = findInModels(/clip[_-]?l.*\.(safetensors|gguf)$/i)
   const clipG = findInModels(/clip[_-]?g.*\.(safetensors|gguf)$/i)
   const vae = findInModels(/(sdxl[_-]?vae|vae[_-]?sdxl|sdxl.*vae).*\.(safetensors|gguf)$/i)

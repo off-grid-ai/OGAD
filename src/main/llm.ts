@@ -41,7 +41,6 @@ import {
   llmSlotPlan,
   mtpHeadForPrimaryFile,
   type GatewayMode,
-  type GpuPlacement,
   type LlmSlotPlan,
   modelThinkingOf,
   thinkingSupportOf,
@@ -65,16 +64,7 @@ import { buildMessages, thinkingPayload, type ChatMessage } from './llm/chat-pay
 import { readImages } from './llm/read-images'
 import { optionDecision, type OptionDecision } from './llm/option-decision'
 import type { ThinkingDialect } from './llm/thinking-dialect'
-import { isValidGgufFile } from './models/gguf'
 import { CATALOG, CHAT_ENGINE_NAMES } from '@offgrid/models'
-import {
-  readGgufContextLength,
-  readGgufExpertCount,
-  readGgufMtpSupport,
-  readGgufDraftIdentity,
-  draftCompatibility,
-  draftHeadType
-} from './models/gguf-metadata'
 import {
   dflashFileName,
   isMtpFileName,
@@ -85,7 +75,18 @@ import {
 import { ModelServerError } from './llm/http-post'
 import { modalityQueue } from './modality-queue/queue'
 import { shouldAutoRecover } from './llm/crash-policy'
-import { usualChatMB, usualContextMB, type ChipPlan } from 'ogai-e'
+import {
+  type ChipPlan,
+  draftCompatibility,
+  draftHeadType,
+  ggufContextLength,
+  ggufDraftIdentity,
+  ggufHasMtpHead,
+  isGgufFile,
+  usualChatMB,
+  usualContextMB,
+  type GpuPlacement
+} from 'ogai-e'
 import { chipPlan } from './backend-facts'
 import { chips } from './chips'
 import {
@@ -485,7 +486,7 @@ export class LLMService {
    *  (unreadable file / missing key). */
   private trainedContext(): number | null {
     if (this.modelMaxCtxFor !== this.modelPath) {
-      this.modelMaxCtx = this.modelPath ? readGgufContextLength(this.modelPath, fs) : null
+      this.modelMaxCtx = this.modelPath ? ggufContextLength(this.modelPath) : null
       this.modelMaxCtxFor = this.modelPath
     }
     return this.modelMaxCtx
@@ -501,8 +502,8 @@ export class LLMService {
   private supportsMtp(): boolean {
     return (
       !!this.modelPath &&
-      isValidGgufFile(this.modelPath, fs) &&
-      (readGgufMtpSupport(this.modelPath, fs) || !!this.mtpModelPath())
+      isGgufFile(this.modelPath) &&
+      (ggufHasMtpHead(this.modelPath) || !!this.mtpModelPath())
     )
   }
 
@@ -538,27 +539,11 @@ export class LLMService {
     return bytes / 1024 ** 3
   }
 
-  /** Whether the active local chat model is a mixture of experts (GGUF expert_count above 0). */
-  localModelIsMoe(): boolean {
-    if (!this.modelsExist()) return false
-    this.ensureLoaded()
-    this.resolveModel()
-    return !!this.modelPath && readGgufExpertCount(this.modelPath, fs) > 0
-  }
-
-  /** Whether the active local chat model loads with a vision projector. */
-  localModelHasProjector(): boolean {
-    if (!this.modelsExist()) return false
-    this.ensureLoaded()
-    this.resolveModel()
-    return !!this.mmProjPath
-  }
-
   private mtpModelPath(): string | undefined {
     const companion = mtpHeadForPrimaryFile(path.basename(this.modelPath))
     if (!companion) return undefined
     const candidate = resolveModelReference(companion.name, [path.dirname(this.modelPath)])
-    return readGgufMtpSupport(candidate, fs, undefined, companion.sizeBytes) ? candidate : undefined
+    return ggufHasMtpHead(candidate, companion.sizeBytes) ? candidate : undefined
   }
 
   private speculativeModelCapabilities(): {
@@ -571,14 +556,14 @@ export class LLMService {
     )
     const dflash = selectedEntry ? dflashFileName(selectedEntry) : undefined
     const heads = new Set<string>(
-      dflash && isValidGgufFile(resolveModelReference(dflash), fs) ? [dflash] : []
+      dflash && isGgufFile(resolveModelReference(dflash)) ? [dflash] : []
     )
     const drafts: string[] = []
     // Every other installed GGUF is judged by its own header: speculation needs the exact
     // vocabulary of the active model, and a draft head needs its hidden size too.
-    const target = this.modelPath ? readGgufDraftIdentity(this.modelPath, fs) : null
+    const target = this.modelPath ? ggufDraftIdentity(this.modelPath) : null
     for (const name of target ? this.installedDraftCandidates() : []) {
-      const fit = draftCompatibility(target, readGgufDraftIdentity(resolveModelReference(name), fs))
+      const fit = draftCompatibility(target, ggufDraftIdentity(resolveModelReference(name)))
       if (fit === 'head') heads.add(name)
       else if (fit === 'model') drafts.push(name)
     }
@@ -859,7 +844,7 @@ export class LLMService {
   /** The engine type of the chosen draft head, read from the file itself. */
   private selectedDraftHeadType(): 'draft-dflash' | 'draft-eagle3' | undefined {
     const file = this.speculativeDecoding === 'dflash' ? this.draftModelPath() : undefined
-    const identity = file ? readGgufDraftIdentity(file, fs) : null
+    const identity = file ? ggufDraftIdentity(file) : null
     return identity ? draftHeadType(identity.architecture) : undefined
   }
 
@@ -870,7 +855,7 @@ export class LLMService {
     if (!this.speculativeModeSupported(this.speculativeDecoding, this.draftModel)) return undefined
     if (!this.draftModel || path.basename(this.draftModel) !== this.draftModel) return undefined
     const candidate = resolveModelReference(this.draftModel)
-    return candidate !== this.modelPath && isValidGgufFile(candidate, fs) ? candidate : undefined
+    return candidate !== this.modelPath && isGgufFile(candidate) ? candidate : undefined
   }
 
   /** Persist settings to disk. Writes the public settings PLUS the internal
@@ -1408,7 +1393,7 @@ export class LLMService {
    *  to llama-server (which would otherwise crash on load). Delegates to the shared
    *  models/gguf implementation (single source of truth with models-manager). */
   private validateGguf(p: string): boolean {
-    return isValidGgufFile(p, fs)
+    return isGgufFile(p)
   }
 
   async init(): Promise<void> {

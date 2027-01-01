@@ -12,7 +12,7 @@ Engine versions this table is checked against (`resources/engine-pins.json`):
 
 Where the values live:
 
-- Chat plan: `planFastestSettings` and `SPEED_DEVICE_ROWS` in `shared/packages/models/src/fastest-settings.ts`, called by `src/shared/best-settings.ts`.
+- Chat plan: `planFastestSettings` in OGAI-E (`packages/router/src/fastest-settings.ts`), called by `src/shared/best-settings.ts`.
 - Team mode slots and batch: `llmSlotPlan` and `teamBatchFlags` in `shared/packages/models/src/gateway-concurrency.ts`.
 - llama-server argv: `buildLaunchArgs` in `src/main/llm/settings-math.ts`.
 - Image: `src/main/imagegen/args.ts` and `src/main/sd-server.ts`. Speech: `src/main/transcription/whisper-server.ts`.
@@ -68,13 +68,13 @@ Audited 2026-10-27.
 
 ## Video
 
-The fastest-settings plan does not set any video value. `videoEngineSettings` (shared) picks the
-sampler, flow shift, and VAE-on-CPU for the Wan 2.2 VAE on Mac. These are correctness choices, not
+The fastest-settings plan does not set any video value. OGAI-E picks the sampler,
+flow shift, and VAE-on-CPU for the Wan 2.2 VAE on Mac. These are correctness choices, not
 speed defaults. Not changed.
 
 ## Phones (llama.rn, `fastest-settings-mobile.ts`)
 
-Desktop and phones read the same constants where one exists: `MOBILE_MTP_DRAFT_TOKENS` is now `MTP_DRAFT_TOKENS` (3). Phones have no team mode, so the team batch does not apply.
+`MOBILE_MTP_DRAFT_TOKENS` is 3, as on a computer. Phones have no team mode, so the team batch does not apply.
 
 | Setting                      | Phones                             | Desktop                                        | Source                                                                                                                                            | Decision                                                                                                                                         |
 | ---------------------------- | ---------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
