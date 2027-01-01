@@ -226,7 +226,9 @@ test.describe('Desktop queue and saved response versions', () => {
     await launchApp()
     await expect(page.getByText('Edited answer version 4.', { exact: true }).last()).toBeVisible()
     await page.getByRole('button', { name: 'Previous question' }).click()
-    await expect(page.getByText('Keep each response version.', { exact: true }).last()).toBeVisible()
+    await expect(
+      page.getByText('Keep each response version.', { exact: true }).last()
+    ).toBeVisible()
     await expect(page.getByText('Original answer version 3.', { exact: true }).last()).toBeVisible()
     await expect(page.getByText('3/3', { exact: true })).toBeVisible()
     await expect(
@@ -352,7 +354,9 @@ test.describe('Desktop queue and saved response versions', () => {
     await expect(
       page.getByTestId('chat-composer').getByText('2 queued', { exact: true })
     ).toBeVisible()
-    await expect(page.getByText('Paused after Stop', { exact: true })).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Send queued messages', exact: true })
+    ).toBeVisible()
     await submit('Send this ahead of the queue.')
     await answer('The second queued reply is complete.')
     expect(
@@ -365,7 +369,9 @@ test.describe('Desktop queue and saved response versions', () => {
       'Queue this first.',
       'Queue this second.'
     ])
-    await expect(page.getByText('Paused after Stop', { exact: true })).toBeHidden()
+    await expect(
+      page.getByRole('button', { name: 'Send queued messages', exact: true })
+    ).toBeHidden()
   })
 
   test('the selected older answer is sent as context before and after restart', async () => {
