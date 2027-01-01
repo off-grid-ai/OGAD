@@ -259,7 +259,7 @@ export async function searchMemoryToolResult(
     return { text: block.text, sources }
   } catch (error) {
     return {
-      text: `Error searching ${options.errorSubject ?? 'memory'}: ${(error as Error).message}`
+      text: `Error: could not search ${options.errorSubject ?? 'memory'} — ${(error as Error).message}`
     }
   }
 }
@@ -470,7 +470,7 @@ const TOOLS: ToolDef[] = [
           .map((r) => `(${r.surface || r.surface_app || 'screen'} · ${r.ts}) ${r.summary}`)
           .join('\n')
       } catch (e) {
-        return `Error reading screen: ${(e as Error).message}`
+        return `Error: could not read the screen — ${(e as Error).message}`
       }
     }
   },
@@ -556,7 +556,7 @@ const TOOLS: ToolDef[] = [
             : {})
         }
       } catch (e) {
-        return { text: `Error searching the knowledge base: ${(e as Error).message}` }
+        return { text: `Error: could not search the knowledge base — ${(e as Error).message}` }
       }
     }
   },
