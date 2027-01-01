@@ -1,3 +1,4 @@
+import { offeredTools } from 'ogai-e'
 import { ogai } from '../ogai'
 import { ogaiChat } from './ogai-chat'
 import {
@@ -671,7 +672,8 @@ export async function streamRemoteChatCompletion(input: {
     options.onToolCallReady,
     options.onWaitStatus
       ? (status) => options.onWaitStatus?.(remoteWaitLabel(remote.name, status))
-      : undefined
+      : undefined,
+    local ? undefined : offeredTools(request)
   )
   if (options.signal?.aborted) return accumulator.finish()
 

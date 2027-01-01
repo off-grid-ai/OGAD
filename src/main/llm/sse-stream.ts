@@ -8,8 +8,7 @@
 //      chunks (which may straddle a <think>...</think> tag across chunk boundaries)
 //      and emits {text, kind} events, tracking the reasoning/answer channel.
 
-import { maxPartialTagSuffix, REASONING_DELIMITERS, TOOL_CALL_OPENERS } from '@offgrid/sync'
-import { QWEN_TOOL_CALL_START } from '../tools/tool-call-parse'
+import { maxPartialTagSuffix } from '@offgrid/sync'
 
 type DeltaKind = 'content' | 'reasoning'
 
@@ -192,84 +191,26 @@ export function parseSseLine(rawLine: string): SseFrame | null {
   }
 }
 
-/**
- * Stateful filter that suppresses tool-call MARKUP from the visible content stream.
- * Small models (gemma-4/qwen) sometimes emit a tool call as text — `<tool_call>{…}`,
- * `<|tool_call|>…`, `<invoke …>` — which the loop recovers (see tool-call-parse),
- * but the raw markup would otherwise flash in the user's answer before the tool
- * runs. Once an opener is seen, everything after it is dropped from the visible
- * stream for the rest of the turn (the tool call IS the tail of the content). It
- * only filters what the USER SEES — the caller still keeps the full text for
- * parsing. Straddle-safe: holds back a short trailing tail that could be the start
- * of an opener across chunk boundaries; `end()` flushes it if it wasn't one.
- *
- * Pure: the only side effect is the caller-supplied `emit`.
- */
-export function createToolMarkupFilter(emit: (text: string) => void): {
+/** Drops stray <think> and </think> marks from what is shown. A mark can arrive in pieces, so a tail that may
+ *  start one is held until the next piece. */
+export function createThinkMarkFilter(emit: (text: string) => void): {
   push: (text: string) => void
   end: () => void
 } {
-  const suppressOpeners = [
-    ...TOOL_CALL_OPENERS,
-    QWEN_TOOL_CALL_START,
-    '<|tool_call|>',
-    '<invoke'
-  ].map((value) => value.toLowerCase())
-  const thinkDelimiter = REASONING_DELIMITERS.find((delimiter) => delimiter.open === '<think>')
-  const dropMarkers = thinkDelimiter
-    ? [thinkDelimiter.open.toLowerCase(), thinkDelimiter.close.toLowerCase()]
-    : ['<think>', '</think>']
-  const partialMarkers = [...suppressOpeners, ...dropMarkers]
-  let suppressing = false
+  const marks = ['<think>', '</think>']
   let pending = ''
-
-  const earliest = (
-    text: string,
-    tokens: readonly string[]
-  ): { index: number; token: string } | null => {
-    const lower = text.toLowerCase()
-    let found: { index: number; token: string } | null = null
-    for (const token of tokens) {
-      const index = lower.indexOf(token)
-      if (index >= 0 && (!found || index < found.index)) found = { index, token }
-    }
-    return found
-  }
-
-  const push = (text: string): void => {
-    if (suppressing) {
-      return
-    }
-    pending += text
-    while (pending) {
-      const opener = earliest(pending, suppressOpeners)
-      const marker = earliest(pending, dropMarkers)
-      if (opener && (!marker || opener.index <= marker.index)) {
-        if (opener.index > 0) emit(pending.slice(0, opener.index))
-        suppressing = true
-        pending = ''
-        return
-      }
-      if (marker) {
-        if (marker.index > 0) emit(pending.slice(0, marker.index))
-        pending = pending.slice(marker.index + marker.token.length)
-        continue
-      }
-      // Hold only a tail that can become a shared protocol marker in the next chunk.
-      const holdLength = maxPartialTagSuffix(pending.toLowerCase(), partialMarkers)
-      const emitLength = pending.length - holdLength
-      if (emitLength > 0) emit(pending.slice(0, emitLength))
-      pending = pending.slice(emitLength)
-      return
+  return {
+    push: (text) => {
+      pending = (pending + text).replace(/<\/?think>/gi, '')
+      const shown = pending.length - maxPartialTagSuffix(pending.toLowerCase(), marks)
+      if (shown > 0) emit(pending.slice(0, shown))
+      pending = pending.slice(shown)
+    },
+    end: () => {
+      if (pending) emit(pending)
+      pending = ''
     }
   }
-  const end = (): void => {
-    if (!suppressing && pending) {
-      emit(pending)
-    }
-    pending = ''
-  }
-  return { push, end }
 }
 
 /**

@@ -14,7 +14,7 @@ import {
   displayableReasoningDelta,
   createThinkSplitter,
   createToolCallAccumulator,
-  createToolMarkupFilter,
+  createThinkMarkFilter,
   type StreamEvent
 } from '../sse-stream'
 
@@ -267,79 +267,26 @@ describe('createToolCallAccumulator - assembling streamed tool_calls', () => {
   })
 })
 
-describe('createToolMarkupFilter - hide tool-call markup from the visible stream', () => {
-  function collect(): { push: (t: string) => void; end: () => void; out: () => string } {
+describe('createThinkMarkFilter - drop stray think marks from the visible stream', () => {
+  const shown = (...pieces: string[]): string => {
     let out = ''
-    const f = createToolMarkupFilter((t) => {
-      out += t
+    const filter = createThinkMarkFilter((text) => {
+      out += text
     })
-    return { push: f.push, end: f.end, out: () => out }
+    pieces.forEach((piece) => filter.push(piece))
+    filter.end()
+    return out
   }
 
-  it('passes plain content through unchanged (flushed on end)', () => {
-    const f = collect()
-    f.push('Here is your answer.')
-    f.end()
-    expect(f.out()).toBe('Here is your answer.')
+  it('passes plain content through unchanged', () => {
+    expect(shown('Here is your ', 'answer.')).toBe('Here is your answer.')
+    expect(shown('if a < b and c > d then done')).toBe('if a < b and c > d then done')
+    expect(shown('a </thi')).toBe('a </thi')
   })
 
-  it('emits text before a <tool_call> opener and suppresses the markup after it', () => {
-    const f = collect()
-    f.push(
-      'Let me check that. <tool_call>{"name":"web_search","arguments":{"query":"x"}}</tool_call>'
+  it('removes a mark that arrives in pieces', () => {
+    expect(shown('I will search for that.</thi', 'nk>\nNext.')).toBe(
+      'I will search for that.\nNext.'
     )
-    f.end()
-    expect(f.out()).toBe('Let me check that. ')
-  })
-
-  it('suppresses across chunk boundaries when the opener straddles chunks', () => {
-    const f = collect()
-    f.push('One moment <to')
-    f.push('ol_call>{"name":"calculator"}')
-    f.end()
-    expect(f.out()).toBe('One moment ')
-  })
-
-  it('suppresses a Qwen tool-call wrapper across chunks', () => {
-    const f = collect()
-    f.push('Searching <|tool_call_sta')
-    f.push('rt|>web_search({"query":"x"})<|tool_call_end|>')
-    f.end()
-    expect(f.out()).toBe('Searching ')
-  })
-
-  it('suppresses the <|tool_call|> variant and <invoke>', () => {
-    const a = collect()
-    a.push('a<|tool_call|>{}')
-    a.end()
-    expect(a.out()).toBe('a')
-    const b = collect()
-    b.push('b <invoke name="x">stuff')
-    b.end()
-    expect(b.out()).toBe('b ')
-  })
-
-  it('does NOT suppress a stray "<" that is not a tool-call opener', () => {
-    const f = collect()
-    f.push('if a < b and c > d then done')
-    f.end()
-    expect(f.out()).toBe('if a < b and c > d then done')
-  })
-
-  it('drops everything once suppressing, even across later pushes', () => {
-    const f = collect()
-    f.push('answer <tool_call>{')
-    f.push('"name":"x"}')
-    f.push('</tool_call> trailing junk')
-    f.end()
-    expect(f.out()).toBe('answer ')
-  })
-
-  it('removes a stray closing think tag before a text-form tool call', () => {
-    const f = collect()
-    f.push('I will search for that.</thi')
-    f.push('nk>\n<tool_call><function=web_search>raw protocol')
-    f.end()
-    expect(f.out()).toBe('I will search for that.\n')
   })
 })

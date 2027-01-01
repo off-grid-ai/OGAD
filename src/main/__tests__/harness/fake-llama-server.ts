@@ -11,6 +11,7 @@
 // would. Requests beyond the queue get an empty-content turn (loop terminator).
 import * as http from 'http'
 import type { AddressInfo } from 'net'
+import { offeredTools, withWrittenCalls, WrittenCallFrames } from 'ogai-e'
 
 interface FakeToolCall {
   id?: string
@@ -96,13 +97,28 @@ function sseFramesFor(turn: FakeTurn): string[] {
     frames.push(delta({ content: text.slice(0, mid) }))
     frames.push(delta({ content: text.slice(mid) }))
   }
-  if (turn.finishReason) {
-    frames.push(
-      `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: turn.finishReason }] })}\n\n`
-    )
+  // The engine always says why it finished; one cut off mid-turn (`hold`) has not.
+  const finish = turn.finishReason ?? (turn.toolCalls?.length ? 'tool_calls' : 'stop')
+  if (!turn.hold) {
+    frames.push(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: finish }] })}\n\n`)
   }
   frames.push('data: [DONE]\n\n')
   return frames
+}
+
+/** The app reaches its own models through OGAI-E, which reads a call the model wrote as text. */
+function asOgaiSends(frames: string[], request: Record<string, unknown>): string[] {
+  const reader = new WrittenCallFrames(offeredTools(request))
+  const event = (frame: unknown): string => `data: ${JSON.stringify(frame)}\n\n`
+  return frames.flatMap((line) => {
+    if (!line.includes('[DONE]')) {
+      return [
+        event(reader.frame(JSON.parse(line.slice('data: '.length)) as Record<string, unknown>))
+      ]
+    }
+    const rest = reader.rest()
+    return rest ? [event(rest), line] : [line]
+  })
 }
 
 export async function startFakeLlamaServer(): Promise<FakeLlamaServer> {
@@ -185,30 +201,35 @@ export async function startFakeLlamaServer(): Promise<FakeLlamaServer> {
           if (parsed.stream !== true) {
             res.writeHead(200, { 'Content-Type': 'application/json' })
             res.end(
-              JSON.stringify({
-                choices: [
+              JSON.stringify(
+                withWrittenCalls(
                   {
-                    message: {
-                      content: turn.content ?? '',
-                      ...(turn.reasoning ? { reasoning_content: turn.reasoning } : {}),
-                      ...(turn.toolCalls?.length
-                        ? {
-                            tool_calls: turn.toolCalls.map((tc, i) => ({
-                              index: i,
-                              id: tc.id ?? `call_${tc.name}_${i}`,
-                              type: 'function',
-                              function: {
-                                name: tc.name,
-                                arguments: tc.argsRaw ?? JSON.stringify(tc.args ?? {})
+                    choices: [
+                      {
+                        message: {
+                          content: turn.content ?? '',
+                          ...(turn.reasoning ? { reasoning_content: turn.reasoning } : {}),
+                          ...(turn.toolCalls?.length
+                            ? {
+                                tool_calls: turn.toolCalls.map((tc, i) => ({
+                                  index: i,
+                                  id: tc.id ?? `call_${tc.name}_${i}`,
+                                  type: 'function',
+                                  function: {
+                                    name: tc.name,
+                                    arguments: tc.argsRaw ?? JSON.stringify(tc.args ?? {})
+                                  }
+                                }))
                               }
-                            }))
-                          }
-                        : {})
-                    }
-                  }
-                ],
-                usage: { total_tokens: 0 }
-              })
+                            : {})
+                        }
+                      }
+                    ],
+                    usage: { total_tokens: 0 }
+                  },
+                  offeredTools(parsed)
+                )
+              )
             )
             return
           }
@@ -216,11 +237,14 @@ export async function startFakeLlamaServer(): Promise<FakeLlamaServer> {
           if (turn.hold) {
             // Stream everything EXCEPT the terminating [DONE], then hang — the client's
             // abort (req.destroy) closes it. Lets a test cancel mid-turn.
-            for (const frame of sseFramesFor(turn).filter((f) => !f.includes('[DONE]')))
+            for (const frame of asOgaiSends(
+              sseFramesFor(turn).filter((f) => !f.includes('[DONE]')),
+              parsed
+            ))
               res.write(frame)
             return
           }
-          for (const frame of sseFramesFor(turn)) {
+          for (const frame of asOgaiSends(sseFramesFor(turn), parsed)) {
             res.write(frame)
           }
           res.end()
