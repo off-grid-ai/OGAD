@@ -738,8 +738,10 @@ export function ChatToolRows({
             which a scroll container here would stop. */}
         <CollapsibleContent className="offgrid-smooth-collapsible -ml-3 overflow-clip pl-3">
           {/* The panel clips while it animates open; an 8px gutter (-ml-2 out, pl-2 back in) keeps
-              the timeline dots' glow inside the clip instead of cut off on the left. */}
-          <div className="[&>[data-slot=collapsible]>[data-slot=collapsible-panel]>div]:pb-1 [&>[data-slot=collapsible]>[data-slot=collapsible-panel]>div]:pt-3 [&>[data-slot=collapsible]>[data-slot=collapsible-trigger]]:hidden [&>[data-slot=collapsible]>[data-slot=collapsible-panel]]:-ml-2 [&>[data-slot=collapsible]>[data-slot=collapsible-panel]>div]:pl-2">
+              the timeline dots' glow inside the clip instead of cut off on the left.
+              The library's reasoning box is full width plus its 7px left margin, so its last 7px fell
+              outside the clip and a line could lose its last letter: auto width fills what is left. */}
+          <div className="[&_.border-l.w-full]:w-auto [&>[data-slot=collapsible]>[data-slot=collapsible-panel]>div]:pb-1 [&>[data-slot=collapsible]>[data-slot=collapsible-panel]>div]:pt-3 [&>[data-slot=collapsible]>[data-slot=collapsible-trigger]]:hidden [&>[data-slot=collapsible]>[data-slot=collapsible-panel]]:-ml-2 [&>[data-slot=collapsible]>[data-slot=collapsible-panel]>div]:pl-2">
             <ToolTimeline
               entries={entries}
               state={workState}
