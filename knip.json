@@ -26,8 +26,7 @@
     "@electron-toolkit/preload",
     "@offgrid/design",
     "better-sqlite3",
-    "@types/better-sqlite3",
-    "ollama"
+    "@types/better-sqlite3"
   ],
   "ignoreBinaries": ["swift", "xattr"]
 }
