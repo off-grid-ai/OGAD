@@ -226,7 +226,9 @@ test.describe('Desktop queue and saved response versions', () => {
     await launchApp()
     await expect(page.getByText('Edited answer version 4.', { exact: true }).last()).toBeVisible()
     await page.getByRole('button', { name: 'Previous question' }).click()
-    await expect(page.getByText('Keep each response version.', { exact: true }).last()).toBeVisible()
+    await expect(
+      page.getByText('Keep each response version.', { exact: true }).last()
+    ).toBeVisible()
     await expect(page.getByText('Original answer version 3.', { exact: true }).last()).toBeVisible()
     await expect(page.getByText('3/3', { exact: true })).toBeVisible()
     await expect(
@@ -337,7 +339,7 @@ test.describe('Desktop queue and saved response versions', () => {
     })
   })
 
-  test('ordinary Stop cancels both queued drafts before the next send', async () => {
+  test('ordinary Stop pauses both queued drafts, and they follow the next message', async () => {
     await submit('Hold this reply open.')
     await expect(
       page.getByText('The first reply is still running.', { exact: true }).last()
@@ -351,20 +353,25 @@ test.describe('Desktop queue and saved response versions', () => {
     await expect(page.getByRole('button', { name: 'Stop generating', exact: true })).toBeHidden()
     await expect(
       page.getByTestId('chat-composer').getByText('2 queued', { exact: true })
-    ).toBeHidden()
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Send queued messages', exact: true })
+    ).toBeVisible()
     await submit('Send this ahead of the queue.')
-    await answer('The urgent reply is complete.')
+    await answer('The second queued reply is complete.')
     expect(
       audit()
         .filter((entry) => entry.event === 'request')
         .map((entry) => entry.prompt)
-    ).toEqual(['Hold this reply open.', 'Send this ahead of the queue.'])
+    ).toEqual([
+      'Hold this reply open.',
+      'Send this ahead of the queue.',
+      'Queue this first.',
+      'Queue this second.'
+    ])
     await expect(
-      page.getByText('The first queued reply is complete.', { exact: true })
-    ).toHaveCount(0)
-    await expect(
-      page.getByText('The second queued reply is complete.', { exact: true })
-    ).toHaveCount(0)
+      page.getByRole('button', { name: 'Send queued messages', exact: true })
+    ).toBeHidden()
   })
 
   test('the selected older answer is sent as context before and after restart', async () => {
@@ -460,7 +467,7 @@ test.describe('Desktop queue and saved response versions', () => {
     })
   }
 
-  test('ordinary Stop after remount saves one partial answer and clears both queued drafts', async () => {
+  test('ordinary Stop after remount saves one partial answer and sends both queued drafts after the next message', async () => {
     await submit('Hold this reply open.')
     await expect(
       page.getByText('The first reply is still running.', { exact: true }).last()
@@ -476,12 +483,17 @@ test.describe('Desktop queue and saved response versions', () => {
     await page.getByRole('button', { name: 'Stop generating', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Stop generating', exact: true })).toBeHidden()
     await submit('Send this ahead of the queue.')
-    await answer('The urgent reply is complete.')
+    await answer('The second queued reply is complete.')
     expect(
       audit()
         .filter((entry) => entry.event === 'request')
         .map((entry) => entry.prompt)
-    ).toEqual(['Hold this reply open.', 'Send this ahead of the queue.'])
+    ).toEqual([
+      'Hold this reply open.',
+      'Send this ahead of the queue.',
+      'Queue this first.',
+      'Queue this second.'
+    ])
     await closeApp()
     await launchApp()
     await expect(
@@ -489,12 +501,6 @@ test.describe('Desktop queue and saved response versions', () => {
         .getByTestId(/^chat-message-/)
         .getByText('The first reply is still running.', { exact: true })
     ).toHaveCount(1)
-    await answer('The urgent reply is complete.')
-    await expect(
-      page.getByText('The first queued reply is complete.', { exact: true })
-    ).toHaveCount(0)
-    await expect(
-      page.getByText('The second queued reply is complete.', { exact: true })
-    ).toHaveCount(0)
+    await answer('The second queued reply is complete.')
   })
 })

@@ -111,6 +111,15 @@ import { runChatWithFallback } from './chat-fallback'
 
 const streamControllers = new Map<string, AbortController>()
 
+/** The app is quitting, so a reply saved from now on was cut short by that and not by the person. */
+let cutShortByQuitting = false
+
+/** Ends every reply being written or waiting its turn, as the app quits. Each keeps the words it has. */
+export function stopEveryReply(): void {
+  cutShortByQuitting = true
+  for (const controller of streamControllers.values()) controller.abort()
+}
+
 function deviceFallbackNotices(
   sender: { send: (channel: string, payload: unknown) => void } | undefined,
   streamId: string | undefined
@@ -581,7 +590,9 @@ export function setupIPC(): void {
       // standing beside it. Read from the one owner of "what this device is generating", so no caller
       // has to pass it and none can forget to.
       const streamed = role === 'assistant' ? takeChatStreamMessageId(conversationId) : undefined
-      const added = addRagMessage(conversationId, role, content, context, streamed, placement)
+      // Cut short by quitting, a new version of an answer leaves the finished one shown.
+      const keptPlace = cutShortByQuitting ? { keepShownVersion: true } : placement
+      const added = addRagMessage(conversationId, role, content, context, streamed, keptPlace)
       // A task that ended before this reply was saved keeps its outcome as the Chat's last word.
       if (role === 'assistant' && keepTaskResultsLast(getDB(), conversationId)) {
         notifyRagConversationChanged({ conversationId })

@@ -1314,6 +1314,13 @@ const offGridApi = {
     ipcRenderer.invoke('projects:delete', id) as Promise<ProjectDeleteOutcome>,
   listProjectDocuments: (projectId: string) =>
     ipcRenderer.invoke('projects:list-documents', projectId),
+  readProjectDocument: (projectId: string, documentId: string) =>
+    ipcRenderer.invoke('projects:read-document', projectId, documentId) as Promise<{
+      name: string
+      kind: string
+      path: string
+      text: string
+    } | null>,
   addProjectDocuments: (projectId: string) =>
     ipcRenderer.invoke('projects:add-documents', projectId),
   toggleProjectDocument: (docId: number, enabled: boolean) =>

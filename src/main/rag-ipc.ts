@@ -99,6 +99,22 @@ export function setupRagIPC(): void {
     )
   })
 
+  // One file of a project, for an answer's source link to open: its kept file and the text read from it.
+  ipcMain.handle('projects:read-document', async (_e, projectId: string, documentId: string) => {
+    const document = knowledgeBase
+      .listDocuments(projectId)
+      .find((candidate) => candidate.documentId === documentId)
+    if (!document) return null
+    const { documentStore } = await import('./documents')
+    const pages = await documentStore.readPages(documentId)
+    return {
+      name: document.name,
+      kind: document.kind,
+      path: document.path,
+      text: pages.map((page) => page.text).join('\n\n')
+    }
+  })
+
   ipcMain.handle('projects:add-documents', async (e, projectId: string) => {
     const win = BrowserWindow.fromWebContents(e.sender) ?? undefined
     const result = await dialog.showOpenDialog(win!, {

@@ -55,6 +55,7 @@ import {
   resolveReal,
   searchText,
   shown,
+  isMissing,
   statOrNull,
   textHash
 } from '../workspace/fs-ops'
@@ -90,6 +91,9 @@ export interface WorkspaceActionsPort {
 const MAX_WRITE_CHARS = 2 * 1024 * 1024
 const OUTCOME_WAIT_MS = 15 * 60 * 1000
 const STOPPED: ToolResult = { text: 'Stopped by the user before this ran.', status: 'failed' }
+
+const nothingAt = (p: string): string =>
+  `There is no ${shown(p)} on this computer. Do not guess paths: use one the user gave, or answer without files.`
 
 const NO_FOLDERS =
   'No folders are shared with Off Grid AI yet. Call the tool with the path the user means (for example ~/Downloads); they will be asked to allow it.'
@@ -159,7 +163,7 @@ export class WorkspaceToolExtension implements ToolExtension {
   private async resolve(
     raw: string | undefined,
     ctx: ToolContext | undefined,
-    opts: { write?: boolean } = {}
+    opts: { write?: boolean; mustExist?: boolean } = {}
   ): Promise<Resolved> {
     let settings = getWorkspaceSettings()
     let folders = this.folders(settings, ctx)
@@ -192,6 +196,8 @@ export class WorkspaceToolExtension implements ToolExtension {
           result: `${shown(real)} is outside the folders Off Grid AI can use. The user can add the folder in Settings > Files and terminal.`
         }
       }
+      // Models make up paths. The user is never asked to open a place that is not there.
+      if (opts.mustExist && (await isMissing(real))) return { ok: false, result: nothingAt(real) }
       const st = await statOrNull(real)
       const offer = folderToOffer(path, real, homedir(), !!st?.isDirectory(), CASE_INSENSITIVE)
       if (offer === homedir() || path.dirname(offer) === offer) {
@@ -274,7 +280,7 @@ export class WorkspaceToolExtension implements ToolExtension {
     args: Record<string, unknown>,
     ctx?: ToolContext
   ): Promise<string | ToolResult> {
-    const target = await this.resolve(str(args.path), ctx)
+    const target = await this.resolve(str(args.path), ctx, { mustExist: true })
     if (!target.ok) return target.result
     const depth = Math.min(3, Math.max(1, Number(args.depth) || 1))
     return listFolder(target.path, depth, this.isBlocked(getWorkspaceSettings()))
@@ -285,7 +291,7 @@ export class WorkspaceToolExtension implements ToolExtension {
     ctx?: ToolContext
   ): Promise<{ roots: string[] } | { result: string | ToolResult }> {
     if (raw?.trim()) {
-      const target = await this.resolve(raw, ctx)
+      const target = await this.resolve(raw, ctx, { mustExist: true })
       return target.ok ? { roots: [target.path] } : { result: target.result }
     }
     const folders = this.folders(getWorkspaceSettings(), ctx)
@@ -330,7 +336,7 @@ export class WorkspaceToolExtension implements ToolExtension {
     ctx?: ToolContext
   ): Promise<string | ToolResult> {
     if (!str(args.path)) return 'Error: give the path of the file to read.'
-    const target = await this.resolve(str(args.path), ctx)
+    const target = await this.resolve(str(args.path), ctx, { mustExist: true })
     if (!target.ok) return target.result
     const start = Number(args.startLine)
     const end = Number(args.endLine)
@@ -632,7 +638,8 @@ export class WorkspaceToolExtension implements ToolExtension {
     if ('result' in outcome) return outcome.result
     const runId = runIdFromRecord(outcome.record)
     const finished = runId ? waitForRun(runId) : undefined
-    if (!runId || finished === undefined) return { text: 'Error: the command did not start.', status: 'failed' }
+    if (!runId || finished === undefined)
+      return { text: 'Error: the command did not start.', status: 'failed' }
     ctx?.onLiveOutput?.({ kind: 'run_started', runId, command, shown: shown(cwd), sandboxed })
     const off = onRunOutput(runId, (chunk) =>
       ctx?.onLiveOutput?.({ kind: 'run_output', runId, chunk })

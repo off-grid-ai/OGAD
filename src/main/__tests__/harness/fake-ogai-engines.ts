@@ -31,6 +31,8 @@ const freePort = () => new Promise((resolve) => {
 })
 // Lemonade waits for as long as the engine lives, and one stuck in the kernel outlives even a forced end.
 const stuck = () => fs.existsSync(path.join(path.dirname(path.dirname(llamacpp[chips[0] + '_bin'])), 'stuck'))
+/** The answers being written, and by which model. */
+const writing = new Map()
 const free = (id) => new Promise((resolve) => {
   if (stuck()) return
   const one = loaded.get(id)
@@ -188,6 +190,8 @@ const routes = {
     return { status: 'success' }
   },
   'POST /api/v1/unload': async ({ model_name }) => {
+    // As the real one: a model that is writing is freed when it has finished.
+    while ([...writing.values()].some((id) => !model_name || id === bare(model_name))) await new Promise((resolve) => setTimeout(resolve, 20))
     await Promise.all((model_name ? [bare(model_name)] : [...loaded.keys()]).map(free))
     return { status: 'success' }
   },
@@ -227,7 +231,8 @@ const server = http.createServer((req, res) => {
         reply.on('aborted', () => res.destroy()).on('error', () => res.destroy())
         reply.pipe(res)
       })
-      pass.on('error', () => res.destroy())
+      writing.set(pass, bare(asked.model))
+      pass.on('error', () => res.destroy()).on('close', () => writing.delete(pass))
       res.on('close', () => { if (!res.writableEnded) pass.destroy() })
       return pass.end(raw)
     }

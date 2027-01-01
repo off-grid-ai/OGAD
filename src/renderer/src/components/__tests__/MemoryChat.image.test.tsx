@@ -887,7 +887,8 @@ describe('<MemoryChat/> image mode — the generateImage payload is the terminal
       } else {
         if (ending === 'stop') {
           await user.click(screen.getByRole('button', { name: 'Stop generating' }))
-          await waitFor(() => expect(screen.queryByText('1 queued')).toBeNull())
+          // Stop pauses what was waiting; it follows the next message.
+          await screen.findByText('Paused after Stop')
         }
         const reopened = screen.getByRole('textbox', { name: 'Message' })
         fireEvent.change(reopened, { target: { value: 'Urgent image' } })
@@ -896,22 +897,16 @@ describe('<MemoryChat/> image mode — the generateImage payload is the terminal
         expect(boundary.generateImage.mock.calls[0]![0].prompt).toBe('Urgent image')
         urgent.resolve({ dataUrl: 'data:image/png;base64,AAAA', path: '/urgent.png' })
       }
-      if (ending !== 'stop') {
-        await waitFor(() =>
-          expect(boundary.generateImage).toHaveBeenCalledTimes(ending === 'complete' ? 1 : 2)
-        )
-        expect(boundary.generateImage.mock.calls.at(-1)![0].prompt).toBe('Queued image')
-        queued.resolve({ dataUrl: 'data:image/png;base64,AAAA', path: '/queued.png' })
-      }
+      await waitFor(() =>
+        expect(boundary.generateImage).toHaveBeenCalledTimes(ending === 'complete' ? 1 : 2)
+      )
+      expect(boundary.generateImage.mock.calls.at(-1)![0].prompt).toBe('Queued image')
+      queued.resolve({ dataUrl: 'data:image/png;base64,AAAA', path: '/queued.png' })
       await waitFor(() =>
         expect(screen.queryByRole('button', { name: 'Stop generating' })).toBeNull()
       )
       expect(boundary.generateImage.mock.calls.map(([payload]) => payload.prompt)).toEqual(
-        ending === 'complete'
-          ? ['Queued image']
-          : ending === 'stop'
-            ? ['Urgent image']
-            : ['Urgent image', 'Queued image']
+        ending === 'complete' ? ['Queued image'] : ['Urgent image', 'Queued image']
       )
       expect(screen.queryByText(/\d queued/)).toBeNull()
     }
@@ -1073,31 +1068,23 @@ describe('<MemoryChat/> image mode — the generateImage payload is the terminal
           160
         )
       }
-      if (ending !== 'stop') {
-        await waitFor(() =>
-          expect(boundary.generateImage).toHaveBeenCalledTimes(ending === 'complete' ? 2 : 3)
-        )
-        expect(boundary.generateImage.mock.calls.at(-1)![0].prompt).toBe('Queued image')
-        queued.resolve({ dataUrl: 'data:image/png;base64,AAAA', path: '/queued.png' })
-      }
+      await waitFor(() =>
+        expect(boundary.generateImage).toHaveBeenCalledTimes(ending === 'complete' ? 2 : 3)
+      )
+      expect(boundary.generateImage.mock.calls.at(-1)![0].prompt).toBe('Queued image')
+      queued.resolve({ dataUrl: 'data:image/png;base64,AAAA', path: '/queued.png' })
       await waitFor(() =>
         expect(screen.queryByRole('button', { name: 'Stop generating' })).toBeNull()
       )
       await waitFor(() =>
         expect(completed).toEqual(
-          ending === 'complete'
-            ? ['Held image', 'Queued image']
-            : ending === 'stop'
-              ? ['Urgent image']
-              : ['Urgent image', 'Queued image']
+          ending === 'complete' ? ['Held image', 'Queued image'] : ['Urgent image', 'Queued image']
         )
       )
       expect(boundary.generateImage.mock.calls.map(([payload]) => payload.prompt)).toEqual(
         ending === 'complete'
           ? ['Held image', 'Queued image']
-          : ending === 'stop'
-            ? ['Held image', 'Urgent image']
-            : ['Held image', 'Urgent image', 'Queued image']
+          : ['Held image', 'Urgent image', 'Queued image']
       )
       expect(screen.queryByText(/\d queued/)).toBeNull()
       expect(screen.getAllByAltText('Generated')).toHaveLength(completed.length)

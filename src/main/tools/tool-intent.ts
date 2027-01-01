@@ -6,7 +6,10 @@
 // each tool below lists requests it serves, and ANSWER_IN_CHAT lists requests the model answers in
 // the chat itself (code, HTML pages, prose, questions, greetings). A tool is offered when the
 // request sits closer to its examples than to the chat answers. Extend the examples to teach it;
-// do not add word rules.
+// do not add word rules. Until the embedding model is on the computer, the same examples are compared by
+// the words they share (toolIntentsByWords), so a plain question is never handed to a tool that acts.
+
+import { terms } from './tool-ranking'
 
 /** Code and pages the model writes itself, in the chat. A long request is also matched against
  *  these sentence by sentence: "Make an interactive fireworks show in one small HTML file… Dark
@@ -44,6 +47,15 @@ export const ANSWER_IN_CHAT = [
   // Writing, questions and conversation
   'write an essay about climate change',
   'write a poem about the sea',
+  'write a story of 500 words',
+  'write a short story for my class',
+  'tell me a bedtime story',
+  'continue the story',
+  'write the next chapter',
+  'write three sentences about the history of tea',
+  'write a product description for my shop',
+  'give me five names for my dog',
+  'explain how mountains form',
   'draft an email to my landlord',
   'write a cover letter for a design job',
   'explain how transformers work',
@@ -97,7 +109,11 @@ export const TOOL_INTENT_EXAMPLES: Readonly<Record<string, readonly string[]>> =
     'render a 3d image of a futuristic car',
     'make a thumbnail image for my youtube video',
     'turn this into a picture: a castle on a cliff at night',
-    'make a meme image of a surprised cat'
+    'make a meme image of a surprised cat',
+    'create 3 images of a beach at sunset',
+    'draw illustrations for my story',
+    'make a book cover for my novel',
+    'illustrate this story'
   ],
   read_url: [
     'read https://example.com/post and summarise it',
@@ -179,14 +195,15 @@ function dot(a: number[], b: number[]): number {
   return s
 }
 
-const exampleVecCache = new Map<string, Promise<number[]>>()
+type ExampleVectors = Map<string, Promise<number[]>>
+const exampleVecCache: ExampleVectors = new Map()
 
-function embedExample(text: string, embed: Embed): Promise<number[]> {
-  let hit = exampleVecCache.get(text)
+function embedExample(text: string, embed: Embed, cache: ExampleVectors): Promise<number[]> {
+  let hit = cache.get(text)
   if (!hit) {
     hit = embed(text)
-    hit.catch(() => exampleVecCache.delete(text))
-    exampleVecCache.set(text, hit)
+    hit.catch(() => cache.delete(text))
+    cache.set(text, hit)
   }
   return hit
 }
@@ -194,9 +211,10 @@ function embedExample(text: string, embed: Embed): Promise<number[]> {
 async function closest(
   query: number[],
   examples: readonly string[],
-  embed: Embed
+  embed: Embed,
+  cache: ExampleVectors
 ): Promise<number> {
-  const vecs = await Promise.all(examples.map((e) => embedExample(e, embed)))
+  const vecs = await Promise.all(examples.map((e) => embedExample(e, embed, cache)))
   return Math.max(-1, ...vecs.map((v) => dot(query, v)))
 }
 
@@ -221,22 +239,23 @@ export async function toolIntents(
   query: number[],
   embed: Embed,
   names: readonly string[] = [...Object.keys(TOOL_INTENT_EXAMPLES), ...extensionExamples.keys()],
-  sentences: readonly number[][] = []
+  sentences: readonly number[][] = [],
+  cache: ExampleVectors = exampleVecCache
 ): Promise<Map<string, number>> {
-  let chat = await closest(query, ANSWER_IN_CHAT, embed)
+  let chat = await closest(query, ANSWER_IN_CHAT, embed, cache)
   for (const sentence of sentences)
-    chat = Math.max(chat, await closest(sentence, BUILD_IN_CHAT, embed))
+    chat = Math.max(chat, await closest(sentence, BUILD_IN_CHAT, embed, cache))
   const picked = new Map<string, number>()
   for (const name of names) {
     const examples = toolIntentExamples(name)
     if (!examples) continue
-    const score = await closest(query, examples, embed)
+    const score = await closest(query, examples, embed, cache)
     if (score >= TOOL_INTENT_FLOOR && score > chat + TOOL_INTENT_MARGIN) picked.set(name, score)
     // A code sentence must not veto a separate, confident task in another sentence.
     for (const sentence of sentences) {
-      const own = await closest(sentence, examples, embed)
+      const own = await closest(sentence, examples, embed, cache)
       if (own < TOOL_INTENT_SENTENCE_FLOOR) continue
-      if (own > (await closest(sentence, ANSWER_IN_CHAT, embed)) + TOOL_INTENT_MARGIN)
+      if (own > (await closest(sentence, ANSWER_IN_CHAT, embed, cache)) + TOOL_INTENT_MARGIN)
         picked.set(name, Math.max(picked.get(name) ?? 0, own))
     }
   }
@@ -250,6 +269,29 @@ export function requestSentences(request: string): string[] {
     .map((sentence) => sentence.trim())
     .filter((sentence) => sentence.length > 3)
   return sentences.length > 1 ? sentences.slice(0, 12) : []
+}
+
+const wordIndex = new Map<string, number>()
+const wordVecCache: ExampleVectors = new Map()
+
+/** A text as the words in it, normalized like an embedding, so two texts compare by shared words. */
+async function embedWords(text: string): Promise<number[]> {
+  const words = [...new Set(terms(text))]
+  const vector: number[] = []
+  for (const word of words) {
+    if (!wordIndex.has(word)) wordIndex.set(word, wordIndex.size)
+    vector[wordIndex.get(word) ?? 0] = 1 / Math.sqrt(words.length)
+  }
+  return vector
+}
+
+/** toolIntents for when no embedding model can judge: still downloading, or offline without it. */
+export async function toolIntentsByWords(
+  request: string,
+  names?: readonly string[]
+): Promise<Map<string, number>> {
+  const sentences = await Promise.all(requestSentences(request).map(embedWords))
+  return toolIntents(await embedWords(request), embedWords, names, sentences, wordVecCache)
 }
 
 /** Test-only: forget cached example embeddings. */

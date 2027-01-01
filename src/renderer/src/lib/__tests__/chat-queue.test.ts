@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { shouldQueue, enqueue, dequeue, queuedCount, clearQueue } from '../chat-queue'
+import { shouldQueue, enqueue, dequeue, queuedCount } from '../chat-queue'
 
 describe('chat-queue routing', () => {
   it('queues only when THAT conversation is already generating', () => {
@@ -18,32 +18,6 @@ describe('chat-queue routing', () => {
     const { item, next } = dequeue(q2, 'a')
     expect(item).toBe('first')
     expect(queuedCount(next, 'a')).toBe(1)
-  })
-
-  describe('clearQueue (Stop drops a conversation queue)', () => {
-    it('removes every queued send for the target conversation', () => {
-      const q = { a: ['x', 'y'], b: ['z'] }
-      const next = clearQueue(q, 'a')
-      expect(queuedCount(next, 'a')).toBe(0)
-      expect(next.a).toBeUndefined()
-    })
-
-    it('leaves other conversations untouched', () => {
-      const q = { a: ['x'], b: ['z1', 'z2'] }
-      const next = clearQueue(q, 'a')
-      expect(next.b).toEqual(['z1', 'z2'])
-    })
-
-    it('is a no-op when the conversation has no queue', () => {
-      const q = { b: ['z'] }
-      expect(clearQueue(q, 'a')).toBe(q) // same reference, nothing to do
-    })
-
-    it('does not mutate the input', () => {
-      const q = { a: ['x'], b: ['z'] }
-      clearQueue(q, 'a')
-      expect(q).toEqual({ a: ['x'], b: ['z'] })
-    })
   })
 })
 

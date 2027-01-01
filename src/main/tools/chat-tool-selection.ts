@@ -78,6 +78,8 @@ export async function selectChatToolSchemas(
     projectId?: string
     allMemory?: boolean
     imageAvailable?: boolean
+    /** Assistant mode: the model is told it can act, and decides when to. */
+    acting?: boolean
     history?: { role: string; content: string }[]
     /** The embedding model boundary; defaults to the app's local MiniLM. */
     embed?: (text: string) => Promise<number[]>
@@ -155,7 +157,23 @@ export async function selectChatToolSchemas(
       const nameTerms = typeof name === 'string' ? terms(name.replace(/_/g, ' ')) : []
       return nameTerms.length > 0 && nameTerms.every((term) => requestTerms.has(term))
     }
-    const wordTools = rankedByMiniLM ? lexicalTools.filter(namedByWords) : lexicalTools
+    let wordTools = rankedByMiniLM ? lexicalTools.filter(namedByWords) : lexicalTools
+    if (!rankedByMiniLM && !namedTool) {
+      // A tool with example requests takes the turn over (it opens a browser, moves the mouse, makes
+      // a picture), so its examples decide, MiniLM or not. One word shared with its description sent
+      // "Write a long essay about coffee" to web_use, and "draw a cat" shared none and got no tool.
+      const { toolIntentExamples, toolIntentsByWords } = await import('./tool-intent')
+      const intended = await toolIntentsByWords(query)
+      const toolName = (tool: unknown): string =>
+        (tool as { function?: { name?: string } }).function?.name ?? ''
+      const allowed = (tool: unknown): boolean =>
+        options.acting || !toolIntentExamples(toolName(tool)) || namedByWords(tool)
+      wordTools = [
+        ...rawTools.filter((tool) => intended.has(toolName(tool))),
+        ...wordTools.filter((tool) => allowed(tool) && !intended.has(toolName(tool)))
+      ]
+      relevantTools = relevantTools.filter(allowed)
+    }
     relevantTools = [...wordTools, ...relevantTools.filter((tool) => !wordTools.includes(tool))]
   }
   const scopeToolName = options.projectId

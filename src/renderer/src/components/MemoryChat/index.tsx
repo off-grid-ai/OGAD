@@ -1977,12 +1977,12 @@ export function MemoryChat({
     runId: string,
     activeStream?: () => string | undefined
   ): () => void {
+    // Something new runs here, so what Stop paused follows its reply.
+    queueStore.signal(convId, 'resume')
     streamConvRef.current.set(runId, convId)
     const observeRun = (event: Event): void =>
       observeOwnedRun((event as CustomEvent<RunEvent>).detail, convId, runId, {
         cancelledRef,
-        queuedRef,
-        setQueuedByConv,
         answerByStream,
         reasoningByStream,
         timelineByStream,
@@ -3475,7 +3475,8 @@ export function MemoryChat({
       blocked: () =>
         cancelledRef.current.has(convId) ||
         generatingRef.current.has(convId) ||
-        waitingForModelRef.current,
+        waitingForModelRef.current ||
+        queueStore.paused(convId),
       publish: setQueuedByConv,
       send: (item) =>
         void sendMessageRef.current(item.text || ' ', {
@@ -3486,6 +3487,11 @@ export function MemoryChat({
           modeOverride: item.mode
         })
     })
+
+  const resumeQueue = (conversationId: string): void => {
+    queueStore.signal(conversationId, 'resume')
+    drainQueue(conversationId)
+  }
 
   const removeQueuedMessage = (conversationId: string, item: QueuedTurn): boolean => {
     const queue = queuedRef.current[conversationId] ?? []
@@ -3776,8 +3782,7 @@ export function MemoryChat({
         cancelledRef,
         streamConvRef,
         messagesByConvRef,
-        queuedRef,
-        setQueuedByConv,
+        signalQueue: queueStore.signal,
         stopLiveTask,
         setAttachWarn,
         answerByStream,
@@ -4728,21 +4733,34 @@ export function MemoryChat({
           given.find((document) => document.id === documentId) ??
           (!attachment && given.length === 1 ? given[0] : undefined)
         if (own?.onOpen) return own.onOpen(passage ?? '', answer ?? '')
-        if (!attachment) return
-        closePanels()
-        const isPdf = attachment.kind === 'pdf' && !!attachment.path
-        setViewer({
-          title: attachment.name,
-          text: isPdf ? '' : attachment.text || '',
-          path: attachment.path,
-          kind: isPdf ? 'pdf' : attachment.kind,
-          renderer: isPdf ? 'document' : 'text',
-          ...(isPdf ? { page } : {})
+        const show = (file: {
+          name: string
+          kind: string
+          path?: string | undefined
+          text?: string | undefined
+        }): void => {
+          closePanels()
+          const isPdf = file.kind === 'pdf' && !!file.path
+          setViewer({
+            title: file.name,
+            text: isPdf ? '' : file.text || '',
+            path: file.path,
+            kind: isPdf ? 'pdf' : file.kind,
+            renderer: isPdf ? 'document' : 'text',
+            ...(isPdf ? { page } : {})
+          })
+        }
+        if (attachment) return show(attachment)
+        // A file of the chat's project is not attached to any message; the project holds it.
+        if (!activeProjectId) return
+        void window.api.readProjectDocument(activeProjectId, documentId).then((file) => {
+          if (file) show(file)
         })
       }
     }),
     [
       activeConversationId,
+      activeProjectId,
       closePanels,
       installedSkillNames,
       onNavigateToChat,
@@ -5883,6 +5901,23 @@ export function MemoryChat({
                         {activeConversationId &&
                         queuedCount(queuedByConv, activeConversationId) > 0 ? (
                           <div className="mb-2">
+                            {queueStore.paused(activeConversationId) && (
+                              <div
+                                role="status"
+                                className="mb-1 flex items-center justify-between gap-2 px-3 text-xs text-neutral-400"
+                              >
+                                Paused after Stop
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  aria-label="Send queued messages"
+                                  onClick={() => resumeQueue(activeConversationId)}
+                                >
+                                  Send
+                                </Button>
+                              </div>
+                            )}
                             <MessageQueue
                               items={(queuedByConv[activeConversationId] ?? []).map(toQueuedMessage)}
                               rowRole="group"

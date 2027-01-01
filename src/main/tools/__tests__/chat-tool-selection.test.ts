@@ -14,6 +14,18 @@ const tool = (name: string, description: string): unknown => ({
 
 const WEATHER = tool('weather_lookup', 'Look up the weather forecast for a city')
 const CALENDAR = tool('calendar_events', 'Availability, events and scheduling on your calendar')
+const WEB_USE = tool(
+  'web_use',
+  'Do a task in a web browser: open sites, search, read, write, fill in forms, buy and book things'
+)
+const COMPUTER_USE = tool(
+  'computer_use',
+  'Use the apps on this computer the best way a person can: open, click, type, write, clean up'
+)
+const PICTURE = tool(
+  'generate_image',
+  'Make a picture from a description, in as much detail as asked'
+)
 const names = (tools: unknown[]): string[] =>
   tools.map((t) => (t as { function: { name: string } }).function.name)
 
@@ -55,6 +67,60 @@ describe('chat tool selection while the embedding model is unavailable', () => {
     )
 
     expect(names(result.tools)).toContain('reminders_create')
+  })
+
+  describe.each([
+    ['still loading', (): Promise<number[]> => new Promise(() => {})],
+    ['offline and missing', (): Promise<number[]> => Promise.reject(new Error('fetch failed'))]
+  ])('%s', (state, embed) => {
+    const offered = async (query: string): Promise<string[]> =>
+      names(
+        (
+          await selectChatToolSchemas(query, [WEATHER, WEB_USE, COMPUTER_USE, PICTURE], [], {
+            contextSize: 16_384,
+            conversationId: `acting-${state}-${query}`,
+            embed,
+            semanticWaitMs: 50
+          })
+        ).tools
+      )
+
+    it.each([
+      'Describe the history of bridges in as much detail as you can. Write at least 1500 words.',
+      'Write a long essay about the history of coffee.',
+      'What is the best way to clean a laptop screen?'
+    ])('keeps a plain question in the chat: %s', async (query) => {
+      const tools = await offered(query)
+      expect(tools).not.toContain('web_use')
+      expect(tools).not.toContain('computer_use')
+      expect(tools).not.toContain('generate_image')
+    })
+
+    it.each([
+      ['Book a table on opentable for tonight', 'web_use'],
+      ['Order a phone case on amazon', 'web_use'],
+      ['Open spotify and play some jazz', 'computer_use'],
+      ['Draw a cat', 'generate_image'],
+      ['Create 2 images for a noir comic book.', 'generate_image']
+    ])('still offers the tool for: %s', async (query, name) => {
+      expect(await offered(query)).toContain(name)
+    })
+  })
+
+  it('leaves acting to the model in assistant mode while the embedding model is loading', async () => {
+    const result = await selectChatToolSchemas(
+      'what is a good cooking video on youtube?',
+      [WEATHER, WEB_USE, COMPUTER_USE],
+      [],
+      {
+        contextSize: 16_384,
+        conversationId: 'assistant-loading',
+        acting: true,
+        embed: () => new Promise(() => {}),
+        semanticWaitMs: 50
+      }
+    )
+    expect(names(result.tools)).toEqual(expect.arrayContaining(['web_use', 'computer_use']))
   })
 
   it('still ranks by meaning when the embedding model answers in time', async () => {

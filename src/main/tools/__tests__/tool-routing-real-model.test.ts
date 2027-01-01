@@ -33,8 +33,14 @@ const embed = async (text: string): Promise<number[]> =>
 
 afterAll(() => stopOgai())
 
+/** Joins the chat's tools once a picture model is on the computer; its example requests route it. */
+const PICTURE_TOOL = {
+  type: 'function',
+  function: { name: 'generate_image', description: 'Create a picture from a description.' }
+}
+
 async function routedTo(request: string): Promise<string[]> {
-  const tools = (await enabledToolSchemas([])).map((tool) => tool.schema)
+  const tools = [...(await enabledToolSchemas([])).map((tool) => tool.schema), PICTURE_TOOL]
   const picked = await selectRelevantToolsSemantic(
     contextualToolRoutingText(request, []),
     tools,
@@ -55,6 +61,32 @@ describe.skipIf(!onDisk)('tool routing with the real model', () => {
       await routedTo('Translate this photo of a menu into English. No internet please.')
     ).toEqual([])
   }, 60_000)
+
+  it.each([
+    'Write a story of 900 words about a garden.',
+    'Write a bedtime story for my daughter about a cat',
+    'Write three sentences about the history of coffee.',
+    'Continue the story'
+  ])(
+    'answers "%s" in the chat, without the picture tool',
+    async (request) => {
+      expect(await routedTo(request)).not.toContain('generate_image')
+    },
+    60_000
+  )
+
+  it.each([
+    'Create 2 images for a noir comic book.',
+    'Illustrate this story',
+    'Draw a story scene with two children',
+    'Make pictures for each scene of this story'
+  ])(
+    'still offers the picture tool to "%s"',
+    async (request) => {
+      expect(await routedTo(request)).toContain('generate_image')
+    },
+    60_000
+  )
 
   it('offers read_url to a request to read a web address', async () => {
     expect(await routedTo('Read https://en.wikipedia.org/wiki/Rome and summarise it')).toContain(
