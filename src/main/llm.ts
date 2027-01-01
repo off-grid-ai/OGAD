@@ -1397,7 +1397,7 @@ export class LLMService {
   }
 
   async init(): Promise<void> {
-    if (this.closing) throw new ModelServerError('unavailable', 'The chat model is not loaded.')
+    this.refuseWhenClosing()
     this.ensureLoaded()
     await prepareModelMemory('chat')
     if (this.paused) {
@@ -1634,14 +1634,19 @@ export class LLMService {
    *  init, and fail loudly if init didn't take. Single source of truth so the
    *  three chat methods don't each re-implement it. */
   private async ensureReady(): Promise<void> {
+    this.refuseWhenClosing()
     await waitForEngineResumeHealth()
     if (this.recoveryPromise) await this.recoveryPromise
     if (this.hasDeviceFault()) {
       throw new ModelServerError('device_fault', 'The GPU stopped responding while answering.')
     }
     await prepareModelMemory('chat')
+    this.refuseWhenClosing()
     if (this.paused)
-      throw new GenerationFailure('busy', 'LLM paused during image generation — deferred')
+      throw new GenerationFailure(
+        'busy',
+        "Another model is using this computer's memory. Try again when it is done."
+      )
     if (!this.isReady()) {
       await this.init()
       if (!this.isReady())
@@ -2380,6 +2385,10 @@ export class LLMService {
 
   /** The app is quitting. A retry or a background job cut off by the unload must not load the model again. */
   private closing = false
+
+  private refuseWhenClosing(): void {
+    if (this.closing) throw new ModelServerError('unavailable', 'The chat model is not loaded.')
+  }
 
   /** Frees the model for good, when the app quits. */
   async close(): Promise<void> {

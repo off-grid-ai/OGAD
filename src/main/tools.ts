@@ -1756,9 +1756,11 @@ export async function toolChat(
       )
       const retried = answerFrom(retry.content)
       return resultWithImages({
-        answer: retried.trim()
-          ? retried
-          : emptyAnswerReason(retry.finishReason ?? finishReason, sentMaxTokens(roundMaxTokens)),
+        answer:
+          // Stopped meanwhile: it has no answer, and that is not the model's doing.
+          retried.trim() || opts.signal?.aborted
+            ? retried
+            : emptyAnswerReason(retry.finishReason ?? finishReason, sentMaxTokens(roundMaxTokens)),
         toolCalls,
         unified,
         metrics: retry.metrics ?? metrics

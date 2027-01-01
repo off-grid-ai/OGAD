@@ -19,6 +19,7 @@ export type StreamEvent = {
   text?: string
   step?: unknown
   call?: { name: string; result: string; status: 'completed' | 'failed' | 'pending' }
+  stopped?: boolean
 }
 type ThinkSplitter = Pick<ThinkingReader, 'add' | 'answer'>
 type RagResult = RagChatResultContract & {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it } from 'vitest'
 import { ChatBoundary, installBoundary, renderChat, send } from './harness/chat-boundary'
@@ -103,4 +103,60 @@ it('keeps a question waiting for the first model when Chat is closed and opened 
   await act(async () => inventory.forEach((changed) => changed()))
   await waitFor(() => expect(boundary.calls).toHaveLength(1))
   expect(boundary.calls[0]!.query).toBe('Asked while it downloads')
+})
+
+it('sends a waiting question although the running replies could not be read', async () => {
+  const boundary = new ChatBoundary()
+  installBoundary(boundary)
+  const user = userEvent.setup()
+  const chat = renderChat({ conversationId: 'conversation-a' })
+  await send('First question', user)
+  await waitFor(() => expect(boundary.calls).toHaveLength(1))
+  await send('Waiting question', user)
+  await screen.findByRole('group', { name: 'Queued message 1' })
+
+  // The screen closes, the first reply ends meanwhile, and the next read of running replies fails.
+  chat.unmount()
+  await act(async () => boundary.resolve(0, 'First answer'))
+  boundary.calls.length = 0
+  boundary.api.getActiveRagStreams.mockRejectedValueOnce(new Error('not readable'))
+  renderChat({ conversationId: 'conversation-a' })
+
+  await waitFor(() =>
+    expect(boundary.calls.map((call) => call.query)).toEqual(['Waiting question'])
+  )
+})
+
+it('keeps a reply that quitting ended before its first word as stopped, without words of its own', async () => {
+  const boundary = new ChatBoundary()
+  installBoundary(boundary)
+  const user = userEvent.setup()
+  const chat = renderChat({ conversationId: 'conversation-a' })
+  const before = boundary.messages['conversation-a']?.length ?? 0
+  await send('Asked just before quitting', user)
+  await waitFor(() => expect(boundary.calls).toHaveLength(1))
+  const { streamId, turn } = boundary.calls[0]!
+  await act(async () => {
+    boundary.emitStream({ streamId, type: 'done', stopped: true })
+    turn.reject(
+      new Error("Error invoking remote method 'tools:chat': The chat model is not loaded.")
+    )
+  })
+  await waitFor(() => expect(boundary.messages['conversation-a']).toHaveLength(before + 2))
+  expect(boundary.messages['conversation-a']!.at(-1)).toMatchObject({
+    role: 'assistant',
+    content: '',
+    context: { status: 'cancelled' }
+  })
+
+  chat.unmount()
+  renderChat({ conversationId: 'conversation-a' })
+  await screen.findByText('Asked just before quitting')
+  expect(screen.queryByText(/not loaded|No response returned/)).toBeNull()
+  // Asked again from the reply's own menu, as after Stop.
+  fireEvent.pointerDown(screen.getAllByRole('button', { name: 'Message actions' }).at(-1)!, {
+    button: 0,
+    ctrlKey: false
+  })
+  expect(await screen.findByRole('menuitem', { name: 'Regenerate' })).toBeTruthy()
 })

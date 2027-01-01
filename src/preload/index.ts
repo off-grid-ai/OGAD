@@ -446,6 +446,8 @@ const offGridApi = {
       call?: { name: string; result: string; status: 'completed' | 'failed' | 'pending' }
       request?: { prompt: string; enhancePrompt?: boolean }
       workspace?: unknown
+      /** With 'done': the app's quit ended the reply before its first word. */
+      stopped?: boolean
     }) => void
   ) => {
     const sub = (
@@ -459,6 +461,8 @@ const offGridApi = {
         call?: { name: string; result: string; status: 'completed' | 'failed' | 'pending' }
         request?: { prompt: string; enhancePrompt?: boolean }
         workspace?: unknown
+        /** With 'done': the app's quit ended the reply before its first word. */
+        stopped?: boolean
       }
     ): void => callback(data)
     ipcRenderer.on('rag:stream', sub)

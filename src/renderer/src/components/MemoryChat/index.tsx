@@ -4193,6 +4193,9 @@ export function MemoryChat({
       const data = { ...incoming, type: incoming.type }
       const cid = streamConvRef.current.get(data.streamId)
       if (!cid) return
+      // Ended by the app quitting, before its first word: the same as a press of Stop.
+      const stopped = data.type === 'done' && data.stopped
+      if (stopped) cancelledRef.current.add(cid)
       if (unownedTerminal(data.type, rendererOwnsRun(cid))) {
         void settleUnownedStream(
           () =>
@@ -4200,7 +4203,7 @@ export function MemoryChat({
               cid,
               data.streamId,
               undefined,
-              data.type === 'done' ? 'completed' : 'cancelled'
+              data.type === 'done' && !stopped ? 'completed' : 'cancelled'
             ),
           () => {
             clearStreamViewMessage(data.streamId)
@@ -4391,46 +4394,45 @@ export function MemoryChat({
       }
       applyStreamViewEvent(data.streamId, data, streamApplier)
     })
-    void (window.api.getActiveRagStreams?.() ?? Promise.resolve([]))
-      .then(async (streams) => {
-        await queueStore.ready
+    const restoreRuns = async (): Promise<void> => {
+      await queueStore.ready
+      const streams = (await window.api.getActiveRagStreams?.()) ?? []
+      if (disposed) return
+      // A split-view pane reattaches only its own chats' streams; taking the other panes'
+      // too would apply every token once per pane.
+      const paneChats = paneKey ? new Set(readOpenChatTabs(openTabsKey)) : null
+      for (const stream of streams) {
+        if (
+          paneChats &&
+          stream.conversationId !== activeConversationId &&
+          !paneChats.has(stream.conversationId)
+        )
+          continue
+        // Video jobs restore through their own job-state subscription. Their sync
+        // stream has no text-stream completion event to settle a restored row.
+        if (stream.phase === 'loading_video_model' || stream.phase === 'generating_video') continue
+        attachRendererRun(stream.conversationId)
+        streamConvRef.current.set(stream.streamId, stream.conversationId)
+        reasoningByStream.current[stream.streamId] = stream.reasoning
+        // The sender's view still names the answer a regenerate replaces and its versions.
+        const restored = restoredStreamMessage(stream, streamViewMessage(stream.streamId))
+        timelineByStream.current[stream.streamId] = restored.timeline ?? []
+        toolCallsByStream.current[stream.streamId] = restored.toolCalls ?? []
+        answerByStream.current[stream.streamId] = stream.content
+        markGenerating(stream.conversationId, true)
+        seedStreamViewMessage(restored)
+        setConvMessages(stream.conversationId, (previous) => withRestoredStream(previous, restored))
+      }
+    }
+    void restoreRuns()
+      .catch((error) => console.error('Failed to reattach active chat streams:', error))
+      .then(() => {
+        // Another chat was opened meanwhile: its own restore ends here.
         if (disposed) return
-        // A split-view pane reattaches only its own chats' streams; taking the other panes'
-        // too would apply every token once per pane.
-        const paneChats = paneKey ? new Set(readOpenChatTabs(openTabsKey)) : null
-        for (const stream of streams) {
-          if (
-            paneChats &&
-            stream.conversationId !== activeConversationId &&
-            !paneChats.has(stream.conversationId)
-          )
-            continue
-          // Video jobs restore through their own job-state subscription. Their sync
-          // stream has no text-stream completion event to settle a restored row.
-          if (stream.phase === 'loading_video_model' || stream.phase === 'generating_video')
-            continue
-          attachRendererRun(stream.conversationId)
-          streamConvRef.current.set(stream.streamId, stream.conversationId)
-          reasoningByStream.current[stream.streamId] = stream.reasoning
-          // The sender's view still names the answer a regenerate replaces and its versions.
-          const restored = restoredStreamMessage(stream, streamViewMessage(stream.streamId))
-          timelineByStream.current[stream.streamId] = restored.timeline ?? []
-          toolCallsByStream.current[stream.streamId] = restored.toolCalls ?? []
-          answerByStream.current[stream.streamId] = stream.content
-          markGenerating(stream.conversationId, true)
-          seedStreamViewMessage(restored)
-          setConvMessages(stream.conversationId, (previous) =>
-            withRestoredStream(previous, restored)
-          )
-        }
         runsRestoredRef.current = true
         for (const cid of Object.keys(queuedRef.current)) {
           if (!generatingRef.current.has(cid)) drainQueue(cid)
         }
-      })
-      .catch((error) => {
-        runsRestoredRef.current = true
-        console.error('Failed to reattach active chat streams:', error)
       })
     return () => {
       disposed = true
