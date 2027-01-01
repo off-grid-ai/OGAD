@@ -90,7 +90,8 @@ export function StartupNotice(): React.JSX.Element {
             phase === 'failed'
               ? 'bg-red-950/90 text-red-200'
               : phase === 'degraded'
-                ? 'bg-amber-950/80 text-amber-200'
+                ? // Its ground is dark in both themes.
+                  'bg-amber-950/80 text-(--color-amber-200)'
                 : 'bg-neutral-900/85 text-neutral-400'
           }`}
         >
