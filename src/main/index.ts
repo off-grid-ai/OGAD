@@ -112,6 +112,7 @@ import {
   registerCoreShutdownOwners
 } from './shutdown'
 import { shutdownRuntimes } from './runtime-manager'
+import { saveRepliesBeforeClosing } from './close-while-answering'
 import { shutdownModelDownloads } from './models/download-queue'
 import {
   analytics,
@@ -261,6 +262,13 @@ async function createWindow(): Promise<void> {
     if (details.reason === 'clean-exit' || mainWindow.isDestroyed()) return
     mainWindow.webContents.reload()
   })
+  // On a Mac the app stays open without its window, and the reply goes on.
+  if (process.platform !== 'darwin')
+    saveRepliesBeforeClosing(mainWindow, {
+      leaving: () => engineUnloaded,
+      lastWindow: () => BrowserWindow.getAllWindows().length === 1,
+      quit: () => app.quit()
+    })
   mainWindow.on('closed', () => {
     if (rendererLoadRetry) clearTimeout(rendererLoadRetry)
   })
@@ -1083,6 +1091,14 @@ app.on('before-quit', (event) => {
       await embeddings.shutdown()
     } catch {
       /* best-effort — quit even if embedding cleanup fails */
+    }
+    try {
+      // Last, as everything above runs on it. Windows leaves the engine's own programs running when
+      // the app ends before they have been stopped.
+      const late = new Promise<void>((resolve) => setTimeout(resolve, UNLOAD_WITHIN_MS).unref())
+      await Promise.race([stopOgai(), late])
+    } catch {
+      /* best-effort — quit even if the engine does not stop cleanly */
     }
     engineUnloaded = true
     // Buffered diagnostics are written now rather than lost with the process. Bounded, so a
