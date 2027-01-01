@@ -1,39 +1,23 @@
+import { offeredTools, readToolRequests } from 'ogai-e'
 import {
   buildCanonicalVisionOperatorRequest,
   generalVisionPolicyFailure
 } from './general-vision-operator'
-import { parseGeneralVisionToolResponse } from './general-vision-tools'
+import {
+  GENERAL_VISION_TOOLS,
+  parseGeneralVisionToolResponse,
+  VERIFY_ACTION_TOOLS
+} from './general-vision-tools'
 import type { VisionModelAdapter, VisionPolicyResponse, VisionPolicyToolCall } from './types'
 
-function jsonValue(value: string): unknown {
-  const text = value.trim()
-  try {
-    return JSON.parse(text)
-  } catch {
-    return text
-  }
-}
+const HOLO_TOOLS = offeredTools({ tools: [...GENERAL_VISION_TOOLS, ...VERIFY_ACTION_TOOLS] })
 
-/** Parse Holo 3.1's official Qwen XML function-call form when the server does not project it. */
+/** The one call Holo 3.1 wrote as text, when the server does not project it. A half-written one is no call: it would act
+ *  on the screen. */
 export function parseHoloToolCall(content: string): VisionPolicyToolCall | null {
-  const calls = [...content.matchAll(/<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/gi)]
-  if (calls.length !== 1) return null
-  const body = calls[0]?.[1] ?? ''
-  const fn = body.match(/^\s*<function=([^>\s]+)>\s*([\s\S]*?)\s*<\/function>\s*$/i)
-  if (!fn?.[1] || fn[2] === undefined) return null
-  const args: Record<string, unknown> = {}
-  const parameterPattern = /<parameter=([^>\s]+)>\s*([\s\S]*?)\s*<\/parameter>/gi
-  const parameters = [...fn[2].matchAll(parameterPattern)]
-  const residue = fn[2].replace(parameterPattern, '').trim()
-  if (residue || parameters.some((parameter) => !parameter[1] || parameter[2] === undefined)) {
-    return null
-  }
-  for (const parameter of parameters) {
-    const name = parameter[1]!
-    if (Object.hasOwn(args, name)) return null
-    args[name] = jsonValue(parameter[2]!)
-  }
-  return { id: 'holo-3.1-call', name: fn[1], arguments: JSON.stringify(args) }
+  const { calls } = readToolRequests(content, HOLO_TOOLS, true)
+  const [call] = calls
+  return call && calls.length === 1 ? { id: 'holo-3.1-call', ...call } : null
 }
 
 function normalizedHoloResponse(response: VisionPolicyResponse): VisionPolicyResponse {

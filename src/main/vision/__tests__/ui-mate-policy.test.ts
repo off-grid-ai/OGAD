@@ -38,6 +38,29 @@ describe('UI-Mate official response fixtures', () => {
 })
 
 describe('UI-Mate policy', () => {
+  it('does nothing on the screen for a call the model had no room to finish', () => {
+    const click = '<action>Click it.</action><tool_call><function=computer_use>'
+    for (const half of [
+      '<parameter=action>left_click</parameter><parameter=coordinate>[412, 3',
+      '<parameter=action>left_click</parameter><parameter=coordinate>[412, 300]',
+      '<parameter=action>type</parameter><parameter=text>send the mon'
+    ])
+      expect(parseUIMateResponse(click + half, { width: 1440, height: 900 })).toMatchObject({
+        control: 'FAIL',
+        actions: []
+      })
+  })
+
+  it('presses a key twice when the model asks for it twice', () => {
+    const tab =
+      '<tool_call><function=computer_use><parameter=action>press</parameter><parameter=keys>["Tab"]</parameter></function></tool_call>'
+    const { actions } = parseUIMateResponse(`<action>Move on.</action>${tab}${tab}`, {
+      width: 1440,
+      height: 900
+    })
+    expect(actions).toHaveLength(2)
+  })
+
   it('uses the official base action schema', () => {
     expect(UI_MATE_GENERATION_CONFIG).toEqual({ maxTokens: 512, temperature: 1, topP: 0.95 })
     expect(UI_MATE_TOOL_SCHEMA.function.parameters.properties.action.enum).toEqual([
@@ -172,9 +195,14 @@ describe('UI-Mate policy', () => {
       message.role === 'system'
         ? { ...message, content: [{ type: 'text', text: UI_MATE_SYSTEM_PROMPT }] }
         : message.role === 'assistant'
-          ? { ...message, content: message.content.map((part) => part.type === 'text'
-            ? { ...part, text: (part.text ?? '').replace(/<think>[\s\S]*?<\/think>\s*/g, '') }
-            : part) }
+          ? {
+              ...message,
+              content: message.content.map((part) =>
+                part.type === 'text'
+                  ? { ...part, text: (part.text ?? '').replace(/<think>[\s\S]*?<\/think>\s*/g, '') }
+                  : part
+              )
+            }
           : message
     )
     expect(messages).toEqual(expected)

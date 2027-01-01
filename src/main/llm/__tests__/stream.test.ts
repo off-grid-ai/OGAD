@@ -42,6 +42,13 @@ describe('a streamed reply', () => {
     expect(out).toMatchObject({ content: 'Hello, world', toolCalls: [], finishReason: null })
   })
 
+  it('never finishes a tool call the model had no room to finish', () => {
+    const half = '<tool_call>{"name":"write_file","arguments":{"path":"a.md","text":"The first ha'
+    const { out } = read([sse({ content: half }), sse({}, 'length')], ['write_file'])
+    expect(out.finishReason).toBe('length')
+    for (const call of out.toolCalls) expect(() => JSON.parse(call.arguments)).toThrow()
+  })
+
   it('says why the model stopped', () => {
     const { out } = read([sse({ content: 'capped answer' }), sse({}, 'length')])
     expect(out).toMatchObject({ content: 'capped answer', finishReason: 'length' })

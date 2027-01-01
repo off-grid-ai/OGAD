@@ -1,4 +1,3 @@
-import { offeredTools } from 'ogai-e'
 import { ogai } from '../ogai'
 import { ogaiChat } from './ogai-chat'
 import {
@@ -9,7 +8,7 @@ import {
 } from '@offgrid/models'
 import type { RemoteTextModelConnection } from './remote-chat-types'
 import { isEngineConnection } from './engine-model'
-import { detectThinkingDialect, type ThinkingDialect } from 'ogai-e'
+import { detectThinkingDialect, offeredTools, THINKING_MARKS, type ThinkingDialect } from 'ogai-e'
 import {
   createCompletionStreamAccumulator,
   type CompletionStreamAccumulator,
@@ -194,7 +193,10 @@ async function promptOpensThinking(remote: RemoteTextModelConnection): Promise<b
     })
     if (!response.ok) return false
     const { prompt } = (await response.json()) as { prompt?: unknown }
-    return typeof prompt === 'string' && /<think[^>]*>\s*$/.test(prompt)
+    return (
+      typeof prompt === 'string' &&
+      THINKING_MARKS.some(({ open }) => prompt.trimEnd().endsWith(open))
+    )
   } catch {
     return false
   }

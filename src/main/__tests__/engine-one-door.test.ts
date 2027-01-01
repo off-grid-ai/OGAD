@@ -302,12 +302,12 @@ const COPIED_RULES: Record<
   },
   'reading a tool request out of an answer': {
     says: /<\\?\/?tool_call|<\|tool_call|tool_call_start|<function=|<invoke|\[TOOL_CALLS\]/,
-    left: {
-      'src/main/vision/model-adapters/fara-1-5.ts': 'no piece',
-      'src/main/vision/model-adapters/holo-3-1.ts': 'no piece',
-      'src/main/vision/model-adapters/ui-mate/policy.ts': 'no piece'
-    },
-    stays: { 'shared/sync/src/chat-content.ts': 'cleans chats saved before' }
+    left: {},
+    stays: {
+      'shared/sync/src/chat-content.ts': 'cleans chats saved before',
+      'src/main/vision/model-adapters/ui-mate/policy.ts':
+        "the format UI-Mate is told to write, in its maker's own prompt"
+    }
   },
   "reading an engine's log or failure": {
     says: /ggml_|ErrorDeviceLost|ErrorOutOfDeviceMemory|cudaMalloc|failed to (?:allocate|initialize) |available context size|OFFGRID_BACKEND|\/[^'"\n]*out of memory[^'"\n]*\/i/,

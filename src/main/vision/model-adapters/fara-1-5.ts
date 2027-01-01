@@ -1,3 +1,4 @@
+import { readToolRequests } from 'ogai-e'
 import type { Bounds, VisionAction } from '../vision-action'
 import type {
   VisionModelAdapter,
@@ -81,17 +82,11 @@ function objectValue(value: unknown): Record<string, unknown> | null {
     : null
 }
 
+/** The one call Fara wrote as text. A half-written one is no call: it would act on the screen. */
 function faraCallFromContent(content: string): VisionPolicyToolCall | null {
-  const calls = [...content.matchAll(/<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/gi)]
-  if (calls.length !== 1) return null
-  try {
-    const value = objectValue(JSON.parse(calls[0]?.[1] ?? ''))
-    const args = objectValue(value?.arguments)
-    if (value?.name !== 'computer_use' || !args) return null
-    return { id: 'fara-1.5-call', name: 'computer_use', arguments: JSON.stringify(args) }
-  } catch {
-    return null
-  }
+  const { calls } = readToolRequests(content, ['computer_use'], true)
+  const [call] = calls
+  return call && calls.length === 1 ? { id: 'fara-1.5-call', ...call } : null
 }
 
 function faraCall(response: VisionPolicyResponse): VisionPolicyToolCall | null {

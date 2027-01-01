@@ -7,6 +7,7 @@
  * This module translates the model protocol only. It does not own a screen,
  * execute input, or decide whether an action is allowed.
  */
+import { readToolRequests, ThinkingReader } from 'ogai-e'
 
 const UI_MATE_ACTIONS = [
   'left_click',
@@ -67,8 +68,7 @@ interface UIMateHistoryStep {
 }
 
 type UIMateContentBlock =
-  | { type: 'text'; text: string }
-  | { type: 'image_url'; image_url: { url: string } }
+  { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
 
 export interface UIMateMessage {
   role: 'system' | 'user' | 'assistant'
@@ -334,7 +334,13 @@ const SENSITIVE_RATIONALE_PATTERNS: ReadonlyArray<[RegExp, string]> = [
 /** Convert UI-Mate's explicit thought block into bounded task evidence.
  * The full thought remains model-only; callers receive at most two redacted sentences. */
 export function summarizeUIMateThinking(response: string): string | undefined {
-  const thought = response.match(/<think\b[^>]*>\s*([\s\S]*?)\s*<\/think>/i)?.[1]
+  const reader = new ThinkingReader()
+  const thought = [...reader.add(response), ...reader.end()]
+    .filter(({ thinking }) => thinking)
+    .map(({ text }) => text)
+    .join('')
+  // Cut off while still thinking: nothing was decided.
+  if (reader.isThinking) return undefined
   if (!thought) return undefined
   const plain = thought
     .replace(/<[^>]+>/g, ' ')
@@ -351,31 +357,17 @@ export function summarizeUIMateThinking(response: string): string | undefined {
     : concise
 }
 
+/** What each `computer_use` call says. One whose words can't be read, or that was cut off, has no action in it. */
 function toolCalls(response: string): Array<Record<string, unknown>> {
-  const calls: Array<Record<string, unknown>> = []
-  for (const toolMatch of response.matchAll(/<tool_call>([\s\S]*?)<\/tool_call>/gi)) {
-    const body = toolMatch[1] ?? ''
-    if (body.match(/<function=([^>]+)>/)?.[1] !== 'computer_use') continue
-    const values: Record<string, unknown> = {}
-    for (const parameter of body.matchAll(/<parameter=([^>]+)>\s*([\s\S]*?)\s*<\/parameter>/gi)) {
-      const name = parameter[1] ?? ''
-      const raw = (parameter[2] ?? '').trim()
-      values[name] = parseParameter(raw)
-    }
-    calls.push(values)
-  }
-  return calls
-}
-
-function parseParameter(raw: string): unknown {
-  if (raw.startsWith('[') || raw.startsWith('{')) {
-    try {
-      return JSON.parse(raw)
-    } catch {
-      return raw
-    }
-  }
-  return raw
+  return readToolRequests(response, ['computer_use'], true)
+    .calls.filter(({ name }) => name === 'computer_use')
+    .map((call) => {
+      try {
+        return JSON.parse(call.arguments) as Record<string, unknown>
+      } catch {
+        return {}
+      }
+    })
 }
 
 function isActionName(value: unknown): value is UIMateActionName {

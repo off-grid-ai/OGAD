@@ -151,9 +151,11 @@ export function createCompletionStreamAccumulator(
       }
       show(splitter.end())
       endThinking()
-      say(marks.content.add(answer.end().text) + marks.content.end(), 'content')
+      // A call the model had no room to finish is never finished for it.
+      const cut = finishReason === 'length'
+      say(marks.content.add(answer.end(cut).text) + marks.content.end(), 'content')
       tools.end()
-      const read = readToolRequests(splitter.answer, offered)
+      const read = readToolRequests(splitter.answer, offered, cut)
       const own = tools.list()
       return {
         content: read.text,
