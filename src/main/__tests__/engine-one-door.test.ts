@@ -290,10 +290,9 @@ const COPIED_RULES: Record<
   },
   'which chip or engine to use': {
     says: /nativeLadder|engineCandidates|planFastestSettings|planMobileFastestSettings|DEVICE_ROWS|acceleratorForEngine/,
-    left: {
-      'pro/main/video/studio/ipc.ts': 'no piece'
-    },
+    left: {},
     stays: {
+      'pro/main/video/studio/ipc.ts': "asks OGAI-E's order, and says GPU or CPU on screen",
       'src/shared/best-settings.ts': "asks OGAI-E, and adds the app's words",
       'src/main/backend-facts.ts': "one line that asks OGAI-E, under the name Pro's studio calls"
     }
@@ -318,7 +317,8 @@ const COPIED_RULES: Record<
   'what is inside a model file': {
     says: /['"]GGUF['"]|['"`.]block_count|head_count|KNOWN_GGML_TYPES/,
     left: {
-      'shared/models/src/image-engine.ts': 'no piece'
+      'shared/models/src/image-engine.ts':
+        'isCompleteSDCheckpointHeader, until shared uses a newer @ogai/router'
     }
   },
   "an engine's own settings": {
