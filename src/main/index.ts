@@ -357,11 +357,12 @@ async function createWindow(): Promise<void> {
 
 // Only one instance may run: a second instance would share os.tmpdir() and the
 // meetings DB, so its orphan-recovery could adopt/kill the first instance's LIVE
-// recorder. Bail before whenReady if we can't get the lock; focus the existing
-// window instead.
+// recorder. Asking for the lock hands this launch's arguments to the first copy, which
+// shows its window; then this copy ends on the spot. Never app.quit() here: our own
+// before-quit holds a quit back to tidy up, and all of startup would run meanwhile.
 const isolatedEvidenceInstance = mayUseIsolatedEvidenceInstance(process.env, tmpdir())
 if (!isolatedEvidenceInstance && !app.requestSingleInstanceLock()) {
-  app.quit()
+  app.exit(0)
 } else {
   // The main window, never another one (a hidden computer-use supervisor stays alive after its
   // task). With the main window closed, a link or a second launch opens it again.
