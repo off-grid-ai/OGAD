@@ -276,9 +276,6 @@ it('reaches no engine by a name', () => {
   expect(saying(BY_NAME, everything)).toEqual(Object.keys(LOADS_NO_AI).sort())
 })
 
-/** The shared packages take OGAI-E's router from npm, and its newest rules are not published yet. */
-const WAITS_FOR_NPM = 'waits for @ogai/router on npm'
-
 /**
  * Rules OGAI-E owns, and every file here that still has a copy. `piece N` is the thread that empties the line
  * (PLAN.md, 1 Jan 2027); `no piece` still needs an owner. `stays` says the same words for another reason.
@@ -311,9 +308,7 @@ const COPIED_RULES: Record<
   },
   "reading an engine's log or failure": {
     says: /ggml_|ErrorDeviceLost|ErrorOutOfDeviceMemory|cudaMalloc|failed to (?:allocate|initialize) |available context size|OFFGRID_BACKEND|\/[^'"\n]*out of memory[^'"\n]*\/i/,
-    left: {
-      'shared/failures/src/explain.ts': 'its old words go once the new router package is on npm'
-    },
+    left: {},
     stays: {
       'src/renderer/src/components/MemoryChat/utlis.tsx':
         'reads the video failures saved in chats before they had a code'
@@ -321,10 +316,7 @@ const COPIED_RULES: Record<
   },
   'what is inside a model file': {
     says: /['"]GGUF['"]|['"`.]block_count|head_count|KNOWN_GGML_TYPES/,
-    left: {
-      'shared/models/src/image-engine.ts':
-        'isCompleteSDCheckpointHeader, until shared uses a newer @ogai/router'
-    }
+    left: {}
   },
   "an engine's own settings": {
     says: /['"]--(?:flash-attn|cache-type|ctx-size|mmproj|spec-|diffusion-model|vae|sampling-method|checkpoint-min)|['"]-ngl['"]|buildLoadSettings/,
@@ -340,14 +332,7 @@ const COPIED_RULES: Record<
   },
   'where the thinking ends': {
     says: /\.replace\(\s*\/[^\n]*think/,
-    left: {
-      'shared/models/src/chat-next-message.ts': WAITS_FOR_NPM,
-      'shared/models/src/conversation-compaction.ts': WAITS_FOR_NPM,
-      'shared/models/src/product-guide.ts': WAITS_FOR_NPM,
-      'shared/use/src/agent-grammar.ts': WAITS_FOR_NPM,
-      'shared/use/src/agent-loop.ts': WAITS_FOR_NPM,
-      'shared/writing/src/model-output.ts': WAITS_FOR_NPM
-    },
+    left: {},
     stays: {
       'src/main/tasks/task-step-details.ts': 'what is never kept about a screen task'
     }
