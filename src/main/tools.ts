@@ -44,7 +44,6 @@ import {
   promptBreakdown,
   repeatedToolCallDecision,
   repeatedToolCallFinalAnswerInstruction,
-  resolveToolName,
   toolArgumentsDecision,
   toolCallKey,
   toolFailureMessage,
@@ -55,6 +54,7 @@ import {
   type PromptBreakdown,
   type ToolCallRecord
 } from '@offgrid/models'
+import { resolveToolName } from 'ogai-e'
 import { searchTheWeb } from './web-search-settings'
 import { toolPromptChars, toolPromptTokens } from './tools/prompt-budget'
 import { withAIRequestMetrics, withAIRequestPurpose } from './ai-request-log'

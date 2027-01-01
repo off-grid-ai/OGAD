@@ -2,13 +2,8 @@
 // exact area behind a past streaming bug is unit-testable WITHOUT a socket. No
 // http/fs/electron imports, no side effects beyond the caller-supplied callback.
 //
-// Two concerns live here:
-//   1. parseSseLine - turn one raw `data:` frame line into a delta (or nothing).
-//   2. createThinkSplitter - a small STATEFUL pure object that takes content text
-//      chunks (which may straddle a <think>...</think> tag across chunk boundaries)
-//      and emits {text, kind} events, tracking the reasoning/answer channel.
-
-import { maxPartialTagSuffix } from '@offgrid/sync'
+// parseSseLine turns one raw `data:` frame line into a delta (or nothing). OGAI-E's ThinkingReader tells
+// the thinking from the answer.
 
 type DeltaKind = 'content' | 'reasoning'
 
@@ -188,108 +183,5 @@ export function parseSseLine(rawLine: string): SseFrame | null {
   } catch {
     // partial / ignorable line
     return null
-  }
-}
-
-/** Drops stray <think> and </think> marks from what is shown. A mark can arrive in pieces, so a tail that may
- *  start one is held until the next piece. */
-export function createThinkMarkFilter(emit: (text: string) => void): {
-  push: (text: string) => void
-  end: () => void
-} {
-  const marks = ['<think>', '</think>']
-  let pending = ''
-  return {
-    push: (text) => {
-      pending = (pending + text).replace(/<\/?think>/gi, '')
-      const shown = pending.length - maxPartialTagSuffix(pending.toLowerCase(), marks)
-      if (shown > 0) emit(pending.slice(0, shown))
-      pending = pending.slice(shown)
-    },
-    end: () => {
-      if (pending) emit(pending)
-      pending = ''
-    }
-  }
-}
-
-/**
- * Stateful splitter for models that inline <think>...</think> reasoning inside the
- * `content` channel. Feed it content chunks in order; it emits reasoning vs content
- * events and carries the in-think state across chunk boundaries (open tag in one
- * chunk, close in the next). It also accumulates the ANSWER text only (reasoning is
- * excluded) so the caller can resolve the final answer - matching the original
- * `full` accumulator in chatStream.
- *
- * Pure: the only side effect is invoking the caller-supplied `emit` callback.
- */
-export function createThinkSplitter(emit: (ev: StreamEvent) => void): {
-  push: (text: string) => void
-  /** Flush a held tail that turned out not to be a tag. Call once, after the last push. */
-  end: () => void
-  answer: () => string
-  /** The prompt opened the <think> block (the template ends with it), so the reply starts inside. */
-  startInsideThinking: () => void
-  /** The server separates reasoning itself (reasoning_content), so content is the answer. */
-  leaveThinking: () => void
-} {
-  let inThink = false
-  let answer = ''
-  let pushed = false
-  // A tag can arrive split across chunks ("</thi" then "nk>"): hold a tail that may start one.
-  let pending = ''
-  // Thinking the prompt opened that never closed: the model answered without thinking, so what
-  // streamed as reasoning is the answer after all.
-  let openedByPrompt = false
-  let closed = false
-  let unclosed = ''
-
-  const out = (text: string): void => {
-    if (!text) return
-    if (inThink) {
-      emit({ text, kind: 'reasoning' })
-      if (openedByPrompt && !closed) unclosed += text
-    } else {
-      answer += text
-      emit({ text, kind: 'content' })
-    }
-  }
-
-  const push = (text: string): void => {
-    pushed = true
-    pending += text
-    while (pending) {
-      const tag = inThink ? '</think>' : '<think>'
-      const at = pending.indexOf(tag)
-      if (at === -1) {
-        const hold = maxPartialTagSuffix(pending, [tag])
-        out(pending.slice(0, pending.length - hold))
-        pending = pending.slice(pending.length - hold)
-        return
-      }
-      out(pending.slice(0, at))
-      pending = pending.slice(at + tag.length)
-      if (inThink) closed = true
-      inThink = !inThink
-    }
-  }
-
-  return {
-    push,
-    end: () => {
-      out(pending)
-      pending = ''
-    },
-    answer: () => (openedByPrompt && !closed && !answer ? unclosed : answer),
-    startInsideThinking: () => {
-      if (pushed) return
-      inThink = true
-      openedByPrompt = true
-    },
-    leaveThinking: () => {
-      if (!openedByPrompt || closed) return
-      inThink = false
-      openedByPrompt = false
-    }
   }
 }

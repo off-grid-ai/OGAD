@@ -1,6 +1,6 @@
 // What a model's chat template wires up: tool calling, and which thinking control it reads.
 import { ggufChatTemplate } from 'ogai-e'
-import { detectThinkingDialect, type ThinkingDialect } from '../llm/thinking-dialect'
+import { detectThinkingDialect, type ThinkingDialect } from 'ogai-e'
 
 export interface ChatTemplateTraits {
   tools: boolean

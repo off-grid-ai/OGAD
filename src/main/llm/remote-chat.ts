@@ -9,7 +9,7 @@ import {
 } from '@offgrid/models'
 import type { RemoteTextModelConnection } from './remote-chat-types'
 import { isEngineConnection } from './engine-model'
-import { detectThinkingDialect, type ThinkingDialect } from './thinking-dialect'
+import { detectThinkingDialect, type ThinkingDialect } from 'ogai-e'
 import {
   createCompletionStreamAccumulator,
   type CompletionStreamAccumulator,
@@ -673,7 +673,8 @@ export async function streamRemoteChatCompletion(input: {
     options.onWaitStatus
       ? (status) => options.onWaitStatus?.(remoteWaitLabel(remote.name, status))
       : undefined,
-    local ? undefined : offeredTools(request)
+    // OGAI-E reads the calls of a model on this computer. A tag made up in a chat without tools is still hidden.
+    local ? [] : (offeredTools(request) ?? [])
   )
   if (options.signal?.aborted) return accumulator.finish()
 

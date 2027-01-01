@@ -1,11 +1,17 @@
 // Reads a streamed reply: the answer, the thinking, the tool calls and how it performed.
-import { readToolRequests, sentCalls, ToolRequestReader, type Offered } from 'ogai-e'
+import {
+  readToolRequests,
+  sentCalls,
+  ThinkingReader,
+  StrayMarks,
+  ToolRequestReader,
+  type Offered,
+  type ReplyPart
+} from 'ogai-e'
 import {
   parseSseLine,
   displayableReasoningDelta,
-  createThinkSplitter,
   createToolCallAccumulator,
-  createThinkMarkFilter,
   type AssembledToolCall,
   type SseReasoningDetail,
   type SseTimings,
@@ -44,7 +50,7 @@ export interface StreamOptions {
 export interface CompletionStreamAccumulator {
   push(chunk: string): void
   finish(): StreamResult
-  /** The prompt opened the <think> block, so the reply starts inside it (see createThinkSplitter). */
+  /** The prompt opened the <think> block, so the reply starts inside it (see OGAI-E's ThinkingReader). */
   startInsideThinking(): void
 }
 
@@ -69,14 +75,26 @@ export function createCompletionStreamAccumulator(
   let firstTokenAtMs: number | undefined
   let usage: SseUsage | undefined
   let timings: SseTimings | undefined
-  const markup = createThinkMarkFilter((text) => onDelta(text, 'content'))
-  const reasoningMarkup = createThinkMarkFilter((text) => onDelta(text, 'reasoning'))
+  const marks = { content: new StrayMarks(), reasoning: new StrayMarks() }
+  const say = (text: string, kind: 'content' | 'reasoning'): void => {
+    if (text) onDelta(text, kind)
+  }
   const answer = new ToolRequestReader(offered)
   const thinking = new ToolRequestReader(offered && [])
-  const splitter = createThinkSplitter((event) => {
-    if (event.kind === 'content') markup.push(answer.add(event.text))
-    else reasoningMarkup.push(thinking.add(event.text))
-  })
+  const splitter = new ThinkingReader()
+  const think = (text: string): void => say(marks.reasoning.add(thinking.add(text)), 'reasoning')
+  /** Thinking is over when the answer starts: what it held was words. */
+  const endThinking = (): void =>
+    say(marks.reasoning.add(thinking.end().text) + marks.reasoning.end(), 'reasoning')
+  const show = (parts: ReplyPart[]): void => {
+    for (const part of parts) {
+      if (part.thinking) think(part.text)
+      else {
+        endThinking()
+        say(marks.content.add(answer.add(part.text)), 'content')
+      }
+    }
+  }
   const tools = createToolCallAccumulator(onToolCallReady)
   let toolCallStarted = false
   const reasoningDetails: SseReasoningDetail[] = []
@@ -106,10 +124,10 @@ export function createCompletionStreamAccumulator(
       if ((reasoning || frame.delta.content) && firstTokenAtMs === undefined) firstTokenAtMs = now()
       if (reasoning) {
         // The server separates reasoning itself, so content is the answer.
-        splitter.leaveThinking()
-        reasoningMarkup.push(thinking.add(reasoning))
+        splitter.leave()
+        think(reasoning)
       }
-      if (frame.delta.content) splitter.push(frame.delta.content)
+      if (frame.delta.content) show(splitter.add(frame.delta.content))
       if (frame.delta.tool_calls) {
         if (!toolCallStarted) {
           toolCallStarted = true
@@ -124,20 +142,18 @@ export function createCompletionStreamAccumulator(
 
   return {
     push,
-    startInsideThinking: splitter.startInsideThinking,
+    startInsideThinking: () => splitter.startInside(),
     finish() {
       // A conforming SSE stream ends frames with a newline. Parse a final line
       // defensively because remote OpenAI-compatible providers can omit it.
       if (buffer) {
         push('\n')
       }
-      splitter.end()
-      markup.push(answer.end().text)
-      reasoningMarkup.push(thinking.end().text)
-      markup.end()
-      reasoningMarkup.end()
+      show(splitter.end())
+      endThinking()
+      say(marks.content.add(answer.end().text) + marks.content.end(), 'content')
       tools.end()
-      const read = readToolRequests(splitter.answer(), offered)
+      const read = readToolRequests(splitter.answer, offered)
       const own = tools.list()
       return {
         content: read.text,

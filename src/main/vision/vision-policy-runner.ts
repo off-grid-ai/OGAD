@@ -1,3 +1,4 @@
+import { withoutThinking } from 'ogai-e'
 import fs from 'node:fs'
 import sharp from 'sharp'
 import { COLORS_DARK, COLORS_LIGHT } from '@offgrid/design'
@@ -15,18 +16,10 @@ import type {
 } from './model-adapters/types'
 import { serializeVisionPolicyMessages } from './model-adapters/model-input'
 
-/** Return the answer after private reasoning. Policy decisions must never be
- * inferred from an unfinished reasoning channel. */
-export function answerAfterThinking(response: string): string {
-  const withoutClosedThinking = response.replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '')
-  if (/<think\b[^>]*>/i.test(withoutClosedThinking)) return ''
-  return withoutClosedThinking.trim()
-}
-
 /** Normalize presentation wrappers without weakening the adapter schema. The
  * same final-answer boundary is used for local and remote models. */
 export function normalizedPolicyAnswer(response: string): string {
-  const answer = answerAfterThinking(response)
+  const answer = withoutThinking(response)
   const fenced = answer.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)
   return (fenced?.[1] ?? answer).trim()
 }

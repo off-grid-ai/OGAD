@@ -117,8 +117,8 @@ import {
   parseDecisionChatMessages
 } from './model-server/chat-messages'
 import type { RemoteTextModelConnection } from './llm/remote-chat-types'
-import { applyLocalChatThinking, applyThinkingPayload, requestedThinking } from './llm/chat-payload'
-import type { ThinkingDialect } from './llm/thinking-dialect'
+import { applyLocalChatThinking, applyThinkingPayload } from './llm/chat-payload'
+import { requestedThinking, type ThinkingDialect } from 'ogai-e'
 import { readGgufTemplateTraits } from './models/gguf-metadata'
 import { parseMultipart } from './model-server/multipart'
 import {

@@ -60,10 +60,10 @@ import {
   type PresetField,
   type SpeculativeDecodingMode
 } from './llm/settings-math'
-import { buildMessages, thinkingPayload, type ChatMessage } from './llm/chat-payload'
+import { buildMessages, type ChatMessage } from './llm/chat-payload'
 import { readImages } from './llm/read-images'
 import { optionDecision, type OptionDecision } from './llm/option-decision'
-import type { ThinkingDialect } from './llm/thinking-dialect'
+import { thinkingRequest, type ThinkingDialect } from 'ogai-e'
 import { CATALOG, CHAT_ENGINE_NAMES } from '@offgrid/models'
 import {
   dflashFileName,
@@ -2064,14 +2064,14 @@ export class LLMService {
             reasoningBudgetPayload(opts.enableThinking, this.liveThinking().budget)
           )
           if (opts.separateReasoning) {
-            Object.assign(payload, thinkingPayload(opts.enableThinking, this.thinkingDialect))
+            Object.assign(payload, thinkingRequest(this.thinkingDialect, opts.enableThinking))
           } else {
             payload.chat_template_kwargs = { enable_thinking: opts.enableThinking }
           }
         } else if (opts.disableThinking) {
           // Turn off the model's reasoning channel for fast, direct output (its
           // chain-of-thought otherwise eats the token budget and leaves content empty).
-          Object.assign(payload, thinkingPayload(false, this.thinkingDialect))
+          Object.assign(payload, thinkingRequest(this.thinkingDialect, false))
         }
         const body = JSON.stringify(payload)
         currentAIRequest()?.useRuntime(this.runtimeBackend())
@@ -2177,7 +2177,7 @@ export class LLMService {
             // Thinking control: when on, ask the template to emit reasoning and have
             // llama.cpp split it into reasoning_content (deepseek-style); when off,
             // suppress it so the token budget goes to the answer.
-            ...thinkingPayload(!!opts.thinking, this.thinkingDialect),
+            ...thinkingRequest(this.thinkingDialect, !!opts.thinking),
             ...reasoningBudgetPayload(!!opts.thinking, this.liveThinking().budget)
           }
           const body = JSON.stringify(payload)
@@ -2292,7 +2292,7 @@ export class LLMService {
             // Ask for the token counts. Without this the final chunk carries no usage, so the app can
             // report how long a generation took but never how many tokens it produced.
             stream_options: { include_usage: true },
-            ...thinkingPayload(!!opts.thinking, this.thinkingDialect),
+            ...thinkingRequest(this.thinkingDialect, !!opts.thinking),
             ...reasoningBudgetPayload(!!opts.thinking, this.liveThinking().budget)
           }
           if (opts.responseFormat) payload.response_format = opts.responseFormat

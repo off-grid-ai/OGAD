@@ -28,7 +28,7 @@ import type { TeardownOutcome } from './engine-teardown'
 import { ModelServerError, serverResponseError } from './http-post'
 import { chatRequest, ogaiChat } from './ogai-chat'
 import { createCompletionStreamAccumulator, type StreamOptions, type StreamResult } from './stream'
-import { detectThinkingDialect, type ThinkingDialect } from './thinking-dialect'
+import { detectThinkingDialect, type ThinkingDialect } from 'ogai-e'
 import type { RuntimeBackend } from '../../shared/runtime-backends'
 
 /** Why a model did not load or stay loaded. `engine_missing`: it needs an engine this build does not carry. */
@@ -341,7 +341,10 @@ export class OgaiServer {
         onDelta(text, kind)
       },
       onToolCallStart,
-      onToolCallReady
+      onToolCallReady,
+      undefined,
+      // OGAI-E has read the calls. A tag made up in a chat without tools is still hidden.
+      []
     )
     const silent = new AbortController()
     let timer: NodeJS.Timeout | undefined

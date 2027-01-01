@@ -10,11 +10,9 @@ import { thinkingBudgetLeavingAnswerRoom } from '@offgrid/models'
 import {
   applyLocalChatThinking,
   applyThinkingPayload,
-  clientThinking,
   buildContentParts,
   buildMessages,
   imageMime,
-  thinkingPayload,
   type DecodedImage
 } from '../chat-payload'
 
@@ -89,19 +87,6 @@ describe('buildMessages', () => {
   })
 })
 
-describe('thinkingPayload', () => {
-  it('thinking ON: enable_thinking true + deepseek reasoning_format', () => {
-    expect(thinkingPayload(true)).toEqual({
-      chat_template_kwargs: { enable_thinking: true },
-      reasoning_format: 'deepseek'
-    })
-  })
-
-  it('thinking OFF: enable_thinking false, no reasoning_format', () => {
-    expect(thinkingPayload(false)).toEqual({ chat_template_kwargs: { enable_thinking: false } })
-  })
-})
-
 describe("applyThinkingPayload - the gateway speaks the loaded model's dialect", () => {
   it('keeps the enable_thinking form by default', () => {
     const body: Record<string, unknown> = { chat_template_kwargs: { enable_thinking: false } }
@@ -127,21 +112,6 @@ describe("applyThinkingPayload - the gateway speaks the loaded model's dialect",
     const body: Record<string, unknown> = { messages: [] }
     expect(applyThinkingPayload(body, 'reasoning-strength')).toBe(false)
     expect(body).toEqual({ messages: [] })
-  })
-})
-
-describe('clientThinking', () => {
-  it('says nothing when the client said nothing', () => {
-    expect(clientThinking({ messages: [] })).toBeUndefined()
-  })
-
-  it('reads every dialect an OpenAI-style client sends', () => {
-    expect(clientThinking({ chat_template_kwargs: { enable_thinking: true } })).toBe(true)
-    expect(clientThinking({ think: false })).toBe(false)
-    expect(clientThinking({ reasoning_effort: 'low' })).toBe(true)
-    expect(clientThinking({ reasoning_effort: 'none' })).toBe(false)
-    expect(clientThinking({ reasoning: { enabled: true } })).toBe(true)
-    expect(clientThinking({ reasoning: { effort: 'none' } })).toBe(false)
   })
 })
 

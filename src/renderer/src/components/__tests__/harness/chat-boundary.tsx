@@ -1,3 +1,4 @@
+import type { ThinkingReader } from 'ogai-e'
 import { createVideoBoundary } from './video-boundary'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -12,16 +13,14 @@ import type {
 
 export type StreamEvent = {
   streamId: string
-  type: 'content' | 'reasoning' | 'step' | 'tool_result' | 'done' | 'error' | 'cancel' | 'image_request'
+  type:
+    'content' | 'reasoning' | 'step' | 'tool_result' | 'done' | 'error' | 'cancel' | 'image_request'
   request?: { prompt: string; enhancePrompt?: boolean }
   text?: string
   step?: unknown
   call?: { name: string; result: string; status: 'completed' | 'failed' | 'pending' }
 }
-type ThinkSplitter = { push: (text: string) => void; answer: () => string }
-export type ThinkSplitterFactory = (
-  emit: (event: { text: string; kind: 'content' | 'reasoning' }) => void
-) => ThinkSplitter
+type ThinkSplitter = Pick<ThinkingReader, 'add' | 'answer'>
 type RagResult = RagChatResultContract & {
   videoRequests?: Array<{ prompt: string; enhancePrompt?: boolean }>
   imageRequests?: Array<{ prompt: string; enhancePrompt?: boolean }>
@@ -105,7 +104,7 @@ type VoiceProgress = {
 }
 
 export class ChatBoundary {
-  constructor(private readonly createSplitter?: ThinkSplitterFactory) {}
+  constructor(private readonly createSplitter?: () => ThinkSplitter) {}
 
   readonly projects = [
     { id: 'project-alpha', name: 'Project Alpha' },
@@ -154,8 +153,7 @@ export class ChatBoundary {
   }
   private taskChangedCallback: ((task: TaskSnapshot) => void) | null = null
   private conversationChangedCallback:
-    | ((change: { conversationId: string; projectId?: string | null }) => void)
-    | null = null
+    ((change: { conversationId: string; projectId?: string | null }) => void) | null = null
   private readonly rawSplitters = new Map<number, ThinkSplitter>()
   private readonly pendingConversationReads = new Map<string, ReturnType<typeof deferred<void>>>()
   private nextMessageId = 10
@@ -321,8 +319,9 @@ export class ChatBoundary {
         return this.addRagMessage(conversationId, role, content, { ...base, parent })
       }
     ),
-    selectRagMessageVersion: vi.fn(async (conversationId: string, uuid: string, direction: number) =>
-      Boolean(this.thread.select(this.messages[conversationId] ?? [], uuid, direction))
+    selectRagMessageVersion: vi.fn(
+      async (conversationId: string, uuid: string, direction: number) =>
+        Boolean(this.thread.select(this.messages[conversationId] ?? [], uuid, direction))
     ),
     createRagConversation: vi.fn(
       async (
@@ -513,16 +512,17 @@ export class ChatBoundary {
     let splitter = this.rawSplitters.get(callIndex)
     if (!splitter) {
       if (!this.createSplitter) throw new Error('Raw stream parser is not installed')
-      splitter = this.createSplitter((event) => {
-        this.streamCallback?.({ streamId: call.streamId, type: event.kind, text: event.text })
-      })
+      splitter = this.createSplitter()
       this.rawSplitters.set(callIndex, splitter)
     }
-    splitter.push(text)
+    for (const part of splitter.add(text)) {
+      const type = part.thinking ? 'reasoning' : 'content'
+      this.streamCallback?.({ streamId: call.streamId, type, text: part.text })
+    }
   }
 
   resolveRaw(callIndex: number): void {
-    const answer = this.rawSplitters.get(callIndex)?.answer() ?? ''
+    const answer = this.rawSplitters.get(callIndex)?.answer ?? ''
     this.resolve(callIndex, answer)
   }
 

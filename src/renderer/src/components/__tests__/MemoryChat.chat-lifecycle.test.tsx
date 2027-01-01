@@ -8,6 +8,7 @@
 // boundary stands in for them. No Off Grid AI component, hook, store, or orchestration code
 // is mocked.
 
+import { ThinkingReader } from 'ogai-e'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,13 +16,7 @@ import { MemoryChat } from '../MemoryChat'
 import { TooltipProvider } from '../ui/tooltip'
 import { resetTaskSessionStoreForTests } from '../../lib/task-session-store'
 import { clearRegisteredSlots } from '../../bootstrap/slotRegistry'
-import {
-  ChatBoundary,
-  installBoundary,
-  renderChat,
-  send,
-  type ThinkSplitterFactory
-} from './harness/chat-boundary'
+import { ChatBoundary, installBoundary, renderChat, send } from './harness/chat-boundary'
 
 // A menu that just closed animates out; until it is gone it holds focus and the transcript is inert.
 async function menuGone(): Promise<void> {
@@ -642,9 +637,7 @@ describe('<MemoryChat/> - chat lifecycle integration (#36-#42, #47-#48)', () => 
   })
 
   it('strips inline think markers from a plain reply through the real stream parser (#37)', async () => {
-    const parserPath = ['../../../../main/llm', 'sse-stream'].join('/')
-    const parser = await vi.importActual<{ createThinkSplitter: ThinkSplitterFactory }>(parserPath)
-    const boundary = new ChatBoundary(parser.createThinkSplitter)
+    const boundary = new ChatBoundary(() => new ThinkingReader())
     installBoundary(boundary)
     const user = userEvent.setup()
     renderChat({ conversationId: 'conversation-a' })
@@ -1992,7 +1985,10 @@ describe('<MemoryChat/> - chat lifecycle integration (#36-#42, #47-#48)', () => 
     expect(vi.mocked(boundary.api.toolChat).mock.calls[1]![1]).toEqual(
       // Earlier turns carry their day (a dated header and createdAt); the pair is what matters.
       expect.arrayContaining([
-        expect.objectContaining({ role: 'user', content: expect.stringContaining('Original question') }),
+        expect.objectContaining({
+          role: 'user',
+          content: expect.stringContaining('Original question')
+        }),
         expect.objectContaining({ role: 'assistant', content: 'Original answer' })
       ])
     )
@@ -2040,7 +2036,10 @@ describe('<MemoryChat/> - chat lifecycle integration (#36-#42, #47-#48)', () => 
     const history = vi.mocked(boundary.api.toolChat).mock.calls[2]![1]
     expect(history).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ role: 'user', content: expect.stringContaining('Edited question') }),
+        expect.objectContaining({
+          role: 'user',
+          content: expect.stringContaining('Edited question')
+        }),
         expect.objectContaining({ role: 'assistant', content: 'Edited first answer' })
       ])
     )
