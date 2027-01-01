@@ -1,5 +1,6 @@
 // Reads a streamed reply: the answer, the thinking, the tool calls and how it performed.
 import {
+  cutOffCalls,
   readToolRequests,
   sentCalls,
   ThinkingReader,
@@ -156,7 +157,7 @@ export function createCompletionStreamAccumulator(
       say(marks.content.add(answer.end(cut).text) + marks.content.end(), 'content')
       tools.end()
       const read = readToolRequests(splitter.answer, offered, cut)
-      const own = tools.list()
+      const own = cutOffCalls(tools.list(), cut)
       return {
         content: read.text,
         toolCalls: own.length
