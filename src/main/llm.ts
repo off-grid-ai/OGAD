@@ -2055,19 +2055,14 @@ export class LLMService {
         // Grammar-constrained output: llama.cpp converts the JSON schema to a
         // GBNF grammar so the model can ONLY emit valid matching JSON.
         if (opts.responseFormat) payload.response_format = opts.responseFormat
-        // Specialist adapters can require inline <think> output as part of
-        // their official protocol. General models use the separated reasoning
-        // channel so a long thought does not hide the final policy answer.
+        // The engine sends a thought apart from the answer. An adapter that reads it inline
+        // gets it back in front of the answer below.
         if (opts.enableThinking !== undefined) {
           Object.assign(
             payload,
             reasoningBudgetPayload(opts.enableThinking, this.liveThinking().budget)
           )
-          if (opts.separateReasoning) {
-            Object.assign(payload, thinkingRequest(this.thinkingDialect, opts.enableThinking))
-          } else {
-            payload.chat_template_kwargs = { enable_thinking: opts.enableThinking }
-          }
+          Object.assign(payload, thinkingRequest(this.thinkingDialect, opts.enableThinking))
         } else if (opts.disableThinking) {
           // Turn off the model's reasoning channel for fast, direct output (its
           // chain-of-thought otherwise eats the token budget and leaves content empty).
