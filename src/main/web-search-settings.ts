@@ -16,6 +16,7 @@ import {
   type WebSearchSettings,
   type WebSearchTestResult
 } from '@offgrid/models'
+import { coversQuestion } from '@offgrid/rag/documents'
 import { ipcMain } from 'electron'
 import { getSetting, saveSetting } from './database'
 import { deleteSecret, getSecret, setSecret } from './secrets'
@@ -69,7 +70,12 @@ export function removeWebSearchKey(provider: WebSearchProviderId): void {
 /** Settings → Tools → Web search → Test: saves the choice, then asks only that provider. */
 export async function testWebSearch(value: unknown): Promise<WebSearchTestResult> {
   const settings = setWebSearchSettings(value)
-  return testWebSearchProvider({ fetch, settings, apiKey: keyFor(settings.provider) })
+  return testWebSearchProvider({
+    fetch,
+    covers: coversQuestion,
+    settings,
+    apiKey: keyFor(settings.provider)
+  })
 }
 
 /** web_search's search: the person's provider first, then the built-in ones. */
@@ -77,6 +83,7 @@ export function searchTheWeb(query: string): ReturnType<typeof searchWeb> {
   const settings = getWebSearchSettings()
   return searchWeb(query, {
     fetch,
+    covers: coversQuestion,
     settings,
     apiKey: keyFor(settings.provider),
     onRefused: (provider, reason) => console.warn(`[web_search] ${provider} refused: ${reason}`)
