@@ -18,11 +18,6 @@ import os from 'os'
 import * as path from 'path'
 import type { PerformanceMode } from '../../model-sizing'
 
-function argValue(args: string[], flag: string): string | undefined {
-  const index = args.indexOf(flag)
-  return index >= 0 ? args[index + 1] : undefined
-}
-
 describe('resource mode settings -> restart -> setup plan', () => {
   let dataDir: string
   const previousDataDir = process.env.OFFGRID_DATA_DIR
@@ -73,15 +68,11 @@ describe('resource mode settings -> restart -> setup plan', () => {
 
       const restarted = new LLMService()
       expect(restarted.getSettings().performanceMode).toBe(mode)
-      const args = restarted.launchArgs()
-      expect(argValue(args, '-c')).toBe(String(MODE_PRESETS[mode].ctxSize))
-      if (MODE_PRESETS[mode].kvCacheType === 'f16') {
-        expect(args).not.toContain('--cache-type-k')
-      } else {
-        expect(argValue(args, '--cache-type-k')).toBe(MODE_PRESETS[mode].kvCacheType)
-        expect(argValue(args, '--cache-type-v')).toBe(MODE_PRESETS[mode].kvCacheType)
-        expect(argValue(args, '--flash-attn')).toBe('on')
-      }
+      const { kvCacheType, ctxSize } = MODE_PRESETS[mode]
+      const settings = restarted.loadSettings()
+      expect(settings.context).toBe(ctxSize)
+      expect(settings.kv_cache).toBe(kvCacheType === 'f16' ? undefined : kvCacheType)
+      expect(settings.flash_attention).toBe(kvCacheType === 'f16' ? undefined : true)
 
       // No override: both calls must consume the mode held by the real settings owner.
       const recommendation = await setup.getRecommendation()

@@ -9,86 +9,89 @@ import {
   MODE_PRESETS,
   samplingPayload,
   launchArgsChanged,
-  buildLaunchArgs,
-  CHECKPOINT_MIN_STEP,
-  type LaunchArgsInput,
+  buildLoadSettings,
+  type LoadInput,
   type LaunchState
 } from '../settings-math'
 
-const baseArgs = (over: Partial<LaunchArgsInput> = {}): LaunchArgsInput => ({
-  modelPath: '/m/model.gguf',
-  mmProjPath: '',
-  port: 8439,
-  effectiveCtxSize: 16384,
-  gpuLayers: 99,
-  flashAttn: false,
-  kvCacheType: 'f16',
-  threads: undefined,
-  batchSize: undefined,
-  ...over
-})
+const BASE: LoadInput = { context: 16384, gpuLayers: 'auto', flashAttn: false, kvCacheType: 'f16' }
+const load = (over: Partial<LoadInput> = {}): ReturnType<typeof buildLoadSettings> =>
+  buildLoadSettings({ ...BASE, ...over })
 
-describe('buildLaunchArgs context checkpoints', () => {
-  it('spaces checkpoints 2048 tokens apart so an earlier edit re-reads at most ~2K tokens', () => {
-    const args = buildLaunchArgs(baseArgs())
-    const i = args.indexOf('--checkpoint-min-step')
-    expect(i).toBeGreaterThan(-1)
-    expect(args[i + 1]).toBe(String(CHECKPOINT_MIN_STEP))
-    expect(CHECKPOINT_MIN_STEP).toBe(2048)
+describe('buildLoadSettings', () => {
+  it('says only the context when nothing else was chosen', () => {
+    expect(load()).toEqual({ context: 16384, parallel: 1 })
   })
-})
 
-describe('buildLaunchArgs batch size', () => {
-  const batch = (args: string[]): string | undefined => {
-    const i = args.indexOf('-b')
-    return i === -1 ? undefined : args[i + 1]
-  }
-  it("passes the person's batch size", () => {
-    expect(batch(buildLaunchArgs(baseArgs({ batchSize: 512 })))).toBe('512')
-  })
-  it('never passes a batch below 1, which aborts llama-server: the default batch is used', () => {
-    for (const batchSize of [0, -1, 0.5, Number.NaN]) {
-      expect(batch(buildLaunchArgs(baseArgs({ batchSize })))).toBeUndefined()
+  it('carries everything a person chose, and a team changes only how many chats there are', () => {
+    const chosen = {
+      context: 32768,
+      gpuLayers: 30,
+      flashAttn: true,
+      kvCacheType: 'q8_0',
+      kvCacheTypeExplicit: true,
+      threads: 6,
+      batchSize: 1024,
+      speculativeDecoding: 'draft',
+      speculativeDraftMax: 6,
+      draftModelPath: '/models/draft.gguf'
+    } as const
+    const settings = {
+      context: 32768,
+      gpu_layers: 30,
+      flash_attention: true,
+      kv_cache: 'q8_0',
+      threads: 6,
+      batch: 1024,
+      speculative: { kind: 'draft', model: '/models/draft.gguf', max: 6 }
     }
-  })
-})
-
-describe('buildLaunchArgs flash attention', () => {
-  const flash = (args: string[]): string | undefined => {
-    const i = args.indexOf('--flash-attn')
-    return i === -1 ? undefined : args[i + 1]
-  }
-  it('a preset off sends nothing, so llama.cpp stays on auto', () => {
-    expect(flash(buildLaunchArgs(baseArgs()))).toBeUndefined()
-  })
-  it('off chosen by the person is sent, since auto would turn it on', () => {
-    expect(flash(buildLaunchArgs(baseArgs({ flashAttnOff: true })))).toBe('off')
-  })
-  it('a quantized KV cache still needs it on, whatever was chosen', () => {
-    expect(flash(buildLaunchArgs(baseArgs({ flashAttnOff: true, kvCacheType: 'q8_0' })))).toBe('on')
-  })
-})
-
-describe('buildLaunchArgs image-min-tokens', () => {
-  it('adds --image-min-tokens only with a projector AND a set floor (grounder)', () => {
-    const args = buildLaunchArgs(
-      baseArgs({ mmProjPath: '/m/UI-TARS.mmproj.gguf', imageMinTokens: 1024 })
-    )
-    const i = args.indexOf('--image-min-tokens')
-    expect(i).toBeGreaterThan(-1)
-    expect(args[i + 1]).toBe('1024')
-    expect(args).toContain('--mmproj')
+    expect(load(chosen)).toEqual({ ...settings, parallel: 1 })
+    expect(load({ ...chosen, gatewayMode: 'team' })).toEqual({ ...settings, parallel: 'auto' })
+    expect(load({ ...chosen, gatewayMode: 'team', requestedSlots: 3 })).toEqual({
+      ...settings,
+      parallel: { up_to: 3 }
+    })
   })
 
-  it('omits --image-min-tokens for a text-only model even if a floor is passed', () => {
-    // No projector -> the flag would be meaningless.
-    const args = buildLaunchArgs(baseArgs({ mmProjPath: '', imageMinTokens: 1024 }))
-    expect(args).not.toContain('--image-min-tokens')
+  it("leaves a team's cache to OGAI-E unless the person chose how it is kept", () => {
+    const team = { gatewayMode: 'team', kvCacheType: 'q8_0' } as const
+    expect(load(team).kv_cache).toBeUndefined()
+    expect(load({ ...team, kvCacheTypeExplicit: true }).kv_cache).toBe('q8_0')
   })
 
-  it('omits --image-min-tokens for a general vision model (no floor set)', () => {
-    const args = buildLaunchArgs(baseArgs({ mmProjPath: '/m/gemma.mmproj.gguf' }))
-    expect(args).not.toContain('--image-min-tokens')
+  it('takes a saved 0 as no choice: a batch below 1 stops the engine', () => {
+    for (const batchSize of [0, -1, 0.5, Number.NaN])
+      expect(load({ batchSize }).batch).toBeUndefined()
+    expect(load({ batchSize: 700.9 }).batch).toBe(700)
+    expect(load({ threads: 0 }).threads).toBeUndefined()
+  })
+
+  it('says Flash Attention is off only when the person switched it off, and a packed cache wins', () => {
+    expect(load().flash_attention).toBeUndefined()
+    expect(load({ flashAttnOff: true }).flash_attention).toBe(false)
+    expect(load({ flashAttnOff: true, kvCacheType: 'q8_0' }).flash_attention).toBeUndefined()
+  })
+
+  it('names each way of writing ahead, and leaves out one without the file it needs', () => {
+    const model = '/models/head.gguf'
+    const ahead = (over: Partial<LoadInput>): unknown => load(over).speculative
+    expect(ahead({ speculativeDecoding: 'off', draftModelPath: model })).toBeUndefined()
+    expect(ahead({ speculativeDecoding: 'ngram', draftModelPath: model })).toEqual({
+      kind: 'ngram'
+    })
+    expect(ahead({ speculativeDecoding: 'mtp' })).toEqual({ kind: 'mtp' })
+    expect(ahead({ speculativeDecoding: 'draft' })).toBeUndefined()
+    expect(ahead({ speculativeDecoding: 'dflash', draftModelPath: model })).toEqual({
+      kind: 'dflash',
+      model
+    })
+    expect(
+      ahead({
+        speculativeDecoding: 'dflash',
+        draftModelPath: model,
+        draftHeadType: 'draft-eagle3'
+      })
+    ).toEqual({ kind: 'eagle3', model })
   })
 })
 

@@ -13,8 +13,7 @@ export function normalizeMode(raw?: string | null): RecMode {
 }
 
 /** The RAM-budget fraction "Configure for me" spends on chat weights per mode. This
- *  is the recommendChatModel budget knob (distinct from model-sizing.modeBudget,
- *  which governs KV/context clamping). */
+ *  is the recommendChatModel budget knob. */
 export function recommendBudgetFraction(mode: RecMode): number {
   return mode === 'conservative' ? 0.3 : mode === 'extreme' ? 0.55 : 0.38
 }

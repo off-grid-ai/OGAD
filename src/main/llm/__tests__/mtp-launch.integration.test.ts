@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { LLMService, SpeculativeDecodingMode } from '../../llm'
 import { MTP_COMPANIONS, catalogEntryInstalled, visionStatus } from '../../models/catalog-logic'
-import { readGgufMtpSupport } from '../../models/gguf-metadata'
+import { ggufHasMtpHead } from 'ogai-e'
 
 const companion = MTP_COMPANIONS['unsloth/Qwen3.8-27B-GGUF']
 const primary = 'Qwen3.8-27B-UD-Q4_K_M.gguf'
@@ -92,29 +92,23 @@ describe('MTP installation and persisted launch contract', () => {
     gguf(sidecar, true, companion.sizeBytes)
     const service = await load()
     expect(service.getSettings()).toMatchObject({ supportsMtp: true, speculativeDecoding: 'mtp' })
-    const args = service.launchArgs()
-    expect(args).toEqual(
-      expect.arrayContaining(['--spec-type', 'draft-mtp', '--spec-draft-model', sidecar])
-    )
-    expect(args[args.indexOf('--spec-draft-n-max') + 1]).toBe('3')
-    // A stored 99 (the old "all layers") is Auto now: llama.cpp fits the model and its draft to the
-    // GPU itself, which an explicit layer count would switch off.
-    expect(args).not.toContain('-ngl')
-    expect(args).not.toContain('--spec-draft-ngl')
-    expect(args).not.toContain('unrelated.gguf')
+    const settings = service.loadSettings()
+    expect(settings.speculative).toEqual({ kind: 'mtp', model: sidecar })
+    // A stored 99 (the old "all layers") is Auto now: the engine fits the model and its draft to the GPU itself, which an
+    // explicit layer count would switch off.
+    expect(settings).not.toHaveProperty('gpu_layers')
   })
 
   it('keeps embedded MTP working without loading an unrelated or unnecessary draft', async () => {
     const service = await load(primary, true)
     expect(service.getSettings().supportsMtp).toBe(true)
-    expect(service.launchArgs()).toContain('draft-mtp')
-    expect(service.launchArgs()).not.toContain('--spec-draft-model')
+    expect(service.loadSettings().speculative).toEqual({ kind: 'mtp' })
   })
 
   it('recognizes prediction heads after large tokenizer metadata', () => {
     const model = path.join(profile, 'models', 'late-mtp.gguf')
     gguf(model, true, 5 * 1024 * 1024, 4 * 1024 * 1024)
-    expect(readGgufMtpSupport(model, fs)).toBe(true)
+    expect(ggufHasMtpHead(model)).toBe(true)
   })
 
   it('keeps the user draft token limit after restart and can return to Auto', async () => {
@@ -142,17 +136,16 @@ describe('MTP installation and persisted launch contract', () => {
     const sidecar = path.join(profile, 'models', companion.name)
     gguf(sidecar, true, companion.sizeBytes)
     const service = await load(primary, true)
-    const args = service.launchArgs()
-    expect(args[args.indexOf('--spec-draft-model') + 1]).toBe(sidecar)
+    expect(service.loadSettings().speculative).toEqual({ kind: 'mtp', model: sidecar })
   })
 
   it('does not apply the selected model MTP setting to a runtime specialist', async () => {
     const service = await load(primary, true)
     gguf(path.join(profile, 'models', 'specialist.gguf'), false)
     service.useRuntimeModel({ id: 'local:specialist', primary: 'specialist.gguf', mmproj: null })
-    expect(service.launchArgs()).not.toContain('draft-mtp')
+    expect(service.loadSettings().speculative).toBeUndefined()
     service.restoreSelectedModel()
-    expect(service.launchArgs()).toContain('draft-mtp')
+    expect(service.loadSettings().speculative?.kind).toBe('mtp')
   })
 
   it.each(['missing', 'truncated', 'no-head', 'wrong-model'])(
@@ -170,7 +163,7 @@ describe('MTP installation and persisted launch contract', () => {
         supportsMtp: false,
         speculativeDecoding: 'off'
       })
-      expect(service.launchArgs()).not.toContain('draft-mtp')
+      expect(service.loadSettings().speculative).toBeUndefined()
     }
   )
 
@@ -190,22 +183,21 @@ describe('MTP installation and persisted launch contract', () => {
       supportsMtp: false,
       speculativeDecoding: 'mtp'
     })
-    expect(restarted.launchArgs()).not.toContain('--spec-type')
+    expect(restarted.loadSettings().speculative).toBeUndefined()
     await restarted.pause()
     await restarted.setSettings({ temperature: 0.4 }, { emitSync: false })
 
     await setActiveModel(withMtp)
     const again = new LLMService()
     expect(again.getSettings()).toMatchObject({ supportsMtp: true, speculativeDecoding: 'mtp' })
-    expect(again.launchArgs()).toContain('draft-mtp')
+    expect(again.loadSettings().speculative?.kind).toBe('mtp')
   })
 
   it('does not offer the Qwen MTP companion to Bonsai', async () => {
     gguf(path.join(profile, 'models', companion.name), true, companion.sizeBytes)
     const service = await load('Ternary-Bonsai-2-27B-PTQ1_0.gguf')
     expect(service.getSettings()).toMatchObject({ supportsMtp: false, speculativeDecoding: 'off' })
-    expect(service.launchArgs()).not.toContain('--spec-type')
-    expect(service.launchArgs()).not.toContain('--spec-draft-model')
+    expect(service.loadSettings().speculative).toBeUndefined()
   })
 
   it.each([
@@ -256,7 +248,7 @@ describe('MTP installation and persisted launch contract', () => {
         supportsMtp: false,
         speculativeDecoding: 'mtp'
       })
-      expect(without.launchArgs()).not.toContain('draft-mtp')
+      expect(without.loadSettings().speculative).toBeUndefined()
     }
   )
 
@@ -266,10 +258,7 @@ describe('MTP installation and persisted launch contract', () => {
       gguf(path.join(profile, 'models', companion.name), true, companion.sizeBytes)
       const service = await load(selected, false, 'ngram')
       expect(service.getSettings().speculativeDecoding).toBe('ngram')
-      const args = service.launchArgs()
-      expect(args[args.indexOf('--spec-type') + 1]).toBe('ngram-cache')
-      expect(args).not.toContain('--spec-draft-model')
-      expect(args).not.toContain('--spec-draft-n-max')
+      expect(service.loadSettings().speculative).toEqual({ kind: 'ngram' })
     }
   )
 

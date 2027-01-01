@@ -156,7 +156,7 @@ beforeAll(async () => {
   // A thinking model, as the shipped chat models are: its template has llama.cpp's thinking switch.
   fs.writeFileSync(
     path.join(TMP_DIR, 'engine-bin', 'chat-template'),
-    "{%- if enable_thinking is defined and enable_thinking is false %}<think>\n\n</think>{%- endif %}"
+    '{%- if enable_thinking is defined and enable_thinking is false %}<think>\n\n</think>{%- endif %}'
   )
   ;({ llm } = await import('../llm'))
   const gateway = await import('../model-server')
@@ -191,11 +191,10 @@ afterAll(async () => {
 describe('single mode (Just me)', () => {
   it('launches llama-server with one slot and the person’s full context', async () => {
     await llm.setSettings({ gatewayMode: 'single' })
-    const args = llm.launchArgs()
-    expect(args[args.indexOf('--parallel') + 1]).toBe('1')
-    expect(args).not.toContain('--kv-unified')
-    expect(args).not.toContain('--metrics')
-    expect(args[args.indexOf('-c') + 1]).toBe(String(llm.getSettings().ctxSize))
+    expect(llm.loadSettings()).toMatchObject({
+      parallel: 1,
+      context: llm.getSettings().ctxSize
+    })
   })
 
   it('serves one stream at a time, as it always has', async () => {
@@ -226,8 +225,7 @@ describe('team mode', () => {
     const max = llm.gatewaySlotsMax()
     expect(llm.gatewaySlots()).toBe(max)
     await llm.setSettings({ gatewayClients: 2 })
-    let args = llm.launchArgs()
-    expect(args[args.indexOf('--parallel') + 1]).toBe('2')
+    expect(llm.loadSettings().parallel).toEqual({ up_to: 2 })
     expect(llm.gatewaySlots()).toBe(2)
     // The gateway's line follows it: two streams run, the third waits.
     const replies = ['m0', 'm1', 'm2'].map((label) => chat(label))
@@ -241,26 +239,18 @@ describe('team mode', () => {
     expect((await Promise.all(replies)).every((r) => r.status === 200)).toBe(true)
 
     await llm.setSettings({ gatewayClients: 99 })
-    args = llm.launchArgs()
     expect(llm.gatewaySlots()).toBe(llm.gatewaySlotsMax())
-    expect(args[args.indexOf('--parallel') + 1]).toBe(String(llm.gatewaySlotsMax()))
     expect(llm.getSettings()).toMatchObject({ gatewayClients: 99 })
 
     await llm.setSettings({ gatewayClients: null })
     expect(llm.getSettings()).toMatchObject({ gatewayClients: null })
   })
 
-  it('launches llama-server with slots over one unified pool of at least the full context', async () => {
+  it('asks for as many chats as fit, each able to use the whole context', async () => {
     await llm.setSettings({ gatewayMode: 'team' })
-    const args = llm.launchArgs()
-    // The slot count follows the memory free at launch; the gateway admits exactly that many.
-    const slots = llm.gatewaySlots()
-    expect(args[args.indexOf('--parallel') + 1]).toBe(String(slots))
-    expect(args).toContain('--kv-unified')
-    expect(args).toContain('--metrics')
-    // The person's context is kept whole: one conversation may use all of it.
-    expect(Number(args[args.indexOf('-c') + 1])).toBeGreaterThanOrEqual(llm.getSettings().ctxSize!)
-    expect(llm.getSettings().gatewaySlots).toBe(slots)
+    const { ctxSize, gatewaySlots } = llm.getSettings()
+    expect(llm.loadSettings()).toMatchObject({ parallel: 'auto', context: ctxSize })
+    expect(gatewaySlots).toBe(llm.gatewaySlots())
   })
 
   it('runs one stream per slot at once and queues the next in order', async () => {
@@ -422,12 +412,9 @@ describe('team mode', () => {
   it('launches with the cache type the person chose, as single mode does', async () => {
     await llm.setSettings({ kvCacheType: 'q4_0' })
     try {
-      const team = llm.launchArgs()
-      expect(team[team.indexOf('--cache-type-k') + 1]).toBe('q4_0')
-      expect(team[team.indexOf('--cache-type-v') + 1]).toBe('q4_0')
+      expect(llm.loadSettings().kv_cache).toBe('q4_0')
       await llm.setSettings({ gatewayMode: 'single' })
-      const single = llm.launchArgs()
-      expect(single[single.indexOf('--cache-type-v') + 1]).toBe('q4_0')
+      expect(llm.loadSettings().kv_cache).toBe('q4_0')
     } finally {
       await llm.setSettings({ kvCacheType: 'f16' })
     }
@@ -688,8 +675,7 @@ describe('a headless Team server', () => {
     expect(invalid).toEqual([])
     llm.setGatewayLaunchOverride(chosen)
     expect(llm.gatewayMode()).toBe('team')
-    const args = llm.launchArgs()
-    expect(args[args.indexOf('--parallel') + 1]).toBe('2')
+    expect(llm.loadSettings().parallel).toEqual({ up_to: 2 })
     // Saved settings are the person's, not this run's.
     expect(llm.getSettings()).toMatchObject({ gatewayMode: 'single', gatewayClients: null })
     // The gateway serves two at once, as the flags asked.

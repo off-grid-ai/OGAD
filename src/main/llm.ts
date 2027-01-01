@@ -1,6 +1,5 @@
 import { DID_NOT_START_REASON, GPU_STOPPED_REASON, KEEPS_STOPPING_REASON } from './llama-error'
 import { totalmem } from 'os'
-import { cpuQuota, usableCpuCount } from './cpu-cores'
 import { settingsChanged } from './settings-version'
 import { budgetChange, speculativePatch, speculativeOptions } from '../shared/text-settings-rules'
 import type { RuntimeBackend } from '../shared/runtime-backends'
@@ -18,7 +17,6 @@ import { modelsDir as getModelsDir, requireModelStorage, ogaiEngineDir } from '.
 import { type KvCacheType, type PerformanceMode } from './model-sizing'
 import { resolveMaxTokens, maxTokensForWire, MAX_TOKENS_AUTO } from './llm/gen-params'
 import type { ManagedRuntime } from './runtime-manager'
-import { LLAMA_SERVER_PORT } from '../shared/ports'
 import { GenerationFailure } from './generation-failure'
 import {
   engineConnection,
@@ -54,13 +52,11 @@ import {
 } from '@offgrid/models'
 import type { LoadSettings } from '@ogai/sdk'
 import { ranOnLabel } from './llm/ran-on-label'
-import { slotInput } from './llm/settings-math'
 import type { EngineAccelerator } from '../shared/engine-accelerator'
 import {
   applyModePreset,
   samplingPayload,
   launchArgsChanged,
-  buildLaunchArgs,
   buildLoadSettings,
   type PresetField,
   type SpeculativeDecodingMode
@@ -70,7 +66,7 @@ import { readImages } from './llm/read-images'
 import { optionDecision, type OptionDecision } from './llm/option-decision'
 import type { ThinkingDialect } from './llm/thinking-dialect'
 import { isValidGgufFile } from './models/gguf'
-import { CATALOG, CHAT_ENGINE_NAMES, isGrounderModel } from '@offgrid/models'
+import { CATALOG, CHAT_ENGINE_NAMES } from '@offgrid/models'
 import {
   readGgufContextLength,
   readGgufExpertCount,
@@ -89,7 +85,7 @@ import {
 import { ModelServerError } from './llm/http-post'
 import { modalityQueue } from './modality-queue/queue'
 import { shouldAutoRecover } from './llm/crash-policy'
-import type { ChipPlan } from 'ogai-e'
+import { usualChatMB, usualContextMB, type ChipPlan } from 'ogai-e'
 import { chipPlan } from './backend-facts'
 import { chips } from './chips'
 import {
@@ -462,7 +458,7 @@ export class LLMService {
     } catch {
       /* defaults */
     }
-    // A speculative mode the active model cannot use stays saved: launchArgsFor leaves it out for
+    // A speculative mode the active model cannot use stays saved: loadSettings leaves it out for
     // this model, and it applies again with a model that supports it.
   }
 
@@ -724,76 +720,45 @@ export class LLMService {
     }
   }
 
-  /** The exact argv handed to `llama-server` for the current settings.
-   *  Both `_doInit` and tests use the same `buildLaunchArgs` path. */
-  launchArgs(): string[] {
-    this.ensureLoaded()
-    return this.launchArgsFor(this.ctxSize, this.placedGpuLayers())
-  }
-
   /** The GPU layers a GPU launch asks for: 'auto' leaves placement to llama-server's --fit. */
   private placedGpuLayers(): number | 'auto' {
     return this.gpuPlacement === 'auto' ? 'auto' : this.gpuLayers
   }
 
-  /** Build argv for the selected context and GPU layers ('auto': llama-server places them). */
-  private launchArgsFor(...launch: Parameters<LLMService['launchInputFor']>): string[] {
-    const input = this.launchInputFor(...launch)
-    if (input.gatewayMode === 'team') {
-      const plan = llmSlotPlan(slotInput(input))
-      this.launchedSlotPlan = plan
-      // Say when team mode changes the person's cache type, and why.
-      if (plan.kvNote) console.log(`[LLMService] ${plan.kvNote}`)
-    }
-    return buildLaunchArgs({
-      ...input,
-      // Unset, llama.cpp takes the host's physical cores; under a container CPU quota that
-      // oversubscribes it and every thread is throttled, so plan from the quota instead.
-      threads:
-        input.threads ??
-        (cpuQuota() === null ? undefined : Math.max(1, Math.floor(usableCpuCount() / 2))),
-      imageMinTokens: this.imageMinTokensForModel()
-    })
-  }
-
-  private launchInputFor(
-    effectiveCtxSize: number,
-    gpuLayers: number | 'auto'
-  ): Parameters<typeof buildLaunchArgs>[0] {
+  /** What the chat model loads with now: the person's settings and its helper model. The chip is not in it. */
+  loadSettings(helpers = true): LoadSettings {
+    this.ensureLoaded()
     const useSelectedModelSpeculation =
       this.runtimeModelOverride === null &&
       this.speculativeModeSupported(this.speculativeDecoding, this.draftModel)
     const useRuntimeMtp =
       this.runtimeModelOverride !== null && this.speculativeDecoding === 'mtp' && this.supportsMtp()
-    return {
-      modelPath: this.modelPath,
-      mmProjPath: this.mmProjPath,
-      port: LLAMA_SERVER_PORT,
-      effectiveCtxSize,
-      gpuLayers,
+    return buildLoadSettings({
+      context: this.ctxSize,
+      gpuLayers: this.placedGpuLayers(),
       flashAttn: this.flashAttn,
       flashAttnOff: !this.flashAttn && this.userExplicit.has('flashAttn'),
       kvCacheType: this.kvCacheType,
+      kvCacheTypeExplicit: this.userExplicit.has('kvCacheType'),
       threads: this.threads,
       batchSize: this.batchSize,
       speculativeDraftMax: this.speculativeDraftMax,
-      speculativeDecoding: useSelectedModelSpeculation
-        ? this.speculativeDecoding
-        : useRuntimeMtp
-          ? 'mtp'
-          : 'off',
+      speculativeDecoding: !helpers
+        ? 'off'
+        : useSelectedModelSpeculation
+          ? this.speculativeDecoding
+          : useRuntimeMtp
+            ? 'mtp'
+            : 'off',
       draftHeadType: this.selectedDraftHeadType(),
       draftModelPath: useSelectedModelSpeculation
         ? this.draftModelPath()
         : useRuntimeMtp
           ? this.mtpModelPath()
           : undefined,
-      reportModelPlacement: true,
-      totalRamBytes: totalmem(),
       gatewayMode: this.effectiveGatewayMode(),
-      kvCacheTypeExplicit: this.userExplicit.has('kvCacheType'),
-      ...(this.effectiveGatewayMode() === 'team' ? this.requestedSlotsInput() : {})
-    }
+      ...this.requestedSlotsInput()
+    })
   }
 
   /** Use this gateway mode and "requests at once" for this run without saving them (a headless
@@ -871,7 +836,7 @@ export class LLMService {
     return this.launchedSlotPlan?.poolCtx ?? this.ctxSize
   }
 
-  /** The speculative mode the launch args actually carry (see launchArgsFor). */
+  /** The speculative mode a load actually carries (see loadSettings). */
   private effectiveSpeculativeDecoding(): SpeculativeDecodingMode {
     if (this.runtimeModelOverride !== null)
       return this.speculativeDecoding === 'mtp' && this.supportsMtp() ? 'mtp' : 'off'
@@ -906,13 +871,6 @@ export class LLMService {
     if (!this.draftModel || path.basename(this.draftModel) !== this.draftModel) return undefined
     const candidate = resolveModelReference(this.draftModel)
     return candidate !== this.modelPath && isValidGgufFile(candidate, fs) ? candidate : undefined
-  }
-
-  /** Grounding models (UI-TARS / Qwen-VL) need a floor on image tokens for
-   *  accurate clicks; the weight filename carries enough for the grounder
-   *  heuristic. Only meaningful when a vision projector is loaded. */
-  private imageMinTokensForModel(): number | undefined {
-    return this.mmProjPath && isGrounderModel(path.basename(this.modelPath)) ? 1024 : undefined
   }
 
   /** Persist settings to disk. Writes the public settings PLUS the internal
@@ -1585,12 +1543,11 @@ export class LLMService {
    *  a GPU that just stopped responding, names a chip. */
   private async loadOnOgai(plan: ChipPlan): Promise<boolean> {
     this.engineTakeover = undefined
-    const input = this.launchInputFor(this.ctxSize, this.placedGpuLayers())
     const launchedWith = { settings: this.getSettings(), explicit: new Set(this.userExplicit) }
     const loading = this.beginLoad()
     const loaded = await this.server.start(
       { path: this.modelPath, ...(this.mmProjPath ? { projector: this.mmProjPath } : {}) },
-      { ...buildLoadSettings(input), ...plan.load }
+      { ...this.loadSettings(), ...plan.load }
     )
     if (!loaded || loading !== this.launchGeneration) return false
     // The plan's reason is only for the chip it planned.
@@ -1617,7 +1574,7 @@ export class LLMService {
       slots,
       maxSlots,
       poolCtx,
-      extraMB: this.contextMB(grown) + (slots - 1) * RECURRENT_CHAT_MB
+      extraMB: usualContextMB(grown, this.kvCacheType) + (slots - 1) * RECURRENT_CHAT_MB
     }
   }
 
@@ -2473,20 +2430,18 @@ export class LLMService {
   /** This engine as a ManagedRuntime for the shared residency seam (runtime-manager),
    *  so the chat model is managed identically to image/STT/TTS — one code path. */
   /** What the chat engine holds once its model is loaded, in MB: the weights with projector and
-   *  MTP companion, plus an allowance for the KV cache (about 64 MB per 1K context at f16; q8_0
-   *  halves it, q4_0 quarters it) and the server's own buffers. */
+   *  MTP companion, its context and the engine's buffers, by OGAI-E's count. */
   expectedResidentMB(): number {
     // Team-mode slots add their recurrent state and any growth of the shared pool (none in single).
     return this.baseResidentMB() + (this.launchedSlotPlan?.extraMB ?? 0)
   }
 
   private baseResidentMB(): number {
-    return this.localWeightsGb() * 1024 + this.contextMB(this.ctxSize) + 300
-  }
-
-  private contextMB(tokens: number): number {
-    const kvScale = this.kvCacheType === 'q4_0' ? 0.25 : this.kvCacheType === 'q8_0' ? 0.5 : 1
-    return (tokens / 1024) * 64 * kvScale
+    return usualChatMB({
+      weightsMB: this.localWeightsGb() * 1024,
+      context: this.ctxSize,
+      kv: this.kvCacheType
+    })
   }
 
   get runtime(): ManagedRuntime {
@@ -2583,8 +2538,7 @@ export class LLMService {
   /** The settings a chat model that was just added would load with now, for work done before its first load. What was
    *  worked out for the chat model in use (its helper model) is left out. */
   settingsForNewModel(): LoadSettings {
-    const input = this.launchInputFor(this.ctxSize, this.placedGpuLayers())
-    return buildLoadSettings({ ...input, speculativeDecoding: 'off' })
+    return this.loadSettings(false)
   }
 
   /** Loads the model on the device this request asked for. It is not freed first: while the Intel NPU still
