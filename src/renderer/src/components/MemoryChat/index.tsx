@@ -6243,13 +6243,22 @@ export function MemoryChat({
                           />
                           </PromptInputBody>
                         )}
-                        <PromptInputFooter className="cursor-auto select-auto flex-wrap gap-x-2 gap-y-2 px-3 pb-3 pt-1 font-normal text-foreground">
+                        <PromptInputFooter className="@container cursor-auto select-auto flex-wrap gap-x-2 gap-y-2 px-3 pb-3 pt-1 font-normal text-foreground">
                           {/* Chips wrap to a new line on narrow widths instead of overflowing the composer
                       (the Image chip used to clip off the right edge). */}
                           {/* The chips take the room left of mic and send and wrap inside it; sized to
                               their content they took the whole row once the canvas narrowed it, and
                               pushed mic and send onto a line of their own. */}
-                          <PromptInputTools className="min-w-0 flex-1 flex-wrap gap-2">
+                          <PromptInputTools className="min-w-0 flex-1 @max-xs:basis-full">
+                            {/* In a narrow chat a line per chip left no room for the messages: there they
+                                stay on one line that scrolls. In the narrowest that line is the box's full
+                                width, as beside mic and send not one chip would fit. */}
+                            <SideScrollRow
+                              label="composer options"
+                              wrapperClassName="flex-1"
+                              arrowClassName="border border-border bg-background text-muted-foreground shadow-sm hover:text-foreground"
+                              className="flex flex-wrap items-center gap-2 @max-md:flex-nowrap [scrollbar-width:none]! @max-md:overflow-x-auto @max-md:*:shrink-0"
+                            >
                             {/* "+" menu — attach / image / project / tools */}
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
@@ -6724,9 +6733,10 @@ export function MemoryChat({
                                 queued
                               </span>
                             )}
+                            </SideScrollRow>
                           </PromptInputTools>
 
-                          <div className={`flex shrink-0 items-center gap-1 ${voiceMode ? 'mr-10' : ''}`}>
+                          <div className={`ml-auto flex shrink-0 items-center gap-1 ${voiceMode ? 'mr-10' : ''}`}>
                             {!voiceMode && (
                               <Tooltip>
                                 <TooltipTrigger asChild>

@@ -1613,7 +1613,7 @@ export function SettingsPanel({
     <SidePanel
       ariaLabel="Model settings"
       onClose={onClose}
-      className="w-[calc(30vw+250px)] min-w-[670px]"
+      className="w-[max(calc(30vw+250px),670px)]"
     >
       {content}
     </SidePanel>

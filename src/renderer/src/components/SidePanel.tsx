@@ -20,6 +20,7 @@ type SidePanelProps = {
   ariaLabel: string
   children: ReactNode
   onClose: () => void
+  /** Its width belongs here as `w-[max(…)]`: a `min-w-*` would beat the cap that keeps it in the window. */
   className?: string
   style?: CSSProperties
   restoreFocusRef?: RefObject<HTMLElement | null>
