@@ -609,7 +609,12 @@ describe('model gateway chat streaming', () => {
         model: suiteModel,
         choices: [{ message: { content: 'whole' } }]
       })
-      expect(await (await ask('/models')).json()).toEqual(await (await ask('/v1/models')).json())
+      // Each list says the second it was made in, and the second may turn between the two.
+      const models = async (path: string): Promise<unknown> => {
+        const list = (await (await ask(path)).json()) as { data: Record<string, unknown>[] }
+        return { ...list, data: list.data.map((model) => ({ ...model, created: undefined })) }
+      }
+      expect(await models('/models')).toEqual(await models('/v1/models'))
       expect((await ask('/v1/health')).status).toBe(200)
       // Loading, freeing and watching models is this app's work: no other program reaches OGAI-E's own routes here.
       for (const path of ['/v1/events', '/v1/queue', '/v1/nothing'])
