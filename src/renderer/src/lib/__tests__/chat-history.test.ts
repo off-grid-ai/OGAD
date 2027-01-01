@@ -127,7 +127,15 @@ describe('selected answer history', () => {
     expect(history[0]?.content).toContain('## Goal\nA three-day Lisbon trip.')
     expect(JSON.stringify(history)).not.toContain('every museum')
     expect(JSON.stringify(history)).not.toContain('Earlier chat excerpts')
-    expect(history.slice(1)).toEqual([
+    // The summary is answered, so the person's message is not a second user message in a row.
+    expect(history.map(({ role }) => role)).toEqual([
+      'user',
+      'assistant',
+      'user',
+      'assistant',
+      'user'
+    ])
+    expect(history.slice(2)).toEqual([
       turn('user', 'Make it three days'),
       turn('assistant', 'Here is the three-day plan.'),
       turn('user', 'Add a day trip')

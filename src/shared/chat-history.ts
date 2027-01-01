@@ -1,4 +1,4 @@
-import { conversationSummaryTurn } from '@offgrid/models'
+import { conversationSummaryTurns } from '@offgrid/models'
 import { formatDay } from '@offgrid/rag/records'
 import { versionContent, type ResponseVersion } from './chat-versions'
 // Pure builder for the model-facing history of a chat send. Kept Electron-free and
@@ -126,7 +126,7 @@ export function buildSendHistory<T extends HistoryTurn>(
     lastCompaction >= 0 ? convMsgs[lastCompaction]!.context?.compactionSummary : undefined
   const flat = [
     ...(compactionSummary && preCompactionTurns.length
-      ? [conversationSummaryTurn(compactionSummary)]
+      ? conversationSummaryTurns(compactionSummary)
       : preCompactionLabels.length
         ? [
             {

@@ -35,7 +35,7 @@ import {
   estimateTextTokens,
   callsWithinToolBudget,
   conversationSummaryRequest,
-  conversationSummaryTurn,
+  conversationSummaryTurns,
   elideStaleToolResults,
   normalizeConversationSummary,
   normalizeMaxToolCalls,
@@ -1293,7 +1293,7 @@ export async function toolChat(
       ? await summarizeConversation(history, ctx, opts.signal)
       : null
   const summarized = summary
-    ? [messages[0], conversationSummaryTurn(summary), messages[messages.length - 1]]
+    ? [messages[0], ...conversationSummaryTurns(summary), messages[messages.length - 1]]
     : null
   if (summarized && toolPromptTokens(summarized, tools) < toolPromptTokens(messages, tools)) {
     messages.splice(0, messages.length, ...summarized)
