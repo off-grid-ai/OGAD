@@ -312,9 +312,11 @@ const COPIED_RULES: Record<
   "reading an engine's log or failure": {
     says: /ggml_|ErrorDeviceLost|ErrorOutOfDeviceMemory|cudaMalloc|failed to (?:allocate|initialize) |available context size|OFFGRID_BACKEND|\/[^'"\n]*out of memory[^'"\n]*\/i/,
     left: {
-      'pro/main/video/studio/queue.ts': 'no piece',
-      'shared/failures/src/explain.ts': 'no piece',
-      'src/renderer/src/components/MemoryChat/utlis.tsx': 'no piece'
+      'shared/failures/src/explain.ts': 'its old words go once the new router package is on npm'
+    },
+    stays: {
+      'src/renderer/src/components/MemoryChat/utlis.tsx':
+        'reads the video failures saved in chats before they had a code'
     }
   },
   'what is inside a model file': {
