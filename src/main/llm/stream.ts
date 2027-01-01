@@ -6,6 +6,7 @@ import {
   ThinkingReader,
   StrayMarks,
   ToolRequestReader,
+  wasCutOff,
   type Offered,
   type ReplyPart
 } from 'ogai-e'
@@ -154,8 +155,8 @@ export function createCompletionStreamAccumulator(
       }
       show(splitter.end())
       endThinking()
-      // A call the model had no room to finish is never finished for it.
-      const cut = finishReason === 'length'
+      // A call the model never finished is never finished for it.
+      const cut = wasCutOff(finishReason)
       say(marks.content.add(answer.end(cut).text) + marks.content.end(), 'content')
       tools.end()
       const read = readToolRequests(splitter.answer, offered, cut)

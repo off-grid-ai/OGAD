@@ -27,8 +27,8 @@ interface FakeTurn {
   /** Exact token-shaped content deltas. Long-answer tests use this to prove that more than
    *  the old token cap crossed the native socket without approximating tokens from chars. */
   contentDeltas?: string[]
-  /** OpenAI-compatible terminal reason emitted beside the final empty delta. */
-  finishReason?: string
+  /** OpenAI-compatible terminal reason emitted beside the final empty delta. Null: the stream ends without one. */
+  finishReason?: string | null
   /** Reasoning streamed on the reasoning_content channel before the answer. */
   reasoning?: string
   /** OpenRouter-compatible structured reasoning, including Gemini signatures. */
@@ -98,8 +98,9 @@ function sseFramesFor(turn: FakeTurn): string[] {
     frames.push(delta({ content: text.slice(mid) }))
   }
   // The engine always says why it finished; one cut off mid-turn (`hold`) has not.
-  const finish = turn.finishReason ?? (turn.toolCalls?.length ? 'tool_calls' : 'stop')
-  if (!turn.hold) {
+  const usual = turn.toolCalls?.length ? 'tool_calls' : 'stop'
+  const finish = turn.finishReason === undefined ? usual : turn.finishReason
+  if (!turn.hold && finish) {
     frames.push(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: finish }] })}\n\n`)
   }
   frames.push('data: [DONE]\n\n')
