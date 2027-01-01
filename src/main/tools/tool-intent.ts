@@ -47,6 +47,15 @@ export const ANSWER_IN_CHAT = [
   // Writing, questions and conversation
   'write an essay about climate change',
   'write a poem about the sea',
+  'write a story of 500 words',
+  'write a short story for my class',
+  'tell me a bedtime story',
+  'continue the story',
+  'write the next chapter',
+  'write three sentences about the history of tea',
+  'write a product description for my shop',
+  'give me five names for my dog',
+  'explain how mountains form',
   'draft an email to my landlord',
   'write a cover letter for a design job',
   'explain how transformers work',
@@ -102,7 +111,9 @@ export const TOOL_INTENT_EXAMPLES: Readonly<Record<string, readonly string[]>> =
     'turn this into a picture: a castle on a cliff at night',
     'make a meme image of a surprised cat',
     'create 3 images of a beach at sunset',
-    'create illustrations for a story'
+    'draw illustrations for my story',
+    'make a book cover for my novel',
+    'illustrate this story'
   ],
   read_url: [
     'read https://example.com/post and summarise it',
