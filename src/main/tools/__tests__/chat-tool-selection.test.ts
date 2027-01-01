@@ -100,10 +100,27 @@ describe('chat tool selection while the embedding model is unavailable', () => {
       ['Book a table on opentable for tonight', 'web_use'],
       ['Order a phone case on amazon', 'web_use'],
       ['Open spotify and play some jazz', 'computer_use'],
-      ['Draw a cat', 'generate_image']
+      ['Draw a cat', 'generate_image'],
+      ['Create 2 images for a noir comic book.', 'generate_image']
     ])('still offers the tool for: %s', async (query, name) => {
       expect(await offered(query)).toContain(name)
     })
+  })
+
+  it('leaves acting to the model in assistant mode while the embedding model is loading', async () => {
+    const result = await selectChatToolSchemas(
+      'what is a good cooking video on youtube?',
+      [WEATHER, WEB_USE, COMPUTER_USE],
+      [],
+      {
+        contextSize: 16_384,
+        conversationId: 'assistant-loading',
+        acting: true,
+        embed: () => new Promise(() => {}),
+        semanticWaitMs: 50
+      }
+    )
+    expect(names(result.tools)).toEqual(expect.arrayContaining(['web_use', 'computer_use']))
   })
 
   it('still ranks by meaning when the embedding model answers in time', async () => {

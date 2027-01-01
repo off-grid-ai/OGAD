@@ -893,6 +893,7 @@ export async function selectChatTools(
     droppedCount
   } = await selectChatToolSchemas(query, rawTools, requiredTools, {
     ...opts,
+    acting: opts.assistantOnly,
     imageAvailable,
     history,
     contextSize: await llm.contextWindow()

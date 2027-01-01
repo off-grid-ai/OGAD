@@ -100,7 +100,9 @@ export const TOOL_INTENT_EXAMPLES: Readonly<Record<string, readonly string[]>> =
     'render a 3d image of a futuristic car',
     'make a thumbnail image for my youtube video',
     'turn this into a picture: a castle on a cliff at night',
-    'make a meme image of a surprised cat'
+    'make a meme image of a surprised cat',
+    'create 3 images of a beach at sunset',
+    'create illustrations for a story'
   ],
   read_url: [
     'read https://example.com/post and summarise it',

@@ -78,6 +78,8 @@ export async function selectChatToolSchemas(
     projectId?: string
     allMemory?: boolean
     imageAvailable?: boolean
+    /** Assistant mode: the model is told it can act, and decides when to. */
+    acting?: boolean
     history?: { role: string; content: string }[]
     /** The embedding model boundary; defaults to the app's local MiniLM. */
     embed?: (text: string) => Promise<number[]>
@@ -165,7 +167,7 @@ export async function selectChatToolSchemas(
       const toolName = (tool: unknown): string =>
         (tool as { function?: { name?: string } }).function?.name ?? ''
       const allowed = (tool: unknown): boolean =>
-        !toolIntentExamples(toolName(tool)) || namedByWords(tool)
+        options.acting || !toolIntentExamples(toolName(tool)) || namedByWords(tool)
       wordTools = [
         ...rawTools.filter((tool) => intended.has(toolName(tool))),
         ...wordTools.filter((tool) => allowed(tool) && !intended.has(toolName(tool)))
