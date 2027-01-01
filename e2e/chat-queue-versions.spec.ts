@@ -337,7 +337,7 @@ test.describe('Desktop queue and saved response versions', () => {
     })
   })
 
-  test('ordinary Stop cancels both queued drafts before the next send', async () => {
+  test('ordinary Stop pauses both queued drafts, and they follow the next message', async () => {
     await submit('Hold this reply open.')
     await expect(
       page.getByText('The first reply is still running.', { exact: true }).last()
@@ -351,20 +351,21 @@ test.describe('Desktop queue and saved response versions', () => {
     await expect(page.getByRole('button', { name: 'Stop generating', exact: true })).toBeHidden()
     await expect(
       page.getByTestId('chat-composer').getByText('2 queued', { exact: true })
-    ).toBeHidden()
+    ).toBeVisible()
+    await expect(page.getByText('Paused after Stop', { exact: true })).toBeVisible()
     await submit('Send this ahead of the queue.')
-    await answer('The urgent reply is complete.')
+    await answer('The second queued reply is complete.')
     expect(
       audit()
         .filter((entry) => entry.event === 'request')
         .map((entry) => entry.prompt)
-    ).toEqual(['Hold this reply open.', 'Send this ahead of the queue.'])
-    await expect(
-      page.getByText('The first queued reply is complete.', { exact: true })
-    ).toHaveCount(0)
-    await expect(
-      page.getByText('The second queued reply is complete.', { exact: true })
-    ).toHaveCount(0)
+    ).toEqual([
+      'Hold this reply open.',
+      'Send this ahead of the queue.',
+      'Queue this first.',
+      'Queue this second.'
+    ])
+    await expect(page.getByText('Paused after Stop', { exact: true })).toBeHidden()
   })
 
   test('the selected older answer is sent as context before and after restart', async () => {

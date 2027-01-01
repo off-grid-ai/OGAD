@@ -354,7 +354,7 @@ test('Send Now cancels the active image and saves urgent and queued images in or
 for (const action of ['finish', 'send-now', 'stop']) {
   const sendNow = action === 'send-now'
   const stop = action === 'stop'
-  test(`reattached image chat drains queued images${sendNow ? ' with Send Now first' : stop ? ' with ordinary Stop clearing queued drafts' : ' after natural completion'}`, async () => {
+  test(`reattached image chat drains queued images${sendNow ? ' with Send Now first' : stop ? ' with ordinary Stop, after the next message' : ' after natural completion'}`, async () => {
     await enterChat(true)
     await page.getByRole('button', { name: /^Image$/ }).click()
     await page.getByRole('button', { name: /Image options/i }).click()
@@ -431,7 +431,7 @@ for (const action of ['finish', 'send-now', 'stop']) {
         stop ? 'Enter' : process.platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter'
       )
     }
-    const completed = stop ? [urgent] : sendNow ? [urgent, queued] : [held, queued]
+    const completed = stop || sendNow ? [urgent, queued] : [held, queued]
     await expect
       .poll(() =>
         events()
