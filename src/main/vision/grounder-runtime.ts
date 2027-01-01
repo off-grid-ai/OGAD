@@ -57,15 +57,16 @@ export class GrounderRuntime {
       }
       await this.runtime.start()
       this.runtime.recordRequest()
-      const { port, base, key = '', model = modelId } = await this.runtime.address()
+      const { model = modelId } = await this.runtime.address()
       return {
         id: `local-grounder:${modelId}`,
         name: 'Local grounding specialist',
         provider: 'custom',
-        endpoint: `http://127.0.0.1:${port}${base}`,
+        // OGAI-E is asked for it by name.
+        endpoint: '',
         model,
         computeBackend: this.runtime.backend,
-        apiKey: key
+        apiKey: ''
       }
     })
   }

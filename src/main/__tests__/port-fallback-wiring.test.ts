@@ -1,28 +1,12 @@
 // @vitest-environment node
 // model-server.ts is a coverage-excluded IPC shell; the selection logic is behaviorally tested in
-// free-port.test.ts. These source guards lock the WIRING so it can't silently regress: (1) a held gateway
-// port falls back to a free one instead of throwing; (2) the gateway proxies to the LIVE engine, never a
-// fixed constant.
+// free-port.test.ts. These source guards lock the WIRING so it can't silently regress: a held gateway port
+// falls back to a free one instead of throwing.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const read = (rel: string): string => readFileSync(join(__dirname, '..', rel), 'utf8')
-
-describe('model-server.ts — gateway proxies to the LIVE engine port', () => {
-  const src = read('model-server.ts')
-
-  it('asks llm where the loaded model answers, not a fixed constant', () => {
-    expect(src).toMatch(/target \?\? \(await llm\.loadedAt\(\)\)/)
-    // No lingering fixed-constant upstream.
-    expect(src).not.toMatch(/const UPSTREAM_PORT = LLAMA_SERVER_PORT/)
-  })
-
-  it('every upstream request targets that address, never a stale UPSTREAM_PORT', () => {
-    expect(src).not.toMatch(/\bUPSTREAM_PORT\b/)
-    expect(src).toMatch(/const at = await upstreamFor\(target\)[\s\S]*?port: at\.port/)
-  })
-})
 
 describe('model-server.ts — the gateway itself falls back off a held port', () => {
   const src = read('model-server.ts')

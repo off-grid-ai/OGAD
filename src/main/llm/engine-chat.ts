@@ -1,7 +1,7 @@
 // The one owner of a chat model that OGAI-E runs: whether it is starting, held, failed or freed. Restart, health,
 // memory and team mode all read it here, as they read llama-server's own state.
 import { GenerationFailure } from '../generation-failure'
-import { ogai, ogaiAddress, ogaiRunning } from '../ogai'
+import { ogai, ogaiRunning } from '../ogai'
 import { engineConnection, type EngineModel } from './engine-model'
 import type { RemoteTextModelConnection } from './remote-chat-types'
 
@@ -13,15 +13,14 @@ export class EngineChat {
   private freeing: Promise<void> | null = null
   private failure: { model: string; message: string } | null = null
 
-  /** Loads the model when it is not loaded, and says where it answers. */
+  /** Loads the model when it is not loaded, and says how chat asks it. */
   async connect(model: EngineModel): Promise<RemoteTextModelConnection> {
     // A model on its way out is gone before the next one comes in.
     await this.freeing?.catch(() => {})
     this.starting++
     try {
       if (!this.isReady(model.name)) await this.load(model)
-      const { url, key } = await ogaiAddress()
-      return { ...engineConnection(model), endpoint: `${url}/v1`, apiKey: key }
+      return engineConnection(model)
     } finally {
       this.starting--
     }

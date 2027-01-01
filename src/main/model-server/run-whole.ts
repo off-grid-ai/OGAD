@@ -1,12 +1,11 @@
 // A /v1/run request that OGAI-E does from start to end, passed on with its reply as it comes.
 import type http from 'node:http'
-import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import type { ReadableStream as WebStream } from 'node:stream/web'
 import { AIRequestHandle } from '../ai-request-log'
 import { observeAIResponse } from '../ai-request-log-http'
-import { ogaiAddress } from '../ogai'
+import { ogai } from '../ogai'
 import { engineBuild, ogaiEngineDir } from '../runtime-env'
+import { asResponse } from './pass-on'
 
 interface Failed {
   message: string
@@ -17,13 +16,6 @@ async function refusal(reply: Response): Promise<string> {
   const said = (await reply.json().catch(() => undefined)) as
     { error?: { message?: string } } | undefined
   return said?.error?.message ?? `The engine answered ${reply.status}.`
-}
-
-function asResponse(reply: Response): http.IncomingMessage {
-  return Object.assign(Readable.fromWeb(reply.body as WebStream), {
-    headers: { 'content-type': reply.headers.get('content-type') ?? '' },
-    statusCode: reply.status
-  }) as unknown as http.IncomingMessage
 }
 
 /** With `canMove` a failure is handed back instead of answered, for the next engine to do the work. */
@@ -43,13 +35,9 @@ export async function runWhole(
   res.once('close', () => left.abort())
   let reply: Response
   try {
-    const { url, key } = await ogaiAddress()
-    reply = await fetch(`${url}/v1/run`, {
-      method: 'POST',
-      signal: left.signal,
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-      body: JSON.stringify(request)
-    })
+    reply = await (
+      await ogai()
+    ).pass('/v1/run', { method: 'POST', signal: left.signal, body: JSON.stringify(request) })
   } catch (error) {
     log.finish(undefined, error, left.signal.aborted)
     const message = `The engine did not answer: ${(error as Error).message}`

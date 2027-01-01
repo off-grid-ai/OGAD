@@ -130,7 +130,7 @@ async function waitForGateway(): Promise<void> {
 beforeAll(async () => {
   process.env.OFFGRID_DATA_DIR = TMP_DIR
   upstream = http.createServer((req, res) => {
-    if (req.method !== 'POST' || req.url !== '/v1/chat/completions') {
+    if (req.method !== 'POST' || !['/v1/chat/completions', '/v1/messages'].includes(req.url!)) {
       res.writeHead(404)
       res.end()
       return
@@ -545,6 +545,29 @@ describe('model gateway chat streaming', () => {
       const listed = await fetch(`http://127.0.0.1:${gatewayPort}/v1/models`)
       const { data } = (await listed.json()) as { data: { id: string }[] }
       expect(data.map(({ id }) => id)).toContain(suiteModel)
+    } finally {
+      directChatReply = null
+    }
+  })
+
+  it("passes on the chat engine's own routes, and none of OGAI-E's", async () => {
+    directChatReply = 'whole'
+    const ask = (path: string, body?: unknown): Promise<Response> =>
+      fetch(`http://127.0.0.1:${gatewayPort}${path}`, {
+        ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
+        headers: { 'Content-Type': 'application/json' }
+      })
+    try {
+      const messages = [{ role: 'user', content: 'Hello' }]
+      const answered = await ask('/v1/messages', { model: suiteModel, messages })
+      expect(answered.status).toBe(200)
+      expect(await answered.json()).toMatchObject({ choices: [{ message: { content: 'whole' } }] })
+      expect(upstreamRequest).toEqual({ messages })
+      expect((await ask('/props')).status).toBe(200)
+      // Loading, freeing and watching models is this app's work: no other program reaches OGAI-E's own routes here.
+      for (const path of ['/v1/events', '/v1/queue', '/v1/nothing'])
+        expect((await ask(path)).status).toBe(404)
+      expect((await ask('/v1/models/unload', { model: suiteModel })).status).toBe(404)
     } finally {
       directChatReply = null
     }

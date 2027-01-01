@@ -61,7 +61,7 @@ export function engineModelContext({ format, path: at }: EngineModel): number {
   return typeof most === 'number' && most > 0 ? most : Number.MAX_SAFE_INTEGER
 }
 
-/** The connection chat uses for this model. Its address is filled in when a request goes out (EngineChat.connect). */
+/** The connection chat uses for this model. It has no address: OGAI-E is asked for it by name. */
 export function engineConnection(model: EngineModel): RemoteTextModelConnection {
   return {
     id: `${CONNECTION}${model.name}`,

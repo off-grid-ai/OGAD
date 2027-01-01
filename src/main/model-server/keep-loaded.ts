@@ -7,10 +7,11 @@ import type {
   KeepLoadedStateContract
 } from '../../shared/ipc-contracts'
 import { getSetting, saveSetting } from '../database'
-import { listOnOgai, OgaiServer, type ChatModelFiles, type LoadedAt } from '../llm/ogai-server'
+import { listOnOgai, OgaiServer, type ChatModelFiles } from '../llm/ogai-server'
 import { installedChatFiles } from '../llm/chat-files'
 import { chipName, ogai } from '../ogai'
 import { ogaiEngineDir } from '../runtime-env'
+import type { LocalModel } from './pass-on'
 import { UpstreamLimiter } from './upstream-limiter'
 
 const SETTING = 'gatewayKeptModels'
@@ -62,13 +63,11 @@ export function keepLoadedContextLength(modelId: string): number | null {
   return kept.get(modelId)?.context ?? null
 }
 
-/** Where a kept model answers, or null while it is not in memory. */
-export async function keepLoadedAt(
-  modelId: string
-): Promise<(Required<LoadedAt> & { backend: string }) | null> {
+/** A kept model as OGAI-E holds it, or null while it is not in memory. */
+export async function keepLoadedAt(modelId: string): Promise<Required<LocalModel> | null> {
   const one = kept.get(modelId)
   const at = await one?.server.address()
-  return one && at ? { ...at, id: modelId, backend: one.backend } : null
+  return one && at ? { model: at.model, id: modelId, backend: one.backend } : null
 }
 
 /** One request at a time per kept model (each runs one chat); extras wait their turn. */
