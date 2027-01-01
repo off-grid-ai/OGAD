@@ -13,6 +13,11 @@ it.each([
   expect(extractJsonObject(reply)).toBe(STEP)
 })
 
-it('finds nothing in a reply with no object', () => {
-  expect(extractJsonObject('<think>a</think>I am done.')).toBeNull()
+it.each([
+  ['with no object', '<think>a</think>I am done.'],
+  ['that ends while still thinking', `<think>maybe ${STEP}`],
+  ['that only thought about one', `<think>maybe ${STEP}</think>I am done.`],
+  ['that thought about one again after closing', `<think>a</think>maybe ${STEP}</think>I am done.`]
+])('finds nothing in a reply %s', (_, reply) => {
+  expect(extractJsonObject(reply)).toBeNull()
 })
