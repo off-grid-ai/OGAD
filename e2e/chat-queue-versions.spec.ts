@@ -461,7 +461,7 @@ test.describe('Desktop queue and saved response versions', () => {
     })
   }
 
-  test('ordinary Stop after remount saves one partial answer and clears both queued drafts', async () => {
+  test('ordinary Stop after remount saves one partial answer and sends both queued drafts after the next message', async () => {
     await submit('Hold this reply open.')
     await expect(
       page.getByText('The first reply is still running.', { exact: true }).last()
@@ -477,12 +477,17 @@ test.describe('Desktop queue and saved response versions', () => {
     await page.getByRole('button', { name: 'Stop generating', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Stop generating', exact: true })).toBeHidden()
     await submit('Send this ahead of the queue.')
-    await answer('The urgent reply is complete.')
+    await answer('The second queued reply is complete.')
     expect(
       audit()
         .filter((entry) => entry.event === 'request')
         .map((entry) => entry.prompt)
-    ).toEqual(['Hold this reply open.', 'Send this ahead of the queue.'])
+    ).toEqual([
+      'Hold this reply open.',
+      'Send this ahead of the queue.',
+      'Queue this first.',
+      'Queue this second.'
+    ])
     await closeApp()
     await launchApp()
     await expect(
@@ -490,12 +495,6 @@ test.describe('Desktop queue and saved response versions', () => {
         .getByTestId(/^chat-message-/)
         .getByText('The first reply is still running.', { exact: true })
     ).toHaveCount(1)
-    await answer('The urgent reply is complete.')
-    await expect(
-      page.getByText('The first queued reply is complete.', { exact: true })
-    ).toHaveCount(0)
-    await expect(
-      page.getByText('The second queued reply is complete.', { exact: true })
-    ).toHaveCount(0)
+    await answer('The second queued reply is complete.')
   })
 })
