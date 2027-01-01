@@ -56,12 +56,9 @@ const tracked = (dir: string, cwd = APP): string[] =>
 // Starting or freeing an engine, building an address on one, or calling the chat engine's own port.
 const DIRECT =
   /engineApi\s*\.\s*(?:ensure|unload)\s*\(|\.url\}\/api\/v1\b|127\.0\.0\.1:\$\{(?:this\.port|port|llm\.getPort\(\))\}(?:\/(?:v1|health|props|completion)\b|\$\{)|hostname:\s*UPSTREAM_HOST|postCompletionOnce\(this\./
-/** The local API that people's other tools use answers with the engine's own words, so it still asks the engine
- *  itself, at the address these two give it. */
-const LEFT_DIRECT = ['src/main/model-server.ts', 'src/main/vision/grounder-runtime.ts']
 
 it('reaches an engine only through OGAI-E', () => {
-  expect(saying(DIRECT)).toEqual(LEFT_DIRECT)
+  expect(saying(DIRECT)).toEqual([])
 })
 
 /** Any way to run a program, a worker or native code of our own. */
@@ -106,12 +103,9 @@ const RUNS_NO_AI = {
   'src/main/documents/extract.ts': 'reading files',
   'src/main/documents/ocr.ts': 'drawing the pages of a PDF, which OGAI-E then reads',
   'src/main/documents/scans-worker.ts': 'drawing the pages of a PDF',
-  'src/main/intel-npu-driver.ts': 'the driver version',
   'src/main/kill-orphan-port.ts': 'ending what an old version left running',
   'src/main/linux-desktop.ts': 'the desktop settings of Linux',
-  'src/main/llm/vram-probe.ts': "the graphics card's memory",
   'src/main/media-text.ts': 'ffmpeg',
-  'src/main/nvidia-driver.ts': 'the driver version',
   'src/main/secure-storage-bootstrap.ts': 'the Mac keychain',
   'src/main/snap-plugs.ts': "Snap's permissions",
   'src/main/vision/computer-use-display-capture.ts': 'a picture of the screen',
@@ -178,12 +172,9 @@ const STARTS_IN = {
   'src/main/documents/extract.ts': 3,
   'src/main/documents/ocr.ts': 1,
   'src/main/documents/scans-worker.ts': 0,
-  'src/main/intel-npu-driver.ts': 1,
   'src/main/kill-orphan-port.ts': 9,
   'src/main/linux-desktop.ts': 3,
-  'src/main/llm/vram-probe.ts': 1,
   'src/main/media-text.ts': 1,
-  'src/main/nvidia-driver.ts': 1,
   'src/main/secure-storage-bootstrap.ts': 1,
   'src/main/snap-plugs.ts': 1,
   'src/main/vision/computer-use-display-capture.ts': 1,
@@ -238,6 +229,7 @@ const ASKS_NO_ENGINE = {
   'src/main/llm/remote-chat.ts': 'a server the person added',
   'src/main/mcp-server.ts': 'a picture sent by its address',
   'src/main/mcp.ts': 'a connector the person added',
+  'src/main/model-server.ts': 'a server the person added, and a picture sent by its address',
   'src/main/models-manager.ts': 'the download of a model',
   'src/main/models/remote-catalog.ts': 'our list of models',
   'src/main/remote-media-runtime.ts': 'a server the person added',
@@ -253,17 +245,8 @@ const ASKS_NO_ENGINE = {
   'src/renderer/src/lib/chat-queue-persistence.ts': 'a file held in memory',
   'src/renderer/src/preview/Preview.tsx': "the preview's own words"
 }
-const LEFT_CALLS = {
-  'src/main/llm/http-post.ts': 'piece 4',
-  'src/main/llm/stream.ts': 'no caller left: delete',
-  'src/main/model-server.ts': 'piece 2',
-  'src/main/model-server/run-whole.ts': 'piece 2'
-}
-
 it('asks no engine over an address: everyone it talks to is named here', () => {
-  expect(saying(A_CALL, everything)).toEqual(
-    [...Object.keys(ASKS_NO_ENGINE), ...Object.keys(LEFT_CALLS)].sort()
-  )
+  expect(saying(A_CALL, everything)).toEqual(Object.keys(ASKS_NO_ENGINE).sort())
 })
 
 /** Fetching, unpacking or choosing the build of an engine. */
@@ -303,11 +286,7 @@ const COPIED_RULES: Record<
 > = {
   'the oldest driver an engine takes': {
     says: /DRIVER_FLOOR|DriverVersions\b|DriverMeets|nvidia-smi/,
-    left: {
-      'src/main/backend-facts.ts': 'piece 4',
-      'src/main/llm/vram-probe.ts': 'piece 4',
-      'src/main/nvidia-driver.ts': 'piece 4'
-    }
+    left: {}
   },
   'which chip or engine to use': {
     says: /nativeLadder|engineCandidates|planFastestSettings|planMobileFastestSettings|DEVICE_ROWS|acceleratorForEngine/,
@@ -316,32 +295,27 @@ const COPIED_RULES: Record<
       'shared/models/src/fastest-settings-mobile.ts': 'no piece',
       'shared/models/src/fastest-settings.ts': 'no piece',
       'shared/models/src/index.ts': 'no piece',
-      'src/main/backend-facts.ts': 'piece 4',
-      'src/main/best-settings.ts': 'piece 4',
-      'src/main/llm.ts': 'piece 4',
-      'src/main/llm/specialist-model.ts': 'no piece',
       'src/shared/best-settings.ts': 'no piece',
       'src/shared/engine-accelerator.ts': 'no piece'
+    },
+    stays: {
+      'src/main/backend-facts.ts': "one line that asks OGAI-E, under the name Pro's studio calls"
     }
   },
   'reading a tool request out of an answer': {
     says: /<\\?\/?tool_call|<\|tool_call|tool_call_start|<function=|<invoke|\[TOOL_CALLS\]/,
     left: {
-      'shared/sync/src/chat-content.ts': 'no piece',
-      'src/main/llm/sse-stream.ts': 'piece 1',
-      'src/main/tools/tool-call-parse.ts': 'piece 1',
       'src/main/vision/model-adapters/fara-1-5.ts': 'no piece',
       'src/main/vision/model-adapters/holo-3-1.ts': 'no piece',
       'src/main/vision/model-adapters/ui-mate/policy.ts': 'no piece'
-    }
+    },
+    stays: { 'shared/sync/src/chat-content.ts': 'cleans chats saved before' }
   },
   "reading an engine's log or failure": {
     says: /ggml_|ErrorDeviceLost|ErrorOutOfDeviceMemory|cudaMalloc|failed to (?:allocate|initialize) |available context size|OFFGRID_BACKEND|\/[^'"\n]*out of memory[^'"\n]*\/i/,
     left: {
       'pro/main/video/studio/queue.ts': 'no piece',
       'shared/failures/src/explain.ts': 'no piece',
-      'src/main/llama-error.ts': 'piece 4',
-      'src/main/llm/http-post.ts': 'no piece',
       'src/main/runtime-backends.ts': 'no piece',
       'src/renderer/src/components/MemoryChat/utlis.tsx': 'no piece'
     }
@@ -361,7 +335,7 @@ const COPIED_RULES: Record<
     left: {
       'shared/models/src/image-engine.ts': 'no piece',
       'shared/models/src/video-runtime.ts': 'no piece',
-      'src/main/llm.ts': 'piece 4',
+      'src/main/llm.ts': 'no piece',
       'src/main/llm/settings-math.ts': 'no piece'
     }
   },
@@ -370,7 +344,7 @@ const COPIED_RULES: Record<
     left: {
       'shared/models/src/fastest-settings.ts': 'no piece',
       'shared/models/src/index.ts': 'no piece',
-      'src/main/llm.ts': 'piece 4',
+      'src/main/llm.ts': 'no piece',
       'src/main/model-sizing.ts': 'no piece',
       'src/shared/best-settings.ts': 'no piece'
     }
@@ -387,6 +361,7 @@ const COPIED_RULES: Record<
       'src/main/accessibility/ax-host.ts': 'no piece',
       'src/main/accessibility/decision-model-loader.ts': 'no piece',
       'src/main/imagegen/prompt-enhance.ts': 'no piece',
+      'src/main/llm/sse-stream.ts': 'no piece',
       'src/main/tasks/task-step-details.ts': 'no piece',
       'src/main/vision/vision-policy-runner.ts': 'no piece'
     }
@@ -394,10 +369,9 @@ const COPIED_RULES: Record<
   'how to ask a model to think': {
     says: /enable_thinking|reasoning_strength|reasoning_format/,
     left: {
-      'src/main/llm.ts': 'piece 4',
+      'src/main/llm.ts': 'no piece',
       'src/main/llm/chat-payload.ts': 'no piece',
-      'src/main/llm/thinking-dialect.ts': 'no piece',
-      'src/main/model-server.ts': 'piece 2'
+      'src/main/llm/thinking-dialect.ts': 'no piece'
     },
     stays: {
       'shared/models/src/model-card.ts': "what a model's own page says",
@@ -405,7 +379,8 @@ const COPIED_RULES: Record<
       'src/main/api-docs.ts': 'an example on the page about our API',
       'src/main/browser/browser-agent-models.ts':
         'servers named by hand for the development benchmark',
-      'src/main/llm/remote-chat.ts': 'a server the person added'
+      'src/main/llm/remote-chat.ts': 'a server the person added',
+      'src/main/model-server.ts': 'taken out for a server the person added'
     }
   }
 }
