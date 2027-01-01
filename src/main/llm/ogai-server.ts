@@ -164,7 +164,9 @@ function causeOf(error: unknown): Cause {
 const ENGINE_FAULTS: ReadonlySet<EngineFailure['code']> = new Set([
   'unknown',
   'missing_library',
-  'gpu_fault'
+  'gpu_fault',
+  'engine_start_failed',
+  'model_load_unexplained'
 ])
 
 export class OgaiServer {

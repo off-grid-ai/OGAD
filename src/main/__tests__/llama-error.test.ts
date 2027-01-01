@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { LOAD_FAILURE_CODES } from 'ogai-e'
-import { failureWords } from '../llama-error'
+import { DID_NOT_START_REASON, failureWords } from '../llama-error'
 
 describe('failureWords', () => {
   it('names the kind of model the engine is too old for, and the update that fixes it', () => {
@@ -33,6 +33,16 @@ describe('failureWords', () => {
     expect(failureWords('model_unsupported')).toBe(
       "This model was made for a different engine and can't run on this computer. Delete it, or choose another model."
     )
+  })
+
+  it('blames the file only when the file is what is wrong', () => {
+    for (const code of LOAD_FAILURE_CODES.filter(
+      (c) => !['model_corrupt', 'model_missing'].includes(c)
+    ))
+      expect(failureWords(code) ?? '').not.toMatch(/corrupt|damaged|download/i)
+    for (const code of ['engine_start_failed', 'model_load_unexplained'])
+      expect(failureWords(code)).toBe(DID_NOT_START_REASON)
+    expect(failureWords('not_a_chat_model')).toContain('Pick a chat model')
   })
 
   it("leaves a graphics driver's gap to OGAI-E, which names the missing feature", () => {

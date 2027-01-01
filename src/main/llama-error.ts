@@ -31,7 +31,10 @@ const WORDS: Partial<Record<LoadFailureCode, Words>> = {
   gpu_fault: () => GPU_STOPPED_REASON,
   model_unsupported: () => MODEL_UNSUPPORTED_REASON,
   model_missing: () => 'The model file is not where it was. Download it again from Models.',
-  model_corrupt: () => 'The model file looks corrupt or incomplete. Re-download it from Models.'
+  model_corrupt: () => 'The model file looks corrupt or incomplete. Re-download it from Models.',
+  not_a_chat_model: () => 'This file only works beside another model. Pick a chat model in Models.',
+  engine_start_failed: () => DID_NOT_START_REASON,
+  model_load_unexplained: () => DID_NOT_START_REASON
 }
 
 /** A cause in the app's words, or undefined when OGAI-E's own sentence should stand. */
