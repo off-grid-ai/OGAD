@@ -487,6 +487,14 @@ function isOffGridModel(id: string): boolean {
   return isOffGridHfRepo(id)
 }
 
+// A list here scrolls up and down only. At a zoom like 144% its content rounds to a fraction of a pixel wider than the
+// list, and that alone drew a scroll bar along the bottom.
+const LIST_SCROLL = 'flex-1 overflow-x-hidden overflow-y-auto'
+// A model card needs about 200 px to show its name and facts: a narrow window gets fewer columns, not thinner cards.
+const CARD_GRID = 'grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4'
+/** The three picks side by side, or one under the other. */
+const PICK_GRID = 'grid grid-cols-1 gap-2 md:grid-cols-3'
+
 export function ModelsScreen({
   navigationSubroute,
   onNavigateSubroute
@@ -1914,9 +1922,7 @@ export function ModelsScreen({
     )
   }
 
-  const GRID = 'grid grid-cols-2 gap-2 py-3 lg:grid-cols-3 2xl:grid-cols-4'
-  // Inside a Section the section carries the side padding.
-  const SECTION_GRID = 'grid grid-cols-2 gap-2 lg:grid-cols-3 2xl:grid-cols-4'
+  const GRID = `${CARD_GRID} py-3`
 
   // A named group of models as cards (a list of listitems) or as table rows. Both lay out with the
   // same spring, so filtering or a model changing state reflows its neighbours instead of jumping.
@@ -2045,13 +2051,13 @@ export function ModelsScreen({
     >
       {/* Storage tab */}
       {activeKind === 'storage' && (
-        <div className="flex-1 overflow-y-auto py-4">
+        <div className={`${LIST_SCROLL} py-4`}>
           <StoragePanel />
         </div>
       )}
 
       {activeKind === 'embedding' && (
-        <div className="flex-1 overflow-y-auto py-4">
+        <div className={`${LIST_SCROLL} py-4`}>
           <p className="mb-4 text-xs text-neutral-500">
             The embedding model powers semantic search and project knowledge. Changing it rebuilds
             saved indexes now. This can take time.
@@ -2215,7 +2221,7 @@ export function ModelsScreen({
       )}
 
       {activeKind === 'video' && !isPro && (
-        <div className="flex-1 overflow-y-auto py-4">
+        <div className={`${LIST_SCROLL} py-4`}>
           <div className="max-w-xl rounded-md border border-neutral-800 bg-neutral-900/40 p-4">
             <VideoProUpsell />
           </div>
@@ -2422,7 +2428,7 @@ export function ModelsScreen({
             )}
 
             {/* Model grid */}
-            <div className="flex-1 overflow-y-auto">
+            <div className={LIST_SCROLL}>
               {searchingMode ? (
                 <>
                   <AnimatePresence initial={false}>
@@ -2480,7 +2486,7 @@ export function ModelsScreen({
                               true
                             )
                           ),
-                        SECTION_GRID
+                        CARD_GRID
                       )}
                     </Section>
                   )}
@@ -2493,7 +2499,7 @@ export function ModelsScreen({
                       <div
                         aria-busy="true"
                         aria-label="Loading models"
-                        className="grid grid-cols-2 gap-2 pt-6 lg:grid-cols-3 2xl:grid-cols-4"
+                        className={`${CARD_GRID} pt-6`}
                       >
                         {[0, 1, 2, 3, 4, 5].map((card) => (
                           <div key={card} className="space-y-3 rounded-2xl p-3">
@@ -2584,7 +2590,7 @@ export function ModelsScreen({
                       const collection = renderCollection(
                         label,
                         list.map((m) => renderCard(m)),
-                        SECTION_GRID
+                        CARD_GRID
                       )
                       // A heading over a single model is noise; the list keeps its name for readers.
                       return list.length === 1 ? (
@@ -2638,7 +2644,7 @@ export function ModelsScreen({
                                   label
                                 )
                               ),
-                              'grid grid-cols-3 gap-2'
+                              PICK_GRID
                             )}
                           </Section>
                         )}
