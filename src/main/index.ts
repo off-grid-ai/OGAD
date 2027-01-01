@@ -109,10 +109,13 @@ import {
   applicationShutdown,
   commitApplicationRelaunch,
   installApplicationShutdown,
-  registerCoreShutdownOwners
+  registerCoreShutdownOwners,
+  requestApplicationRelaunch
 } from './shutdown'
 import { shutdownRuntimes } from './runtime-manager'
 import { saveRepliesBeforeClosing } from './close-while-answering'
+import { hideWindowsForQuit } from './quit-windows'
+import { updatedAppIsStarting } from './bootstrap/updated-app-handoff'
 import { shutdownModelDownloads } from './models/download-queue'
 import {
   analytics,
@@ -380,6 +383,12 @@ if (!isolatedEvidenceInstance && !app.requestSingleInstanceLock()) {
   // A launch with an --action= argument (a desktop shortcut for quick paste) is handled by its feature
   // and must not pull the main window over the app the person is in.
   app.on('second-instance', (_event, argv) => {
+    // Opened again while it is still quitting: this copy can't come back, so a new one starts after it.
+    // An update being installed already starts one.
+    if (quitting) {
+      if (!isBackgroundLaunch(argv) && !updatedAppIsStarting()) requestApplicationRelaunch(app)
+      return
+    }
     if (!isBackgroundLaunch(argv)) focusExistingWindow()
     handOverShareLink(
       argv.find((arg) => arg.startsWith('offgrid://')),
@@ -1052,6 +1061,7 @@ app.on('before-quit', (event) => {
   // Asked again while the first request is still tidying up: that one quits.
   if (quitting) return
   quitting = true
+  hideWindowsForQuit(app, BrowserWindow.getAllWindows())
   void (async () => {
     // Stop the agent browser first so a playing video's audio dies immediately,
     // not whenever the process finally exits.

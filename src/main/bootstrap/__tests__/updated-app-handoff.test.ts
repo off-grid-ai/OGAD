@@ -12,6 +12,7 @@ import {
   awaitPreviousAppExit,
   handOverToUpdatedApp,
   isProcessAlive,
+  updatedAppIsStarting,
   waitForProcessExit
 } from '../updated-app-handoff'
 
@@ -43,6 +44,13 @@ afterEach(() => {
 })
 
 describe('starting after an update', () => {
+  it('knows that an update will open the new app by itself', () => {
+    const env: NodeJS.ProcessEnv = {}
+    expect(updatedAppIsStarting(env)).toBe(false)
+    handOverToUpdatedApp(env)
+    expect(updatedAppIsStarting(env)).toBe(true)
+  })
+
   it('the installing app names itself for the app it starts', () => {
     const env: NodeJS.ProcessEnv = {}
     handOverToUpdatedApp(env)
