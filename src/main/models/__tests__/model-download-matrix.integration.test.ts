@@ -9,6 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spokenWav } from '../../__tests__/harness/fake-whisper-engine'
 import { installOgaiEngines } from '../../__tests__/harness/fake-ogai-engines'
+import { requestsTo } from '../../__tests__/harness/ogai-requests'
 
 const originalDataDir = process.env.OFFGRID_DATA_DIR
 const originalBinDir = process.env.OFFGRID_BIN_DIR
@@ -214,27 +215,15 @@ describe('model download release matrix', () => {
   it('a downloaded chat model is made ready by OGAI-E before anyone loads it, and a picture model is not', async () => {
     const { prepareDownloadedModels } = await import('../../llm/prepare-downloaded')
     prepareDownloadedModels()
+    const prepared = requestsTo('/v1/models/prepare')
     await downloadEveryRequiredFile(chatModel)
-    const prepared = (): { body: Record<string, unknown>; reply: Promise<Response> }[] =>
-      vi.mocked(fetch).mock.calls.flatMap(([url, init], at) =>
-        String(url).endsWith('/v1/models/prepare')
-          ? [
-              {
-                body: JSON.parse(String(init?.body)) as Record<string, unknown>,
-                reply: vi.mocked(fetch).mock.results[at]!.value as Promise<Response>
-              }
-            ]
-          : []
-      )
-    await vi.waitFor(() => expect(prepared()).toHaveLength(1), { timeout: 10_000 })
-    const [{ body, reply }] = prepared() as [ReturnType<typeof prepared>[number]]
-    expect((await reply).status).toBe(202)
-    expect(body.context).toBeGreaterThan(0)
+    await vi.waitFor(() => expect(prepared).toMatchObject([{ status: 202 }]), { timeout: 10_000 })
+    expect((JSON.parse(prepared[0]!.body) as { context: number }).context).toBeGreaterThan(0)
     const { ogai } = await import('../../ogai')
     expect(await (await ogai()).loaded(), 'nothing is loaded for it').toEqual([])
     vi.unstubAllGlobals()
     await downloadEveryRequiredFile(imageModel)
-    expect(prepared()).toEqual([])
+    expect(prepared).toHaveLength(1)
   })
 
   it('downloads the GGUF selected in the file picker even when the repo is cataloged', async () => {
