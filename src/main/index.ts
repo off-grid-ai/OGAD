@@ -29,7 +29,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { setupIPC, stopEveryReply } from './ipc' // IMPORT FROM IPC ONLY
 import { initializeAIRequestLogs } from './ai-request-log-store'
-import { activateInstalledPerformancePack } from './performance-pack'
+import { performancePack } from './performance-pack'
 import { setupRagIPC } from './rag-ipc'
 import { setupMcpIpc } from './mcp-ipc'
 import { registerToolExtension } from './tools'
@@ -422,7 +422,7 @@ function startServerOnlyMode(): void {
   for (const value of override.invalid)
     writeDiagnosticLog('gateway', 'server-only.flag_ignored', { value }, 'warn')
   // Headless startup skips setupIPC, which activates the pack for the desktop UI.
-  activateInstalledPerformancePack()
+  performancePack.activate()
   if (process.platform === 'darwin' && app.dock) {
     try {
       app.dock.hide()

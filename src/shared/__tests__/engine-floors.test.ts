@@ -4,12 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { applyEngineFloors } from '../../../scripts/engine-floors.mjs'
-import {
-  enginesToInstall,
-  downgradesShippedEngine,
-  parseEngineIndex,
-  type EngineRelease
-} from '../engine-updates'
+import { enginesToInstall, parseEngineIndex } from 'ogai-e'
 
 // An engine that moves with app code gets a floor in its pin; staging and publishing carry it into
 // the signed index; an older app then skips it. Staging and publishing run as the real scripts
@@ -167,116 +162,5 @@ describe('engine floors', () => {
     expect(ids('0.0.69')).toEqual([])
     expect(ids('0.0.70')).toEqual(['llama'])
     expect(ids('0.0.71')).toEqual(['llama'])
-  })
-})
-
-describe('a store llama.cpp below the one the app ships', () => {
-  const release = (id: string, version: string): EngineRelease => ({
-    id,
-    version,
-    smokeTest: 'llama/llama-server',
-    files: []
-  })
-  const index = {
-    schemaVersion: 1 as const,
-    platform: 'linux' as const,
-    engines: [
-      release('llama', 'b13729'),
-      release('llama-cpu', 'b13729'),
-      release('llama-prism', 'prism-b12397-30256a2'),
-      release('sd', 'master-1127-79dc7ca')
-    ]
-  }
-
-  it('is not installed, so the newer engine the app carries keeps running', () => {
-    const ids = (shipped?: string): string[] =>
-      enginesToInstall(
-        index,
-        {},
-        '0.0.66',
-        { nvidia: false },
-        shipped ? { llama: shipped } : undefined
-      ).map(({ id }) => id)
-    expect(ids('b13741-ogai1')).toEqual(['llama-prism', 'sd'])
-    expect(ids('b13700')).toEqual(['llama', 'llama-cpu', 'llama-prism', 'sd'])
-    expect(ids()).toEqual(['llama', 'llama-cpu', 'llama-prism', 'sd'])
-  })
-
-  it('is an older build, or a stock build over our fork whatever its number', () => {
-    expect(
-      downgradesShippedEngine({ id: 'llama-cuda', version: 'b13729' }, { llama: 'b13741-ogai1' })
-    ).toBe(true)
-    expect(
-      downgradesShippedEngine({ id: 'llama-cuda', version: 'b13741' }, { llama: 'b13741-ogai1' })
-    ).toBe(true)
-    expect(
-      downgradesShippedEngine({ id: 'llama', version: 'b13743' }, { llama: 'b13741-ogai1' })
-    ).toBe(true)
-    expect(
-      downgradesShippedEngine({ id: 'llama', version: 'b13750-ogai1' }, { llama: 'b13741-ogai1' })
-    ).toBe(false)
-    expect(
-      downgradesShippedEngine({ id: 'llama', version: 'b13741-ogai2' }, { llama: 'b13741-ogai1' })
-    ).toBe(false)
-    expect(downgradesShippedEngine({ id: 'llama', version: 'b13750' }, { llama: 'b13741' })).toBe(
-      false
-    )
-    expect(
-      downgradesShippedEngine(
-        { id: 'llama-prism', version: 'prism-b12397-30256a2' },
-        { llama: 'b13741-ogai1' }
-      )
-    ).toBe(false)
-    expect(
-      downgradesShippedEngine({ id: 'whisper', version: 'b1' }, { llama: 'b13741-ogai1' })
-    ).toBe(false)
-  })
-
-  it('holds the picture and Whisper engines to the builds the app ships too', () => {
-    const pins = { llama: 'b13747-ogai1', sd: 'master-1350-f8259ea', whisper: 'v1.9.5' }
-    const older = (id: string, version: string): boolean =>
-      downgradesShippedEngine({ id, version }, pins)
-    expect(older('sd', 'master-1127-79dc7ca')).toBe(true)
-    expect(older('sd-cuda', 'master-1127-79dc7ca')).toBe(true)
-    expect(older('sd', 'master-1351-0a1b2c3')).toBe(false)
-    expect(older('whisper-cpu', 'v1.9.4')).toBe(true)
-    expect(older('whisper', 'v1.9.5')).toBe(false)
-    expect(older('whisper', 'v1.10.0')).toBe(false)
-  })
-
-  it('is not downloaded again when it is the very build the app came with', () => {
-    const pins = { llama: 'b13747-ogai1', whisper: 'v1.9.5' }
-    const wanted = (
-      version: string,
-      nvidia = false,
-      installed: Record<string, string> = {}
-    ): string[] =>
-      enginesToInstall(
-        {
-          ...index,
-          engines: [release('whisper', version), release('whisper-cuda', version)]
-        },
-        installed,
-        '0.0.66',
-        { nvidia },
-        pins
-      ).map(({ id }) => id)
-    expect(wanted('v1.9.5')).toEqual([])
-    expect(wanted('v1.9.6')).toEqual(['whisper'])
-    // The store takes back a build that turned out bad: the app's own replaces it.
-    expect(wanted('v1.9.5', false, { whisper: 'v1.9.6' })).toEqual(['whisper'])
-    expect(wanted('v1.9.5', false, { whisper: 'v1.9.5' })).toEqual([])
-    // The app comes without the NVIDIA build, so that one is still worth its download.
-    expect(wanted('v1.9.5', true)).toEqual(['whisper-cuda'])
-  })
-
-  it('compares the Intel NPU engine with its own pin, not the fork build', () => {
-    const pins = { llama: 'b13747-ogai1', openvino: 'b13718' }
-    // A newer stock OpenVINO build is an update for the NPU engine, whatever the fork's number.
-    expect(downgradesShippedEngine({ id: 'llama-openvino', version: 'b13730' }, pins)).toBe(false)
-    // An older one than the app ships for the NPU stays out of the way.
-    expect(downgradesShippedEngine({ id: 'llama-openvino', version: 'b13700' }, pins)).toBe(true)
-    // Every other llama engine is still held to the fork build.
-    expect(downgradesShippedEngine({ id: 'llama-cuda', version: 'b13730' }, pins)).toBe(true)
   })
 })

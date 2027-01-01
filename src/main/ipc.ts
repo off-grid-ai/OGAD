@@ -72,14 +72,7 @@ import { getPrompt, getPromptTemplate, resetPrompt } from './prompt-store'
 import { setupTtsIpc } from './tts-ipc'
 import { setupVoiceTranscriptionIpc } from './voice-transcription-ipc'
 import { requestApplicationRelaunch } from './shutdown'
-import {
-  activateInstalledPerformancePack,
-  onPerformancePackChanged,
-  onPerformancePackInstalled,
-  pausePerformancePack,
-  performancePackStatus,
-  startPerformancePack
-} from './performance-pack'
+import { performancePack, performancePackStatus } from './performance-pack'
 import { engineUpdater } from './engine-updates-service'
 import { addMlxEngine, mlxEngineStatus } from './model-server/mlx-engine'
 import { notifyRagConversationChanged } from './rag-conversation-events'
@@ -257,13 +250,13 @@ async function summarizeSession(sessionId: string): Promise<string | null> {
 }
 
 export function setupIPC(): void {
-  activateInstalledPerformancePack()
-  onPerformancePackChanged((status) => {
+  performancePack.activate()
+  performancePack.onChanged((status) => {
     BrowserWindow.getAllWindows().forEach((window) =>
       window.webContents.send('performance-pack:changed', status)
     )
   })
-  onPerformancePackInstalled(() => {
+  performancePack.onInstalled(() => {
     // Voice and search load again onto the pack, and auto-managed settings move onto the CUDA engine.
     void (async () => {
       const [{ invalidateBackendFacts }, { embeddings }, { ttsRuntime }] = await Promise.all([
@@ -282,8 +275,8 @@ export function setupIPC(): void {
       .catch((error: unknown) => console.warn('[best-settings] CUDA refresh failed', error))
   })
   ipcMain.handle('performance-pack:status', performancePackStatus)
-  ipcMain.handle('performance-pack:start', startPerformancePack)
-  ipcMain.handle('performance-pack:pause', pausePerformancePack)
+  ipcMain.handle('performance-pack:start', () => performancePack.start())
+  ipcMain.handle('performance-pack:pause', () => performancePack.pause())
   // Engines published between releases install in the background unless the user turns it off.
   engineUpdater.onChanged((status) => {
     BrowserWindow.getAllWindows().forEach((window) =>

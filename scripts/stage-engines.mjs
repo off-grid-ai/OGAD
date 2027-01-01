@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stage a platform's engine folders as updatable engines (see src/shared/engine-updates.ts).
+// Stage a platform's engine folders as updatable engines (see OGAI-E's packages/server/src/store/engine-index.ts).
 //
 //   node scripts/stage-engines.mjs --platform darwin|linux|win32 --bin <bin root> --out <dir> [--pins <file>]
 //

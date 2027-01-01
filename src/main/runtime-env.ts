@@ -11,12 +11,7 @@ import path from 'path'
 import fs from 'fs'
 import { createRequire } from 'module'
 import enginePins from '../../resources/engine-pins.json'
-import {
-  compareEngineOrder,
-  engineOrder,
-  shippedPinFor,
-  type ShippedEnginePins
-} from '../shared/engine-updates'
+import { engineBuildOf, engineFolderIn, newerEngineFolder, type ShippedEnginePins } from 'ogai-e'
 
 const loadOptionalModule = createRequire(import.meta.url)
 
@@ -36,6 +31,16 @@ export function isPackagedHost(): boolean {
     return optionalElectronApp()?.isPackaged === true
   } catch {
     return false
+  }
+}
+
+/** Whether the computer says it is online. True where nothing can tell, outside Electron. */
+export function isOnline(): boolean {
+  try {
+    const { net } = loadOptionalModule('electron') as { net?: { isOnline: () => boolean } }
+    return net?.isOnline() ?? true
+  } catch {
+    return true
   }
 }
 
@@ -128,15 +133,19 @@ export function requireModelStorage(directory?: string): void {
   if (error) throw new Error(error)
 }
 
+/** The folders of engines from the engine store, newest first, as OGAI-E's updater last said. */
+const engineRoots = (): string[] =>
+  (process.env.OFFGRID_ENGINE_ROOTS ?? '').split(path.delimiter).filter(Boolean)
+
+export function useEngineRoots(roots: string[]): void {
+  process.env.OFFGRID_ENGINE_ROOTS = roots.join(path.delimiter)
+}
+
 /** Our one-core engines (`engine.json` names their chip and models): installed from the engine store as an
  *  `engine/` folder, or carried by this build. */
 export function engineFolderDir(): string | null {
-  const installed = (process.env.OFFGRID_ENGINE_ROOTS ?? '')
-    .split(path.delimiter)
-    .filter(Boolean)
-    .map((root) => path.join(root, 'engine'))
-    .find((folder) => fs.existsSync(path.join(folder, 'engine.json')))
-  const dir = process.env.OFFGRID_ENGINE_FOLDER ?? installed ?? resourceFile('engine')
+  const dir =
+    process.env.OFFGRID_ENGINE_FOLDER ?? engineFolderIn(engineRoots()) ?? resourceFile('engine')
   return dir && fs.existsSync(path.join(dir, 'engine.json')) ? dir : null
 }
 
@@ -150,25 +159,8 @@ export const SHIPPED_ENGINE_PINS: ShippedEnginePins = {
 
 /** Which engine a program belongs to, as `<folder>-<version>`: an updated engine's from its store folder, one the
  *  app shipped with from its pin; 'app' for a shipped program whose engine has no pin. */
-export function engineBuild(program: string): string {
-  const root = (process.env.OFFGRID_ENGINE_ROOTS ?? '')
-    .split(path.delimiter)
-    .filter(Boolean)
-    .find((dir) => program.startsWith(dir + path.sep))
-  // The folder is named for the platform the engine was published for (engineFolderName).
-  if (root) return path.basename(root).replace(/^(darwin|linux|win32)-/, '')
-  const folder = path.basename(path.dirname(program))
-  const ref = shippedPinFor(folder, SHIPPED_ENGINE_PINS)
-  return ref ? `${folder}-${ref}` : 'app'
-}
-
-/** How new an engine folder is, from a version such as `b13740-ogai2`: the installer writes it in engine.json, the
- *  engine store in the folder's name. */
-function engineAge(dir: string): number[] {
-  const { version } = JSON.parse(fs.readFileSync(path.join(dir, 'engine.json'), 'utf8'))
-  const inName = /b\d+-ogai\d+$/.exec(path.basename(path.dirname(dir)))?.[0]
-  return engineOrder(version ?? inName ?? '') ?? [0]
-}
+export const engineBuild = (program: string): string =>
+  engineBuildOf(program, engineRoots(), SHIPPED_ENGINE_PINS)
 
 /** The engines OGAI-E runs: the ones every installer carries for it, or newer ones from the engine store. Apart from
  *  engineFolderDir(), so that a kind of model changes engine when its code moves to the SDK, not on the day the
@@ -177,7 +169,7 @@ export function ogaiEngineDir(): string | null {
   const shipped = resourceFile('ogai-e')
   const other = engineFolderDir()
   if (process.env.OFFGRID_ENGINE_FOLDER || !shipped || !other) return other ?? shipped
-  return compareEngineOrder(engineAge(other), engineAge(shipped)) > 0 ? other : shipped
+  return newerEngineFolder(shipped, other)
 }
 
 /** Dirs to search for bundled binaries (binary lives under one of these). Our one-core engines lead; the
@@ -193,12 +185,8 @@ function appBinRoots(): string[] {
   const e = electron()
   const bundledRoots = e?.binRoots ?? developmentBinRoots(process.cwd())
   const performancePack = process.env.OFFGRID_PERFORMANCE_PACK_BIN
-  // Engines updated from the runtime store come first; the pack's own engines stay behind them
-  // as the fallback (see engine-updates.ts).
-  const updatedEngines = (process.env.OFFGRID_ENGINE_ROOTS ?? '')
-    .split(path.delimiter)
-    .filter(Boolean)
-  return [...updatedEngines, ...(performancePack ? [performancePack] : []), ...bundledRoots]
+  // Engines updated from the store come first; the pack's own engines stay behind them as the fallback.
+  return [...engineRoots(), ...(performancePack ? [performancePack] : []), ...bundledRoots]
 }
 
 /** Append the platform executable extension to a bundled binary's base name:
