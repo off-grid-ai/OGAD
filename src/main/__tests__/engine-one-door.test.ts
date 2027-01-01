@@ -291,14 +291,10 @@ const COPIED_RULES: Record<
   'which chip or engine to use': {
     says: /nativeLadder|engineCandidates|planFastestSettings|planMobileFastestSettings|DEVICE_ROWS|acceleratorForEngine/,
     left: {
-      'pro/main/video/studio/ipc.ts': 'no piece',
-      'shared/models/src/fastest-settings-mobile.ts': 'no piece',
-      'shared/models/src/fastest-settings.ts': 'no piece',
-      'shared/models/src/index.ts': 'no piece',
-      'src/shared/best-settings.ts': 'no piece',
-      'src/shared/engine-accelerator.ts': 'no piece'
+      'pro/main/video/studio/ipc.ts': 'no piece'
     },
     stays: {
+      'src/shared/best-settings.ts': "asks OGAI-E, and adds the app's words",
       'src/main/backend-facts.ts': "one line that asks OGAI-E, under the name Pro's studio calls"
     }
   },
@@ -316,38 +312,26 @@ const COPIED_RULES: Record<
     left: {
       'pro/main/video/studio/queue.ts': 'no piece',
       'shared/failures/src/explain.ts': 'no piece',
-      'src/main/runtime-backends.ts': 'no piece',
       'src/renderer/src/components/MemoryChat/utlis.tsx': 'no piece'
     }
   },
   'what is inside a model file': {
     says: /['"]GGUF['"]|['"`.]block_count|head_count|KNOWN_GGML_TYPES/,
     left: {
-      'shared/models/src/image-engine.ts': 'no piece',
-      'src/main/imagegen/unet-architecture.ts': 'no piece',
-      'src/main/models/gguf-metadata.ts': 'no piece',
-      'src/main/models/gguf-tensor-types.ts': 'no piece',
-      'src/main/models/gguf.ts': 'no piece'
+      'shared/models/src/image-engine.ts': 'no piece'
     }
   },
   "an engine's own settings": {
     says: /['"]--(?:flash-attn|cache-type|ctx-size|mmproj|spec-|diffusion-model|vae|sampling-method|checkpoint-min)|['"]-ngl['"]|buildLoadSettings/,
-    left: {
-      'shared/models/src/image-engine.ts': 'no piece',
-      'shared/models/src/video-runtime.ts': 'no piece',
-      'src/main/llm.ts': 'no piece',
-      'src/main/llm/settings-math.ts': 'no piece'
+    left: {},
+    stays: {
+      'src/main/llm.ts': "the person's own choices, handed to OGAI-E",
+      'src/main/llm/settings-math.ts': "the person's own choices, in OGAI-E's words"
     }
   },
   'the memory a model takes': {
     says: /KV_GB_PER|kvPer\w+|kvBytes|kvScale|WORKING_SET_SHARE|RAM_MULTIPLIER/,
-    left: {
-      'shared/models/src/fastest-settings.ts': 'no piece',
-      'shared/models/src/index.ts': 'no piece',
-      'src/main/llm.ts': 'no piece',
-      'src/main/model-sizing.ts': 'no piece',
-      'src/shared/best-settings.ts': 'no piece'
-    }
+    left: {}
   },
   'where the thinking ends': {
     says: /\.replace\(\s*\/[^\n]*think/,
