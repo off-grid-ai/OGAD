@@ -18,7 +18,7 @@ import { randomUUID } from 'crypto'
 import { app } from 'electron'
 import { parseRange, isPathAllowed } from './media-range'
 import { MEDIA_PORT, MEDIA_PORT_RANGE } from '../shared/ports'
-import { isPortFree, pickFreePort } from './free-port'
+import { isPortFree, listenPastTaken, pickFreePort } from './free-port'
 import { mimeForExt } from './mime'
 import { localMediaRoots } from './media-roots'
 import { resourceDirs } from './runtime-env'
@@ -69,43 +69,31 @@ export class LoopbackMediaServer {
   }
 
   private async listenOnFreePort(): Promise<void> {
-    // Free when checked can be taken before listen: the local API scans the same ports at the same
-    // startup (25 Nov: both picked 7880, the API bound first, media playback failed). Take the next.
-    let from = this.requestedPort
     try {
-      for (;;) {
-        try {
-          await this.listenFrom(from)
-          return
-        } catch (error) {
-          const taken = (error as NodeJS.ErrnoException).code === 'EADDRINUSE'
-          const next = this.lastTarget + 1
-          if (!taken || from === 0 || next >= this.requestedPort + MEDIA_PORT_RANGE) throw error
-          from = next
-        }
-      }
+      // requestedPort 0 = let the OS assign (tests), inherently free.
+      if (this.requestedPort === 0) return await this.listenOn(0)
+      // The preferred media port may be taken by another copy of the app, or by the local API, which scans the
+      // same ports at the same startup (25 Nov: both picked 7880, the API bound first, media playback failed).
+      const first = await this.freePortFrom(this.requestedPort)
+      if (first === null) throw new Error('No free loopback media port.')
+      await listenPastTaken(
+        first,
+        (port) => this.listenOn(port),
+        (from) => this.freePortFrom(from)
+      )
     } finally {
       this.startPromise = null
     }
   }
 
-  private lastTarget = 0
+  /** The first free port at or after `from`, within the media range. */
+  private async freePortFrom(from: number): Promise<number | null> {
+    const left = this.requestedPort + MEDIA_PORT_RANGE - from
+    return left > 0 ? pickFreePort(from, (port) => isPortFree(port, '127.0.0.1'), left) : null
+  }
 
-  private async listenFrom(from: number): Promise<void> {
-    // The preferred media port (MEDIA_PORT) may be taken by another Off Grid AI Desktop instance; scan upward
-    // for a free one. requestedPort 0 = let the OS assign (tests) — inherently free. urlFor() serves
-    // the LIVE boundPort, so downstream links follow wherever it bound.
-    const target = from > 0
-      ? await pickFreePort(
-          from,
-          (port) => isPortFree(port, '127.0.0.1'),
-          this.requestedPort + MEDIA_PORT_RANGE - from
-        )
-      : 0
-    this.lastTarget = target ?? 0
-    if (target === null) {
-      throw new Error('No free loopback media port.')
-    }
+  /** urlFor() serves the live boundPort, so links follow wherever this bound. */
+  private async listenOn(target: number): Promise<void> {
     const candidate = http.createServer((req, res) => this.handle(req, res))
     this.server = candidate
     await new Promise<void>((resolve, reject) => {

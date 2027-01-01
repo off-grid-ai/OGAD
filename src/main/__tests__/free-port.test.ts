@@ -6,6 +6,7 @@ import {
   portCandidates,
   isPortFree,
   isPortFreeOnAll,
+  listenPastTaken,
   pickFreePort,
   preferredPort,
   onIsolatedProfile
@@ -151,4 +152,47 @@ describe('engineCanListen', () => {
       expect(await engineCanListen(port)).toBe(false)
     }
   )
+})
+
+describe('listenPastTaken: a port taken between the look and the listen', () => {
+  const listenWith =
+    (server: net.Server) =>
+    (port: number): Promise<void> =>
+      new Promise((resolve, reject) => {
+        server.once('error', reject)
+        server.listen(port, '127.0.0.1', () => {
+          server.off('error', reject)
+          resolve()
+        })
+      })
+
+  it('goes on to the next free port, and gives up only when there is none', async () => {
+    const holder = net.createServer()
+    await listenWith(holder)(0)
+    const held = (holder.address() as net.AddressInfo).port
+    const server = net.createServer()
+    try {
+      await expect(
+        listenPastTaken(held, listenWith(server), async () => null)
+      ).rejects.toMatchObject({ code: 'EADDRINUSE' })
+
+      const port = await listenPastTaken(held, listenWith(server), (from) => pickFreePort(from))
+      expect(port).toBeGreaterThan(held)
+      expect((server.address() as net.AddressInfo).port).toBe(port)
+    } finally {
+      server.close()
+      holder.close()
+    }
+  })
+
+  it('does not hide any other failure', async () => {
+    const refused = Object.assign(new Error('not allowed'), { code: 'EACCES' })
+    await expect(
+      listenPastTaken(
+        1,
+        () => Promise.reject(refused),
+        async () => 2
+      )
+    ).rejects.toBe(refused)
+  })
 })

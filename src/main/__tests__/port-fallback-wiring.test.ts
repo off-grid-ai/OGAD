@@ -17,11 +17,11 @@ describe('model-server.ts — the gateway itself falls back off a held port', ()
       /const hosts = \[GATEWAY_BIND_HOST, GATEWAY_HOST, \.\.\.\(onNetworkSource\(\) \? networkIPv4s\(\) : \[\]\)\]/
     )
     expect(src).toMatch(
-      /pickFreePort\(\s*port,\s*\(candidate\) =>\s*isPortFreeOnAll\(candidate, hosts\),\s*exactPort \? 1 : undefined\s*\)/
+      /pickFreePort\(\s*from,\s*\(candidate\) =>\s*isPortFreeOnAll\(candidate, hosts\),\s*exactPort \? 1 : undefined\s*\)/
     )
     expect(src).toMatch(/boundGatewayPort = availablePort/)
     // It binds the LIVE chosen port, not the fixed GATEWAY_PORT constant.
-    expect(src).toMatch(/\.listen\(boundGatewayPort/)
+    expect(src).toMatch(/boundGatewayPort = candidate\s*listening\.listen\(candidate/)
   })
 
   it('exposes the live gateway port via getGatewayPort()', () => {
@@ -31,7 +31,7 @@ describe('model-server.ts — the gateway itself falls back off a held port', ()
   it('startup resolves only after bind and rejects (clearing state) on a bind error', () => {
     // A bind failure must reject and drop the dead server, not resolve a false success that leaves
     // `server` set forever. Guard the await-the-listen shape: reject on error, null the server.
-    expect(src).toMatch(/await new Promise<void>\(\(resolve, reject\)/)
+    expect(src).toMatch(/await listenPastTaken\(boundGatewayPort, listenOn/)
     expect(src).toMatch(/once\('listening'/)
     expect(src).toMatch(/catch[\s\S]*?server = null[\s\S]*?throw e/)
   })

@@ -108,3 +108,25 @@ export async function pickFreePort(
   }
   return null
 }
+
+/**
+ * Listen on `port`, which was free when it was looked up. Another program can take it before we listen: then
+ * listen on what `next` finds after it, until one holds or there is none. Returns the port that holds.
+ */
+export async function listenPastTaken(
+  port: number,
+  listen: (port: number) => Promise<void>,
+  next: (from: number) => Promise<number | null>
+): Promise<number> {
+  for (let candidate = port; ;) {
+    try {
+      await listen(candidate)
+      return candidate
+    } catch (error) {
+      const taken = (error as NodeJS.ErrnoException).code === 'EADDRINUSE'
+      const free = taken ? await next(candidate + 1) : null
+      if (free === null) throw error
+      candidate = free
+    }
+  }
+}

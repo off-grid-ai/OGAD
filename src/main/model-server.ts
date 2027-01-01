@@ -82,7 +82,13 @@ import {
   withRequestBackendPreference
 } from './backend-preferences'
 import { GATEWAY_HOST, GATEWAY_BIND_HOST, GATEWAY_PORT } from '../shared/ports'
-import { isPortFreeOnAll, onIsolatedProfile, pickFreePort, preferredPort } from './free-port'
+import {
+  isPortFreeOnAll,
+  listenPastTaken,
+  onIsolatedProfile,
+  pickFreePort,
+  preferredPort
+} from './free-port'
 import { isPackagedHost } from './runtime-env'
 import { resolveDims } from './model-server/dimensions'
 import { guardProxyStreams } from './stream-guards'
@@ -2885,17 +2891,20 @@ async function startGateway(port: number, exactPort: boolean): Promise<void> {
 
 async function bindGateway(port: number, exactPort: boolean): Promise<void> {
   startingGateway = true
-  try {
-    // Free on every interface and on loopback: a port another app holds on 127.0.0.1 only would
-    // let local clients reach that app instead of this gateway. Open to the network, it must also
-    // be free on each of this computer's network addresses: macOS lets 0.0.0.0 bind a port another
-    // app holds on one address, and devices on that network would reach that app instead.
+  // Free on every interface and on loopback: a port another app holds on 127.0.0.1 only would
+  // let local clients reach that app instead of this gateway. Open to the network, it must also
+  // be free on each of this computer's network addresses: macOS lets 0.0.0.0 bind a port another
+  // app holds on one address, and devices on that network would reach that app instead.
+  const freePortFrom = (from: number): Promise<number | null> => {
     const hosts = [GATEWAY_BIND_HOST, GATEWAY_HOST, ...(onNetworkSource() ? networkIPv4s() : [])]
-    const availablePort = await pickFreePort(
-      port,
+    return pickFreePort(
+      from,
       (candidate) => isPortFreeOnAll(candidate, hosts),
       exactPort ? 1 : undefined
     )
+  }
+  try {
+    const availablePort = await freePortFrom(port)
     if (availablePort === null) {
       throw new Error(
         exactPort
@@ -3368,8 +3377,8 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
   // callers (which .catch it) can surface the failure and a later restart can retry — rather than a
   // resolved promise leaving a dead `server` set forever and IPC reporting a false success.
   const listening = server
-  try {
-    await new Promise<void>((resolve, reject) => {
+  const listenOn = (candidate: number): Promise<void> =>
+    new Promise<void>((resolve, reject) => {
       const onError = (e: Error): void => {
         listening.removeListener('listening', onListening)
         reject(e)
@@ -3386,8 +3395,13 @@ async function bindGateway(port: number, exactPort: boolean): Promise<void> {
       }
       listening.once('error', onError)
       listening.once('listening', onListening)
-      listening.listen(boundGatewayPort, gatewayBindHost())
+      boundGatewayPort = candidate
+      listening.listen(candidate, gatewayBindHost())
     })
+  try {
+    await listenPastTaken(boundGatewayPort, listenOn, (from) =>
+      exactPort ? Promise.resolve(null) : freePortFrom(from)
+    )
   } catch (e) {
     // Bind failed — drop the dead server and reset so a retry starts clean.
     server = null
