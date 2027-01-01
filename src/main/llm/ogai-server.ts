@@ -12,7 +12,8 @@ import {
   type StoppedModel
 } from '@ogai/sdk'
 import { currentAIRequest } from '../ai-request-log'
-import { classifyLlamaError, FILE_MISSING_REASON, modelTooNewReason } from '../llama-error'
+import { LOAD_FAILURE_CODES, type LoadFailureCode, type LoadFailureFacts } from 'ogai-e'
+import { failureWords } from '../llama-error'
 import {
   chipName,
   enginesAnswered,
@@ -30,10 +31,11 @@ import { createCompletionStreamAccumulator, type StreamOptions, type StreamResul
 import { detectThinkingDialect, type ThinkingDialect } from './thinking-dialect'
 import type { RuntimeBackend } from '../../shared/runtime-backends'
 
-type ClassifiedFailure = NonNullable<ReturnType<typeof classifyLlamaError>>
 /** Why a model did not load or stay loaded. `engine_missing`: it needs an engine this build does not carry. */
-export type EngineFailure = Omit<ClassifiedFailure, 'code'> & {
-  code: ClassifiedFailure['code'] | 'engine_missing'
+export interface EngineFailure {
+  code: LoadFailureCode | 'engine_missing' | 'unknown'
+  /** What to tell the person. */
+  reason: string
 }
 
 /** What a loaded engine says about itself and its model. */
@@ -133,17 +135,29 @@ function chatError(error: unknown): unknown {
   return serverResponseError(error.status, JSON.stringify(error.body ?? { message: error.message }))
 }
 
-/** What to do about these is done to this app, not to OGAI-E inside it, so they are said in the app's name. */
-const SAID_BY_THE_APP: Partial<Record<string, string>> = {
-  engine_outdated: modelTooNewReason(),
-  missing_library: FILE_MISSING_REASON
+interface Cause {
+  code?: unknown
+  facts?: LoadFailureFacts
 }
 
-/** Why it is not there: OGAI-E's own cause, else what the app's classifier reads in the words. */
-function failureOf(code: string | undefined, reason: string): EngineFailure {
-  return code
-    ? ({ code, reason: SAID_BY_THE_APP[code] ?? reason } as EngineFailure)
-    : (classifyLlamaError(reason) ?? { code: 'unknown', reason })
+/** OGAI-E's cause in the app's words, else OGAI-E's own. */
+function failureOf({ code, facts }: Cause, reason: string): EngineFailure {
+  return typeof code === 'string'
+    ? { code: code as EngineFailure['code'], reason: failureWords(code, facts) ?? reason }
+    : { code: 'unknown', reason }
+}
+
+/** The cause a failed load carries: in OGAI-E's reply, or on the error itself when OGAI-E did not start. */
+function causeOf(error: unknown): Cause {
+  if (error instanceof OgaiError) {
+    const { cause, facts } = (error.body?.error ?? {}) as {
+      cause?: unknown
+      facts?: LoadFailureFacts
+    }
+    return { code: cause, facts }
+  }
+  const { code, facts } = (error ?? {}) as Cause
+  return LOAD_FAILURE_CODES.some((known) => known === code) ? { code, facts } : {}
 }
 
 /** Failures that can be the engine's own, and not the model's, the memory's or another program's. */
@@ -227,8 +241,7 @@ export class OgaiServer {
     } catch (error) {
       if (!this.isCurrent(load)) return null
       const reason = error instanceof Error ? error.message : String(error)
-      const cause = error instanceof OgaiError ? error.body?.error?.cause : undefined
-      this.failure = failureOf(typeof cause === 'string' ? cause : undefined, reason)
+      this.failure = failureOf(causeOf(error), reason)
       console.error(`[LLMService] ${model} could not load:`, reason)
       if (ENGINE_FAULTS.has(this.failure.code) && (await leaveNewEngines(reason)))
         return this.isCurrent(load) ? this.start(files, settings) : null
@@ -246,11 +259,11 @@ export class OgaiServer {
   private watch(ai: Ogai, model: string): void {
     const watching = new AbortController()
     this.watching = watching
-    const ended = (stop: Pick<StoppedModel, 'code' | 'reason'>): void => {
+    const ended = (stop: Pick<StoppedModel, 'code' | 'facts' | 'reason'>): void => {
       if (this.watching !== watching) return
       this.forget()
       if (stop.code === 'gpu_fault') this.events.deviceFault()
-      const failure = failureOf(stop.code, stop.reason)
+      const failure = failureOf(stop, stop.reason)
       const stopped = (): void =>
         this.events.stopped({ code: null, signal: null, loading: false, failure })
       if (ENGINE_FAULTS.has(failure.code)) void leaveNewEngines(stop.reason).finally(stopped)

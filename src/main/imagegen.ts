@@ -310,7 +310,7 @@ export function imageGenStatus(): {
   // else the resolver default) — so the composer can default its picker to it and
   // match the Active-models panel, instead of guessing from a name.
   const active = activeImageModel()
-  if (!nativeBinaryInstalled('image', 'sd-server'))
+  if (!nativeBinaryInstalled('image'))
     return { available: false, models, active, reason: 'no image runtime found' }
   if (!models.length)
     return { available: false, models, active, reason: 'no image model installed' }

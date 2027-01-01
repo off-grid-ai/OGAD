@@ -1,16 +1,6 @@
-// The single source of truth for how we talk HTTP to the local model server, isolated from
-// the electron-bound LLMService so it can be exercised by a real integration test.
-//
-// Why this exists: the agentic tool loop makes BACK-TO-BACK requests to llama-server. The
-// server closes its socket after each response; Node's global keep-alive agent pools that
-// socket, so the next request grabs a half-closed socket and the write fails with ECONNRESET.
-// Single-shot chat never reused a socket, so only the multi-round tool loop broke. The fix is
-// a FRESH connection per request (`agent: false` + `Connection: close`). This module defines
-// that contract ONCE; every request site in llm.ts builds its options from here (DRY), and the
-// integration test drives postCompletionOnce against a real socket-closing server (behaviour).
+// What a model server's refusal means, decided once from its status and body.
 
-import * as http from 'http'
-import { GPU_FAULT_PATTERN } from '../llama-error'
+import { requestFailure, type RequestFailureCode } from 'ogai-e'
 
 /**
  * WHY a failure happened, decided by the only layer that can see it.
@@ -55,41 +45,32 @@ function serverDetail(body: string): string {
   return raw
 }
 
-/** Classify a non-200 model-server response into a durable reason plus an ACTIONABLE message.
- *  llama-server returns a JSON body like {"error":{"message":"request (22825 tokens) exceeds
- *  the available context size (16384 tokens) …"}}; the bare status code alone is useless both
- *  to the user and to a retry policy. */
+/** What each cause OGAI-E names comes to here. Without words of ours the server's own stand. */
+const CAUSES: Record<RequestFailureCode, { kind: ModelServerFailureKind; message?: string }> = {
+  // Usually too many connectors at once: their tool schemas overflow the context window.
+  too_long: {
+    kind: 'overflow',
+    message:
+      'The request is larger than the model’s context window — usually too many connectors enabled at once. Disable some connectors, or raise the context window in Settings, then try again.'
+  },
+  tool_schema: {
+    kind: 'rejected',
+    message:
+      'A connected tool’s schema couldn’t be turned into a valid grammar for the local model. Disable the most recently added connector and try again.'
+  },
+  unreadable: { kind: 'rejected' },
+  gpu_fault: { kind: 'device_fault', message: 'The GPU stopped responding while answering.' }
+}
+
+/** A non-200 response as a durable reason plus an ACTIONABLE message. The bare status code alone is useless both to the
+ *  user and to a retry policy. */
 function classifyServerError(
   statusCode: number | undefined,
   body: string
 ): { kind: ModelServerFailureKind; message: string } {
   const detail = serverDetail(body)
-  // Context overflow — usually too many connectors enabled at once (their tool
-  // schemas + grammar overflow the context window).
-  if (/exceeds the available context size/i.test(detail)) {
-    return {
-      kind: 'overflow',
-      message:
-        'The request is larger than the model’s context window — usually too many connectors enabled at once. Disable some connectors, or raise the context window in Settings, then try again.'
-    }
-  }
-  // A tool schema that can't be compiled into a valid grammar for the engine.
-  if (/failed to (parse|initialize|compile) (grammar|json ?schema)/i.test(detail)) {
-    return {
-      kind: 'rejected',
-      message:
-        'A connected tool’s schema couldn’t be turned into a valid grammar for the local model. Disable the most recently added connector and try again.'
-    }
-  }
-  // The server could not READ our request. A lone surrogate from Accessibility text makes the JSON
-  // body unparseable to nlohmann, and a prompt whose media markers do not match its images cannot
-  // be tokenized. Both are deterministic: the identical bytes fail identically, forever.
-  if (/json\.exception|parse error|failed to tokenize/i.test(detail)) {
-    return { kind: 'rejected', message: detail }
-  }
-  if (GPU_FAULT_PATTERN.test(detail)) {
-    return { kind: 'device_fault', message: 'The GPU stopped responding while answering.' }
-  }
+  const cause = requestFailure(detail)
+  if (cause) return { message: detail, ...CAUSES[cause] }
   // A 4xx means the server understood the request and refused it. Anything else — 502, 503, 504, a
   // bare 500 — is the server failing to service it, which is the definition of an outage.
   //
@@ -109,120 +90,4 @@ export function serverResponseError(
 ): ModelServerError {
   const { kind, message } = classifyServerError(statusCode, body)
   return new ModelServerError(kind, message, statusCode)
-}
-
-/** The request options that guarantee a fresh, non-pooled connection to the model server.
- *  This is the contract that unbroke the tool loop — defined once, consumed everywhere. */
-export function modelRequestOptions(
-  port: number,
-  contentLength: number,
-  requestPath = '/v1/chat/completions'
-): http.RequestOptions {
-  return {
-    hostname: '127.0.0.1',
-    port,
-    path: requestPath,
-    method: 'POST',
-    // Fresh connection per request — do NOT reuse a pooled keep-alive socket (the server
-    // closes its socket after each response; a reused one is half-closed -> ECONNRESET).
-    agent: false,
-    headers: {
-      'Content-Type': 'application/json',
-      'Content-Length': contentLength,
-      Connection: 'close'
-    }
-  }
-}
-
-/** One non-streaming POST to /v1/chat/completions, resolving the raw body text. Rejects on a
- *  non-200, a transport error, a timeout, or an abort via `signal`. Electron-free so it can be
- *  integration-tested. The abort matters: a pre-stream call (intent classify / image-prompt)
- *  otherwise runs to completion after the user hits Stop, leaving the model busy and blocking
- *  the next turn. */
-export function postCompletionOnce(
-  port: number,
-  body: string,
-  timeoutMs: number | undefined,
-  signal?: AbortSignal,
-  requestPath = '/v1/chat/completions'
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new ModelServerError('aborted', 'aborted'))
-      return
-    }
-    let done = false
-    const finish = (fn: () => void): void => {
-      if (done) {
-        return
-      }
-      done = true
-      clearTimeout(timer)
-      signal?.removeEventListener('abort', onAbort)
-      fn()
-    }
-    const onAbort = (): void => {
-      req.destroy()
-      finish(() => reject(new ModelServerError('aborted', 'aborted')))
-    }
-    const timer =
-      timeoutMs === undefined
-        ? undefined
-        : setTimeout(() => {
-            req.destroy()
-            finish(() =>
-              reject(
-                new ModelServerError('unavailable', 'LLM request timed out - try a shorter prompt')
-              )
-            )
-          }, timeoutMs)
-
-    const req = http.request(
-      modelRequestOptions(port, Buffer.byteLength(body), requestPath),
-      (res) => {
-        res.on('error', (error) =>
-          finish(() =>
-            reject(
-              new ModelServerError(
-                'unavailable',
-                'The model server connection closed.',
-                undefined,
-                error
-              )
-            )
-          )
-        )
-        let data = ''
-        res.on('data', (chunk) => {
-          data += chunk
-        })
-        res.on('end', () =>
-          finish(() => {
-            if (res.statusCode !== 200) {
-              reject(serverResponseError(res.statusCode, data))
-              return
-            }
-            resolve(data)
-          })
-        )
-      }
-    )
-    // A transport error (ECONNREFUSED, ECONNRESET, socket hang up) means the server never
-    // answered. Always retryable — never a property of this request.
-    req.on('error', (e) =>
-      finish(() =>
-        reject(
-          new ModelServerError(
-            'unavailable',
-            e instanceof Error ? e.message : String(e),
-            undefined,
-            e
-          )
-        )
-      )
-    )
-    signal?.addEventListener('abort', onAbort, { once: true })
-    req.write(body)
-    req.end()
-  })
 }

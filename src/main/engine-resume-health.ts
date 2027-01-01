@@ -1,12 +1,11 @@
 import { powerMonitor } from 'electron'
 import { invalidateBackendFacts } from './backend-facts'
-import { refreshNvidiaDriverVersion } from './nvidia-driver'
-import { refreshIntelNpuDriverVersion } from './intel-npu-driver'
+import { readDrivers } from './nvidia-driver'
 
 /** A driver update while asleep changes which GPU and NPU engines may run. */
 function refreshBackendFacts(): void {
   invalidateBackendFacts()
-  void Promise.all([refreshNvidiaDriverVersion(), refreshIntelNpuDriverVersion()])
+  void readDrivers()
     .then(invalidateBackendFacts)
     .catch(() => {})
 }

@@ -6,7 +6,6 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type * as FsModule from 'node:fs'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { installFakeLlamaEngine } from './harness/fake-llama-engine'
 import {
@@ -21,19 +20,6 @@ const MODELS = path.join(PROFILE, 'models')
 const SMALL = 'model_quantized.onnx'
 const HALF = 'model_fp16.onnx'
 const FULL = 'model.onnx'
-// The NVIDIA driver is the kernel's version file. Every other path is the real disk.
-vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof FsModule>()
-  const readFileSync = ((file: FsModule.PathOrFileDescriptor, ...rest: unknown[]) =>
-    String(file) === '/proc/driver/nvidia/version'
-      ? 'NVRM version: NVIDIA UNIX x86_64 Kernel Module  580.82.07  Release Build\n'
-      : (actual.readFileSync as (...args: unknown[]) => unknown)(
-          file,
-          ...rest
-        )) as typeof actual.readFileSync
-  const mocked = { ...actual, readFileSync }
-  return { ...mocked, default: mocked }
-})
 vi.mock('electron', () => ({
   app: { getPath: () => PROFILE, isPackaged: false, getAppPath: () => process.cwd() },
   safeStorage: { isEncryptionAvailable: () => false }
@@ -71,7 +57,7 @@ beforeAll(async () => {
   })
   tts = await import('../tts')
   door = await import('../ogai')
-  await (await import('../nvidia-driver')).refreshNvidiaDriverVersion()
+  ;(await import('../nvidia-driver')).drivers.nvidia = '580.82.07'
   await door.ogai()
 })
 

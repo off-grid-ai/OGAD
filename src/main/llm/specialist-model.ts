@@ -1,8 +1,8 @@
 // The screen's own models, pointing and deciding, each kept in memory beside the chat model and run through OGAI-E.
 // OGAI-E picks the chip and runs the model; this says when it should be there, and brings it back when it stops.
 import type { LoadSettings, ReplyByType } from '@ogai/sdk'
-import { demoteBackend, nativeLadder, type NativeStep } from '../backend-facts'
-import { getBackendPreference } from '../backend-preferences'
+import { chipPlan } from '../backend-facts'
+import { chips } from '../chips'
 import { chipName } from '../ogai'
 import { ogaiEngineDir } from '../runtime-env'
 import { beginRuntimeBackend } from '../runtime-backends'
@@ -140,7 +140,7 @@ export class SpecialistModel {
       this.assertWanted(generation)
       const record = (this.record = beginRuntimeBackend(id, model))
       if (!ogaiEngineDir()) throw new Error(`The bundled ${label} engine is missing.`)
-      const settings = { ...this.options.settings(), ...(await this.chipFor()) }
+      const settings = { ...this.options.settings(), ...(await chipPlan(this.options.id)).load }
       this.assertWanted(generation)
       const loaded = await this.server.start(files, settings)
       this.assertWanted(generation)
@@ -160,20 +160,12 @@ export class SpecialistModel {
     }
   }
 
-  /** Only what the person chose, or a graphics card that keeps failing, names a chip: OGAI-E picks the rest. */
-  private async chipFor(): Promise<LoadSettings> {
-    const chosen = getBackendPreference(this.options.id)
-    const [first] = await nativeLadder(this.options.id)
-    if (chosen === 'cpu' || first?.cpuOnly) return { device: 'cpu', gpu_layers: 0 }
-    return chosen === 'auto' ? {} : { device: chosen, allow_fallbacks: true }
-  }
-
   private onDeviceFault(): void {
     const now = Date.now()
     this.faults = this.faults.filter(({ at }) => now - at < WINDOW_MS)
     this.faults.push({ chip: this.chip, at: now })
     if (this.chip !== 'cpu' && this.faults.filter(({ chip }) => chip === this.chip).length >= 2)
-      demoteBackend(this.options.id, this.chip as NativeStep['backend'])
+      chips.failed(this.options.id, this.chip)
   }
 
   private onStopped({ failure }: EngineStop): void {

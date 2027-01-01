@@ -7,20 +7,9 @@ import { usableCpuCount } from './cpu-cores'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { llm, type LlmSettings } from './llm'
-import { cudaVramMB } from './llm/vram-probe'
-import {
-  backendChoicesFor,
-  backendReasonText,
-  type ModalityPlacement,
-  type OnnxDevice
-} from '@offgrid/models'
-import {
-  backendFacts,
-  chatCardMemoryMB,
-  nativeLadder,
-  onnxLadder,
-  type NativeStep
-} from './backend-facts'
+import { backendReasonText, type ModalityPlacement, type OnnxDevice } from '@offgrid/models'
+import { chipPlan, onnxLadder } from './backend-facts'
+import { chips } from './chips'
 import { getBackendPreferences, setBackendPreference } from './backend-preferences'
 import { providerLabel } from './runtime-backends'
 import { getVideoMemoryMode, setVideoMemoryMode } from './video-memory'
@@ -51,43 +40,25 @@ async function applePerformanceCores(): Promise<number | null> {
   }
 }
 
-/** The GPU backend of the engine llama.cpp would load with, after its own device probe. */
-function nativeGpu(step: NativeStep | undefined): NativeGpu | null {
-  // Our Metal engines are for Apple silicon; an Intel Mac runs on its processor.
-  if (process.platform === 'darwin') return process.arch === 'arm64' ? 'Metal' : null
-  return step?.backend === 'cuda' ? 'CUDA' : step?.backend === 'vulkan' ? 'Vulkan' : null
-}
+const GPU_NAMES = { cuda: 'CUDA', vulkan: 'Vulkan', metal: 'Metal' } as const satisfies Record<
+  string,
+  NativeGpu
+>
 
 export async function detectMachine(): Promise<MachineProfile> {
   const cpus = os.cpus()
   const logical = usableCpuCount()
   const performance = process.platform === 'darwin' ? await applePerformanceCores() : null
-  // The engine chat would load on Auto, from the shared backend policy.
-  const step =
-    process.platform === 'darwin'
-      ? undefined
-      : (await nativeLadder('llm', undefined, 'auto')).find((candidate) => !candidate.cpuOnly)
-  const gpu = nativeGpu(step)
+  const card = await chips.chatCard()
   return {
     platform: process.platform,
     cpuModel: (cpus[0]?.model ?? 'CPU').trim(),
     // Outside Apple, physical cores are about half the logical count on SMT processors.
     performanceCores: performance ?? Math.max(1, Math.floor(logical / 2)),
     totalRamGb: os.totalmem() / 1024 ** 3,
-    gpu,
-    gpuMemoryGb: await gpuMemoryGb(gpu, step)
+    gpu: card ? GPU_NAMES[card.chip] : null,
+    gpuMemoryGb: card?.memory ? card.memory.totalMB / 1024 : null
   }
-}
-
-/** The card's VRAM in GB, as the engine's own device list or nvidia-smi reports it. */
-async function gpuMemoryGb(
-  gpu: NativeGpu | null,
-  step: NativeStep | undefined
-): Promise<number | null> {
-  if (gpu !== 'CUDA' && gpu !== 'Vulkan') return null
-  const listedMB = step ? await chatCardMemoryMB(step) : null
-  const totalMB = listedMB ?? (gpu === 'CUDA' ? (cudaVramMB()?.totalMB ?? null) : null)
-  return totalMB === null ? null : totalMB / 1024
 }
 
 export interface BestSettingsResult {
@@ -127,10 +98,10 @@ async function placementFor(modality: PlacedModality): Promise<ModalityPlacement
         : {})
     }
   }
-  const [first] = await nativeLadder(modality)
-  if (!first) return null
-  if (!first.cpuOnly) return { modality, place: 'gpu', engine: NATIVE_ENGINE[modality] }
-  const blocked = backendChoicesFor(modality, await backendFacts(modality)).find(
+  const { chip } = await chipPlan(modality)
+  if (!chip) return null
+  if (chip !== 'cpu') return { modality, place: 'gpu', engine: NATIVE_ENGINE[modality] }
+  const blocked = (await chips.choices())[modality].find(
     (choice) => choice.value !== 'auto' && choice.value !== 'cpu' && choice.reason
   )
   return {

@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseNativeBackend } from '../runtime-backends'
 import { acceleratorForEngine } from '../../shared/engine-accelerator'
-import { parseIntelNpuDriver } from '../intel-npu-driver'
 
 const npuLog = [
   '0.00.874.237 I llama_prepare_model_devices: using device OPENVINO2 (GGML_OPENVINO_DEVICE=NPU (selected) - Intel(R) AI Boost (NPU 4000)) (unknown id) - 16384 MiB free',
@@ -24,13 +23,9 @@ describe('the OpenVINO build on the Intel NPU', () => {
     expect(
       acceleratorForEngine({
         platform: 'win32',
-        serverPath: 'C:\\Program Files\\Off Grid AI\\resources\\bin\\llama-openvino\\llama-server.exe'
+        serverPath:
+          'C:\\Program Files\\Off Grid AI\\resources\\bin\\llama-openvino\\llama-server.exe'
       })
     ).toBe('Intel NPU')
-  })
-
-  it('reads the NPU driver version Windows lists', () => {
-    expect(parseIntelNpuDriver('\r\n32.0.100.5600\r\n')).toBe('32.0.100.5600')
-    expect(parseIntelNpuDriver('')).toBeNull()
   })
 })

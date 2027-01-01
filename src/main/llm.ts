@@ -1,4 +1,4 @@
-import { DID_NOT_START_REASON, KEEPS_STOPPING_REASON } from './llama-error'
+import { DID_NOT_START_REASON, GPU_STOPPED_REASON, KEEPS_STOPPING_REASON } from './llama-error'
 import { totalmem } from 'os'
 import { cpuQuota, usableCpuCount } from './cpu-cores'
 import { settingsChanged } from './settings-version'
@@ -52,11 +52,8 @@ import {
   type ModelThinkingMap,
   type ThinkingSupport
 } from '@offgrid/models'
-import { liveMemory } from './runtime-manager'
 import type { LoadSettings } from '@ogai/sdk'
 import { ranOnLabel } from './llm/ran-on-label'
-import { filesMB } from './model-footprint'
-import { cudaVramMB } from './llm/vram-probe'
 import { slotInput } from './llm/settings-math'
 import type { EngineAccelerator } from '../shared/engine-accelerator'
 import {
@@ -75,10 +72,8 @@ import type { ThinkingDialect } from './llm/thinking-dialect'
 import { isValidGgufFile } from './models/gguf'
 import { CATALOG, CHAT_ENGINE_NAMES, isGrounderModel } from '@offgrid/models'
 import {
-  parseGgufMetadata,
   readGgufContextLength,
   readGgufExpertCount,
-  readGgufKvShape,
   readGgufMtpSupport,
   readGgufDraftIdentity,
   draftCompatibility,
@@ -94,7 +89,9 @@ import {
 import { ModelServerError } from './llm/http-post'
 import { modalityQueue } from './modality-queue/queue'
 import { shouldAutoRecover } from './llm/crash-policy'
-import { engineCandidates, nativeLadder, runsOffLadder } from './backend-facts'
+import type { ChipPlan } from 'ogai-e'
+import { chipPlan } from './backend-facts'
+import { chips } from './chips'
 import {
   OgaiServer,
   type EngineEvents,
@@ -103,7 +100,7 @@ import {
   type LoadedFacts
 } from './llm/ogai-server'
 import { waitForEngineResumeHealth } from './engine-resume-health'
-import { getBackendPreference, requestBackendPreference } from './backend-preferences'
+import { requestBackendPreference } from './backend-preferences'
 import type { StreamResult } from './llm/stream'
 import type { AssembledToolCall } from './llm/sse-stream'
 import {
@@ -215,7 +212,7 @@ export class LLMService {
   private readonly server = new OgaiServer({
     stopped: (stop) => this.onServerStopped(stop),
     deviceFault: () => {
-      this.lastErrorMsg = 'The GPU stopped responding.'
+      this.lastErrorMsg = GPU_STOPPED_REASON
       this.deviceFaultAt = Date.now()
       this.invalidateHealth()
     },
@@ -346,8 +343,6 @@ export class LLMService {
   /** The slots and pool the running (or next) team-mode launch was sized to. */
   private launchedSlotPlan: Pick<LlmSlotPlan, 'slots' | 'maxSlots' | 'poolCtx' | 'extraMB'> | null =
     null
-  /** The backend the last launch placed the model on, kept across restarts for slot sizing. */
-  private lastPlacedBackend: string | undefined
   /** Set by the gateway: an eviction waits for its in-flight streams and admits no new ones. */
   private evictionGate: ((evict: () => Promise<void>) => Promise<void>) | null = null
   /** Set by the gateway: a settings relaunch lets in-flight team-mode streams finish first. */
@@ -741,12 +736,10 @@ export class LLMService {
     return this.gpuPlacement === 'auto' ? 'auto' : this.gpuLayers
   }
 
-  /** Build argv for the selected context and GPU layers ('auto': llama-server places them).
-   *  `cpuOnly`: no device at all (a GPU fault's fallback, or the person's CPU choice). */
+  /** Build argv for the selected context and GPU layers ('auto': llama-server places them). */
   private launchArgsFor(...launch: Parameters<LLMService['launchInputFor']>): string[] {
     const input = this.launchInputFor(...launch)
     if (input.gatewayMode === 'team') {
-      Object.assign(input, this.slotLaunchInputs())
       const plan = llmSlotPlan(slotInput(input))
       this.launchedSlotPlan = plan
       // Say when team mode changes the person's cache type, and why.
@@ -765,8 +758,7 @@ export class LLMService {
 
   private launchInputFor(
     effectiveCtxSize: number,
-    gpuLayers: number | 'auto',
-    cpuOnly = false
+    gpuLayers: number | 'auto'
   ): Parameters<typeof buildLaunchArgs>[0] {
     const useSelectedModelSpeculation =
       this.runtimeModelOverride === null &&
@@ -779,7 +771,6 @@ export class LLMService {
       port: LLAMA_SERVER_PORT,
       effectiveCtxSize,
       gpuLayers,
-      cpuOnly,
       flashAttn: this.flashAttn,
       flashAttnOff: !this.flashAttn && this.userExplicit.has('flashAttn'),
       kvCacheType: this.kvCacheType,
@@ -802,66 +793,6 @@ export class LLMService {
       gatewayMode: this.effectiveGatewayMode(),
       kvCacheTypeExplicit: this.userExplicit.has('kvCacheType'),
       ...(this.effectiveGatewayMode() === 'team' ? this.requestedSlotsInput() : {})
-    }
-  }
-
-  /** Team mode's slot inputs: the platform, the memory free beside this model and its pool of the
-   *  person's context, and the model's size. Read once per launch. */
-  private slotLaunchInputs(): Partial<Parameters<typeof buildLaunchArgs>[0]> {
-    const weightsMB = this.localWeightsGb() * 1024
-    // The memory this engine may use counts its own model when it is loaded.
-    const ownMB = this.initialized ? this.baseResidentMB() : 0
-    const shape = {
-      kvShape: readGgufKvShape(this.modelPath, fs) ?? undefined,
-      architecture: this.modelArchitecture()
-    }
-    // localWeightsGb counts the projector and an MTP companion; a draft model sits beside them too.
-    const draftMB =
-      this.speculativeDecoding === 'draft' || this.speculativeDecoding === 'dflash'
-        ? filesMB([this.draftModelPath()])
-        : 0
-    const common = {
-      weightsMB: weightsMB + draftMB,
-      mmprojMB: 0,
-      recurrentSlotMB: RECURRENT_CHAT_MB,
-      ...shape
-    }
-    if (process.platform !== 'darwin' && this.lastPlacedBackend?.includes('CUDA')) {
-      const vram = cudaVramMB()
-      return {
-        slotPlatform: 'cuda',
-        ...common,
-        ...(vram
-          ? { slotTotalMemoryGb: vram.totalMB / 1024, slotFreeMemoryMB: vram.freeMB + ownMB }
-          : {})
-      }
-    }
-    const { availableMB, totalMB } = liveMemory()
-    // Metal's recommended working set is about three quarters of unified memory. An Intel Mac runs on its processor.
-    const appleSilicon = process.platform === 'darwin' && process.arch === 'arm64'
-    const usable = appleSilicon
-      ? Math.min(totalMB * 0.75, availableMB + ownMB)
-      : availableMB + ownMB
-    return {
-      slotPlatform: appleSilicon ? 'apple-unified' : 'other',
-      ...common,
-      slotFreeMemoryMB: Math.max(0, usable)
-    }
-  }
-
-  /** The GGUF architecture of the selected model (Gemma keeps an f16 cache in team mode). */
-  private modelArchitecture(): string | undefined {
-    try {
-      const fd = fs.openSync(this.modelPath, 'r')
-      const buf = Buffer.alloc(64 * 1024)
-      try {
-        fs.readSync(fd, buf, 0, buf.length, 0)
-      } finally {
-        fs.closeSync(fd)
-      }
-      return parseGgufMetadata(buf).architecture
-    } catch {
-      return undefined
     }
   }
 
@@ -1625,24 +1556,16 @@ export class LLMService {
     }
     if (!ogaiEngineDir())
       throw new GenerationFailure('engine_missing', 'This build has no chat engine in it.')
-    const chosen = getBackendPreference('llm')
-    const [first] = await nativeLadder('llm', undefined, chosen)
-    const cpuOnly = first?.cpuOnly === true
-    // Replies are reported against the plan before any demotion this session, so a backend that failed
-    // earlier still shows as the plan ("Vulkan, planned CUDA") instead of dropping out silently.
-    const [plan] = await nativeLadder('llm', undefined, chosen, false)
-    this.plannedBackend = plan && (plan.cpuOnly ? 'cpu' : plan.backend)
-    this.backendFallbackReason =
-      cpuOnly && this.recoveryModel && this.hasDeviceFault()
-        ? 'The GPU stopped responding.'
+    const plan = await chipPlan('llm')
+    this.plannedBackend = plan.planned
+    const afterFault = plan.chip === 'cpu' && this.recoveryModel && this.hasDeviceFault()
+    this.backendFallbackReason = plan.why
+      ? backendReasonText(plan.why)
+      : afterFault
+        ? GPU_STOPPED_REASON
         : undefined
-    const gpus = (await engineCandidates('llm')).filter(({ backend }) => backend !== 'cpu')
-    if (cpuOnly || (gpus[0] && first?.path !== gpus[0].id)) {
-      const skipped = gpus.find(({ usable }) => !usable)
-      if (skipped?.reason) this.backendFallbackReason = backendReasonText(skipped.reason)
-    }
     if (generation !== this.launchGeneration) return
-    if (await this.loadOnOgai(cpuOnly)) return
+    if (await this.loadOnOgai(plan)) return
     if (generation !== this.launchGeneration) return
     this.failLoad()
   }
@@ -1660,24 +1583,18 @@ export class LLMService {
 
   /** Load the model through OGAI-E, which tries this machine's chips best first. Only what the person chose, or
    *  a GPU that just stopped responding, names a chip. */
-  private async loadOnOgai(cpuOnly: boolean): Promise<boolean> {
+  private async loadOnOgai(plan: ChipPlan): Promise<boolean> {
     this.engineTakeover = undefined
-    const chosen = getBackendPreference('llm')
-    const input = this.launchInputFor(this.ctxSize, this.placedGpuLayers(), cpuOnly)
+    const input = this.launchInputFor(this.ctxSize, this.placedGpuLayers())
     const launchedWith = { settings: this.getSettings(), explicit: new Set(this.userExplicit) }
     const loading = this.beginLoad()
     const loaded = await this.server.start(
       { path: this.modelPath, ...(this.mmProjPath ? { projector: this.mmProjPath } : {}) },
-      {
-        ...buildLoadSettings(input),
-        ...(cpuOnly
-          ? { device: 'cpu' }
-          : chosen === 'auto'
-            ? {}
-            : { device: chosen, allow_fallbacks: true })
-      }
+      { ...buildLoadSettings(input), ...plan.load }
     )
     if (!loaded || loading !== this.launchGeneration) return false
+    // The plan's reason is only for the chip it planned.
+    if (loaded.device !== plan.chip) this.backendFallbackReason = undefined
     const [skipped] = loaded.skipped
     if (skipped) {
       this.backendFallbackReason = skipped
@@ -1727,7 +1644,6 @@ export class LLMService {
   private markLoaded(facts: LoadedFacts): void {
     this.facts = facts
     this.loadingSince = undefined
-    this.lastPlacedBackend = facts.placement?.backend ?? this.lastPlacedBackend
     console.log(`[LLMService] model ready: backend=${facts.placement?.backend ?? 'unconfirmed'}`)
     this.initialized = true
     this.deviceFaultAt = null
@@ -1836,10 +1752,6 @@ export class LLMService {
     const engine = this.engineModel()
     return (engine && engineConnection(engine).thinkingDialect) || this.thinkingDialect
   }
-  // Use Node http module instead of fetch to avoid undici's headersTimeout (300s)
-  // which kills long-running LLM requests before they can respond. Delegates to the
-  // electron-free postCompletionOnce so the fresh-connection contract lives in one place
-  // (see llm/http-post.ts) and is integration-tested against a real socket-closing server.
   // A background job's request also stops when speech or a chat turn preempts that job
   // (`modalityQueue.currentSignal`), which frees the model for them within ~1.6 s.
   private httpPost(
@@ -2664,7 +2576,8 @@ export class LLMService {
     if (this.engineModel()) return false
     const asked = requestBackendPreference('llm')
     if (!asked || !this.isReady() || this.usesRemoteTextModel()) return false
-    return runsOffLadder(this.currentBackend, await nativeLadder('llm', undefined, asked))
+    const { chip } = await chips.plan('llm', asked)
+    return chip !== undefined && this.currentBackend !== undefined && chip !== this.currentBackend
   }
 
   /** The settings a chat model that was just added would load with now, for work done before its first load. What was

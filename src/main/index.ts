@@ -492,9 +492,9 @@ app.whenReady().then(async () => {
   ;(await import('./gateway-network')).connectGatewayNetworkSetting()
   // The NVIDIA and Intel NPU driver versions decide which CUDA and NPU engines may run; read them off the
   // startup path.
-  void Promise.all([import('./nvidia-driver'), import('./intel-npu-driver')])
-    .then(async ([{ refreshNvidiaDriverVersion }, { refreshIntelNpuDriverVersion }]) => {
-      await Promise.all([refreshNvidiaDriverVersion(), refreshIntelNpuDriverVersion()])
+  void import('./nvidia-driver')
+    .then(async ({ readDrivers }) => {
+      await readDrivers()
       ;(await import('./backend-facts')).invalidateBackendFacts()
     })
     .catch((error: unknown) => console.warn('[gpu-drivers] read failed', error))
