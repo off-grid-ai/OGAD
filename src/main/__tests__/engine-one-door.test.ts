@@ -120,10 +120,9 @@ const RUNS_NO_AI = {
   'src/main/workspace/runner.ts': "the person's own commands",
   'src/main/workspace/sandbox.ts': "the box the person's commands run in"
 }
-const LEFT_STARTS = ['src/main/performance-pack.ts']
 
 it('starts no engine: every program, worker and native module it runs is named here', () => {
-  expect(saying(STARTS)).toEqual([...Object.keys(RUNS_NO_AI), ...LEFT_STARTS].sort())
+  expect(saying(STARTS)).toEqual(Object.keys(RUNS_NO_AI).sort())
   expect(saying(STARTS, shared)).toEqual([])
 })
 
@@ -195,8 +194,7 @@ const STARTS_IN = {
 }
 
 it('adds no start to a file that already has one', () => {
-  const starting = saying(STARTS).filter((file) => !LEFT_STARTS.includes(file))
-  const counted = starting.map((file) => [file, startsIn(app.get(file)!)])
+  const counted = saying(STARTS).map((file) => [file, startsIn(app.get(file)!)])
   expect(Object.fromEntries(counted)).toEqual(STARTS_IN)
 })
 
@@ -259,8 +257,7 @@ const LEFT_CALLS = {
   'src/main/llm/http-post.ts': 'piece 4',
   'src/main/llm/stream.ts': 'no caller left: delete',
   'src/main/model-server.ts': 'piece 2',
-  'src/main/model-server/run-whole.ts': 'piece 2',
-  'src/main/performance-pack.ts': 'piece 3'
+  'src/main/model-server/run-whole.ts': 'piece 2'
 }
 
 it('asks no engine over an address: everyone it talks to is named here', () => {
@@ -272,18 +269,15 @@ it('asks no engine over an address: everyone it talks to is named here', () => {
 /** Fetching, unpacking or choosing the build of an engine. */
 const ENGINE_DOWNLOAD =
   /engine-pins|performance-packs|PERFORMANCE_PACK|\.tar\.(?:gz|xz|zst)|engineManifest|installed\.json/
-const LEFT_DOWNLOADS = {
-  'src/main/engine-record.ts': 'no piece',
-  'src/main/engine-updates-service.ts': 'piece 3',
-  'src/main/engine-updates.ts': 'piece 3',
-  'src/main/ogai.ts': 'piece 3',
-  'src/main/performance-pack.ts': 'piece 3',
-  'src/main/runtime-env.ts': 'no piece',
-  'src/shared/performance-pack.ts': 'no piece'
+const SAYS_WHERE_THEY_ARE = {
+  'src/main/engine-updates-service.ts': "this app's folders, for OGAI-E's updater",
+  'src/main/ogai.ts': 'the NVIDIA engines OGAI-E is given',
+  'src/main/performance-pack.ts': 'where the NVIDIA pack goes, for OGAI-E to fetch it',
+  'src/main/runtime-env.ts': 'the folders engines are in, and the builds this app came with'
 }
 
 it('downloads and unpacks no engine', () => {
-  expect(saying(ENGINE_DOWNLOAD, everything)).toEqual(Object.keys(LEFT_DOWNLOADS).sort())
+  expect(saying(ENGINE_DOWNLOAD, everything)).toEqual(Object.keys(SAYS_WHERE_THEY_ARE).sort())
 })
 
 /** Native code reached by a name instead of an import. */
@@ -312,8 +306,7 @@ const COPIED_RULES: Record<
     left: {
       'src/main/backend-facts.ts': 'piece 4',
       'src/main/llm/vram-probe.ts': 'piece 4',
-      'src/main/nvidia-driver.ts': 'piece 4',
-      'src/main/performance-pack.ts': 'piece 3'
+      'src/main/nvidia-driver.ts': 'piece 4'
     }
   },
   'which chip or engine to use': {
