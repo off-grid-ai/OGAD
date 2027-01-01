@@ -5,6 +5,7 @@ import {
   isZoomStep,
   savedZoomLevel,
   steppedZoomLevel,
+  zoomFactor,
   ZOOM_CHANGED_CHANNEL,
   ZOOM_GET_CHANNEL,
   ZOOM_STEP_CHANNEL,
@@ -22,6 +23,12 @@ const SETTING = 'windowZoomLevel'
 function currentLevel(): number {
   return savedZoomLevel(getSetting<unknown>(SETTING, 0))
 }
+
+/**
+ * How much larger than its CSS pixels every app window is drawn. Ask here, never a window's own getZoomFactor():
+ * Electron answers 1 after an in-page move (Settings to Tasks) while the page is still drawn zoomed.
+ */
+export const windowZoomFactor = (): number => zoomFactor(currentLevel())
 
 function applyTo(win: BrowserWindow, level: number): void {
   if (win.isDestroyed()) return
