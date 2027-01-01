@@ -62,6 +62,7 @@ import {
 } from './AssistantMessageActions'
 import { ContextDisclosure, hasInlineMemorySources, UnifiedContextSection } from './MessageContext'
 import { useStreamViewMessage } from '../stream-view-store'
+import { shownReply } from '../helper'
 import {
   answerVersionsNavigable,
   liveAnswerVersionView,
@@ -818,7 +819,7 @@ function MessageRowComponent({
   const liveMessage = useStreamViewMessage(message)
   // While a new version streams, an earlier one can be read without touching the live row.
   const [viewedVersion, setViewedVersion] = useState<number | null>(null)
-  const currentMessage = liveAnswerVersionView(liveMessage, viewedVersion)
+  const currentMessage = shownReply(liveAnswerVersionView(liveMessage, viewedVersion))
   const browseLiveVersion =
     liveMessage.streaming && liveMessage.variants?.length
       ? (direction: -1 | 1): void =>
