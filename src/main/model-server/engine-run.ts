@@ -32,6 +32,7 @@ import {
   unsizedModel,
   type DesktopEngineType as DesktopType
 } from '@offgrid/models'
+import { cannotRun } from 'ogai-e'
 
 import type { ChatCopies } from './chat-copies'
 import { pinAllows, pinMissed, pinOf, type EnginePin } from './engine-pin'
@@ -553,7 +554,7 @@ export async function handleRun(
   const plan = planRoute(request, { ...engines, model: desktopModel(type, model, engines) })
   const step = plan.steps[0]
   if (!step) {
-    return error(res, 422, `Nothing on this machine can run this ${type} request.`, {
+    return error(res, 422, cannotRun(request, plan, engines.unavailable), {
       rejected: plan.rejected,
       unavailable: engines.unavailable
     })

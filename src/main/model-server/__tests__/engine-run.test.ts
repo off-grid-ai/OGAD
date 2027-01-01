@@ -270,7 +270,11 @@ describe('POST /v1/run', () => {
       deps()
     )
     expect(status).toBe(422)
-    expect(Array.isArray((json.error as { rejected: unknown[] }).rejected)).toBe(true)
+    const error = json.error as { rejected: unknown[]; message: string }
+    expect(Array.isArray(error.rejected)).toBe(true)
+    expect(error.message).toMatch(
+      /^This computer can't say this out loud on cuda\. .*[Tt]ry again\.$/
+    )
   })
 
   it('refuses a CPU pin while the chat model is loaded on CUDA, never swaps silently', async () => {
