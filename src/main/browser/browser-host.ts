@@ -60,7 +60,7 @@ import { BrowserOpenTabsStore } from './browser-open-tabs-store'
 import { BrowserDownloads } from './browser-downloads'
 import { PERSONAL_BROWSER_PARTITION, prepareBrowserPartition } from './browser-partition'
 import { importBrowserCookies, importSites, importSources } from './browser-cookie-import'
-import { normalizeBrowserAddress } from './browser-address'
+import { explicitBrowserAddress, normalizeBrowserAddress } from './browser-address'
 import type { BrowserImportRequest } from '../../shared/browser-library'
 import { attachPageMenu } from './browser-page-input'
 import { browserShortcut, type BrowserShortcut } from './browser-shortcuts'
@@ -144,15 +144,6 @@ interface Rect {
 }
 
 type BrowserTaskState = BrowserTaskPointer & { sessionId: string }
-
-/** Use an address that the user wrote explicitly. This removes a full visual
- * model round trip for simple "open example.com" tasks. */
-export function explicitBrowserAddress(goal: string): string | null {
-  const match = goal.match(
-    /\b(?:https?:\/\/)?(?:www\.)?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z]{2,}(?:\/[^\s,;]*)?/i
-  )
-  return match ? normalizeBrowserAddress(match[0].replace(/[.)!?]+$/, '')) : null
-}
 
 /** Fail-closed parse of the region the renderer reports. A missing/garbage value
  *  (or a zero-size rect) means "hide" - null. */
