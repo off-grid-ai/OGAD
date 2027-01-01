@@ -39,7 +39,8 @@ function nvidiaEngine(name: 'llama' | 'whisper' | 'sd'): string | undefined {
   return folders.map((folder) => path.join(pack, folder, server)).find((at) => existsSync(at))
 }
 
-function nvidiaPrograms(): Record<string, Record<string, string>> {
+/** The NVIDIA engines OGAI-E is given, by engine and chip. */
+export function nvidiaPrograms(): Record<string, Record<string, string>> {
   const programs: Record<string, Record<string, string>> = {}
   for (const name of ['llama', 'whisper', 'sd'] as const) {
     const cuda = nvidiaEngine(name)
