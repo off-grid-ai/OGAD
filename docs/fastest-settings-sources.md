@@ -13,9 +13,9 @@ Engine versions this table is checked against (`resources/engine-pins.json`):
 Where the values live:
 
 - Chat plan: `planFastestSettings` in OGAI-E (`packages/router/src/fastest-settings.ts`), called by `src/shared/best-settings.ts`.
-- Team mode slots and batch: `llmSlotPlan` and `teamBatchFlags` in `shared/packages/models/src/gateway-concurrency.ts`.
-- llama-server argv: `buildLaunchArgs` in `src/main/llm/settings-math.ts`.
-- Image: `src/main/imagegen/args.ts` and `src/main/sd-server.ts`. Speech: `src/main/transcription/whisper-server.ts`.
+- Team mode slots: `llmSlotPlan` in OGAI-E (`packages/router/src/gateway-concurrency.ts`). Team mode batch: `fillIn` in OGAI-E (`packages/server/src/load-rules.ts`).
+- The person's own chat settings: `buildLoadSettings` in `src/main/llm/settings-math.ts`. OGAI-E turns them into llama-server's arguments: `loadOptions` in `packages/server/src/load-settings.ts`.
+- Image and video: OGAI-E (`packages/server/src/pictures/setup.ts` and `clip.ts`). Speech: OGAI-E (`packages/server/src/speech/whisper.ts`).
 
 Audited 2026-10-27.
 
