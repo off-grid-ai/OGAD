@@ -803,6 +803,19 @@ describe('agentic tool loop — real toolChat + real LLMService over a fake llam
     expect(r.answer).toBe('done')
   })
 
+  it.each([['length'], [null]])(
+    'never runs a call cut off right after its name (finish reason: %s)',
+    async (finishReason) => {
+      enqueueReactiveAfterEmptyPlan(
+        { toolCalls: [{ name: 'get_datetime', argsRaw: '' }], finishReason },
+        { content: 'done' }
+      )
+      const r = await toolChat('get_datetime time', [])
+      expect(r.toolCalls).toMatchObject([{ name: 'get_datetime', status: 'failed' }])
+      expect(r.answer).toBe('done')
+    }
+  )
+
   it('surfaces an actionable server error (context overflow) instead of a bare status', async () => {
     enqueueReactiveAfterEmptyPlan({
       errorStatus: 400,
@@ -976,7 +989,10 @@ describe('agentic tool loop — real toolChat + real LLMService over a fake llam
         { name: 'step_two', args: {} }
       ]
     })
-    const result = await toolChat('step_one, step_two: do both', [], { connectors: true, signal: ac.signal })
+    const result = await toolChat('step_one, step_two: do both', [], {
+      connectors: true,
+      signal: ac.signal
+    })
     expect(ran).toEqual(['step_one'])
     expect(result.toolCalls.map((call) => call.name)).toEqual(['step_one'])
   })

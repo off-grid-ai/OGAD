@@ -8,7 +8,7 @@
 // on load with a blank "Chat model Down" (the exact class CLAUDE.md warns about).
 import fs from 'fs'
 import crypto from 'crypto'
-import { isValidGgufFile } from './gguf'
+import { isGgufFile } from 'ogai-e'
 
 /** Reason a just-downloaded file must NOT be promoted to installed, or null if it
  *  passes. Checks the byte count (when the server reported a length) and, for a
@@ -22,7 +22,7 @@ export function downloadIntegrityError(
   if (total > 0 && written < total) {
     return `${name}: incomplete download (${written}/${total} bytes) — the connection closed early`
   }
-  if (/\.gguf$/i.test(name) && !isValidGgufFile(partPath, fs)) {
+  if (/\.gguf$/i.test(name) && !isGgufFile(partPath)) {
     return `${name}: downloaded file is not a valid GGUF (corrupt or truncated)`
   }
   return null

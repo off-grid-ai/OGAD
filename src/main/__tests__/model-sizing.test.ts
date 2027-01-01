@@ -1,18 +1,12 @@
 /**
- * Regression tests for the model-sizing math — the two production incidents this
- * session fixed:
- *   1. A hardcoded 64K context overcommitted unified memory and FROZE macOS.
- *   2. "Configure for me" picked the LARGEST fitting model (8B at 64K froze a 16GB Mac).
- * These lock the clamp + the comfortable-fit pick so they can't regress.
+ * Regression tests for the model-sizing math: "Configure for me" once picked the LARGEST fitting model (an 8B at 64K
+ * froze a 16GB Mac). These lock the comfortable-fit pick.
  */
 
 import { describe, it, expect } from 'vitest'
 import {
-  computeSafeCtx,
   chooseChatModel,
   fitLevel,
-  modeBudget,
-  kvPerKTokGb,
   totalBytes,
   recommendedParamCeiling,
   preferredModelIds,
@@ -21,122 +15,11 @@ import {
   checkOverrideSurvival,
   contextLadder,
   loadAttempts,
-  capContextToModel,
   OVERRIDE_SURVIVAL_FLOOR_GB,
   type SizingModel
 } from '../model-sizing'
 
 const GB = 1e9
-// A 16GB Mac reports ~17.18 GB from os.totalmem()/1e9.
-const MAC_16 = 17.18
-
-describe('capContextToModel — the trained-window ceiling', () => {
-  it('caps a request above the model trained max down to it (the ">16k breaks" fix)', () => {
-    expect(capContextToModel(65536, 32768)).toBe(32768)
-  })
-  it('leaves a request at or below the trained max untouched', () => {
-    expect(capContextToModel(16384, 131072)).toBe(16384)
-    expect(capContextToModel(131072, 131072)).toBe(131072)
-  })
-  it('does not cap when the trained max is unknown (null) — RAM clamp still applies elsewhere', () => {
-    expect(capContextToModel(65536, null)).toBe(65536)
-  })
-  it('ignores a non-positive trained max', () => {
-    expect(capContextToModel(8192, 0)).toBe(8192)
-  })
-})
-
-describe('computeSafeCtx — the freeze fix', () => {
-  it('clamps the 8B-on-16GB case to the value we shipped (21504, not 64K)', () => {
-    // Qwen3-VL-8B (~6.2GB weights) at balanced f16 — the exact case that froze the Mac.
-    const ctx = computeSafeCtx({
-      requested: 65536,
-      totalGb: MAC_16,
-      weightsGb: 6.2,
-      kvType: 'f16',
-      frac: 0.65,
-      reserveGb: 1.5
-    })
-    expect(ctx).toBe(21504)
-    expect(ctx).toBeLessThan(65536)
-  })
-
-  it('never exceeds the requested context', () => {
-    const ctx = computeSafeCtx({
-      requested: 8192,
-      totalGb: 64,
-      weightsGb: 5,
-      kvType: 'f16',
-      frac: 0.65,
-      reserveGb: 1.5
-    })
-    expect(ctx).toBeLessThanOrEqual(8192)
-  })
-
-  it('never drops below the 2048 floor even on a tiny/over-subscribed machine', () => {
-    const ctx = computeSafeCtx({
-      requested: 65536,
-      totalGb: 8,
-      weightsGb: 7.5,
-      kvType: 'f16',
-      frac: 0.45,
-      reserveGb: 2.0
-    })
-    expect(ctx).toBeGreaterThanOrEqual(2048)
-  })
-
-  it('always returns a 1k-aligned value', () => {
-    const ctx = computeSafeCtx({
-      requested: 65536,
-      totalGb: MAC_16,
-      weightsGb: 6.2,
-      kvType: 'f16',
-      frac: 0.65,
-      reserveGb: 1.5
-    })
-    expect(ctx % 1024).toBe(0)
-  })
-
-  it('allows a LARGER context when the KV cache is quantized', () => {
-    const base = {
-      requested: 65536,
-      totalGb: MAC_16,
-      weightsGb: 6.2,
-      frac: 0.65,
-      reserveGb: 1.5
-    } as const
-    const f16 = computeSafeCtx({ ...base, kvType: 'f16' })
-    const q8 = computeSafeCtx({ ...base, kvType: 'q8_0' })
-    const q4 = computeSafeCtx({ ...base, kvType: 'q4_0' })
-    expect(q8).toBeGreaterThan(f16)
-    expect(q4).toBeGreaterThan(q8)
-  })
-
-  it('Conservative mode yields a smaller context than Extreme', () => {
-    const cons = modeBudget('conservative')
-    const ext = modeBudget('extreme')
-    const small = computeSafeCtx({
-      requested: 65536,
-      totalGb: MAC_16,
-      weightsGb: 6.2,
-      kvType: 'f16',
-      ...cons
-    })
-    const big = computeSafeCtx({
-      requested: 65536,
-      totalGb: MAC_16,
-      weightsGb: 6.2,
-      kvType: 'f16',
-      ...ext
-    })
-    expect(small).toBeLessThan(big)
-  })
-
-  it('kvPerKTokGb orders f16 > q8_0 > q4_0', () => {
-    expect(kvPerKTokGb('f16')).toBeGreaterThan(kvPerKTokGb('q8_0'))
-    expect(kvPerKTokGb('q8_0')).toBeGreaterThan(kvPerKTokGb('q4_0'))
-  })
-})
 
 describe('chooseChatModel — the "don\'t pick the biggest" fix', () => {
   const CATALOG: SizingModel[] = [

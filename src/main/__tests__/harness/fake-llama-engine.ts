@@ -7,7 +7,7 @@
 // model: `hold` keeps /health at 503 "Loading model" (a slow load), `<folder>.fails` makes that engine
 // end while it loads, with its own words, `reply.json` is the body of every
 // POST, `chat-template` is the model's chat template that /props reports (a thinking model's
-// template mentions `enable_thinking`), and `launches.log` records every start as `<engine folder> <pid> <args>`. With `brain`
+// template mentions `enable_thinking`), `context` is the window it reports, and `launches.log` records every start as `<engine folder> <pid> <args>`. With `brain`
 // (a URL), every generation request is answered by the test's in-process model (useModelBrain):
 // the process stays real, the tokens come from the test, and a client that hangs up aborts it.
 import fs from 'node:fs'
@@ -63,7 +63,8 @@ const server = http.createServer((req, res) => {
   if (held()) return json(res, 503, { error: { message: 'Loading model' } })
   if (req.url === '/props') {
     const template = path.join(root, 'chat-template')
-    return json(res, 200, { modalities: { vision: args.includes('--mmproj') }, chat_template_caps: { supports_tools: true }, ...(fs.existsSync(template) ? { chat_template: fs.readFileSync(template, 'utf8') } : {}) })
+    const context = path.join(root, 'context')
+    return json(res, 200, { modalities: { vision: args.includes('--mmproj') }, chat_template_caps: { supports_tools: true }, ...(fs.existsSync(template) ? { chat_template: fs.readFileSync(template, 'utf8') } : {}), ...(fs.existsSync(context) ? { default_generation_settings: { n_ctx: Number(fs.readFileSync(context, 'utf8')) } } : {}) })
   }
   if (req.url === '/v1/models') return json(res, 200, { data: [{ id: model }] })
   const brain = path.join(root, 'brain')

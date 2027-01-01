@@ -1,11 +1,17 @@
-// The app's one engine updater, wired to the real settings, data folder and GPU check.
+// The app's engine updates: OGAI-E's updater with this app's settings, data folder and NVIDIA check.
 import fs from 'node:fs'
 import path from 'node:path'
 import { app } from 'electron'
-import { createEngineUpdater } from './engine-updates'
+import { createEngineUpdater, proveEngine } from 'ogai-e'
 import { getSetting, saveSetting } from './database'
-import { offerPerformancePack } from './performance-pack'
-import { binRoots, dataDir, ogaiEngineDir, SHIPPED_ENGINE_PINS } from './runtime-env'
+import { performancePack } from './performance-pack'
+import {
+  binRoots,
+  dataDir,
+  ogaiEngineDir,
+  SHIPPED_ENGINE_PINS,
+  useEngineRoots
+} from './runtime-env'
 import { storeAllowsDownloadedEngines, storeDistribution } from './store-distribution'
 import { hasLinuxNvidiaDriver, hasWindowsNvidiaDriver } from './nvidia-driver'
 
@@ -38,7 +44,7 @@ export const engineUpdater = createEngineUpdater({
       ].find((dir) => fs.existsSync(path.join(dir, 'VCRUNTIME140.dll'))) ?? null
     )
   },
-  onPerformancePack: offerPerformancePack,
-  prove: async (engineDir) =>
-    (await import('./prove-engine')).proveEngine(engineDir, ogaiEngineDir())
+  onNvidiaPack: (pack) => performancePack.offer(pack),
+  use: useEngineRoots,
+  prove: (engineDir) => proveEngine(engineDir, ogaiEngineDir())
 })

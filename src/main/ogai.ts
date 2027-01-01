@@ -5,8 +5,14 @@ import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import path from 'node:path'
 import { Ogai } from '@ogai/sdk'
 import {
+  engineAnswered,
+  enginesRoot,
+  kevPythonIn,
   kevRunsHere,
   kevToFetch,
+  leaveFailedEngine,
+  nvidiaPrograms as programsInPack,
+  patientFetch,
   serve,
   type KevSource,
   type MlxChoice,
@@ -14,9 +20,15 @@ import {
 } from 'ogai-e'
 import { writeDiagnosticLog } from './diagnostics-log'
 import { shareMlx } from './llm/share-mlx'
-import { engineAnswered, enginesRoot, leaveFailedEngine } from './engine-record'
-import { keptKevRuntimes } from './performance-pack'
-import { binRoots, dataDir, modelsDir, ogaiEngineDir, SHIPPED_ENGINE_PINS } from './runtime-env'
+import { performancePack } from './performance-pack'
+import {
+  binRoots,
+  dataDir,
+  modelsDir,
+  ogaiEngineDir,
+  SHIPPED_ENGINE_PINS,
+  useEngineRoots
+} from './runtime-env'
 import { ffmpegBin } from './transcription/bin-resolution'
 
 interface Started {
@@ -29,34 +41,21 @@ interface Started {
   added: string
 }
 
-/** An NVIDIA engine from the performance pack the person downloaded: chat's, Whisper's, or the picture one. */
-function nvidiaEngine(name: 'llama' | 'whisper' | 'sd'): string | undefined {
-  const pack = process.env.OFFGRID_PERFORMANCE_PACK_BIN
-  if (!pack) return undefined
-  const server = `${name}-server${process.platform === 'win32' ? '.exe' : ''}`
-  // The Windows pack keeps Whisper for NVIDIA in a folder without the suffix.
-  const folders = name === 'whisper' ? ['whisper-cuda', 'whisper'] : [`${name}-cuda`]
-  return folders.map((folder) => path.join(pack, folder, server)).find((at) => existsSync(at))
-}
-
-function nvidiaPrograms(): Record<string, Record<string, string>> {
-  const programs: Record<string, Record<string, string>> = {}
-  for (const name of ['llama', 'whisper', 'sd'] as const) {
-    const cuda = nvidiaEngine(name)
-    if (cuda) programs[name] = { cuda }
-  }
-  return programs
-}
+/** The NVIDIA engines OGAI-E is given, by engine and chip: those of the performance pack the person downloaded. */
+export const nvidiaPrograms = (): Record<string, Record<string, string>> =>
+  programsInPack(process.env.OFFGRID_PERFORMANCE_PACK_BIN)
 
 /** Kev's Python, where a performance pack or a developer's own copy has it. Without one OGAI-E uses its own. */
 function kevSource(): KevSource {
-  const python = process.platform === 'win32' ? ['python.exe'] : ['bin', 'python3']
-  const places = [
-    ...binRoots().map((root) => path.join(root, 'kev-runtime', 'python', ...python)),
-    ...keptKevRuntimes().map((folder) => path.join(folder, 'python', ...python)),
-    path.join(path.dirname(modelsDir()), 'decision-models/kev-source/.venv/bin/python')
-  ]
-  return { python: places.find((at) => existsSync(at)), runtimes: process.env.OFFGRID_KEV_RUNTIMES }
+  const packed = kevPythonIn([
+    ...binRoots().map((root) => path.join(root, 'kev-runtime')),
+    ...performancePack.kevRuntimes()
+  ])
+  const own = path.join(path.dirname(modelsDir()), 'decision-models/kev-source/.venv/bin/python')
+  return {
+    python: packed ?? (existsSync(own) ? own : undefined),
+    runtimes: process.env.OFFGRID_KEV_RUNTIMES
+  }
 }
 
 /** The engines from outside OGAI-E's folder. */
@@ -147,7 +146,7 @@ async function start(): Promise<Started> {
   })
   up = {
     server,
-    client: new Ogai({ baseURL: server.url, apiKey }),
+    client: new Ogai({ baseURL: server.url, apiKey, fetch: patientFetch }),
     apiKey,
     engineDir,
     added: JSON.stringify(added)
@@ -179,9 +178,11 @@ async function startOnGoodEngines(): Promise<Started> {
 }
 
 function leaveEngines(engineDir: string, why: unknown): boolean {
-  const left = leaveFailedEngine(enginesRoot(dataDir()), engineDir, SHIPPED_ENGINE_PINS)
-  if (left) console.error(`[ogai] ${engineDir} failed before its first answer, so it is left:`, why)
-  return left
+  const others = leaveFailedEngine(enginesRoot(dataDir()), engineDir, SHIPPED_ENGINE_PINS)
+  if (!others) return false
+  useEngineRoots(others)
+  console.error(`[ogai] ${engineDir} failed before its first answer, so it is left:`, why)
+  return true
 }
 
 /** The engines in use have answered a person: a failure after this is not because they are new. */
@@ -200,8 +201,7 @@ export async function leaveNewEngines(why: string): Promise<boolean> {
 
 /** Starts it again if the engines on this computer changed since: a performance pack that arrived or went. Asked before
  *  a chat model loads or a picture is made. While anything runs, a picture or a transcription, the engines stay as they
- *  are: the load goes
- *  ahead on them, and a later one gets the new ones. */
+ *  are: the load goes ahead on them, and a later one gets the new ones. */
 export async function useCurrentEngines(): Promise<void> {
   if (!up || up.server.gateway.busy) return
   if (up.added !== JSON.stringify(addedEngines()) || up.engineDir !== ogaiEngineDir())

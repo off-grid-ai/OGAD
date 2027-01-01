@@ -123,7 +123,6 @@
     "media-chrome": "4.19.3",
     "node-machine-id": "^1.1.12",
     "ogai-e": "file:../ogai-e/packages/server",
-    "ollama": "^0.6.3",
     "pdfjs-dist": "4.8.69",
     "posthog-node": "5.55.0",
     "sharp": "^0.35.2",

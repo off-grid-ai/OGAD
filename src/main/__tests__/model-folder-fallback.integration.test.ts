@@ -140,9 +140,7 @@ describe('models left in their previous folder', () => {
     const restarted = new LLMService()
     expect(restarted.activeModelInfo()).toEqual({ id, vision: false })
     expect(restarted.getSettings()).toMatchObject({ ...settings, supportsMtp: true })
-    expect(restarted.launchArgs()).toEqual(
-      expect.arrayContaining(['-m', path.join(oldRoot, primary), '--spec-draft-model', sidecar])
-    )
+    expect(restarted.loadSettings().speculative).toMatchObject({ model: sidecar })
     expect(getActiveModel()).toBe(id)
     expect(await listInstalled()).toEqual(
       expect.arrayContaining([id, 'fixture/custom', 'local:fixture'])

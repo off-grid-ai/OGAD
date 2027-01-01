@@ -4,8 +4,8 @@
  * The shape test (settings-merge.test.ts) asserts the pure `applyModePreset` return.
  * That is necessary but NOT sufficient (hygiene §D assertion-subject gate): the FEATURE
  * the user cares about is that llama-server actually LAUNCHES with q8_0 after a mode
- * pick AND after an app restart. The terminal artifact is the LAUNCH ARGS — what really
- * gets passed to the engine — reached through the REAL persist→reload path, not a merge
+ * pick AND after an app restart. The terminal artifact is the LOAD SETTINGS — what
+ * OGAI-E is really given — reached through the REAL persist→reload path, not a merge
  * function's return value.
  *
  * This drives the whole round-trip against a REAL temp settings file (OFFGRID_DATA_DIR
@@ -14,12 +14,12 @@
  *   (a) user sets kvCacheType='q8_0' → pins + persists
  *   (b) apply performanceMode='balanced' (the mode preset that carries f16)
  *   (c) RESTART — a fresh LLMService whose constructor re-reads the persisted file
- *   (d) build the launch args from the reloaded instance
- *   (e) assert the args contain '--cache-type-k','q8_0' and '--flash-attn','on' — NOT f16
+ *   (d) read the load settings of the reloaded instance
+ *   (e) assert they say q8_0 with flash attention on — NOT f16
  *
  * Litmus (red-capable by a DIFFERENT mechanism than the merge line): this fails if
  * persist() drops the pin-set, if the constructor doesn't reload kvCacheType/pins, or
- * if the arg-builder ignores the KV setting — not only if applyModePreset regresses.
+ * if the settings builder ignores the KV setting — not only if applyModePreset regresses.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
@@ -27,13 +27,6 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import type { LLMService, LlmSettings } from '../../llm'
-
-// Assert on the actual argv slots, not just "includes 'q8_0'": a `--cache-type-k q8_0`
-// pair is the real launch contract. Helper finds the value that follows a flag.
-function argValue(args: string[], flag: string): string | undefined {
-  const i = args.indexOf(flag)
-  return i >= 0 && i + 1 < args.length ? args[i + 1] : undefined
-}
 
 describe('KV-cache launch-args round-trip (persist → restart → launch)', () => {
   let dataDir: string
@@ -91,13 +84,9 @@ describe('KV-cache launch-args round-trip (persist → restart → launch)', () 
     // (c) RESTART: a brand-new service whose constructor re-reads the persisted file.
     const restarted = await freshService()
 
-    // (d)+(e) the TERMINAL ARTIFACT: the argv handed to llama-server after the restart.
-    const args = restarted.launchArgs()
-    expect(argValue(args, '--cache-type-k')).toBe('q8_0')
-    expect(argValue(args, '--cache-type-v')).toBe('q8_0')
-    expect(argValue(args, '--flash-attn')).toBe('on')
-    // Belt-and-braces: f16 never leaks into the KV flags.
-    expect(args).not.toContain('f16')
+    // (d)+(e) the TERMINAL ARTIFACT: the settings OGAI-E is given after the restart.
+    const settings = restarted.loadSettings()
+    expect(settings).toMatchObject({ kv_cache: 'q8_0', flash_attention: true })
   })
 
   it('no pin: conservative → balanced mode → RESTART launches with f16 (no KV flags) — the intended default', async () => {
@@ -109,11 +98,10 @@ describe('KV-cache launch-args round-trip (persist → restart → launch)', () 
     await applySettings(first, { performanceMode: 'balanced' })
 
     const restarted = await freshService()
-    const args = restarted.launchArgs()
-    // balanced = f16 → no --cache-type-k/-v at all, and flash-attn stays off.
-    expect(args).not.toContain('--cache-type-k')
-    expect(args).not.toContain('--cache-type-v')
-    expect(args).not.toContain('--flash-attn')
+    const settings = restarted.loadSettings()
+    // balanced = f16: nothing is said about the cache or flash attention.
+    expect(settings).not.toHaveProperty('kv_cache')
+    expect(settings).not.toHaveProperty('flash_attention')
   })
 
   it('conservative mode (preset q8_0) with no pin → RESTART launches with q8_0', async () => {
@@ -122,8 +110,7 @@ describe('KV-cache launch-args round-trip (persist → restart → launch)', () 
     await applySettings(first, { performanceMode: 'conservative' })
 
     const restarted = await freshService()
-    const args = restarted.launchArgs()
-    expect(argValue(args, '--cache-type-k')).toBe('q8_0')
-    expect(argValue(args, '--flash-attn')).toBe('on')
+    const settings = restarted.loadSettings()
+    expect(settings).toMatchObject({ kv_cache: 'q8_0', flash_attention: true })
   })
 })

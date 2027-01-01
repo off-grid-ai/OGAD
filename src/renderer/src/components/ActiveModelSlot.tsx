@@ -171,10 +171,12 @@ export function ActiveModelSlot(props: {
       aria-label={next.label}
       disabled={!actionable}
       onClick={next.onAct}
-      className="relative h-6 gap-1 overflow-hidden px-2 text-amber-400 hover:text-amber-300"
+      title={next.label}
+      // It gives way like the detail beside it: a model's long name never widens the panel.
+      className="relative h-6 min-w-0 shrink gap-1 overflow-hidden px-2 text-amber-400 hover:text-amber-300"
     >
       {status}
-      <span>{next.label}</span>
+      <span className="min-w-0 truncate">{next.label}</span>
       {progress}
     </Button>
   ) : null

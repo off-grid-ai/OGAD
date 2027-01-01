@@ -113,7 +113,7 @@ describe('GPU placement at launch', () => {
   it('starts on Auto: no layer count, so llama-server places the layers itself', async () => {
     const owner = await activate('dense.gguf', 0, 1024)
     expect(owner.getSettings().gpuPlacement).toBe('auto')
-    expect(owner.launchArgs()).not.toContain('-ngl')
+    expect(owner.loadSettings()).not.toHaveProperty('gpu_layers')
   })
 
   it("passes the person's layer count under Manual and keeps it after a restart", async () => {
@@ -123,8 +123,7 @@ describe('GPU placement at launch', () => {
     const { LLMService } = await import('../llm')
     const restarted = new LLMService()
     expect(restarted.getSettings()).toMatchObject({ gpuPlacement: 'manual', gpuLayers: 20 })
-    const args = restarted.launchArgs()
-    expect(args[args.indexOf('-ngl') + 1]).toBe('20')
+    expect(restarted.loadSettings().gpu_layers).toBe(20)
   })
 
   it("keeps an older install's own layer count as Manual", async () => {

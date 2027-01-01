@@ -9,9 +9,8 @@ import { withStorageDownload } from './model-storage-guard'
 import fs from 'fs'
 import path from 'path'
 import { llm } from './llm'
-import { isValidGgufFile } from './models/gguf'
-import { readGgufMtpSupport, readGgufTemplateTraits } from './models/gguf-metadata'
-import { unsupportedGgufTensorType } from './models/gguf-tensor-types'
+import { ggufHasMtpHead, isGgufFile, ggufUnknownType } from 'ogai-e'
+import { readGgufTemplateTraits } from './models/gguf-metadata'
 import { MODEL_UNSUPPORTED_REASON } from '../shared/model-support'
 import { pumpToFile } from './models/download-pump'
 import { downloadIntegrityError, sha256IntegrityError } from './models/download-verify'
@@ -805,7 +804,7 @@ export async function getCatalog(): Promise<{
     if (model.kind !== 'text' && model.kind !== 'vision') continue
     const name = primaryFileName(model)
     if (!name || fileSizeOf(dir, name) <= 0) continue
-    const traits = await readGgufTemplateTraits(modelFilePath(dir, name))
+    const traits = readGgufTemplateTraits(modelFilePath(dir, name))
     if (traits) {
       const { tools, reasoning } = traits
       traitsById.set(model.id, { tools, reasoning })
@@ -889,9 +888,7 @@ export async function getVisionStatuses(): Promise<Record<string, VisionStatus>>
   const dir = llm.getModelsDir()
   const present = (name: string): boolean => {
     const mtp = Object.values(MTP_COMPANIONS).find((file) => file.name === name)
-    return mtp
-      ? readGgufMtpSupport(modelFilePath(dir, name), fs, undefined, mtp.sizeBytes)
-      : fileSizeOf(dir, name) > 0
+    return mtp ? ggufHasMtpHead(modelFilePath(dir, name), mtp.sizeBytes) : fileSizeOf(dir, name) > 0
   }
   const downloaded = reconcileDownloadedModelRegistry(dir, CATALOG as unknown as CatalogEntry[])
   const merged = mergeCatalog({
@@ -909,14 +906,12 @@ export async function getVisionStatuses(): Promise<Record<string, VisionStatus>>
       ([id]) => id === m.id || id === m.sourceModelId
     )?.[1]
     if (companion) {
-      st.mtpInstalled = readGgufMtpSupport(
+      st.mtpInstalled = ggufHasMtpHead(
         resolveModelReference(companion.name, [path.dirname(primary)]),
-        fs,
-        undefined,
         companion.sizeBytes
       )
     }
-    if (readGgufMtpSupport(primary, fs)) {
+    if (ggufHasMtpHead(primary)) {
       st.supportsMtp = true
       st.mtpInstalled = true
     }
@@ -1334,10 +1329,9 @@ async function downloadModelInner(
           )
           const nativeUiMate =
             modelId === 'bartowski/tencent_UI-Mate-9B-GGUF+MTP' &&
-            readGgufMtpSupport(path.join(dir, primaryFileName(entry) ?? ''), fs)
+            ggufHasMtpHead(path.join(dir, primaryFileName(entry) ?? ''))
           const present = mtp
-            ? nativeUiMate ||
-              readGgufMtpSupport(path.join(dir, file.name), fs, undefined, mtp.sizeBytes)
+            ? nativeUiMate || ggufHasMtpHead(path.join(dir, file.name), mtp.sizeBytes)
             : fileSizeOf(dir, file.name) > 0
           if (present) {
             writeDiagnosticLog('models.download', 'file.skipped', {
@@ -1961,9 +1955,7 @@ export function onModelDownloaded(listener: DownloadListener): void {
 /** Whether a GGUF on disk uses a tensor type the bundled engine cannot load (a model made for
  *  another engine). Read from its header once and cached; a missing or truncated file is not. */
 function weightsUnsupported(file: string): boolean {
-  return (
-    /\.gguf$/i.test(file) && fs.existsSync(file) && unsupportedGgufTensorType(file, fs) !== null
-  )
+  return /\.gguf$/i.test(file) && fs.existsSync(file) && ggufUnknownType(file) !== null
 }
 
 /** The installed chat models this computer can run: models made for another engine are left out,
@@ -2473,7 +2465,7 @@ function transferredFilesOnDisk(
     if (actualSize !== file.sizeBytes) {
       return { error: `${file.name}: transferred file size does not match the manifest` }
     }
-    if (/\.gguf$/i.test(file.name) && !isValidGgufFile(filePath, fs)) {
+    if (/\.gguf$/i.test(file.name) && !isGgufFile(filePath)) {
       return { error: `${file.name}: transferred file is not a valid GGUF model` }
     }
     resolved.push({ ...file, path: filePath })
@@ -2651,7 +2643,7 @@ export async function importLocalModel(
 ): Promise<{ success: boolean; error?: string; id?: string }> {
   if (!srcPath || !srcPath.toLowerCase().endsWith('.gguf'))
     return { success: false, error: 'Not a .gguf file' }
-  if (!isValidGgufFile(srcPath, fs))
+  if (!isGgufFile(srcPath))
     return { success: false, error: 'File is not a valid GGUF model (corrupt or wrong format)' }
 
   const dir = llm.getModelsDir()

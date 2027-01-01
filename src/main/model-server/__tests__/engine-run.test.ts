@@ -65,6 +65,10 @@ function deps(over: Partial<EngineRunDeps> = {}): EngineRunDeps {
     },
     // No Pro in these tests: no gateway route answers, as in the free app.
     gatewayJson: async () => null,
+    runOnOgai: async ({ type }, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ wholeOnOgai: type }))
+    },
     chatBackend: () => 'CUDA',
     prepareChat: async (chat) => {
       sanitizeChatMessages(chat)
@@ -323,7 +327,14 @@ describe('POST /v1/run', () => {
   })
 
   it('has an engine for every type, and rejects an unknown one', async () => {
-    expect(ENGINE_TYPES.filter((type) => !isDesktopEngineType(type))).toEqual([])
+    // The ones without a path of the app's own are done whole by OGAI-E.
+    const whole = ENGINE_TYPES.filter((type) => !isDesktopEngineType(type))
+    expect(whole).toEqual(['label', 'ocr'])
+    for (const type of whole) {
+      const reply = await call('/v1/run', { type, input: {} }, deps())
+      expect(reply).toEqual({ status: 200, json: { wholeOnOgai: type } })
+      server?.close()
+    }
     expect((await call('/v1/run', { type: 'nonsense', input: {} }, deps())).status).toBe(400)
   })
 

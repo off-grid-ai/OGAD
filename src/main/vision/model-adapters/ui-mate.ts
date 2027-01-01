@@ -230,6 +230,7 @@ export const uiMateAdapter: VisionModelAdapter = {
         history: input.history
       }),
       maxAttempts: 2,
+      rawReply: true,
       maxTokens: UI_MATE_GENERATION_CONFIG.maxTokens,
       temperature: UI_MATE_GENERATION_CONFIG.temperature,
       topP: UI_MATE_GENERATION_CONFIG.topP

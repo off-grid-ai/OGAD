@@ -40,7 +40,6 @@ import { parseGeneralVisionToolResponse } from '../model-adapters/general-vision
 import { resolveVisionModelAdapter } from '../model-adapters/registry'
 import type { VisionPolicyMessage, VisionPolicyResponse } from '../model-adapters/types'
 import {
-  answerAfterThinking,
   createVisionGrounder,
   modelScreenshot,
   normalizedPolicyAnswer,
@@ -532,7 +531,7 @@ describe('general vision native tool policy', () => {
   })
 
   it('keeps final-answer and retry helpers for specialist text protocols', () => {
-    expect(answerAfterThinking('<think>private</think>\nAction: wait()')).toBe('Action: wait()')
+    expect(normalizedPolicyAnswer('<think>private</think>\nAction: wait()')).toBe('Action: wait()')
     expect(normalizedPolicyAnswer('```json\n{"safe":true}\n```')).toBe('{"safe":true}')
     const messages = [{ role: 'system' as const, content: 'policy' }]
     expect(visionPolicyMessagesForAttempt(messages, 2, 'bad', 'missing tool')).toEqual([

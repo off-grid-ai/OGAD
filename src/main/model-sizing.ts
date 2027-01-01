@@ -1,13 +1,9 @@
-// Pure model-sizing math, extracted so the freeze-fix logic and model selection
-// are unit-testable WITHOUT Electron/os/fs. No side effects; the only import is
+// Pure model-sizing math, extracted so model selection is unit-testable WITHOUT Electron/os/fs. No side effects; the only import is
 // the shared (pure) fit-verdict source, re-exported so both this main-process
 // module and the renderer badge use one definition.
 //
-// These functions encode two regressions we lived through:
-//   1. A hardcoded 64K context that overcommitted unified memory → macOS froze.
-//      computeSafeCtx() clamps context to what RAM can hold.
-//   2. "Configure for me" picking the LARGEST fitting model (an 8B at 64K froze a
-//      16GB Mac). chooseChatModel() picks the largest that fits COMFORTABLY.
+// "Configure for me" once picked the LARGEST fitting model, and an 8B at 64K froze a
+// 16GB Mac. chooseChatModel() picks the largest that fits COMFORTABLY.
 
 // The RAM-fit verdict is defined once in shared/ and re-exported here so existing
 // main-process importers (setup.ts, tests) are unchanged while the renderer badge
@@ -19,7 +15,6 @@ export {
   type FitLevel,
   type FitTier
 } from '../shared/model-fit'
-import { FIT_SOFT_FRAC, FIT_CEIL_FRAC } from '../shared/model-fit'
 
 export type KvCacheType = 'f16' | 'q8_0' | 'q4_0'
 export type PerformanceMode = 'conservative' | 'balanced' | 'extreme'
@@ -30,50 +25,6 @@ export interface SizingModel {
   params?: number
   minRamGb?: number
   files?: { sizeBytes?: number }[]
-}
-
-/** Conservative KV-cache cost per 1k tokens (~8B-class). Quantized KV roughly
- *  halves (q8_0) / quarters (q4_0) the footprint. Overestimating is the safe way. */
-export function kvPerKTokGb(kv: KvCacheType): number {
-  return kv === 'q4_0' ? 0.05 : kv === 'q8_0' ? 0.085 : 0.16
-}
-
-/** RAM budget fraction + reserved headroom (GB) for a resource-usage mode. */
-export function modeBudget(mode: PerformanceMode): { frac: number; reserveGb: number } {
-  switch (mode) {
-    case 'conservative':
-      return { frac: 0.45, reserveGb: 2.0 }
-    case 'extreme':
-      return { frac: FIT_CEIL_FRAC, reserveGb: 1.0 }
-    default:
-      return { frac: FIT_SOFT_FRAC, reserveGb: 1.5 }
-  }
-}
-
-/** Clamp a requested context window to what this machine + model can hold without
- *  overcommitting unified memory. Returns a value in [2048, requested], rounded
- *  down to a 1k boundary. */
-export function computeSafeCtx(opts: {
-  requested: number
-  totalGb: number
-  weightsGb: number
-  kvType: KvCacheType
-  frac: number
-  reserveGb: number
-}): number {
-  const { requested, totalGb, weightsGb, kvType, frac, reserveGb } = opts
-  const kvBudgetGb = Math.max(0.5, totalGb * frac - weightsGb - reserveGb)
-  const cap = Math.floor((kvBudgetGb / kvPerKTokGb(kvType)) * 1000)
-  const safe = Math.max(2048, Math.min(requested, cap))
-  return Math.floor(safe / 1024) * 1024
-}
-
-/** Cap a requested context to the model's TRAINED window. Running llama.cpp with n_ctx above what
- *  the model was trained for needs RoPE scaling and otherwise degrades/destabilizes — that is the
- *  "above 16k it breaks" symptom. When the trained max is unknown (couldn't read the GGUF), don't
- *  cap here (RAM clamp still applies). Pure so the ceiling rule is tested without a model file. */
-export function capContextToModel(requested: number, modelMaxCtx: number | null): number {
-  return modelMaxCtx && modelMaxCtx > 0 ? Math.min(requested, modelMaxCtx) : requested
 }
 
 /** Total on-disk size (bytes) of a model's files. */
@@ -118,8 +69,7 @@ export function preferredModelIds(ramGb: number, mode: PerformanceMode): string[
     // Prefer models that read images, so the Vision capability works. Qwen 3.5 has vision built in
     // and leads its sizes (October 2026 audit): conservative → 2B; balanced & extreme → 4B, with the
     // 2B as the fallback when the weight budget is too tight.
-    if (mode === 'conservative')
-      return ['unsloth/Qwen3.5-2B-GGUF', 'unsloth/Qwen3.5-0.8B-GGUF']
+    if (mode === 'conservative') return ['unsloth/Qwen3.5-2B-GGUF', 'unsloth/Qwen3.5-0.8B-GGUF']
     return ['unsloth/Qwen3.5-4B-GGUF', 'unsloth/Qwen3.5-2B-GGUF'] // balanced + extreme → 4B, 2B fallback
   }
   return [] // 24GB+ → size heuristic (chooseChatModel)

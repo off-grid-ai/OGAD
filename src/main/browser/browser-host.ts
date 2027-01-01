@@ -106,6 +106,7 @@ import {
   type BrowserRegionOwner
 } from '../../shared/browser-session'
 import { encodeTaskPhase } from '../../shared/task-execution-plan'
+import { windowZoomFactor } from '../window-zoom'
 import { prepareTaskExecutionPlan } from '../tasks/task-execution-plan-service'
 import { retryPlanningGoal, TASK_RETRY_TRACE } from '../tasks/task-retry'
 import { runBrowserVisualTask, withActiveBrowserVision } from './browser-visual-task'
@@ -134,7 +135,7 @@ function broadcast(channel: string, payload: unknown): void {
 }
 
 /** The on-screen rectangle (CSS px, viewport-relative) the watched pane reserves
- *  for the live page. CSS px map 1:1 to Electron's DIP setBounds coordinates. */
+ *  for the live page, already scaled from CSS px to the DIPs of Electron's setBounds. */
 interface Rect {
   x: number
   y: number
@@ -1868,10 +1869,10 @@ export function disposeBrowserHost(): void {
 /** Wire the renderer's pane-region reports to the live view so it docks to the
  *  watched pane and hides when there is none. Fire-and-forget (ipcMain.on). */
 export function registerBrowserViewIpc(): void {
-  ipcMain.on('browser:set-region', (event, owner: unknown, raw: unknown) => {
+  ipcMain.on('browser:set-region', (_event, owner: unknown, raw: unknown) => {
     if (!isBrowserRegionOwner(owner)) return
     const rect = parseRect(raw)
-    const zoomFactor = event.sender.getZoomFactor()
+    const zoomFactor = windowZoomFactor()
     browserHost().setRegion(
       owner,
       rect

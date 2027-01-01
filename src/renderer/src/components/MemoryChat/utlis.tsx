@@ -5,9 +5,11 @@ import {
   isSupportingChatContext,
   preprocessChatMarkdown
 } from '@offgrid/sync'
+import { failureReason, readsAsSentence } from '@offgrid/failures'
 import { splitCitations } from '@offgrid/rag/documents'
 import { toSpeakableText } from '@renderer/lib/speakable'
 import { runningToolLabel } from '@renderer/lib/tool-display'
+import { VIDEO_FAILURE_LINES } from '../../../../shared/video-failure'
 import type { ImageGenerationJobContract } from '../../../../shared/image-generation-contract'
 import type { AskBlock, ChatMessage, ImageProgress, RagContext } from './types'
 import type { ChatVoicePhase } from '../use-chat-voice-turns'
@@ -149,7 +151,7 @@ export function renderedMessageContent(message: ChatMessage): string {
   if (message.role !== 'assistant') return preprocessChatMarkdown(selected)
   // Keep saved history intact while presenting old native video failures clearly.
   if (/^Error invoking remote method 'videogen:generate':/.test(selected)) {
-    return videoGenerationErrorContent(selected)
+    return oldVideoFailure(selected)
   }
   return preprocessChatMarkdown(
     mapCitations(selected.replace(ASK_FENCE, ''), (index) => `[S${index}](cite:${index})`).trim()
@@ -224,25 +226,27 @@ export function contextResultCount(context: RagContext): number {
 
 export { generationErrorContent } from '../../../../shared/chat-generation-error'
 
-/** Native video diagnostics stay in the app log, not in the chat answer. */
+/** The line a failed video leaves in the chat. The main process chose it; anything else that went wrong on the way
+ *  here (no such call, a broken reply) is not for a person to read. */
 export function videoGenerationErrorContent(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error ?? '')
-  if (/extends beyond.*model file|new_sd_ctx_t failed|loading diffusion model.*failed/i.test(raw)) {
-    return 'The video model could not load. In Models, choose another video model or download its files again. Technical details are in the app log.'
-  }
-  if (/already generating/i.test(raw)) {
-    return 'A video is still running or stopping. Wait for it to stop, then try again.'
-  }
-  if (/not enough|memory limit|out of memory/i.test(raw)) {
-    return 'There is not enough free memory for this video. Use a smaller video model or reduce the video size in Video options.'
-  }
-  if (/engine.*not found|encoder.*not found|encoder.*does not support/i.test(raw)) {
-    return 'The video engine or encoder is unavailable. Update Off Grid AI Desktop, then try again. Technical details are in the app log.'
-  }
-  if (/select.*video model|download a complete video model pack/i.test(raw)) {
-    return 'Choose a complete video model in Models, then try again.'
-  }
-  return 'Video generation failed. Check the selected video model, then try again. Technical details are in the app log.'
+  const line = failureReason(error)
+  return readsAsSentence(line) ? line : VIDEO_FAILURE_LINES.other
+}
+
+/** Chats saved before failures had codes hold the old engine's own words, so those words are all there is to go by. */
+const OLD_VIDEO_FAILURES: readonly [RegExp, string][] = [
+  [
+    /extends beyond.*model file|new_sd_ctx_t failed|loading diffusion model.*failed/i,
+    VIDEO_FAILURE_LINES.load
+  ],
+  [/already generating/i, VIDEO_FAILURE_LINES.busy],
+  [/not enough|memory limit|out of memory/i, VIDEO_FAILURE_LINES.memory],
+  [/engine.*not found|encoder.*not found|encoder.*does not support/i, VIDEO_FAILURE_LINES.engine],
+  [/select.*video model|download a complete video model pack/i, VIDEO_FAILURE_LINES.model]
+]
+
+function oldVideoFailure(saved: string): string {
+  return OLD_VIDEO_FAILURES.find(([words]) => words.test(saved))?.[1] ?? VIDEO_FAILURE_LINES.other
 }
 
 export function nextVoicePlaybackOwner(

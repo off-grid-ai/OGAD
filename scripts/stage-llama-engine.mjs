@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stage an official llama.cpp CUDA release as an updatable engine (see src/shared/engine-updates.ts).
+// Stage an official llama.cpp CUDA release as an updatable engine (see OGAI-E's packages/server/src/store/engine-index.ts).
 //
 //   node scripts/stage-llama-engine.mjs --platform linux --ref b11551 --out build/engines/linux
 //   node scripts/stage-llama-engine.mjs --platform win32 --ref b11551 --out build/engines/win32

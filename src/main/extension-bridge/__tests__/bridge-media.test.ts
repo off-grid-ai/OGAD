@@ -44,6 +44,9 @@ const originalDataDir = process.env.OFFGRID_DATA_DIR
 const originalBinDir = process.env.OFFGRID_BIN_DIR
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-media-test-'))
 process.env.OFFGRID_DATA_DIR = profile
+const temporary = path.join(profile, 'tmp')
+fs.mkdirSync(temporary)
+vi.stubEnv('TMPDIR', temporary)
 const bin = path.join(profile, 'bin')
 process.env.OFFGRID_BIN_DIR = bin
 const manager = await import('../../models-manager')
@@ -108,6 +111,7 @@ afterAll(() => {
   else process.env.OFFGRID_DATA_DIR = originalDataDir
   if (originalBinDir === undefined) delete process.env.OFFGRID_BIN_DIR
   else process.env.OFFGRID_BIN_DIR = originalBinDir
+  vi.unstubAllEnvs()
   fs.rmSync(profile, { recursive: true, force: true })
 })
 
@@ -283,6 +287,8 @@ describe('sealed models and audio', () => {
       error: expect.stringContaining('engine failed')
     })
     expect(fs.existsSync(path.dirname(decoded()[0]!.input))).toBe(false)
+    // The app's own copy, which it sends to OGAI-E, is gone too.
+    expect(fs.readdirSync(temporary).filter((name) => name.includes('stt'))).toEqual([])
   })
 
   it('refuses invalid fields and unknown model kinds before engine calls', async () => {

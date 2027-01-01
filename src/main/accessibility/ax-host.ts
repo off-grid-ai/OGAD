@@ -15,6 +15,7 @@
  * picker), so it is excluded from in-process coverage; it is exercised on a
  * real machine with the Accessibility grant.
  */
+import { withoutThinking } from 'ogai-e'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { screen, systemPreferences } from 'electron'
@@ -856,7 +857,7 @@ class AxRailHost {
                 signal: request.signal
               })
             )
-            const raw = response.replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '').trim()
+            const raw = withoutThinking(response)
             // Metadata only: the reply can quote what is on screen.
             console.log(`[ax-rail] model reply: ${raw.length} chars`)
             return raw

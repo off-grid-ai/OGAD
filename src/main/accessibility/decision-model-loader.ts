@@ -1,3 +1,4 @@
+import { withoutThinking } from 'ogai-e'
 import { llm } from '../llm'
 import { getResidencyMode } from '../runtime-residency'
 import { recordAIRequest } from '../ai-request-log'
@@ -136,8 +137,7 @@ async function runWithDecisionModel<T>(task: () => Promise<T>, modelId: string):
 }
 
 export function parseRemoteDecision(raw: string, optionCount: number): OptionDecision {
-  const normalized = raw
-    .replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '')
+  const normalized = withoutThinking(raw)
     .replace(/^```(?:json)?\s*|\s*```$/gi, '')
     .trim()
   const value = JSON.parse(normalized) as { choice?: unknown; probabilities?: unknown }

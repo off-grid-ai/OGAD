@@ -8,9 +8,9 @@ import {
   chooseChatModel,
   preferredModelIds,
   recommendedParamCeiling,
-  modeBudget,
   type SizingModel
 } from '../model-sizing'
+import { FIT_SOFT_FRAC } from '../../shared/model-fit'
 
 describe('recommendedParamCeiling - every RAM tier per mode', () => {
   it('conservative steps 1.5 -> 2 -> 4 -> 8 across the tiers', () => {
@@ -72,7 +72,7 @@ describe('preferredModelIds under 24GB (curated picks)', () => {
 })
 
 describe('chooseChatModel fallback ladder + field defaults', () => {
-  const frac = modeBudget('balanced').frac
+  const frac = FIT_SOFT_FRAC
 
   it('applies the params default (999) so a model with no params is excluded by a tiny ceiling', () => {
     // No params field -> defaults to 999, which exceeds maxParams=8, so ineligible.

@@ -1,5 +1,5 @@
 /**
- * The pointing model: loaded on OGAI-E beside the chat model, asked over HTTP, and freed. The app, the SDK and OGAI-E's
+ * The pointing model: loaded on OGAI-E beside the chat model, asked by name, and freed. The app, the SDK and OGAI-E's
  * server are real; the engine programs are not (harness/fake-llama-engine).
  */
 import fs from 'node:fs'
@@ -21,9 +21,9 @@ vi.mock('electron', () => ({
 }))
 
 import { GrounderRuntime } from '../grounder-runtime'
-import { stopOgai } from '../../ogai'
+import { ogai, stopOgai } from '../../ogai'
 import { llm } from '../../llm'
-import { streamRemoteChatCompletion } from '../../llm/remote-chat'
+import { remoteContextWindow, streamRemoteChatCompletion } from '../../llm/remote-chat'
 
 const modelId = 'bartowski/tencent_UI-Mate-9B-GGUF'
 let engine: FakeLlamaEngine
@@ -57,13 +57,15 @@ describe.skipIf(process.platform === 'win32')('GrounderRuntime', () => {
   it('answers grounding requests, stays loaded between them, and frees its memory', async () => {
     engine.reply({ choices: [{ message: { role: 'assistant', content: 'Click the button.' } }] })
     const { endpoint, apiKey, model, computeBackend } = await runtime.connection(modelId)
+    expect({ endpoint, apiKey }).toEqual({ endpoint: '', apiKey: '' })
     expect(runtime.running).toBe(true)
     expect(await runtime.health()).toBe(true)
     expect(computeBackend).toMatch(/Vulkan|Metal/)
 
-    const response = await fetch(`${endpoint}/chat/completions`, {
+    const response = await (
+      await ogai()
+    ).pass('/v1/chat/completions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Find the button.' }] })
     })
     expect((await response.json()).choices[0].message.content).toBe('Click the button.')
@@ -83,9 +85,11 @@ describe.skipIf(process.platform === 'win32')('GrounderRuntime', () => {
     const brain = await useModelBrain(engine, () => 'click(120, 40)')
     try {
       const connection = await runtime.connection(modelId)
+      fs.writeFileSync(path.join(engine.binDir, 'context'), '8192')
+      expect(await remoteContextWindow(connection)).toBe(8192)
       const heard: string[] = []
       const { content } = await streamRemoteChatCompletion({
-        remote: { ...connection, endpoint: 'http://127.0.0.1:1/v1' },
+        remote: connection,
         request: { messages: [{ role: 'user', content: 'Find Save.' }], temperature: 0 },
         onDelta: (text) => heard.push(text),
         options: {}

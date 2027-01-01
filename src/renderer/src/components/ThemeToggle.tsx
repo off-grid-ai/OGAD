@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Sun, Moon, Monitor } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { TextMorph } from '@offgrid/operator-ui/operator/motion/text-morph'
-import { cn } from '@renderer/lib/utils'
+import { navRowClass } from '@renderer/lib/nav-row-class'
 import { getThemeMode, onThemeModeChanged, setThemeMode, type ThemeMode } from '../theme'
 
 // Theme switch (system -> light -> dark -> system).
@@ -28,11 +28,7 @@ export function NavThemeToggle({ expanded }: { expanded: boolean }): React.React
       aria-label={`Theme: ${LABEL[mode]}`}
       title={!expanded ? `Theme: ${LABEL[mode]}` : undefined}
       data-slot="button"
-      className={cn(
-        'group/nav relative flex items-center gap-3 rounded-lg py-2 text-sm',
-        expanded ? 'px-3' : 'justify-center px-0',
-        'text-neutral-500 hover:bg-neutral-500/10 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white'
-      )}
+      className={navRowClass(expanded)}
     >
       {/* The glyph turns into the next one instead of swapping, like the library's reveal toggle. */}
       <span className="relative grid h-5 w-5 shrink-0 place-items-center">

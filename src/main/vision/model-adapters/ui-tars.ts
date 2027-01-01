@@ -109,6 +109,7 @@ export const uiTarsAdapter: VisionModelAdapter = {
         }
       ],
       maxAttempts: 2,
+      rawReply: true,
       temperature: 0,
       disableThinking: true
     }

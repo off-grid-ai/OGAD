@@ -1,3 +1,5 @@
+import { withoutThinking } from 'ogai-e'
+
 // Turn a short user image request into a vivid, concrete generation prompt using
 // the local text model — the biggest image-quality lever the desktop lacked (the
 // raw prompt went straight to sd-cli). Pure here: the prompt template + the
@@ -46,10 +48,7 @@ const MAX_ENHANCED_CHARS = 600
  *  leading "Prompt:"-style label; collapses whitespace; rejects an over-long reply
  *  (the model rambled) by falling back. */
 export function cleanEnhancedPrompt(raw: string, fallback: string): string {
-  let s = raw
-    .replace(/<think>[\s\S]*?<\/think>/gi, '') // drop any reasoning
-    .replace(/<\/?think>/gi, '')
-    .trim()
+  let s = withoutThinking(raw)
   // Take the last non-empty line if the model prepended preamble.
   const lines = s
     .split('\n')

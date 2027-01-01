@@ -1,6 +1,5 @@
-import { DID_NOT_START_REASON, KEEPS_STOPPING_REASON } from './llama-error'
+import { DID_NOT_START_REASON, GPU_STOPPED_REASON, KEEPS_STOPPING_REASON } from './llama-error'
 import { totalmem } from 'os'
-import { cpuQuota, usableCpuCount } from './cpu-cores'
 import { settingsChanged } from './settings-version'
 import { budgetChange, speculativePatch, speculativeOptions } from '../shared/text-settings-rules'
 import type { RuntimeBackend } from '../shared/runtime-backends'
@@ -18,7 +17,6 @@ import { modelsDir as getModelsDir, requireModelStorage, ogaiEngineDir } from '.
 import { type KvCacheType, type PerformanceMode } from './model-sizing'
 import { resolveMaxTokens, maxTokensForWire, MAX_TOKENS_AUTO } from './llm/gen-params'
 import type { ManagedRuntime } from './runtime-manager'
-import { LLAMA_SERVER_PORT } from '../shared/ports'
 import { GenerationFailure } from './generation-failure'
 import {
   engineConnection,
@@ -43,7 +41,6 @@ import {
   llmSlotPlan,
   mtpHeadForPrimaryFile,
   type GatewayMode,
-  type GpuPlacement,
   type LlmSlotPlan,
   modelThinkingOf,
   thinkingSupportOf,
@@ -52,38 +49,22 @@ import {
   type ModelThinkingMap,
   type ThinkingSupport
 } from '@offgrid/models'
-import { liveMemory } from './runtime-manager'
 import type { LoadSettings } from '@ogai/sdk'
 import { ranOnLabel } from './llm/ran-on-label'
-import { filesMB } from './model-footprint'
-import { cudaVramMB } from './llm/vram-probe'
-import { slotInput } from './llm/settings-math'
 import type { EngineAccelerator } from '../shared/engine-accelerator'
 import {
   applyModePreset,
   samplingPayload,
   launchArgsChanged,
-  buildLaunchArgs,
   buildLoadSettings,
   type PresetField,
   type SpeculativeDecodingMode
 } from './llm/settings-math'
-import { buildMessages, thinkingPayload, type ChatMessage } from './llm/chat-payload'
+import { buildMessages, type ChatMessage } from './llm/chat-payload'
 import { readImages } from './llm/read-images'
 import { optionDecision, type OptionDecision } from './llm/option-decision'
-import type { ThinkingDialect } from './llm/thinking-dialect'
-import { isValidGgufFile } from './models/gguf'
-import { CATALOG, CHAT_ENGINE_NAMES, isGrounderModel } from '@offgrid/models'
-import {
-  parseGgufMetadata,
-  readGgufContextLength,
-  readGgufExpertCount,
-  readGgufKvShape,
-  readGgufMtpSupport,
-  readGgufDraftIdentity,
-  draftCompatibility,
-  draftHeadType
-} from './models/gguf-metadata'
+import { thinkingRequest, type ThinkingDialect } from 'ogai-e'
+import { CATALOG, CHAT_ENGINE_NAMES } from '@offgrid/models'
 import {
   dflashFileName,
   isMtpFileName,
@@ -94,7 +75,20 @@ import {
 import { ModelServerError } from './llm/http-post'
 import { modalityQueue } from './modality-queue/queue'
 import { shouldAutoRecover } from './llm/crash-policy'
-import { engineCandidates, nativeLadder, runsOffLadder } from './backend-facts'
+import {
+  type ChipPlan,
+  draftCompatibility,
+  draftHeadType,
+  ggufContextLength,
+  ggufDraftIdentity,
+  ggufHasMtpHead,
+  isGgufFile,
+  usualChatMB,
+  usualContextMB,
+  type GpuPlacement
+} from 'ogai-e'
+import { chipPlan } from './backend-facts'
+import { chips } from './chips'
 import {
   OgaiServer,
   type EngineEvents,
@@ -103,7 +97,7 @@ import {
   type LoadedFacts
 } from './llm/ogai-server'
 import { waitForEngineResumeHealth } from './engine-resume-health'
-import { getBackendPreference, requestBackendPreference } from './backend-preferences'
+import { requestBackendPreference } from './backend-preferences'
 import type { StreamResult } from './llm/stream'
 import type { AssembledToolCall } from './llm/sse-stream'
 import {
@@ -215,7 +209,7 @@ export class LLMService {
   private readonly server = new OgaiServer({
     stopped: (stop) => this.onServerStopped(stop),
     deviceFault: () => {
-      this.lastErrorMsg = 'The GPU stopped responding.'
+      this.lastErrorMsg = GPU_STOPPED_REASON
       this.deviceFaultAt = Date.now()
       this.invalidateHealth()
     },
@@ -346,8 +340,6 @@ export class LLMService {
   /** The slots and pool the running (or next) team-mode launch was sized to. */
   private launchedSlotPlan: Pick<LlmSlotPlan, 'slots' | 'maxSlots' | 'poolCtx' | 'extraMB'> | null =
     null
-  /** The backend the last launch placed the model on, kept across restarts for slot sizing. */
-  private lastPlacedBackend: string | undefined
   /** Set by the gateway: an eviction waits for its in-flight streams and admits no new ones. */
   private evictionGate: ((evict: () => Promise<void>) => Promise<void>) | null = null
   /** Set by the gateway: a settings relaunch lets in-flight team-mode streams finish first. */
@@ -467,7 +459,7 @@ export class LLMService {
     } catch {
       /* defaults */
     }
-    // A speculative mode the active model cannot use stays saved: launchArgsFor leaves it out for
+    // A speculative mode the active model cannot use stays saved: loadSettings leaves it out for
     // this model, and it applies again with a model that supports it.
   }
 
@@ -494,7 +486,7 @@ export class LLMService {
    *  (unreadable file / missing key). */
   private trainedContext(): number | null {
     if (this.modelMaxCtxFor !== this.modelPath) {
-      this.modelMaxCtx = this.modelPath ? readGgufContextLength(this.modelPath, fs) : null
+      this.modelMaxCtx = this.modelPath ? ggufContextLength(this.modelPath) : null
       this.modelMaxCtxFor = this.modelPath
     }
     return this.modelMaxCtx
@@ -510,8 +502,8 @@ export class LLMService {
   private supportsMtp(): boolean {
     return (
       !!this.modelPath &&
-      isValidGgufFile(this.modelPath, fs) &&
-      (readGgufMtpSupport(this.modelPath, fs) || !!this.mtpModelPath())
+      isGgufFile(this.modelPath) &&
+      (ggufHasMtpHead(this.modelPath) || !!this.mtpModelPath())
     )
   }
 
@@ -547,27 +539,11 @@ export class LLMService {
     return bytes / 1024 ** 3
   }
 
-  /** Whether the active local chat model is a mixture of experts (GGUF expert_count above 0). */
-  localModelIsMoe(): boolean {
-    if (!this.modelsExist()) return false
-    this.ensureLoaded()
-    this.resolveModel()
-    return !!this.modelPath && readGgufExpertCount(this.modelPath, fs) > 0
-  }
-
-  /** Whether the active local chat model loads with a vision projector. */
-  localModelHasProjector(): boolean {
-    if (!this.modelsExist()) return false
-    this.ensureLoaded()
-    this.resolveModel()
-    return !!this.mmProjPath
-  }
-
   private mtpModelPath(): string | undefined {
     const companion = mtpHeadForPrimaryFile(path.basename(this.modelPath))
     if (!companion) return undefined
     const candidate = resolveModelReference(companion.name, [path.dirname(this.modelPath)])
-    return readGgufMtpSupport(candidate, fs, undefined, companion.sizeBytes) ? candidate : undefined
+    return ggufHasMtpHead(candidate, companion.sizeBytes) ? candidate : undefined
   }
 
   private speculativeModelCapabilities(): {
@@ -580,14 +556,14 @@ export class LLMService {
     )
     const dflash = selectedEntry ? dflashFileName(selectedEntry) : undefined
     const heads = new Set<string>(
-      dflash && isValidGgufFile(resolveModelReference(dflash), fs) ? [dflash] : []
+      dflash && isGgufFile(resolveModelReference(dflash)) ? [dflash] : []
     )
     const drafts: string[] = []
     // Every other installed GGUF is judged by its own header: speculation needs the exact
     // vocabulary of the active model, and a draft head needs its hidden size too.
-    const target = this.modelPath ? readGgufDraftIdentity(this.modelPath, fs) : null
+    const target = this.modelPath ? ggufDraftIdentity(this.modelPath) : null
     for (const name of target ? this.installedDraftCandidates() : []) {
-      const fit = draftCompatibility(target, readGgufDraftIdentity(resolveModelReference(name), fs))
+      const fit = draftCompatibility(target, ggufDraftIdentity(resolveModelReference(name)))
       if (fit === 'head') heads.add(name)
       else if (fit === 'model') drafts.push(name)
     }
@@ -729,140 +705,45 @@ export class LLMService {
     }
   }
 
-  /** The exact argv handed to `llama-server` for the current settings.
-   *  Both `_doInit` and tests use the same `buildLaunchArgs` path. */
-  launchArgs(): string[] {
-    this.ensureLoaded()
-    return this.launchArgsFor(this.ctxSize, this.placedGpuLayers())
-  }
-
   /** The GPU layers a GPU launch asks for: 'auto' leaves placement to llama-server's --fit. */
   private placedGpuLayers(): number | 'auto' {
     return this.gpuPlacement === 'auto' ? 'auto' : this.gpuLayers
   }
 
-  /** Build argv for the selected context and GPU layers ('auto': llama-server places them).
-   *  `cpuOnly`: no device at all (a GPU fault's fallback, or the person's CPU choice). */
-  private launchArgsFor(...launch: Parameters<LLMService['launchInputFor']>): string[] {
-    const input = this.launchInputFor(...launch)
-    if (input.gatewayMode === 'team') {
-      Object.assign(input, this.slotLaunchInputs())
-      const plan = llmSlotPlan(slotInput(input))
-      this.launchedSlotPlan = plan
-      // Say when team mode changes the person's cache type, and why.
-      if (plan.kvNote) console.log(`[LLMService] ${plan.kvNote}`)
-    }
-    return buildLaunchArgs({
-      ...input,
-      // Unset, llama.cpp takes the host's physical cores; under a container CPU quota that
-      // oversubscribes it and every thread is throttled, so plan from the quota instead.
-      threads:
-        input.threads ??
-        (cpuQuota() === null ? undefined : Math.max(1, Math.floor(usableCpuCount() / 2))),
-      imageMinTokens: this.imageMinTokensForModel()
-    })
-  }
-
-  private launchInputFor(
-    effectiveCtxSize: number,
-    gpuLayers: number | 'auto',
-    cpuOnly = false
-  ): Parameters<typeof buildLaunchArgs>[0] {
+  /** What the chat model loads with now: the person's settings and its helper model. The chip is not in it. */
+  loadSettings(helpers = true): LoadSettings {
+    this.ensureLoaded()
     const useSelectedModelSpeculation =
       this.runtimeModelOverride === null &&
       this.speculativeModeSupported(this.speculativeDecoding, this.draftModel)
     const useRuntimeMtp =
       this.runtimeModelOverride !== null && this.speculativeDecoding === 'mtp' && this.supportsMtp()
-    return {
-      modelPath: this.modelPath,
-      mmProjPath: this.mmProjPath,
-      port: LLAMA_SERVER_PORT,
-      effectiveCtxSize,
-      gpuLayers,
-      cpuOnly,
+    return buildLoadSettings({
+      context: this.ctxSize,
+      gpuLayers: this.placedGpuLayers(),
       flashAttn: this.flashAttn,
       flashAttnOff: !this.flashAttn && this.userExplicit.has('flashAttn'),
       kvCacheType: this.kvCacheType,
+      kvCacheTypeExplicit: this.userExplicit.has('kvCacheType'),
       threads: this.threads,
       batchSize: this.batchSize,
       speculativeDraftMax: this.speculativeDraftMax,
-      speculativeDecoding: useSelectedModelSpeculation
-        ? this.speculativeDecoding
-        : useRuntimeMtp
-          ? 'mtp'
-          : 'off',
+      speculativeDecoding: !helpers
+        ? 'off'
+        : useSelectedModelSpeculation
+          ? this.speculativeDecoding
+          : useRuntimeMtp
+            ? 'mtp'
+            : 'off',
       draftHeadType: this.selectedDraftHeadType(),
       draftModelPath: useSelectedModelSpeculation
         ? this.draftModelPath()
         : useRuntimeMtp
           ? this.mtpModelPath()
           : undefined,
-      reportModelPlacement: true,
-      totalRamBytes: totalmem(),
       gatewayMode: this.effectiveGatewayMode(),
-      kvCacheTypeExplicit: this.userExplicit.has('kvCacheType'),
-      ...(this.effectiveGatewayMode() === 'team' ? this.requestedSlotsInput() : {})
-    }
-  }
-
-  /** Team mode's slot inputs: the platform, the memory free beside this model and its pool of the
-   *  person's context, and the model's size. Read once per launch. */
-  private slotLaunchInputs(): Partial<Parameters<typeof buildLaunchArgs>[0]> {
-    const weightsMB = this.localWeightsGb() * 1024
-    // The memory this engine may use counts its own model when it is loaded.
-    const ownMB = this.initialized ? this.baseResidentMB() : 0
-    const shape = {
-      kvShape: readGgufKvShape(this.modelPath, fs) ?? undefined,
-      architecture: this.modelArchitecture()
-    }
-    // localWeightsGb counts the projector and an MTP companion; a draft model sits beside them too.
-    const draftMB =
-      this.speculativeDecoding === 'draft' || this.speculativeDecoding === 'dflash'
-        ? filesMB([this.draftModelPath()])
-        : 0
-    const common = {
-      weightsMB: weightsMB + draftMB,
-      mmprojMB: 0,
-      recurrentSlotMB: RECURRENT_CHAT_MB,
-      ...shape
-    }
-    if (process.platform !== 'darwin' && this.lastPlacedBackend?.includes('CUDA')) {
-      const vram = cudaVramMB()
-      return {
-        slotPlatform: 'cuda',
-        ...common,
-        ...(vram
-          ? { slotTotalMemoryGb: vram.totalMB / 1024, slotFreeMemoryMB: vram.freeMB + ownMB }
-          : {})
-      }
-    }
-    const { availableMB, totalMB } = liveMemory()
-    // Metal's recommended working set is about three quarters of unified memory. An Intel Mac runs on its processor.
-    const appleSilicon = process.platform === 'darwin' && process.arch === 'arm64'
-    const usable = appleSilicon
-      ? Math.min(totalMB * 0.75, availableMB + ownMB)
-      : availableMB + ownMB
-    return {
-      slotPlatform: appleSilicon ? 'apple-unified' : 'other',
-      ...common,
-      slotFreeMemoryMB: Math.max(0, usable)
-    }
-  }
-
-  /** The GGUF architecture of the selected model (Gemma keeps an f16 cache in team mode). */
-  private modelArchitecture(): string | undefined {
-    try {
-      const fd = fs.openSync(this.modelPath, 'r')
-      const buf = Buffer.alloc(64 * 1024)
-      try {
-        fs.readSync(fd, buf, 0, buf.length, 0)
-      } finally {
-        fs.closeSync(fd)
-      }
-      return parseGgufMetadata(buf).architecture
-    } catch {
-      return undefined
-    }
+      ...this.requestedSlotsInput()
+    })
   }
 
   /** Use this gateway mode and "requests at once" for this run without saving them (a headless
@@ -940,7 +821,7 @@ export class LLMService {
     return this.launchedSlotPlan?.poolCtx ?? this.ctxSize
   }
 
-  /** The speculative mode the launch args actually carry (see launchArgsFor). */
+  /** The speculative mode a load actually carries (see loadSettings). */
   private effectiveSpeculativeDecoding(): SpeculativeDecodingMode {
     if (this.runtimeModelOverride !== null)
       return this.speculativeDecoding === 'mtp' && this.supportsMtp() ? 'mtp' : 'off'
@@ -963,7 +844,7 @@ export class LLMService {
   /** The engine type of the chosen draft head, read from the file itself. */
   private selectedDraftHeadType(): 'draft-dflash' | 'draft-eagle3' | undefined {
     const file = this.speculativeDecoding === 'dflash' ? this.draftModelPath() : undefined
-    const identity = file ? readGgufDraftIdentity(file, fs) : null
+    const identity = file ? ggufDraftIdentity(file) : null
     return identity ? draftHeadType(identity.architecture) : undefined
   }
 
@@ -974,14 +855,7 @@ export class LLMService {
     if (!this.speculativeModeSupported(this.speculativeDecoding, this.draftModel)) return undefined
     if (!this.draftModel || path.basename(this.draftModel) !== this.draftModel) return undefined
     const candidate = resolveModelReference(this.draftModel)
-    return candidate !== this.modelPath && isValidGgufFile(candidate, fs) ? candidate : undefined
-  }
-
-  /** Grounding models (UI-TARS / Qwen-VL) need a floor on image tokens for
-   *  accurate clicks; the weight filename carries enough for the grounder
-   *  heuristic. Only meaningful when a vision projector is loaded. */
-  private imageMinTokensForModel(): number | undefined {
-    return this.mmProjPath && isGrounderModel(path.basename(this.modelPath)) ? 1024 : undefined
+    return candidate !== this.modelPath && isGgufFile(candidate) ? candidate : undefined
   }
 
   /** Persist settings to disk. Writes the public settings PLUS the internal
@@ -1519,7 +1393,7 @@ export class LLMService {
    *  to llama-server (which would otherwise crash on load). Delegates to the shared
    *  models/gguf implementation (single source of truth with models-manager). */
   private validateGguf(p: string): boolean {
-    return isValidGgufFile(p, fs)
+    return isGgufFile(p)
   }
 
   async init(): Promise<void> {
@@ -1625,24 +1499,16 @@ export class LLMService {
     }
     if (!ogaiEngineDir())
       throw new GenerationFailure('engine_missing', 'This build has no chat engine in it.')
-    const chosen = getBackendPreference('llm')
-    const [first] = await nativeLadder('llm', undefined, chosen)
-    const cpuOnly = first?.cpuOnly === true
-    // Replies are reported against the plan before any demotion this session, so a backend that failed
-    // earlier still shows as the plan ("Vulkan, planned CUDA") instead of dropping out silently.
-    const [plan] = await nativeLadder('llm', undefined, chosen, false)
-    this.plannedBackend = plan && (plan.cpuOnly ? 'cpu' : plan.backend)
-    this.backendFallbackReason =
-      cpuOnly && this.recoveryModel && this.hasDeviceFault()
-        ? 'The GPU stopped responding.'
+    const plan = await chipPlan('llm')
+    this.plannedBackend = plan.planned
+    const afterFault = plan.chip === 'cpu' && this.recoveryModel && this.hasDeviceFault()
+    this.backendFallbackReason = plan.why
+      ? backendReasonText(plan.why)
+      : afterFault
+        ? GPU_STOPPED_REASON
         : undefined
-    const gpus = (await engineCandidates('llm')).filter(({ backend }) => backend !== 'cpu')
-    if (cpuOnly || (gpus[0] && first?.path !== gpus[0].id)) {
-      const skipped = gpus.find(({ usable }) => !usable)
-      if (skipped?.reason) this.backendFallbackReason = backendReasonText(skipped.reason)
-    }
     if (generation !== this.launchGeneration) return
-    if (await this.loadOnOgai(cpuOnly)) return
+    if (await this.loadOnOgai(plan)) return
     if (generation !== this.launchGeneration) return
     this.failLoad()
   }
@@ -1660,24 +1526,17 @@ export class LLMService {
 
   /** Load the model through OGAI-E, which tries this machine's chips best first. Only what the person chose, or
    *  a GPU that just stopped responding, names a chip. */
-  private async loadOnOgai(cpuOnly: boolean): Promise<boolean> {
+  private async loadOnOgai(plan: ChipPlan): Promise<boolean> {
     this.engineTakeover = undefined
-    const chosen = getBackendPreference('llm')
-    const input = this.launchInputFor(this.ctxSize, this.placedGpuLayers(), cpuOnly)
     const launchedWith = { settings: this.getSettings(), explicit: new Set(this.userExplicit) }
     const loading = this.beginLoad()
     const loaded = await this.server.start(
       { path: this.modelPath, ...(this.mmProjPath ? { projector: this.mmProjPath } : {}) },
-      {
-        ...buildLoadSettings(input),
-        ...(cpuOnly
-          ? { device: 'cpu' }
-          : chosen === 'auto'
-            ? {}
-            : { device: chosen, allow_fallbacks: true })
-      }
+      { ...this.loadSettings(), ...plan.load }
     )
     if (!loaded || loading !== this.launchGeneration) return false
+    // The plan's reason is only for the chip it planned.
+    if (loaded.device !== plan.chip) this.backendFallbackReason = undefined
     const [skipped] = loaded.skipped
     if (skipped) {
       this.backendFallbackReason = skipped
@@ -1700,7 +1559,7 @@ export class LLMService {
       slots,
       maxSlots,
       poolCtx,
-      extraMB: this.contextMB(grown) + (slots - 1) * RECURRENT_CHAT_MB
+      extraMB: usualContextMB(grown, this.kvCacheType) + (slots - 1) * RECURRENT_CHAT_MB
     }
   }
 
@@ -1727,7 +1586,6 @@ export class LLMService {
   private markLoaded(facts: LoadedFacts): void {
     this.facts = facts
     this.loadingSince = undefined
-    this.lastPlacedBackend = facts.placement?.backend ?? this.lastPlacedBackend
     console.log(`[LLMService] model ready: backend=${facts.placement?.backend ?? 'unconfirmed'}`)
     this.initialized = true
     this.deviceFaultAt = null
@@ -1836,10 +1694,6 @@ export class LLMService {
     const engine = this.engineModel()
     return (engine && engineConnection(engine).thinkingDialect) || this.thinkingDialect
   }
-  // Use Node http module instead of fetch to avoid undici's headersTimeout (300s)
-  // which kills long-running LLM requests before they can respond. Delegates to the
-  // electron-free postCompletionOnce so the fresh-connection contract lives in one place
-  // (see llm/http-post.ts) and is integration-tested against a real socket-closing server.
   // A background job's request also stops when speech or a chat turn preempts that job
   // (`modalityQueue.currentSignal`), which frees the model for them within ~1.6 s.
   private httpPost(
@@ -1996,6 +1850,7 @@ export class LLMService {
       onToolCallStart?: (name?: string) => void
       onToolCallReady?: (call: AssembledToolCall) => void
       onWaitStatus?: (label: string) => void
+      rawReply?: boolean
     }
   ): Promise<StreamResult> {
     const engine = isEngineConnection(remote) ? this.engineModel() : null
@@ -2031,7 +1886,8 @@ export class LLMService {
         timeoutMs: options.timeoutMs,
         onToolCallStart: options.onToolCallStart,
         onToolCallReady: options.onToolCallReady,
-        onWaitStatus: options.onWaitStatus
+        onWaitStatus: options.onWaitStatus,
+        rawReply: options.rawReply
       }
     })
   }
@@ -2112,6 +1968,8 @@ export class LLMService {
       separateReasoning?: boolean
       /** Return a thought the server split out, as <think>…</think>, even with thinking off. */
       keepThought?: boolean
+      /** The caller reads the calls in the reply itself (a screen model's own format), so its words come back untouched. */
+      rawReply?: boolean
       signal?: AbortSignal
     } = {}
   ): Promise<string> {
@@ -2140,7 +1998,8 @@ export class LLMService {
               topP: opts.topP,
               thinking: opts.disableThinking ? false : opts.enableThinking,
               signal: opts.signal,
-              responseFormat: opts.responseFormat
+              responseFormat: opts.responseFormat,
+              rawReply: opts.rawReply
             }
           )
           return thought.trim() ? `<think>${thought.trim()}</think>\n${content}` : content
@@ -2201,23 +2060,18 @@ export class LLMService {
         // Grammar-constrained output: llama.cpp converts the JSON schema to a
         // GBNF grammar so the model can ONLY emit valid matching JSON.
         if (opts.responseFormat) payload.response_format = opts.responseFormat
-        // Specialist adapters can require inline <think> output as part of
-        // their official protocol. General models use the separated reasoning
-        // channel so a long thought does not hide the final policy answer.
+        // The engine sends a thought apart from the answer. An adapter that reads it inline
+        // gets it back in front of the answer below.
         if (opts.enableThinking !== undefined) {
           Object.assign(
             payload,
             reasoningBudgetPayload(opts.enableThinking, this.liveThinking().budget)
           )
-          if (opts.separateReasoning) {
-            Object.assign(payload, thinkingPayload(opts.enableThinking, this.thinkingDialect))
-          } else {
-            payload.chat_template_kwargs = { enable_thinking: opts.enableThinking }
-          }
+          Object.assign(payload, thinkingRequest(this.thinkingDialect, opts.enableThinking))
         } else if (opts.disableThinking) {
           // Turn off the model's reasoning channel for fast, direct output (its
           // chain-of-thought otherwise eats the token budget and leaves content empty).
-          Object.assign(payload, thinkingPayload(false, this.thinkingDialect))
+          Object.assign(payload, thinkingRequest(this.thinkingDialect, false))
         }
         const body = JSON.stringify(payload)
         currentAIRequest()?.useRuntime(this.runtimeBackend())
@@ -2323,7 +2177,7 @@ export class LLMService {
             // Thinking control: when on, ask the template to emit reasoning and have
             // llama.cpp split it into reasoning_content (deepseek-style); when off,
             // suppress it so the token budget goes to the answer.
-            ...thinkingPayload(!!opts.thinking, this.thinkingDialect),
+            ...thinkingRequest(this.thinkingDialect, !!opts.thinking),
             ...reasoningBudgetPayload(!!opts.thinking, this.liveThinking().budget)
           }
           const body = JSON.stringify(payload)
@@ -2380,6 +2234,8 @@ export class LLMService {
       onToolCallReady?: (call: AssembledToolCall) => void
       /** A remote server is still queueing this turn or loading its model. */
       onWaitStatus?: (label: string) => void
+      /** The caller reads the calls in the reply itself (a screen model's own format), so its words come back untouched. */
+      rawReply?: boolean
     } = {},
     timeoutMs?: number
   ): Promise<StreamResult> {
@@ -2410,7 +2266,8 @@ export class LLMService {
             toolChoice: opts.toolChoice,
             onToolCallStart: opts.onToolCallStart,
             onToolCallReady: opts.onToolCallReady,
-            onWaitStatus: opts.onWaitStatus
+            onWaitStatus: opts.onWaitStatus,
+            rawReply: opts.rawReply
           })
           return withContextMetrics(result, messages, {
             contextWindowTokens: await this.contextWindow(),
@@ -2438,7 +2295,7 @@ export class LLMService {
             // Ask for the token counts. Without this the final chunk carries no usage, so the app can
             // report how long a generation took but never how many tokens it produced.
             stream_options: { include_usage: true },
-            ...thinkingPayload(!!opts.thinking, this.thinkingDialect),
+            ...thinkingRequest(this.thinkingDialect, !!opts.thinking),
             ...reasoningBudgetPayload(!!opts.thinking, this.liveThinking().budget)
           }
           if (opts.responseFormat) payload.response_format = opts.responseFormat
@@ -2460,7 +2317,8 @@ export class LLMService {
             signal: opts.signal,
             timeoutMs,
             onToolCallStart: opts.onToolCallStart,
-            onToolCallReady: opts.onToolCallReady
+            onToolCallReady: opts.onToolCallReady,
+            rawReply: opts.rawReply
           })
           return withContextMetrics(result, messages, {
             contextWindowTokens: await this.contextWindow(),
@@ -2561,20 +2419,18 @@ export class LLMService {
   /** This engine as a ManagedRuntime for the shared residency seam (runtime-manager),
    *  so the chat model is managed identically to image/STT/TTS — one code path. */
   /** What the chat engine holds once its model is loaded, in MB: the weights with projector and
-   *  MTP companion, plus an allowance for the KV cache (about 64 MB per 1K context at f16; q8_0
-   *  halves it, q4_0 quarters it) and the server's own buffers. */
+   *  MTP companion, its context and the engine's buffers, by OGAI-E's count. */
   expectedResidentMB(): number {
     // Team-mode slots add their recurrent state and any growth of the shared pool (none in single).
     return this.baseResidentMB() + (this.launchedSlotPlan?.extraMB ?? 0)
   }
 
   private baseResidentMB(): number {
-    return this.localWeightsGb() * 1024 + this.contextMB(this.ctxSize) + 300
-  }
-
-  private contextMB(tokens: number): number {
-    const kvScale = this.kvCacheType === 'q4_0' ? 0.25 : this.kvCacheType === 'q8_0' ? 0.5 : 1
-    return (tokens / 1024) * 64 * kvScale
+    return usualChatMB({
+      weightsMB: this.localWeightsGb() * 1024,
+      context: this.ctxSize,
+      kv: this.kvCacheType
+    })
   }
 
   get runtime(): ManagedRuntime {
@@ -2664,14 +2520,14 @@ export class LLMService {
     if (this.engineModel()) return false
     const asked = requestBackendPreference('llm')
     if (!asked || !this.isReady() || this.usesRemoteTextModel()) return false
-    return runsOffLadder(this.currentBackend, await nativeLadder('llm', undefined, asked))
+    const { chip } = await chips.plan('llm', asked)
+    return chip !== undefined && this.currentBackend !== undefined && chip !== this.currentBackend
   }
 
   /** The settings a chat model that was just added would load with now, for work done before its first load. What was
    *  worked out for the chat model in use (its helper model) is left out. */
   settingsForNewModel(): LoadSettings {
-    const input = this.launchInputFor(this.ctxSize, this.placedGpuLayers())
-    return buildLoadSettings({ ...input, speculativeDecoding: 'off' })
+    return this.loadSettings(false)
   }
 
   /** Loads the model on the device this request asked for. It is not freed first: while the Intel NPU still

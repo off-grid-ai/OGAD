@@ -13,6 +13,7 @@ import os from 'os'
 import path from 'path'
 import type { AddressInfo } from 'net'
 import { appChatEngineThrough, type FakeLlamaEngine } from './harness/fake-llama-engine'
+import { patientFetch } from 'ogai-e'
 
 const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-gateway-chat-'))
 const MODEL_FILE = path.join(TMP_DIR, 'models', 'chat.gguf')
@@ -38,6 +39,8 @@ let gatewayPort: number
 let releaseUpstream: (() => void) | undefined
 let upstreamRequest: Record<string, unknown> | undefined
 let directChatReply: string | null = null
+/** How long the model reads a prompt before its first word. */
+let readsForMs = 0
 let suiteModel = ''
 let engine: FakeLlamaEngine
 let startModelServer: typeof import('../model-server').startModelServer
@@ -130,7 +133,7 @@ async function waitForGateway(): Promise<void> {
 beforeAll(async () => {
   process.env.OFFGRID_DATA_DIR = TMP_DIR
   upstream = http.createServer((req, res) => {
-    if (req.method !== 'POST' || req.url !== '/v1/chat/completions') {
+    if (req.method !== 'POST' || !['/v1/chat/completions', '/v1/messages'].includes(req.url!)) {
       res.writeHead(404)
       res.end()
       return
@@ -152,6 +155,7 @@ beforeAll(async () => {
         res.end()
         return
       }
+      await new Promise((resolve) => setTimeout(resolve, readsForMs))
       if (directChatReply !== null) {
         res.writeHead(200, { 'Content-Type': 'application/json' })
         res.end(
@@ -545,6 +549,72 @@ describe('model gateway chat streaming', () => {
       const listed = await fetch(`http://127.0.0.1:${gatewayPort}/v1/models`)
       const { data } = (await listed.json()) as { data: { id: string }[] }
       expect(data.map(({ id }) => id)).toContain(suiteModel)
+    } finally {
+      directChatReply = null
+    }
+  })
+
+  it('waits for a prompt that takes longer to read than fetch itself would wait', async () => {
+    // Node's fetch gives up on a silent server after five minutes. Here it gives up after one second.
+    await fetch(`http://127.0.0.1:${gatewayPort}/health`)
+    const inUse = Symbol.for('undici.globalDispatcher.1')
+    type Dispatcher = { dispatch: (request: object, handler: unknown) => boolean }
+    const node = globalThis as unknown as Record<symbol, Dispatcher>
+    const usual = node[inUse]!
+    node[inUse] = {
+      dispatch: (request, handler) =>
+        usual.dispatch({ ...request, headersTimeout: 1_000, bodyTimeout: 1_000 }, handler)
+    }
+    directChatReply = 'read it all'
+    readsForMs = 4_000
+    try {
+      const ask = (path: string, body: object): Promise<Response> =>
+        patientFetch(`http://127.0.0.1:${gatewayPort}${path}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: suiteModel, ...body })
+        })
+      const messages = [{ role: 'user', content: 'A very long prompt' }]
+      for (const path of ['/v1/chat/completions', '/v1/messages']) {
+        const reply = await ask(path, { messages })
+        expect(reply.status).toBe(200)
+        expect(await reply.json()).toMatchObject({
+          choices: [{ message: { content: 'read it all' } }]
+        })
+      }
+    } finally {
+      node[inUse] = usual
+      directChatReply = null
+      readsForMs = 0
+    }
+  }, 30_000)
+
+  it("passes on the chat engine's own routes, and none of OGAI-E's", async () => {
+    directChatReply = 'whole'
+    const ask = (path: string, body?: unknown): Promise<Response> =>
+      fetch(`http://127.0.0.1:${gatewayPort}${path}`, {
+        ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
+        headers: { 'Content-Type': 'application/json' }
+      })
+    try {
+      const messages = [{ role: 'user', content: 'Hello' }]
+      const answered = await ask('/v1/messages', { model: suiteModel, messages })
+      expect(answered.status).toBe(200)
+      expect(await answered.json()).toMatchObject({ choices: [{ message: { content: 'whole' } }] })
+      expect(upstreamRequest).toEqual({ messages })
+      expect((await ask('/props')).status).toBe(200)
+      // llama-server's short names reach the same answers.
+      const short = await ask('/chat/completions', { model: suiteModel, messages })
+      expect(await short.json()).toMatchObject({
+        model: suiteModel,
+        choices: [{ message: { content: 'whole' } }]
+      })
+      expect(await (await ask('/models')).json()).toEqual(await (await ask('/v1/models')).json())
+      expect((await ask('/v1/health')).status).toBe(200)
+      // Loading, freeing and watching models is this app's work: no other program reaches OGAI-E's own routes here.
+      for (const path of ['/v1/events', '/v1/queue', '/v1/nothing'])
+        expect((await ask(path)).status).toBe(404)
+      expect((await ask('/v1/models/unload', { model: suiteModel })).status).toBe(404)
     } finally {
       directChatReply = null
     }

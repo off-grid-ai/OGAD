@@ -9,7 +9,7 @@
 // as-is). A pins-only bump adds no floor and keeps an existing one: an engine past a floor still needs
 // the app code that set it. scripts/stage-engines.mjs copies `minApp` into each engine.json and
 // scripts/publish-engine.mjs signs it into the index as minAppVersion, which older apps skip
-// (enginesToInstall in src/shared/engine-updates.ts).
+// (enginesToInstall in OGAI-E).
 //
 // Without --write it prints what it would set and exits 1 when a floor is missing, for a PR check.
 import { execFileSync } from 'node:child_process'

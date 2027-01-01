@@ -1,3 +1,4 @@
+import { ogai } from '../ogai'
 import { ogaiChat } from './ogai-chat'
 import {
   completionAsStreamEvent,
@@ -7,7 +8,7 @@ import {
 } from '@offgrid/models'
 import type { RemoteTextModelConnection } from './remote-chat-types'
 import { isEngineConnection } from './engine-model'
-import { detectThinkingDialect, type ThinkingDialect } from './thinking-dialect'
+import { detectThinkingDialect, offeredTools, THINKING_MARKS, type ThinkingDialect } from 'ogai-e'
 import {
   createCompletionStreamAccumulator,
   type CompletionStreamAccumulator,
@@ -45,6 +46,8 @@ export interface RemoteChatOptions {
   onToolCallReady?: (call: AssembledToolCall) => void
   /** What the server says the request waits for, as a line to show: its turn, a model loading. */
   onWaitStatus?: (label: string) => void
+  /** The caller reads the calls in the reply itself (a screen model's own format), so its words come back untouched. */
+  rawReply?: boolean
 }
 
 /** "Waiting for RTX Pro 6000 · 2 ahead", "RTX Pro 6000 is loading Flint…". */
@@ -145,26 +148,57 @@ export function isLocalModelServer(remote: RemoteTextModelConnection): boolean {
   return isGrounder(remote) || isEngineConnection(remote)
 }
 
+/** One of llama-server's own calls: to a person's server at its address, and to a model here through OGAI-E. */
+async function askEngineOf(
+  remote: RemoteTextModelConnection,
+  path: string,
+  request: { method?: string; body?: string } = {}
+): Promise<Response> {
+  const signal = AbortSignal.timeout(5_000)
+  if (isLocalModelServer(remote)) return (await ogai()).pass(path, { ...request, signal })
+  return fetch(`${remote.endpoint.replace(/\/v1\/?$/i, '')}${path}`, {
+    ...request,
+    headers: {
+      ...(request.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(remote.apiKey ? { Authorization: `Bearer ${remote.apiKey}` } : {})
+    },
+    signal
+  })
+}
+
+/** Names the model: a server holding several (a llama.cpp router, an Off Grid gateway keeping models loaded) answers
+ *  /props per model; a single-model server ignores the query. */
+const propsOf = (remote: RemoteTextModelConnection): string =>
+  `/props?model=${encodeURIComponent(remote.model)}`
+
+/** The server's list of models. */
+async function listedBy(remote: RemoteTextModelConnection): Promise<Response> {
+  const signal = AbortSignal.timeout(5_000)
+  if (isLocalModelServer(remote)) return (await ogai()).pass('/v1/models', { signal })
+  return fetch(`${remote.endpoint.replace(/\/$/, '')}/models`, {
+    headers: remote.apiKey ? { Authorization: `Bearer ${remote.apiKey}` } : {},
+    signal
+  })
+}
+
 /** Whether llama.cpp renders a thinking-on prompt that ends inside an open <think> block. Asked of
  *  the server (/apply-template), so it holds for any template that does this, whatever its family. */
 async function promptOpensThinking(remote: RemoteTextModelConnection): Promise<boolean> {
   try {
-    const response = await fetch(`${remote.endpoint.replace(/\/v1\/?$/i, '')}/apply-template`, {
+    const response = await askEngineOf(remote, '/apply-template', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(remote.apiKey ? { Authorization: `Bearer ${remote.apiKey}` } : {})
-      },
       body: JSON.stringify({
         model: remote.model,
         messages: [{ role: 'user', content: 'Hi' }],
         chat_template_kwargs: { enable_thinking: true }
-      }),
-      signal: AbortSignal.timeout(5_000)
+      })
     })
     if (!response.ok) return false
     const { prompt } = (await response.json()) as { prompt?: unknown }
-    return typeof prompt === 'string' && /<think[^>]*>\s*$/.test(prompt)
+    return (
+      typeof prompt === 'string' &&
+      THINKING_MARKS.some(({ open }) => prompt.trimEnd().endsWith(open))
+    )
   } catch {
     return false
   }
@@ -207,15 +241,7 @@ export async function remoteReasoningCapability(
         /\.Think|\.Thinking|\.IsThinkSet/.test(template)
       return { control: supportsThinking ? 'ollama' : 'none' }
     }
-    // Ask about this model: a server holding several (a llama.cpp router, an Off Grid gateway
-    // keeping models loaded) answers /props per model; a single-model server ignores the query.
-    const response = await fetch(
-      `${remote.endpoint.replace(/\/v1\/?$/i, '')}/props?model=${encodeURIComponent(remote.model)}`,
-      {
-        headers: remote.apiKey ? { Authorization: `Bearer ${remote.apiKey}` } : {},
-        signal: AbortSignal.timeout(5_000)
-      }
-    )
+    const response = await askEngineOf(remote, propsOf(remote))
     if (response.ok) {
       const body = (await response.json()) as {
         chat_template?: string
@@ -258,14 +284,8 @@ export function remoteContextWindow(remote: RemoteTextModelConnection): Promise<
   const key = capabilityKey(remote)
   const cached = contextWindows.get(key)
   if (cached !== undefined) return cached
-  const headers: Record<string, string> = remote.apiKey
-    ? { Authorization: `Bearer ${remote.apiKey}` }
-    : {}
   const discovered = (async (): Promise<number | null> => {
-    const models = await fetch(`${remote.endpoint.replace(/\/$/, '')}/models`, {
-      headers,
-      signal: AbortSignal.timeout(5_000)
-    }).catch(() => null)
+    const models = await listedBy(remote).catch(() => null)
     if (models?.ok) {
       const body = (await models.json().catch(() => ({}))) as { data?: unknown }
       const entry = Array.isArray(body.data)
@@ -275,10 +295,7 @@ export function remoteContextWindow(remote: RemoteTextModelConnection): Promise<
       if (listed) return listed
     }
     if (remote.provider === 'openrouter' || remote.provider === 'ollama') return null
-    const props = await fetch(`${remote.endpoint.replace(/\/v1\/?$/i, '')}/props`, {
-      headers,
-      signal: AbortSignal.timeout(5_000)
-    })
+    const props = await askEngineOf(remote, propsOf(remote))
     if (props.status >= 500) throw new Error(`context window unavailable: ${props.status}`)
     if (!props.ok) return null
     // llama.cpp reports the window one request may use.
@@ -659,7 +676,9 @@ export async function streamRemoteChatCompletion(input: {
     options.onToolCallReady,
     options.onWaitStatus
       ? (status) => options.onWaitStatus?.(remoteWaitLabel(remote.name, status))
-      : undefined
+      : undefined,
+    // OGAI-E reads the calls of a model on this computer. A tag made up in a chat without tools is still hidden.
+    options.rawReply ? undefined : local ? [] : (offeredTools(request) ?? [])
   )
   if (options.signal?.aborted) return accumulator.finish()
 

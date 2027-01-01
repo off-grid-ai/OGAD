@@ -1,6 +1,6 @@
 import { ANALYTICS_SETTING_KEYS, isAnalyticsSettingKey } from '../shared/analytics'
 import { analytics, countInteraction, reportModelSelected, track } from './analytics'
-import { backendChoicesForUi } from './backend-facts'
+import { chips } from './chips'
 import { settingsChanged } from './settings-version'
 import { applySpellcheck, SPELLCHECK_SETTING_KEY } from './spellcheck'
 import { storageDownloadsActive } from './model-storage-guard'
@@ -72,14 +72,7 @@ import { getPrompt, getPromptTemplate, resetPrompt } from './prompt-store'
 import { setupTtsIpc } from './tts-ipc'
 import { setupVoiceTranscriptionIpc } from './voice-transcription-ipc'
 import { requestApplicationRelaunch } from './shutdown'
-import {
-  activateInstalledPerformancePack,
-  onPerformancePackChanged,
-  onPerformancePackInstalled,
-  pausePerformancePack,
-  performancePackStatus,
-  startPerformancePack
-} from './performance-pack'
+import { performancePack, performancePackStatus } from './performance-pack'
 import { engineUpdater } from './engine-updates-service'
 import { addMlxEngine, mlxEngineStatus } from './model-server/mlx-engine'
 import { notifyRagConversationChanged } from './rag-conversation-events'
@@ -257,21 +250,20 @@ async function summarizeSession(sessionId: string): Promise<string | null> {
 }
 
 export function setupIPC(): void {
-  activateInstalledPerformancePack()
-  onPerformancePackChanged((status) => {
+  performancePack.activate()
+  performancePack.onChanged((status) => {
     BrowserWindow.getAllWindows().forEach((window) =>
       window.webContents.send('performance-pack:changed', status)
     )
   })
-  onPerformancePackInstalled(() => {
+  performancePack.onInstalled(() => {
     // Voice and search load again onto the pack, and auto-managed settings move onto the CUDA engine.
     void (async () => {
-      const [{ invalidateBackendFacts }, { embeddings }, { ttsRuntime }] = await Promise.all([
-        import('./backend-facts'),
+      const [{ embeddings }, { ttsRuntime }] = await Promise.all([
         import('./embeddings'),
         import('./tts')
       ])
-      invalidateBackendFacts()
+      chips.lookAgain()
       await Promise.all([embeddings.restart(), ttsRuntime.evict()])
     })().catch((error: unknown) => console.warn('[performance-pack] helper restart failed', error))
     void import('./best-settings')
@@ -282,8 +274,8 @@ export function setupIPC(): void {
       .catch((error: unknown) => console.warn('[best-settings] CUDA refresh failed', error))
   })
   ipcMain.handle('performance-pack:status', performancePackStatus)
-  ipcMain.handle('performance-pack:start', startPerformancePack)
-  ipcMain.handle('performance-pack:pause', pausePerformancePack)
+  ipcMain.handle('performance-pack:start', () => performancePack.start())
+  ipcMain.handle('performance-pack:pause', () => performancePack.pause())
   // Engines published between releases install in the background unless the user turns it off.
   engineUpdater.onChanged((status) => {
     BrowserWindow.getAllWindows().forEach((window) =>
@@ -737,7 +729,7 @@ export function setupIPC(): void {
     ;(await import('./best-settings')).markSpeedSettingsManual()
     return setResidencyMode(modality, mode)
   })
-  ipcMain.handle('runtime:backend:choices', () => backendChoicesForUi())
+  ipcMain.handle('runtime:backend:choices', () => chips.choices())
   // OGAI-E: the same engine report as GET /v1/engines, for Settings.
   ipcMain.handle('runtime:engines', async () => {
     const [{ enginesReport }, { engineReportDeps }] = await Promise.all([
@@ -748,9 +740,8 @@ export function setupIPC(): void {
   })
   // "Try the GPU again": forget this session's demotion and restart the engine on its ladder.
   ipcMain.handle('runtime:backend:retry', async (_e, modality: BackendModality) => {
-    const { clearDemotions, invalidateBackendFacts } = await import('./backend-facts')
-    clearDemotions(modality)
-    invalidateBackendFacts()
+    chips.tryAgain(modality)
+    chips.lookAgain()
     if (modality === 'llm') {
       const { llm } = await import('./llm')
       if (llm.shouldBeRunning()) await llm.restartSameModel()

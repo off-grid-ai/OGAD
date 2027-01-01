@@ -13,7 +13,7 @@ import {
   type FakeLlamaEngine
 } from './harness/fake-llama-engine'
 import { installOgaiEngines } from './harness/fake-ogai-engines'
-import { activeEngineRoots, useEngineRoots, writeEngineRecord } from '../engine-record'
+import { activeEngineRoots, readEngineRecord, writeEngineRecord } from 'ogai-e'
 import type { OgaiServer } from '../llm/ogai-server'
 
 const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-new-engine-'))
@@ -53,8 +53,8 @@ beforeEach(async () => {
     platform: 'linux',
     engines: { 'ogai-vulkan': { version: VERSION, folder: FOLDER } }
   })
-  useEngineRoots(
-    activeEngineRoots(ROOT, (await import('../engine-record')).readEngineRecord(ROOT), undefined)
+  ;(await import('../runtime-env')).useEngineRoots(
+    activeEngineRoots(ROOT, readEngineRecord(ROOT), undefined)
   )
   door = await import('../ogai')
   const { OgaiServer: Server } = await import('../llm/ogai-server')

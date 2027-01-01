@@ -11,7 +11,7 @@
 // which apps before every engine was updatable read and which should only ever list llama-cuda. Each file is uploaded once under its SHA-256 and never changes;
 // the index for the platform is rewritten with this release in place of the engine's previous one,
 // then signed with ENGINE_SIGNING_PRIVATE_KEY (base64 PKCS#8 Ed25519). The app refuses any index whose
-// signature does not match the public key in src/shared/engine-updates.ts.
+// signature does not match the public key in OGAI-E (packages/server/src/store/engine-index.ts).
 //
 // `--pack` names the platform's CUDA pack from the manifest in index-v2.json instead (`flooredPack`), so apps move to
 // a new pack without an app release. The pack itself is already on the store (update-engines.yml).
@@ -197,7 +197,7 @@ if (packMode) {
   const asset = JSON.parse(fs.readFileSync(values.pack, 'utf8')).cuda?.[platform]
   if (
     !asset ||
-    // The desktop parser's version rule (SAFE_VERSION in src/shared/performance-pack.ts): a pack it
+    // OGAI-E's version rule for a pack (SAFE_VERSION in packages/server/src/store/pack-asset.ts): a pack it
     // would reject must never reach the signed index.
     typeof asset.version !== 'string' ||
     !/^[a-zA-Z0-9._-]+$/.test(asset.version) ||

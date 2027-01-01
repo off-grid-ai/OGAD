@@ -14,7 +14,6 @@ import type { ResponseCutoffContract } from '../shared/ipc-contracts'
 import { SEARCH_KB_TOOL } from '@offgrid/rag'
 import { stripChatControlTokens } from '@offgrid/sync'
 import { isMemoryToolAllowed } from './tools/memory-scope'
-import { parseToolCallsFromText, stripQwenToolCallMarkup } from './tools/tool-call-parse'
 import {
   getSetting,
   saveSetting,
@@ -45,7 +44,6 @@ import {
   promptBreakdown,
   repeatedToolCallDecision,
   repeatedToolCallFinalAnswerInstruction,
-  resolveToolName,
   toolArgumentsDecision,
   toolCallKey,
   toolFailureMessage,
@@ -56,6 +54,7 @@ import {
   type PromptBreakdown,
   type ToolCallRecord
 } from '@offgrid/models'
+import { resolveToolName } from 'ogai-e'
 import { searchTheWeb } from './web-search-settings'
 import { toolPromptChars, toolPromptTokens } from './tools/prompt-budget'
 import { withAIRequestMetrics, withAIRequestPurpose } from './ai-request-log'
@@ -1439,9 +1438,8 @@ export async function toolChat(
   const replyReserve = Math.min(1024, Math.max(256, Math.floor(ctx * 0.1)))
   const maxPromptChars = Math.max(0, ctx - replyReserve) * 4
   const answerFrom = (content: string): string => {
-    return stripChatControlTokens(stripQwenToolCallMarkup(content))
+    return stripChatControlTokens(content)
   }
-  let round = 0
   // Every call this response made or declined, in order, for repeat detection.
   const callRecords: ToolCallRecord[] = []
   // Calls per tool this response whose arguments failed the schema check.
@@ -1527,53 +1525,31 @@ export async function toolChat(
       })
     )
 
-    // Stop pressed during the round: streamCompletion resolves with the partial
+    // Stop pressed during the round: the reply resolves with the partial
     // tool_calls it assembled (it doesn't reject on abort), so we MUST NOT execute
     // them — a cancelled turn fires no side effects (e.g. an MCP send/create).
     // Return what we have; the renderer treats the turn as cancelled.
     if (opts.signal?.aborted)
       return resultWithImages({ answer: content.trim(), toolCalls, unified, metrics })
 
-    // Native tool_calls are preferred; but small on-device models (the gemma-4 we
-    // ship) often emit a call as TEXT instead of on the tool_calls channel. When
-    // the native channel is empty, recover any text-form call so the turn isn't a
-    // dead narration ("I would search for…"). Normalize both into one shape with
-    // args already parsed to an object. A misnamed call (`search`, `functions.web_search`)
-    // is mapped to the offered tool it meant rather than failing as unknown.
+    // A misnamed call (`search`, `functions.web_search`) is mapped to the offered tool it meant
+    // rather than failing as unknown.
     const roundToolNames = roundTools.flatMap((tool) => {
       const name = (tool as { function?: { name?: unknown } }).function?.name
       return typeof name === 'string' && name ? [name] : []
     })
     const effective = !roundTools.length
       ? []
-      : calls.length > 0
-        ? calls.map((c) => {
-            const parsed = parseToolArguments(c.arguments)
-            return {
-              id: c.id,
-              name: resolveToolName(c.name, roundToolNames),
-              args: parsed.args,
-              ...(parsed.error ? { parseError: parsed.error } : {}),
-              rawArgs: c.arguments || '{}'
-            }
-          })
-        : parseToolCallsFromText(content).map(
-            (
-              c,
-              i
-            ): {
-              id: string
-              name: string
-              args: Record<string, unknown>
-              parseError?: string
-              rawArgs: string
-            } => ({
-              id: `txt-${String(round)}-${String(i)}`,
-              name: resolveToolName(c.name, roundToolNames),
-              args: c.args,
-              rawArgs: JSON.stringify(c.args)
-            })
-          )
+      : calls.map((c) => {
+          const parsed = parseToolArguments(c.arguments)
+          return {
+            id: c.id,
+            name: resolveToolName(c.name, roundToolNames),
+            args: parsed.args,
+            ...(parsed.error ? { parseError: parsed.error } : {}),
+            rawArgs: c.arguments || '{}'
+          }
+        })
     // A text-form call is not permission to cross the selected memory scope.
     const scopedEffective = effective.filter((call) =>
       isMemoryToolAllowed(call.name, {
@@ -1747,7 +1723,6 @@ export async function toolChat(
         }
       }
       if (stopInstruction) break
-      round += 1
       continue // let the model use the results
     }
     // No tool calls this round: `content` is the final answer (already streamed via onDelta).
@@ -1765,7 +1740,6 @@ export async function toolChat(
       // A user turn, not a system one: Qwen-style templates reject a system message mid-chat.
       messages.push({ role: 'assistant', content: answerFrom(content) })
       messages.push({ role: 'user', content: LAUNCH_CLAIM_RETRY_INSTRUCTION })
-      round += 1
       continue
     }
     if (!answerFrom(content).trim() && !opts.signal?.aborted) {
@@ -1858,9 +1832,7 @@ async function summarizeConversation(
       })
     )
     if (signal?.aborted) return null
-    return normalizeConversationSummary(
-      stripChatControlTokens(stripQwenToolCallMarkup(reply.content))
-    )
+    return normalizeConversationSummary(stripChatControlTokens(reply.content))
   } catch (error) {
     console.warn('[tools] conversation summary failed; keeping excerpts', error)
     return null

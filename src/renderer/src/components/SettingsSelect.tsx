@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { translate } from '@offgrid/i18n'
 import {
   Select,
@@ -70,6 +71,12 @@ export function SettingsSelect<T extends string>({
   onValueChange: (value: T) => void
 }): React.JSX.Element {
   const selected = options.find((option) => option.value === value)
+  // The search box is ours to fill: left to itself, the library puts the chosen name back over the
+  // typed words on every refresh, as callers build their options anew each time. Typed words stay
+  // until a pick or a close. A picked name shows until the next refresh says what was chosen.
+  const [typed, setTyped] = useState<string | null>(null)
+  const [picked, setPicked] = useState<{ label: string; from: typeof options } | null>(null)
+  const chosenLabel = (picked?.from === options ? picked.label : selected?.label) ?? ''
 
   if (searchable) {
     return (
@@ -77,7 +84,18 @@ export function SettingsSelect<T extends string>({
         items={options}
         value={selected ?? null}
         onValueChange={(option) => {
-          if (option) onValueChange(option.value)
+          if (!option) return
+          setPicked({ label: option.label, from: options })
+          onValueChange(option.value)
+        }}
+        inputValue={typed ?? chosenLabel}
+        onInputValueChange={(words, { reason }) => {
+          // Emptying the box sends this second, as the library's own note on the same key press.
+          if (reason === 'input-clear') return
+          setTyped(reason === 'input-change' ? words : null)
+        }}
+        onOpenChange={(open) => {
+          if (!open) setTyped(null)
         }}
         itemToStringLabel={(option) => option.label}
         isItemEqualToValue={(option, current) => option.value === current.value}
@@ -87,6 +105,10 @@ export function SettingsSelect<T extends string>({
           id={id}
           size="sm"
           aria-label={label}
+          onBlur={(event) => {
+            // Left with the list closed there is no close to wait for. An open list may be mid-pick.
+            if (event.currentTarget.getAttribute('aria-expanded') !== 'true') setTyped(null)
+          }}
           placeholder={options.length === 0 ? placeholder : 'Search models'}
           triggerProps={{ 'aria-label': `Show ${label.toLowerCase()} options` }}
         />

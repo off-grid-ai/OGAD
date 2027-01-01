@@ -140,7 +140,7 @@ export function TaskLineups(props: {
             }
           >
             {lineup.slots.length ? (
-              <AnimatedGroup preset="slide" className="grid gap-3">
+              <AnimatedGroup preset="slide" className="grid grid-cols-1 gap-3">
                 {lineup.slots.map((slot) => {
                   // A model served by its own endpoint: name the server; nothing here picks,
                   // fetches or unloads it.

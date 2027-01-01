@@ -30,7 +30,10 @@ export function savedZoomLevel(value: unknown): number {
     : 0
 }
 
+/** How much larger a page is drawn at this level: 0 is 1. */
+export const zoomFactor = (level: number): number => Math.pow(1.2, level)
+
 /** The level as the percentage people read: 0 is 100%. */
 export function zoomPercent(level: number): number {
-  return Math.round(Math.pow(1.2, level) * 100)
+  return Math.round(zoomFactor(level) * 100)
 }

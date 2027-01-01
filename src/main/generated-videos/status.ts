@@ -6,9 +6,9 @@ import {
   videoPackFiles,
   type VideoModelPack
 } from '@offgrid/models'
+import { nvidiaMemoryNow } from 'ogai-e'
 import { callHook, HOOKS } from '../bootstrap/hookRegistry'
 import { resolveExistingOwnedEntry } from '../imagegen/owned-path'
-import { cudaVramMB } from '../llm/vram-probe'
 import { modelsDir } from '../runtime-env'
 
 export interface VideoGenerationStatus {
@@ -23,7 +23,7 @@ export interface VideoGenerationStatus {
 let gpuMemoryGb: number | undefined
 /** A video model's settings on this computer: a card with more memory makes longer clips. */
 export function videoDefaultsHere(weight: string): ReturnType<typeof videoModelDefaults> {
-  gpuMemoryGb ??= (cudaVramMB()?.totalMB ?? 0) / 1024
+  gpuMemoryGb ??= (nvidiaMemoryNow()?.totalMB ?? 0) / 1024
   return videoModelDefaults(weight, gpuMemoryGb)
 }
 
@@ -52,7 +52,9 @@ export function installedVideoPacks(): Array<{ name: string; pack: VideoModelPac
 }
 
 /** Video generation is a Pro feature. Without Pro, installed packs are listed but unavailable. */
-export function videoGenerationStatus(options: { localOnly?: boolean } = {}): VideoGenerationStatus {
+export function videoGenerationStatus(
+  options: { localOnly?: boolean } = {}
+): VideoGenerationStatus {
   return (
     callHook<VideoGenerationStatus>(HOOKS.videoStatus, options) ?? {
       available: false,

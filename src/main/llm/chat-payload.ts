@@ -9,11 +9,7 @@
 import { thinkingBudgetLeavingAnswerRoom } from '@offgrid/models'
 import { mimeForExt } from '../mime'
 import { toWellFormedText } from './well-formed-text'
-import {
-  thinkingFragmentFor,
-  type ThinkingDialect,
-  type ThinkingFragment
-} from './thinking-dialect'
+import { clientThinking, requestedThinking, thinkingRequest, type ThinkingDialect } from 'ogai-e'
 
 export type ContentPart =
   { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
@@ -64,44 +60,6 @@ export function buildMessages(
   return messages
 }
 
-/** The chat_template_kwargs / reasoning_format fragment for the thinking control.
- *
- *  WHICH controls to send depends on the loaded model's template, so the rule lives in
- *  thinking-dialect.ts and this delegates. The dialect defaults to 'enable-thinking' - the
- *  long-standing Qwen/Gemma behaviour - so a caller that has not resolved a template behaves
- *  exactly as before. */
-export function thinkingPayload(
-  thinking: boolean,
-  dialect: ThinkingDialect = 'enable-thinking'
-): ThinkingFragment {
-  return thinkingFragmentFor(dialect, thinking)
-}
-
-/** What a client asked for, or undefined when it said nothing about thinking. */
-export function requestedThinking(body: Record<string, unknown>): boolean | undefined {
-  const kwargs = body.chat_template_kwargs
-  if (typeof kwargs !== 'object' || kwargs === null) return undefined
-  const asked = (kwargs as Record<string, unknown>).enable_thinking
-  return typeof asked === 'boolean' ? asked : undefined
-}
-
-/**
- * Whether a client asked for thinking, in any dialect an OpenAI-style client sends: llama.cpp's
- * `chat_template_kwargs.enable_thinking`, Ollama's `think`, OpenAI's `reasoning_effort` and
- * OpenRouter's `reasoning`. Undefined when it said nothing.
- */
-export function clientThinking(body: Record<string, unknown>): boolean | undefined {
-  const asked = requestedThinking(body)
-  if (asked !== undefined) return asked
-  if (typeof body.think === 'boolean') return body.think
-  if (typeof body.reasoning_effort === 'string') return body.reasoning_effort !== 'none'
-  const reasoning = body.reasoning
-  if (typeof reasoning !== 'object' || reasoning === null) return undefined
-  const { enabled, effort } = reasoning as Record<string, unknown>
-  if (typeof enabled === 'boolean') return enabled
-  return typeof effort === 'string' ? effort !== 'none' : undefined
-}
-
 /**
  * A chat sent to this computer's own model, made to answer the way the app's chat does.
  *
@@ -115,7 +73,7 @@ export function applyLocalChatThinking(
   dialect: ThinkingDialect = 'enable-thinking'
 ): void {
   const thinking = clientThinking(body) ?? false
-  const resolved = thinkingPayload(thinking, dialect)
+  const resolved = thinkingRequest(dialect, thinking)
   // A template with no thinking switch gets nothing it cannot read.
   if (!resolved.chat_template_kwargs) return
   const kwargs =
@@ -153,7 +111,7 @@ export function applyThinkingPayload(
   const asked = requestedThinking(body)
   if (asked === undefined) return false
   // The loaded model's own switch: enable_thinking sent to a reasoning_strength template is ignored.
-  const resolved = thinkingPayload(asked, dialect)
+  const resolved = thinkingRequest(dialect, asked)
   body.chat_template_kwargs = resolved.chat_template_kwargs
   if (resolved.reasoning_format !== undefined) {
     body.reasoning_format = resolved.reasoning_format

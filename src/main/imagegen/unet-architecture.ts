@@ -1,6 +1,6 @@
 // Which diffusion architecture a UNET-only (diffusion-model-only) GGUF is, and
-// what to tell the user when it can't generate on its own. Pure — no fs. The I/O
-// shell (imagegen.ts) reads the head of the file and passes the bytes in.
+// what to tell the user when it can't generate on its own. Pure — no fs: OGAI-E
+// reads the architecture from the file.
 //
 // The app completes a UNET-only model only for SDXL (SDXL CLIP-L + CLIP-G + VAE).
 // Any other architecture needs different companions the app can't load, so the
@@ -24,70 +24,6 @@ const ARCH_LABELS: Record<string, string> = {
   wan: 'Wan',
   lumina2: 'Lumina 2',
   qwen_image: 'Qwen-Image'
-}
-
-const GGUF_STRING = 8
-const GGUF_ARRAY = 9
-// Byte size of each fixed-width GGUF value type (uint8 … float64, bool = 7).
-const GGUF_FIXED_SIZE: Record<number, number> = {
-  0: 1,
-  1: 1,
-  2: 2,
-  3: 2,
-  4: 4,
-  5: 4,
-  6: 4,
-  7: 1,
-  10: 8,
-  11: 8,
-  12: 8
-}
-
-/**
- * The `general.architecture` string from the head of a GGUF file, or null when
- * the bytes aren't a GGUF, the key is absent, or the buffer ends before it.
- */
-export function ggufArchitecture(buf: Buffer): string | null {
-  try {
-    if (buf.length < 24 || buf.toString('latin1', 0, 4) !== 'GGUF') return null
-    const version = buf.readUInt32LE(4)
-    if (version < 2) return null // v1 used 32-bit counts; not worth supporting
-    const kvCount = Number(buf.readBigUInt64LE(16))
-    let off = 24
-    const readString = (): string => {
-      const len = Number(buf.readBigUInt64LE(off))
-      off += 8
-      if (off + len > buf.length) throw new RangeError('truncated')
-      const s = buf.toString('utf8', off, off + len)
-      off += len
-      return s
-    }
-    const skipValue = (type: number): void => {
-      if (type === GGUF_STRING) {
-        readString()
-      } else if (type === GGUF_ARRAY) {
-        const itemType = buf.readUInt32LE(off)
-        const count = Number(buf.readBigUInt64LE(off + 4))
-        off += 12
-        if (GGUF_FIXED_SIZE[itemType] !== undefined) off += count * GGUF_FIXED_SIZE[itemType]
-        else for (let i = 0; i < count; i++) skipValue(itemType)
-      } else if (GGUF_FIXED_SIZE[type] !== undefined) {
-        off += GGUF_FIXED_SIZE[type]
-      } else {
-        throw new RangeError(`unknown GGUF type ${type}`)
-      }
-    }
-    for (let i = 0; i < kvCount; i++) {
-      const key = readString()
-      const type = buf.readUInt32LE(off)
-      off += 4
-      if (key === 'general.architecture' && type === GGUF_STRING) return readString()
-      skipValue(type)
-    }
-    return null
-  } catch {
-    return null
-  }
 }
 
 /**

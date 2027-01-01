@@ -1,4 +1,3 @@
-import fs from 'node:fs'
 import path from 'node:path'
 import type { LoadSettings } from '@ogai/sdk'
 import { Mutex } from 'async-mutex'
@@ -6,7 +5,7 @@ import { prepareModelMemory, registerModelEvictor } from '../model-memory'
 import type { RemoteTextModelConnection } from '../llm/remote-chat'
 import { resolveComputerUseModelArtifact } from '../models-manager'
 import { llm } from '../llm'
-import { readGgufMtpSupport } from '../models/gguf-metadata'
+import { ggufHasMtpHead } from 'ogai-e'
 import { MTP_COMPANIONS } from '../models/catalog-logic'
 import { SpecialistModel, type SpecialistFiles } from '../llm/specialist-model'
 
@@ -57,15 +56,16 @@ export class GrounderRuntime {
       }
       await this.runtime.start()
       this.runtime.recordRequest()
-      const { port, base, key = '', model = modelId } = await this.runtime.address()
+      const { model = modelId } = await this.runtime.address()
       return {
         id: `local-grounder:${modelId}`,
         name: 'Local grounding specialist',
         provider: 'custom',
-        endpoint: `http://127.0.0.1:${port}${base}`,
+        // OGAI-E is asked for it by name.
+        endpoint: '',
         model,
         computeBackend: this.runtime.backend,
-        apiKey: key
+        apiKey: ''
       }
     })
   }
@@ -79,10 +79,10 @@ export class GrounderRuntime {
     const companionPath = path.join(path.dirname(primaryPath), companion.name)
     const hasCompanion =
       /^tencent_UI-Mate-9B-(?:Q|IQ)[A-Z0-9_]+(?:\+MTP)?\.gguf$/i.test(path.basename(primaryPath)) &&
-      readGgufMtpSupport(companionPath, fs, undefined, companion.sizeBytes)
+      ggufHasMtpHead(companionPath, companion.sizeBytes)
     const { speculativeDecoding, speculativeDraftMax: max } = llm.getSettings()
     this.drafts =
-      speculativeDecoding === 'mtp' && (hasCompanion || readGgufMtpSupport(primaryPath, fs))
+      speculativeDecoding === 'mtp' && (hasCompanion || ggufHasMtpHead(primaryPath))
         ? {
             kind: 'mtp',
             ...(max ? { max } : {}),

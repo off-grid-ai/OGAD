@@ -15,10 +15,9 @@ import { modelMetadataFile, modelReadDirectories, resolveModelReference } from '
 import { modelsDir } from './runtime-env'
 import { modelPackageIdentity } from '@offgrid/sync'
 import { extractQuantization, videoArchitecture, videoPackFiles } from '@offgrid/models'
-import { isValidGgufFile } from './models/gguf'
+import { ggufContextLength, isGgufFile } from 'ogai-e'
 import { isProjectorFileName } from './models/catalog-logic'
 import { isImageModelFile } from './imagegen/model-filter'
-import { readGgufContextLength } from './models/gguf-metadata'
 
 /**
  * The role of a free-form download, judged from its files. A Hugging Face repo resolves to the
@@ -44,7 +43,7 @@ export function downloadedModelKind<K extends string>(
   if (
     roots &&
     /\.gguf$/i.test(primary) &&
-    readGgufContextLength(resolveModelReference(primary, roots), fs) !== null
+    ggufContextLength(resolveModelReference(primary, roots)) !== null
   )
     return kind
   return 'image'
@@ -240,7 +239,7 @@ export function reconcileDownloadedModelRegistry(
         const filePath = path.join(dir, name)
         const stat = fs.lstatSync(filePath)
         if (!stat.isFile() || stat.isSymbolicLink() || stat.size <= 0 ||
-          (name.endsWith('.gguf') && !isValidGgufFile(filePath, fs))) break
+          (name.endsWith('.gguf') && !isGgufFile(filePath))) break
         files.push({ name, sizeBytes: stat.size, role: 'primary' })
       } catch { break }
     }

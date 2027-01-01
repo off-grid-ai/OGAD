@@ -145,3 +145,16 @@ describe('Fara 1.5 official browser adapter', () => {
     ).toBe('invalid')
   })
 })
+
+describe('a screen action the model had no room to finish', () => {
+  const half = [
+    '<tool_call>{"name":"computer_use","arguments":{"action":"left_click","coordinate":[412,3',
+    '<tool_call>{"name":"computer_use","arguments":{"action":"type","text":"send the mon',
+    '<tool_call><function=perform_action><parameter=summary>Click</parameter><parameter=action>{"type":"click","point":{"x":5'
+  ]
+
+  it.each(half)('does nothing on the screen: %s', (content) => {
+    expect(parseFaraPolicyResponse({ content, toolCalls: [] }, BOUNDS).kind).toBe('invalid')
+    expect(holo31Adapter.parseResponse(content, BOUNDS).kind).toBe('invalid')
+  })
+})

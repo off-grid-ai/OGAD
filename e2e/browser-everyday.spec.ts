@@ -6,7 +6,8 @@
  * Asserts: a visited page is in searchable history; the star bookmarks it; find counts matches;
  * a page's pop-up opens as a tab and can still talk to its opener; a download lands in the
  * Downloads folder without overwriting; developer tools open; the library panel shows history;
- * and after a restart the open tabs, history and bookmarks are all still there.
+ * after a restart the open tabs, history and bookmarks are all still there; and with the app zoomed,
+ * the page is drawn inside its own pane, not over the tabs and the address bar.
  */
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import fs from 'node:fs'
@@ -231,4 +232,40 @@ test('history, bookmarks, find, pop-ups, downloads, developer tools, and a resta
   expect(
     (await page.evaluate(() => window.api.browser.searchHistory('beta'))).map((v) => v.url)
   ).toContain(`${origin}/beta`)
+})
+
+test('a page stays in its pane when the app is zoomed and another screen was open', async () => {
+  test.skip(targetIsPackaged(), 'Uses the source-built app.')
+  test.skip(!PRO_PRESENT, 'pro package not present: the browser workspace is a Pro surface')
+  if (app) await closeAndWait(app)
+  await launch()
+  await completeOnboarding(page)
+  await page.evaluate((url) => window.api.browser.openUrl(url), `${origin}/beta`)
+  await gotoScreen(page, 'Settings')
+  const pixels = (): Promise<number> => page.evaluate(() => window.devicePixelRatio)
+  const unzoomed = await pixels()
+  for (let press = 0; press < 5; press += 1) await page.evaluate(() => window.api.zoom.step(1))
+  await expect.poll(async () => (await pixels()) / unzoomed).toBeGreaterThan(1.5)
+  // By keyboard: Playwright aims its clicks as if the app were not zoomed.
+  const menu = page.getByRole('navigation', { name: 'Primary navigation' })
+  for (const name of [/^Chat$/, /^Tasks(?:,|$)/])
+    await menu.getByRole('button', { name }).press('Enter')
+
+  // Where the pane is on the screen, and where the page is drawn.
+  const pane = async (): Promise<number[]> =>
+    page.getByTestId('watched-web-region').evaluate((element, screenPixels) => {
+      const { x, y, width } = element.getBoundingClientRect()
+      return [x, y, width].map((length) => (length * window.devicePixelRatio) / screenPixels)
+    }, unzoomed)
+  const drawn = async (): Promise<number[]> =>
+    app!.evaluate(({ BrowserWindow }) => {
+      const views = BrowserWindow.getAllWindows().flatMap((window) => window.contentView.children)
+      const { x, y, width } = views.find((view) => view.getVisible())!.getBounds()
+      return [x, y, width]
+    })
+  await expect(async () => {
+    const [want, got] = [await pane(), await drawn()]
+    got.forEach((length, index) => expect(Math.abs(length - want[index]!)).toBeLessThan(4))
+  }).toPass({ timeout: 15_000 })
+  await page.evaluate(() => window.api.zoom.step(0))
 })

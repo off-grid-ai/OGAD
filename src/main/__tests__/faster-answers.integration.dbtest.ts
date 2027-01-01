@@ -4,24 +4,10 @@
 // Fakes: Electron, the engine program and the computer's NVIDIA driver. The rule, the settings, the database and the engine owner run for real.
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
-import type * as FsModule from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
 const profile = vi.hoisted(() => ({ dir: '', nvidia: true }))
-// The driver is the kernel's /dev/nvidiaN: every other path is the real disk.
-vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof FsModule>()
-  const readdirSync = ((dir: FsModule.PathLike, ...rest: unknown[]) =>
-    String(dir) === '/dev'
-      ? ['null', ...(profile.nvidia ? ['nvidia0'] : [])]
-      : (actual.readdirSync as (...args: unknown[]) => unknown)(
-          dir,
-          ...rest
-        )) as typeof actual.readdirSync
-  const fake = { ...actual, readdirSync }
-  return { ...fake, default: fake }
-})
 vi.mock('electron', () => ({
   app: { getPath: () => profile.dir, isPackaged: false, getAppPath: () => process.cwd() },
   safeStorage: { isEncryptionAvailable: () => false },
@@ -71,6 +57,12 @@ const writeExtra = (): void => {
 }
 
 beforeAll(() => {
+  // The driver is the kernel's /dev/nvidiaN: every other folder is the real disk.
+  const readdirSync = fs.readdirSync
+  vi.spyOn(fs, 'readdirSync').mockImplementation(((dir: fs.PathLike, ...rest: unknown[]) =>
+    String(dir) === '/dev'
+      ? ['null', ...(profile.nvidia ? ['nvidia0'] : [])]
+      : (readdirSync as (...args: unknown[]) => unknown)(dir, ...rest)) as typeof fs.readdirSync)
   writeGguf(models, MODEL)
   writeGguf(models, 'mmproj-Qwen3.5-4B-BF16.gguf')
   fs.writeFileSync(

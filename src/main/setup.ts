@@ -362,7 +362,7 @@ export async function getSetupPlan(mode?: RecMode): Promise<SetupPlan> {
   }
 
   const missingRuntime = [
-    !nativeBinaryInstalled('video', 'sd-server') ? 'video engine' : null,
+    !nativeBinaryInstalled('video') ? 'video engine' : null,
     !ffmpegBin() ? 'video encoder' : null
   ].filter(Boolean)
   const videoRuntimeIssue = missingRuntime.length

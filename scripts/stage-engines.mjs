@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stage a platform's engine folders as updatable engines (see src/shared/engine-updates.ts).
+// Stage a platform's engine folders as updatable engines (see OGAI-E's packages/server/src/store/engine-index.ts).
 //
 //   node scripts/stage-engines.mjs --platform darwin|linux|win32 --bin <bin root> --out <dir> [--pins <file>]
 //
@@ -72,7 +72,7 @@ for (const [id, [engine, executable, nvidia]] of Object.entries(ENGINES)) {
   // verbatimSymlinks keeps the Linux and macOS library links as links.
   fs.cpSync(source, path.join(target, id), { recursive: true, verbatimSymlinks: true })
   // A CUDA engine without its own CUDA runtime loads it from `cuda-runtime/` beside its folder
-  // (engineSpawnEnv, sdRuntimeLibraryEnv), so that folder ships with it, or it cannot start.
+  // (OGAI-E sets that up), so that folder ships with it, or it cannot start.
   const ownRuntime = fs.readdirSync(source).some((file) => /^(lib)?cudart/i.test(file))
   if (nvidia && !ownRuntime) {
     const runtime = path.join(bin, 'cuda-runtime')

@@ -684,6 +684,7 @@ export function MemoryChat({
     historyPanelRef,
     taskWorkspaceRef,
     chatCollapsed: chatBodyCollapsed,
+    conversationsVisible,
     conversationsToggleWillShow,
     taskWorkspaceSize,
     toggleChat: toggleChatBodyVisibility,
@@ -5323,7 +5324,8 @@ export function MemoryChat({
                   setConversationsVisible(true)
                   void loadConversations()
                 }}
-                className="min-w-0 overflow-hidden transition-[flex-grow] duration-200 ease-out motion-reduce:transition-none"
+                // Its share of a narrow window is too thin to read a name in, so open it keeps a readable width.
+                className={`${conversationsVisible ? 'min-w-[min(11rem,36%)]' : 'min-w-0'} overflow-hidden transition-[flex-grow] duration-200 ease-out motion-reduce:transition-none`}
               >
                 <ConversationSidebar
                   conversationCount={conversations.length}

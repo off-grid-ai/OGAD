@@ -5,7 +5,7 @@
 // GPU faults restart the same model once, then run it on its CPU engine.
 
 import { nextChatFallbackStep, type ChatFailureKind } from '@offgrid/models'
-import { demoteBackend } from './backend-facts'
+import { chips } from './chips'
 import { ModelServerError } from './llm/http-post'
 
 let deviceFallbackNotified = false
@@ -57,12 +57,8 @@ export async function runChatWithFallback<T>(
         localAlternatives: []
       })
       if (step.action === 'restart-same' || step.action === 'restart-cpu') {
-        if (step.action === 'restart-cpu') {
-          const backend = llm.gpuBackend()
-          if (backend) demoteBackend('llm', backend)
-          // A second GPU must not replace the failed GPU during CPU recovery.
-          for (const gpu of ['cuda', 'vulkan', 'metal'] as const) demoteBackend('llm', gpu)
-        }
+        // A second GPU must not replace the failed GPU during CPU recovery.
+        if (step.action === 'restart-cpu') chips.leaveGpus('llm')
         options.onRestarting?.(true)
         try {
           await llm.restartSameModel()

@@ -6,7 +6,6 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type * as FsModule from 'node:fs'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { installFakeLlamaEngine } from './harness/fake-llama-engine'
 import {
@@ -21,19 +20,6 @@ const MODELS = path.join(PROFILE, 'models')
 const SMALL = 'model_quantized.onnx'
 const HALF = 'model_fp16.onnx'
 const FULL = 'model.onnx'
-// The NVIDIA driver is the kernel's version file. Every other path is the real disk.
-vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof FsModule>()
-  const readFileSync = ((file: FsModule.PathOrFileDescriptor, ...rest: unknown[]) =>
-    String(file) === '/proc/driver/nvidia/version'
-      ? 'NVRM version: NVIDIA UNIX x86_64 Kernel Module  580.82.07  Release Build\n'
-      : (actual.readFileSync as (...args: unknown[]) => unknown)(
-          file,
-          ...rest
-        )) as typeof actual.readFileSync
-  const mocked = { ...actual, readFileSync }
-  return { ...mocked, default: mocked }
-})
 vi.mock('electron', () => ({
   app: { getPath: () => PROFILE, isPackaged: false, getAppPath: () => process.cwd() },
   safeStorage: { isEncryptionAvailable: () => false }
@@ -45,22 +31,25 @@ function computer(platform: string, arch = 'x64'): void {
   Object.defineProperty(process, 'arch', { value: arch, configurable: true })
 }
 
+// The app's code loads here, as it does before the app opens: the hook's time is for starting OGAI-E.
+vi.stubEnv('OFFGRID_DATA_DIR', PROFILE)
+vi.stubEnv('OFFGRID_RESOURCE_DIR', undefined)
+const { configureRuntime } = await import('../runtime-env')
+configureRuntime({ dataDir: PROFILE, modelsDir: MODELS })
+const tts = await import('../tts')
+const door = await import('../ogai')
+const { drivers } = await import('../nvidia-driver')
+
 let engines: ReturnType<typeof installFakeVoiceEngines>
-let tts: typeof import('../tts')
-let door: typeof import('../ogai')
 const fetched: string[] = []
 
 beforeAll(async () => {
-  vi.stubEnv('OFFGRID_DATA_DIR', PROFILE)
-  vi.stubEnv('OFFGRID_RESOURCE_DIR', undefined)
   installFakeLlamaEngine(path.join(PROFILE, 'bin'), ['llama', 'llama-cuda'])
   engines = installFakeVoiceEngines(path.join(PROFILE, 'bin'), { executorch: false })
   const ortServer = path.join(PROFILE, 'bin', 'ort-server')
   const built = ['cuda', 'dml', 'coreml', 'webgpu', 'cpu']
   fs.writeFileSync(path.join(ortServer, 'chips.json'), JSON.stringify(built))
   fs.writeFileSync(path.join(ortServer, 'libcublasLt.so.13'), "NVIDIA's library")
-  const { configureRuntime } = await import('../runtime-env')
-  configureRuntime({ dataDir: PROFILE, modelsDir: MODELS })
   const real = globalThis.fetch
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input)
@@ -69,9 +58,7 @@ beforeAll(async () => {
     fetched.push(url.slice(home.length))
     return new Response(KOKORO_FILES[url.slice(home.length)])
   })
-  tts = await import('../tts')
-  door = await import('../ogai')
-  await (await import('../nvidia-driver')).refreshNvidiaDriverVersion()
+  drivers.nvidia = '580.82.07'
   await door.ogai()
 })
 

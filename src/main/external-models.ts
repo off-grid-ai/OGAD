@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { isValidGgufFile } from './models/gguf'
+import { isGgufFile } from 'ogai-e'
 import { isDflashFileName, isMtpFileName } from './models/catalog-logic'
 import { CATALOG, cleanModelName } from '@offgrid/models'
 
@@ -43,9 +43,8 @@ function model(
 ): ExternalModel | null {
   try {
     const resolved = fs.realpathSync(file)
-    if (!fs.statSync(resolved).isFile() || !isValidGgufFile(resolved, fs)) return null
-    const mmproj =
-      projector && isValidGgufFile(projector, fs) ? fs.realpathSync(projector) : undefined
+    if (!fs.statSync(resolved).isFile() || !isGgufFile(resolved)) return null
+    const mmproj = projector && isGgufFile(projector) ? fs.realpathSync(projector) : undefined
     return {
       id: `external:${createHash('sha256').update(`${source}\0${resolved}`).digest('hex')}`,
       name,

@@ -1,5 +1,5 @@
 import type { RemoteVisionProvider } from '../../shared/remote-vision-server'
-import type { ThinkingDialect } from './thinking-dialect'
+import type { ThinkingDialect } from 'ogai-e'
 
 export interface RemoteTextModelConnection {
   id: string
