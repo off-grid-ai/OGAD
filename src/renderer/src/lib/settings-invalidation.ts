@@ -11,6 +11,11 @@ export function invalidateLlmSettings(): void {
   window.dispatchEvent(new Event(LLM_SETTINGS_INVALIDATED_EVENT))
 }
 
+/** The chat model can change outside this window. Main says when, and everything that shows it reads it again. */
+export function followChatModel(): (() => void) | undefined {
+  return (window.api as Partial<typeof window.api>).onChatModelChanged?.(invalidateLlmSettings)
+}
+
 export function invalidateDisplaySettings(): void {
   window.dispatchEvent(new Event(DISPLAY_SETTINGS_INVALIDATED_EVENT))
 }

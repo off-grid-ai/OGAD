@@ -907,6 +907,11 @@ const offGridApi = {
     ipcRenderer.on('models:inventory-changed', listener)
     return () => ipcRenderer.removeListener('models:inventory-changed', listener)
   },
+  onChatModelChanged: (callback: () => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('models:chat-model-changed', listener)
+    return () => ipcRenderer.removeListener('models:chat-model-changed', listener)
+  },
   getEmbeddingModelChoices: () => ipcRenderer.invoke('models:embedding-choices'),
   chooseEmbeddingModel: (id: string) => ipcRenderer.invoke('models:choose-embedding', id),
   cancelEmbeddingRebuild: () =>

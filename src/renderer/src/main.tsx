@@ -6,6 +6,7 @@ import { initFocusModality } from './lib/focus-modality'
 import { initScrollActivity } from './lib/scroll-activity'
 import { initWheelZoom } from './lib/wheel-zoom'
 import { applyAppLanguage } from './lib/app-language'
+import { followChatModel } from './lib/settings-invalidation'
 import { cspNonce, initShadowStyleNonce } from './lib/shadow-style-nonce'
 
 // Apply the saved/system theme (dark default) before first paint.
@@ -20,6 +21,9 @@ initFocusModality()
 
 // Scroll bars appear only while something scrolls (main.css paints them on data-scrolling).
 initScrollActivity()
+
+// A model chosen elsewhere shows here too.
+followChatModel()
 
 // Cmd + mouse wheel zooms on macOS, as Ctrl + wheel does elsewhere.
 initWheelZoom()

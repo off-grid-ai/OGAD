@@ -2,6 +2,7 @@ import { ANALYTICS_SETTING_KEYS, isAnalyticsSettingKey } from '../shared/analyti
 import { analytics, countInteraction, reportModelSelected, track } from './analytics'
 import { chips } from './chips'
 import { settingsChanged } from './settings-version'
+import { onChatModelChanged } from './chat-model-changes'
 import { applySpellcheck, SPELLCHECK_SETTING_KEY } from './spellcheck'
 import { storageDownloadsActive } from './model-storage-guard'
 import { moveModelStorage } from './model-storage-move'
@@ -926,6 +927,10 @@ export function setupIPC(): void {
       .then((m) => m.ensureBestSettings())
       .catch((error: unknown) => console.warn('[best-settings] refresh failed', error))
   }
+  // A model can be chosen outside the window (the browser panel, the local API, a finished download).
+  onChatModelChanged(() =>
+    BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('models:chat-model-changed'))
+  )
   ipcMain.handle('models:set-active', async (_, modelId: string, source?: unknown) => {
     const result = await import('./models-manager').then((m) => m.setActiveModel(modelId))
     refreshBestSettings()

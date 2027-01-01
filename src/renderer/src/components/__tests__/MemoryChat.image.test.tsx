@@ -35,7 +35,7 @@ import {
   imageMemoryGuardErrorMessage,
   type ImageGenerationJobContract
 } from '../../../../shared/image-generation-contract'
-import { invalidateLlmSettings } from '../../lib/settings-invalidation'
+import { followChatModel, invalidateLlmSettings } from '../../lib/settings-invalidation'
 import { saveFeatureSwitches } from '../../lib/feature-switches-view'
 import { CHAT_QUEUE_SETTINGS_KEY, getChatQueueStore } from '../../lib/chat-queue-store'
 
@@ -2087,6 +2087,32 @@ describe('<MemoryChat/> image and vision release journeys', () => {
     invalidateLlmSettings()
     await waitFor(() => expect(boundary.chatVisionAvailable).toHaveBeenCalledTimes(2))
     expect(boundary.saveSetting).not.toHaveBeenCalled()
+  })
+
+  it('takes photos as soon as a model that reads them is chosen outside the window', async () => {
+    const boundary = installApi({ active: FULL, models: [FULL], chatVision: false })
+    let chosenElsewhere = (): void => {}
+    Object.assign(window.api, {
+      onChatModelChanged: (listener: () => void) => {
+        chosenElsewhere = listener
+        return () => {}
+      }
+    })
+    followChatModel()
+    const user = userEvent.setup({ applyAccept: false })
+    const { container } = renderChat()
+    await waitFor(() => expect(boundary.chatVisionAvailable).toHaveBeenCalledTimes(1))
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const photo = new File(['x'], 'photo.png', { type: 'image/png' })
+    await user.upload(input, photo)
+    expect(await screen.findByText(/This model can't read images/)).toBeTruthy()
+
+    boundary.chatVisionAvailable.mockResolvedValue(true)
+    act(() => chosenElsewhere())
+    await waitFor(() => expect(screen.queryByText(/This model can't read images/)).toBeNull())
+    await user.upload(input, photo)
+    await waitFor(() => expect(boundary.chatVisionAvailable).toHaveBeenCalledTimes(2))
+    expect(screen.queryByText(/This model can't read images/)).toBeNull()
   })
 
   it('persists a composer preference only after the user changes it', async () => {

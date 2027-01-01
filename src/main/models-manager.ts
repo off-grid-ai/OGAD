@@ -1,6 +1,7 @@
 import { reportDownloadStatus } from './analytics'
 import { totalmem } from 'os'
 import { settingsChanged, settingsVersion } from './settings-version'
+import { chatModelChanged } from './chat-model-changes'
 import { withStorageDownload } from './model-storage-guard'
 // Central model management — the single source of truth for catalog, install
 // listing, download (pull), delete, and activation. Used by BOTH the desktop IPC
@@ -649,6 +650,13 @@ export { DOWNLOAD_INTERRUPTED_ERROR, shutdownModelDownloads }
 
 function activeModelFile(): string {
   return path.join(llm.getModelsDir(), 'active-model.json')
+}
+
+/** Write down the chosen chat model, or that none is chosen. */
+function saveActiveModel(chosen: object | null): void {
+  if (chosen) fs.writeFileSync(activeModelFile(), JSON.stringify(chosen, null, 2))
+  else fs.rmSync(activeModelFile(), { force: true })
+  chatModelChanged()
 }
 
 const KEV_BASE_PREFIX = 'kev-4b/base/'
@@ -1656,7 +1664,7 @@ function clearTransferredModelSelections(target: DownloadedModel, requestedId: s
   const activeId = getActiveModel()
   if (activeId === target.id || activeId === requestedId) {
     try {
-      fs.rmSync(activeModelFile(), { force: true })
+      saveActiveModel(null)
     } catch {
       /* already clear */
     }
@@ -1745,7 +1753,7 @@ async function trashExternalModel(modelId: string, dir: string): Promise<DeleteM
     freedFiles++
   }
   if (getActiveModel() === modelId) {
-    fs.rmSync(activeModelFile(), { force: true })
+    saveActiveModel(null)
     llm.reloadModel()
   }
   return { success: true, freedFiles }
@@ -1799,7 +1807,7 @@ async function deleteModelFiles(modelId: string): Promise<DeleteModelResult> {
     saveLocalModels(list.filter((m) => m.id !== modelId))
     if (getActiveModel() === modelId) {
       try {
-        fs.rmSync(activeModelFile(), { force: true })
+        saveActiveModel(null)
       } catch {
         /* ignore */
       }
@@ -1862,7 +1870,7 @@ async function deleteModelFiles(modelId: string): Promise<DeleteModelResult> {
   // If this was the active chat model, clear the selection so we don't point at gone files.
   if (getActiveModel() === modelId) {
     try {
-      fs.rmSync(activeModelFile(), { force: true })
+      saveActiveModel(null)
     } catch {
       /* ignore */
     }
@@ -1992,7 +2000,7 @@ async function setActiveLlamaModel(
     llm.useRuntimeModel(resolved.files)
   } else {
     requireModelStorage()
-    fs.writeFileSync(activeModelFile(), JSON.stringify(resolved.files, null, 2))
+    saveActiveModel(resolved.files)
     llm.restoreSelectedModel()
   }
   return { success: true }
@@ -2067,10 +2075,7 @@ export async function reconcileActiveModelProjector(): Promise<boolean> {
       fileSizeOf(dir, mmproj) > 0 &&
       (active.id !== transferred.id || active.primary !== primary || active.mmproj !== mmproj)
     ) {
-      fs.writeFileSync(
-        activeModelFile(),
-        JSON.stringify({ id: transferred.id, primary, mmproj }, null, 2)
-      )
+      saveActiveModel({ id: transferred.id, primary, mmproj })
       settingsChanged()
       llm.reloadModel()
       return true
@@ -2081,7 +2086,7 @@ export async function reconcileActiveModelProjector(): Promise<boolean> {
   if (!projector) {
     return false // already has one / no projector / not downloaded yet — leave as is
   }
-  fs.writeFileSync(activeModelFile(), JSON.stringify({ ...cfg, mmproj: projector }, null, 2))
+  saveActiveModel({ ...cfg, mmproj: projector })
   settingsChanged()
   llm.reloadModel()
   return true

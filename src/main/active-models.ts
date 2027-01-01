@@ -3,6 +3,7 @@
 // image, speech (TTS), transcription (STT) - record the chosen model id here. Each
 // runtime reads its selection when work starts. One file: active-modalities.json.
 import { settingsChanged } from './settings-version'
+import { chatModelChanged } from './chat-model-changes'
 import fs from 'fs'
 import path from 'path'
 import { modelsDir } from './runtime-env'
@@ -43,6 +44,7 @@ export class ActiveModalityStore {
       fs.mkdirSync(path.dirname(this.storeFile()), { recursive: true })
       fs.writeFileSync(this.storeFile(), JSON.stringify(cur, null, 2))
       settingsChanged()
+      if (kind === 'remote_text') chatModelChanged()
     } catch (error) {
       console.error('[active-models] write failed', error)
     }
