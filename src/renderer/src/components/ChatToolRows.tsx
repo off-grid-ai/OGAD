@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { t } from '@offgrid/i18n'
 import type { ChatStreamTool, ProjectedSyncedTool } from '@offgrid/sync'
 import { parseSearchBlock, type SearchBlockPassage } from '@offgrid/rag/documents'
 import {
@@ -445,7 +446,9 @@ function shortResult(tool: DisplayTool, status = workStatus(tool), taskSummary?:
     return status === 'failed' ? 'The image could not be created.' : 'Created the requested image.'
   }
   if (key === 'web_search' || key === 'brave_search') return 'Search results are ready.'
-  if (key === 'read_url') return 'Read the selected web page.'
+  if (key === 'read_url') {
+    return status === 'failed' ? t("Couldn't read the page.") : 'Read the selected web page.'
+  }
   if (key === 'search_meetings' || PASSAGE_SEARCH_TOOLS.has(key)) {
     const result = visibleToolText(tool.result).trim()
     if (result) return result.split(/\r?\n/, 1)[0]!

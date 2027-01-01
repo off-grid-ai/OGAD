@@ -131,6 +131,28 @@ describe('<MemoryChat/> tool calls — persistent + inline', () => {
     expect(boldToolResult.style.fontWeight).toBe('700')
   })
 
+  it('says a page that could not be read was not read', async () => {
+    const boundary = new ChatBoundary()
+    boundary.messages['conversation-b'] = [
+      {
+        id: 1,
+        role: 'assistant',
+        content: 'The page is gone.',
+        context: {
+          unified: [],
+          toolCalls: [{ name: 'read_url', result: 'Error: could not fetch — HTTP 404' }]
+        }
+      }
+    ]
+    installBoundary(boundary)
+    renderChat({ conversationId: 'conversation-b' })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Work failed' }))
+    const row = await screen.findByRole('button', { name: 'Read web page, failed' })
+    expect(row.textContent).toContain("Couldn't read the page.")
+    expect(row.textContent).not.toContain('Read the selected web page.')
+  })
+
   it('keeps a saved tool result closed until the user opens it', async () => {
     const boundary = new ChatBoundary()
     boundary.messages['conversation-b'] = [
