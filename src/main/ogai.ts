@@ -12,6 +12,7 @@ import {
   kevToFetch,
   leaveFailedEngine,
   nvidiaPrograms as programsInPack,
+  patientFetch,
   serve,
   type KevSource,
   type MlxChoice,
@@ -145,7 +146,7 @@ async function start(): Promise<Started> {
   })
   up = {
     server,
-    client: new Ogai({ baseURL: server.url, apiKey }),
+    client: new Ogai({ baseURL: server.url, apiKey, fetch: patientFetch }),
     apiKey,
     engineDir,
     added: JSON.stringify(added)
@@ -200,8 +201,7 @@ export async function leaveNewEngines(why: string): Promise<boolean> {
 
 /** Starts it again if the engines on this computer changed since: a performance pack that arrived or went. Asked before
  *  a chat model loads or a picture is made. While anything runs, a picture or a transcription, the engines stay as they
- *  are: the load goes
- *  ahead on them, and a later one gets the new ones. */
+ *  are: the load goes ahead on them, and a later one gets the new ones. */
 export async function useCurrentEngines(): Promise<void> {
   if (!up || up.server.gateway.busy) return
   if (up.added !== JSON.stringify(addedEngines()) || up.engineDir !== ogaiEngineDir())

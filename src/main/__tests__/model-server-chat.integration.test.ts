@@ -13,6 +13,7 @@ import os from 'os'
 import path from 'path'
 import type { AddressInfo } from 'net'
 import { appChatEngineThrough, type FakeLlamaEngine } from './harness/fake-llama-engine'
+import { patientFetch } from 'ogai-e'
 
 const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-gateway-chat-'))
 const MODEL_FILE = path.join(TMP_DIR, 'models', 'chat.gguf')
@@ -38,6 +39,8 @@ let gatewayPort: number
 let releaseUpstream: (() => void) | undefined
 let upstreamRequest: Record<string, unknown> | undefined
 let directChatReply: string | null = null
+/** How long the model reads a prompt before its first word. */
+let readsForMs = 0
 let suiteModel = ''
 let engine: FakeLlamaEngine
 let startModelServer: typeof import('../model-server').startModelServer
@@ -152,6 +155,7 @@ beforeAll(async () => {
         res.end()
         return
       }
+      await new Promise((resolve) => setTimeout(resolve, readsForMs))
       if (directChatReply !== null) {
         res.writeHead(200, { 'Content-Type': 'application/json' })
         res.end(
@@ -549,6 +553,41 @@ describe('model gateway chat streaming', () => {
       directChatReply = null
     }
   })
+
+  it('waits for a prompt that takes longer to read than fetch itself would wait', async () => {
+    // Node's fetch gives up on a silent server after five minutes. Here it gives up after one second.
+    await fetch(`http://127.0.0.1:${gatewayPort}/health`)
+    const inUse = Symbol.for('undici.globalDispatcher.1')
+    type Dispatcher = { dispatch: (request: object, handler: unknown) => boolean }
+    const node = globalThis as unknown as Record<symbol, Dispatcher>
+    const usual = node[inUse]!
+    node[inUse] = {
+      dispatch: (request, handler) =>
+        usual.dispatch({ ...request, headersTimeout: 1_000, bodyTimeout: 1_000 }, handler)
+    }
+    directChatReply = 'read it all'
+    readsForMs = 4_000
+    try {
+      const ask = (path: string, body: object): Promise<Response> =>
+        patientFetch(`http://127.0.0.1:${gatewayPort}${path}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: suiteModel, ...body })
+        })
+      const messages = [{ role: 'user', content: 'A very long prompt' }]
+      for (const path of ['/v1/chat/completions', '/v1/messages']) {
+        const reply = await ask(path, { messages })
+        expect(reply.status).toBe(200)
+        expect(await reply.json()).toMatchObject({
+          choices: [{ message: { content: 'read it all' } }]
+        })
+      }
+    } finally {
+      node[inUse] = usual
+      directChatReply = null
+      readsForMs = 0
+    }
+  }, 30_000)
 
   it("passes on the chat engine's own routes, and none of OGAI-E's", async () => {
     directChatReply = 'whole'
