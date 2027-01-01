@@ -13,7 +13,8 @@ export function ConsumerIndex({ className }: { className?: string }): React.JSX.
     >
       <IconChartBar className="h-4 w-4 shrink-0 text-primary" aria-hidden />
       <span className="min-w-0 flex-1 text-sm text-foreground">
-        {CONSUMER_INDEX.title} <span className="text-muted-foreground">{CONSUMER_INDEX.line}</span>
+        {CONSUMER_INDEX.title}{' '}
+        <span className="ml-1 text-muted-foreground">{CONSUMER_INDEX.line}</span>
       </span>
       <IconExternalLink className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
     </button>
