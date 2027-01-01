@@ -1,4 +1,13 @@
-import { withoutThinking } from 'ogai-e'
+import { THINKING_MARKS, withoutThinking } from 'ogai-e'
+
+/** A model that closes its thinking twice was still thinking in between, so its object follows the last close. */
+function afterLastThought(text: string): string {
+  const ends = THINKING_MARKS.map(({ close }) => text.lastIndexOf(close) + close.length)
+    .filter((end, mark) => end >= THINKING_MARKS[mark]!.close.length)
+    .map((end) => text.slice(end))
+    .filter((rest) => rest.includes('{'))
+  return ends.sort((a, b) => a.length - b.length)[0] ?? text
+}
 
 /**
  * Pull the JSON object out of a model reply.
@@ -12,7 +21,7 @@ import { withoutThinking } from 'ogai-e'
  * rail and the web rail), so the fix lives in one place.
  */
 export function extractJsonObject(raw: string): string | null {
-  const text = withoutThinking(raw) || raw
+  const text = afterLastThought(withoutThinking(raw) || raw)
   const start = text.indexOf('{')
   const end = text.lastIndexOf('}')
   if (start === -1 || end === -1 || end <= start) {
