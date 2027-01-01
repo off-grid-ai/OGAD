@@ -142,6 +142,7 @@ import offGridLogo from '@/assets/logo.png'
 import { useRendererEntitlement } from '../bootstrap/useRendererEntitlement'
 import { VideoProUpsell } from './VideoProUpsell'
 import { BoostPromo } from './BoostPromo'
+import { ConsumerIndex } from './ConsumerIndex'
 import {
   chatEngineOfModel,
   engineModelSource,
@@ -2623,6 +2624,7 @@ export function ModelsScreen({
                   if (activeKind !== 'computer_use')
                     return (
                       <>
+                        {activeKind === 'text' && <ConsumerIndex className="mt-4" />}
                         {activeKind === 'text' && <BoostPromo surface="models" className="mt-4" />}
                         {showPicks && (
                           <Section label={`For this ${deviceNoun()}`} className="pt-4">
