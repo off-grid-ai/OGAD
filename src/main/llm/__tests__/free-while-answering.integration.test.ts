@@ -30,12 +30,17 @@ beforeAll(async () => {
   vi.stubEnv('OFFGRID_BIN_DIR', path.join(PROFILE, 'bin'))
   vi.stubEnv('OFFGRID_RESOURCE_DIR', undefined)
   const engine = installFakeLlamaEngine(path.join(PROFILE, 'bin'), ['llama', 'llama-cpu'])
-  brain = await useModelBrain(engine, () => ({
-    stream: async (write, signal) => {
-      write('Once upon a time')
-      await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()))
+  const untilHungUp = (signal: AbortSignal): Promise<void> =>
+    new Promise((resolve) => signal.addEventListener('abort', () => resolve()))
+  brain = await useModelBrain(engine, async ({ body, signal }) => {
+    if (!body.stream) await untilHungUp(signal)
+    return {
+      stream: async (write) => {
+        write('Once upon a time')
+        await untilHungUp(signal)
+      }
     }
-  }))
+  })
   const manager = await import('../../models-manager')
   const model = await manager.importLocalModel(writeGguf(path.join(PROFILE, 'files'), 'story.gguf'))
   expect(await manager.setActiveModel(model.id!)).toEqual({ success: true })
