@@ -46,6 +46,8 @@ export interface RemoteChatOptions {
   onToolCallReady?: (call: AssembledToolCall) => void
   /** What the server says the request waits for, as a line to show: its turn, a model loading. */
   onWaitStatus?: (label: string) => void
+  /** The caller reads the calls in the reply itself (a screen model's own format), so its words come back untouched. */
+  rawReply?: boolean
 }
 
 /** "Waiting for RTX Pro 6000 · 2 ahead", "RTX Pro 6000 is loading Flint…". */
@@ -676,7 +678,7 @@ export async function streamRemoteChatCompletion(input: {
       ? (status) => options.onWaitStatus?.(remoteWaitLabel(remote.name, status))
       : undefined,
     // OGAI-E reads the calls of a model on this computer. A tag made up in a chat without tools is still hidden.
-    local ? [] : (offeredTools(request) ?? [])
+    options.rawReply ? undefined : local ? [] : (offeredTools(request) ?? [])
   )
   if (options.signal?.aborted) return accumulator.finish()
 

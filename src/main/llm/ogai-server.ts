@@ -332,7 +332,7 @@ export class OgaiServer {
   async stream(
     body: string,
     onDelta: (text: string, kind: 'content' | 'reasoning') => void,
-    { signal, timeoutMs, onToolCallStart, onToolCallReady }: StreamOptions
+    { signal, timeoutMs, onToolCallStart, onToolCallReady, rawReply }: StreamOptions
   ): Promise<StreamResult> {
     const log = currentAIRequest()
     const reply = createCompletionStreamAccumulator(
@@ -344,7 +344,7 @@ export class OgaiServer {
       onToolCallReady,
       undefined,
       // OGAI-E has read the calls. A tag made up in a chat without tools is still hidden.
-      []
+      rawReply ? undefined : []
     )
     const silent = new AbortController()
     let timer: NodeJS.Timeout | undefined

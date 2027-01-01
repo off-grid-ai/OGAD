@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
 import { createHash } from 'node:crypto'
+import sharp from 'sharp'
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ogad-specialist-api-'))
 vi.mock('electron', () => ({
@@ -25,6 +26,9 @@ import {
 } from '../models-manager'
 import { decisionRuntime } from '../accessibility/decision-runtime'
 import { grounderRuntime } from '../vision/grounder-runtime'
+import { withGrounder } from '../vision/grounder-loader'
+import { createVisionGrounder } from '../vision/vision-policy-runner'
+import { uiMateAdapter } from '../vision/model-adapters/ui-mate'
 import { llm } from '../llm'
 import { stopOgai } from '../ogai'
 import { installOgaiEngines } from './harness/fake-ogai-engines'
@@ -35,6 +39,11 @@ import { getWebUseSettings, setWebUseSettings } from '../web-use-settings'
 const grounder = 'bartowski/tencent_UI-Mate-27B-GGUF'
 const chat = 'HuggingFaceTB/SmolLM2-135M-Instruct-GGUF'
 const nativeFetch = globalThis.fetch
+/** UI-Mate's own format, as the model writes it. */
+const CLICK =
+  '<think>The menu item is visible.</think><action>Click the menu item.</action>' +
+  '<tool_call><function=computer_use><parameter=action>left_click</parameter>' +
+  '<parameter=coordinate>[500, 250]</parameter></function></tool_call>'
 const previousBin = process.env.OFFGRID_BIN_DIR
 let endpoint: string
 const weight = Buffer.alloc(2048)
@@ -58,7 +67,8 @@ const server = http.createServer(async (req,res) => {
   const body=JSON.parse(raw||'{}');
   if(req.url==='/v1/completions') return res.end(JSON.stringify({choices:[{text:'A',logprobs:{content:[{top_probs:[{token:'A',prob:0.8},{token:'B',prob:0.2}]}]}}]}));
   if(req.url==='/v1/chat/completions') {
-    if(body.stream) {res.setHeader('Content-Type','text/event-stream');return res.end('data: '+JSON.stringify({choices:[{delta:{content:'fixture answer'}}]})+'\\n\\ndata: [DONE]\\n\\n');}
+    const said=raw.includes('computer_use')?process.env.FAKE_SCREEN_REPLY:'fixture answer';
+    if(body.stream) {res.setHeader('Content-Type','text/event-stream');return res.end('data: '+JSON.stringify({choices:[{delta:{content:said}}]})+'\\n\\ndata: '+JSON.stringify({choices:[{delta:{},finish_reason:'stop'}]})+'\\n\\ndata: [DONE]\\n\\n');}
     return res.end(JSON.stringify({choices:[{message:{role:'assistant',content:'fixture answer'}}]}));
   }
   res.statusCode=404;res.end('{}');
@@ -71,6 +81,7 @@ process.on('SIGTERM',()=>server.close(()=>process.exit(0)));
   process.env.OFFGRID_BIN_DIR = path.dirname(bin)
   installOgaiEngines(path.join(directory, 'resources', 'ogai-e'), path.dirname(bin))
   vi.stubEnv('OFFGRID_RESOURCE_DIR', path.join(directory, 'resources'))
+  vi.stubEnv('FAKE_SCREEN_REPLY', CLICK)
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(
       typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
@@ -215,6 +226,35 @@ it('downloads complete shards and serves decision, grounding, and selected chat 
   )
   expect(asyncChat.choices[0]!.message.content).toBe('fixture answer')
   expect(getActiveModel()).toBe(chat)
+}, 30_000)
+
+it("turns UI-Mate's own written call into a click on the screen", async () => {
+  setComputerUseSettings({
+    modelStrategy: 'separate_specialist',
+    groundingModelId: grounder,
+    context: '16k'
+  })
+  const image = path.join(directory, 'screen.png')
+  const size = { width: 1000, height: 600 }
+  await sharp({ create: { ...size, channels: 3, background: '#fff' } })
+    .png()
+    .toFile(image)
+  const { result } = await withGrounder(() =>
+    createVisionGrounder(uiMateAdapter)({
+      goal: 'Open the menu item.',
+      image,
+      history: [],
+      retrievedFacts: [],
+      policyHistory: [],
+      guidance: [],
+      coordinateFrame: { encoded: size, source: size }
+    })
+  )
+  expect(result.decision).toMatchObject({
+    kind: 'actions',
+    actionText: 'Click the menu item.',
+    actions: [{ type: 'click', point: { x: 500, y: 150 } }]
+  })
 }, 30_000)
 
 it.each([

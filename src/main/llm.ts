@@ -1850,6 +1850,7 @@ export class LLMService {
       onToolCallStart?: (name?: string) => void
       onToolCallReady?: (call: AssembledToolCall) => void
       onWaitStatus?: (label: string) => void
+      rawReply?: boolean
     }
   ): Promise<StreamResult> {
     const engine = isEngineConnection(remote) ? this.engineModel() : null
@@ -1885,7 +1886,8 @@ export class LLMService {
         timeoutMs: options.timeoutMs,
         onToolCallStart: options.onToolCallStart,
         onToolCallReady: options.onToolCallReady,
-        onWaitStatus: options.onWaitStatus
+        onWaitStatus: options.onWaitStatus,
+        rawReply: options.rawReply
       }
     })
   }
@@ -1966,6 +1968,8 @@ export class LLMService {
       separateReasoning?: boolean
       /** Return a thought the server split out, as <think>…</think>, even with thinking off. */
       keepThought?: boolean
+      /** The caller reads the calls in the reply itself (a screen model's own format), so its words come back untouched. */
+      rawReply?: boolean
       signal?: AbortSignal
     } = {}
   ): Promise<string> {
@@ -1994,7 +1998,8 @@ export class LLMService {
               topP: opts.topP,
               thinking: opts.disableThinking ? false : opts.enableThinking,
               signal: opts.signal,
-              responseFormat: opts.responseFormat
+              responseFormat: opts.responseFormat,
+              rawReply: opts.rawReply
             }
           )
           return thought.trim() ? `<think>${thought.trim()}</think>\n${content}` : content
@@ -2229,6 +2234,8 @@ export class LLMService {
       onToolCallReady?: (call: AssembledToolCall) => void
       /** A remote server is still queueing this turn or loading its model. */
       onWaitStatus?: (label: string) => void
+      /** The caller reads the calls in the reply itself (a screen model's own format), so its words come back untouched. */
+      rawReply?: boolean
     } = {},
     timeoutMs?: number
   ): Promise<StreamResult> {
@@ -2259,7 +2266,8 @@ export class LLMService {
             toolChoice: opts.toolChoice,
             onToolCallStart: opts.onToolCallStart,
             onToolCallReady: opts.onToolCallReady,
-            onWaitStatus: opts.onWaitStatus
+            onWaitStatus: opts.onWaitStatus,
+            rawReply: opts.rawReply
           })
           return withContextMetrics(result, messages, {
             contextWindowTokens: await this.contextWindow(),
@@ -2309,7 +2317,8 @@ export class LLMService {
             signal: opts.signal,
             timeoutMs,
             onToolCallStart: opts.onToolCallStart,
-            onToolCallReady: opts.onToolCallReady
+            onToolCallReady: opts.onToolCallReady,
+            rawReply: opts.rawReply
           })
           return withContextMetrics(result, messages, {
             contextWindowTokens: await this.contextWindow(),

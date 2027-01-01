@@ -141,6 +141,7 @@ export async function runVisionPolicyRequest(
               tools: request.tools,
               toolChoice: request.toolChoice,
               maxTokens: request.maxTokens,
+              rawReply: request.rawReply,
               signal
             }
           )
@@ -156,6 +157,7 @@ export async function runVisionPolicyRequest(
               enableThinking: request.enableThinking,
               disableThinking: request.disableThinking,
               separateReasoning: request.separateReasoning,
+              rawReply: request.rawReply,
               signal
             }),
             toolCalls: []

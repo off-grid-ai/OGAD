@@ -41,6 +41,8 @@ export interface StreamResult {
 }
 
 export interface StreamOptions {
+  /** The caller reads the calls in the reply itself (a screen model's own format), so its words come back untouched. */
+  rawReply?: boolean
   signal?: AbortSignal
   timeoutMs?: number
   onToolCallStart?: (name?: string) => void
@@ -64,8 +66,8 @@ export function createCompletionStreamAccumulator(
   onToolCallReady?: (call: AssembledToolCall) => void,
   /** A gateway's word on what a waiting request waits for, before its first token. */
   onWaitStatus?: (status: SseWaitStatus) => void,
-  /** For a server the person added: the tools it was offered, so a call its model wrote as text is made.
-   *  OGAI-E does this itself for the models it runs. */
+  /** The tools whose calls are made when the model wrote them as text. OGAI-E does this itself for the models it runs,
+   *  so those get none (`[]`): a tag made up in a chat without tools is hidden. Left out, the words stay untouched. */
   offered?: Offered
 ): CompletionStreamAccumulator {
   let buffer = ''

@@ -93,6 +93,8 @@ export interface VisionPolicyRequest {
   /** OpenAI-compatible native tools. General/remote operators use this path. */
   tools?: unknown[]
   toolChoice?: string
+  /** The adapter reads the action out of the model's own words, so they must arrive untouched. */
+  rawReply?: boolean
   temperature?: number
   topP?: number
   topK?: number
