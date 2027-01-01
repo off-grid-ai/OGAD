@@ -30,6 +30,7 @@ import { selectToolExtensions } from './tools/extension-select'
 import { isTaskAction } from './tools/nativeActionToolExtension-logic'
 import { callHookAsync, HOOKS } from './bootstrap/hookRegistry'
 import {
+  CONVERSATION_SUMMARY_FORMAT,
   CONVERSATION_SUMMARY_MAX_TOKENS,
   boundToolResult,
   estimateTextTokens,
@@ -1824,15 +1825,23 @@ async function summarizeConversation(
   // A budget too small for the request throws inside the try, so excerpts are used instead.
   const maxTokens = Math.max(0, ctx - CONVERSATION_SUMMARY_MAX_TOKENS - 256)
   try {
+    const request = conversationSummaryRequest(history, { maxTokens })
     // The app writes this for itself: it is not the reply someone waits on.
-    const reply = await withAIRequestPurpose('background', () =>
-      llm.streamChat(conversationSummaryRequest(history, { maxTokens }), () => {}, {
-        temperature: 0.2,
-        maxTokens: CONVERSATION_SUMMARY_MAX_TOKENS,
-        thinking: false,
-        signal
-      })
-    )
+    const ask = (responseFormat?: unknown): ReturnType<typeof llm.streamChat> =>
+      withAIRequestPurpose('background', () =>
+        llm.streamChat(request, () => {}, {
+          temperature: 0.2,
+          maxTokens: CONVERSATION_SUMMARY_MAX_TOKENS,
+          thinking: false,
+          responseFormat,
+          signal
+        })
+      )
+    // A connected server may refuse the format; it can still write the summary as told in words.
+    const reply = await ask(CONVERSATION_SUMMARY_FORMAT).catch((error: unknown) => {
+      if (signal?.aborted || !llm.usesRemoteTextModel()) throw error
+      return ask()
+    })
     if (signal?.aborted) return null
     return normalizeConversationSummary(stripChatControlTokens(reply.content))
   } catch (error) {
