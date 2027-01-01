@@ -2,9 +2,13 @@
  * Scanned pages and screenshots are read by OGAI-E. The app's document engine, its database, the SDK and OGAI-E's server
  * are real; the reader program, Hugging Face and Electron are not.
  */
+import { once } from 'node:events'
 import fs from 'node:fs'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import sharp from 'sharp'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { installFakeLlamaEngine } from './harness/fake-llama-engine'
@@ -155,6 +159,34 @@ it('reads the scans of a Hindi document with the Devanagari reader, downloaded o
     { timeout: 20_000, interval: 100 }
   )
   expect(asked).toHaveLength(downloads)
+})
+
+it('reads a page sent to /v1/run', async () => {
+  const { startModelServer, stopModelServer } = await import('../model-server')
+  const probe = http.createServer().listen(0, '127.0.0.1')
+  await once(probe, 'listening')
+  const { port } = probe.address() as AddressInfo
+  await promisify(probe.close.bind(probe))()
+  await startModelServer(port)
+  try {
+    engine.page('Total due 42')
+    const image = (await picture().png().toBuffer()).toString('base64')
+    const send = (input: object): Promise<Response> =>
+      fetch(`http://127.0.0.1:${port}/v1/run`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'ocr', input })
+      })
+    const reply = await send({ image })
+    expect(reply.status).toBe(200)
+    expect(await reply.json()).toMatchObject({
+      text: 'Total due 42',
+      ran_on: { runtime: 'onnxruntime' }
+    })
+    expect((await send({})).status).toBe(400)
+  } finally {
+    stopModelServer()
+  }
 })
 
 it('gives the words on a screenshot with where they stand, and says so when it can not', async () => {

@@ -14,6 +14,7 @@ import {
   type EngineDevice,
   type EngineModel,
   type EngineRequest,
+  type EngineType,
   type ProviderPrefs,
   type RouteStep,
   DESKTOP_ENGINE_TYPES as DESKTOP_TYPES,
@@ -35,6 +36,7 @@ import {
 import type { ChatCopies } from './chat-copies'
 import { pinAllows, pinMissed, pinOf, type EnginePin } from './engine-pin'
 import { ranHeaders } from './ran-headers'
+import type { OgaiRequest } from './ogai-only'
 import type { runWhole } from './run-whole'
 import type { EnginesReport } from '../../shared/engines-report'
 
@@ -97,6 +99,8 @@ export interface EngineRunDeps {
   chatCopies?: (model: string) => Promise<ChatCopies>
   /** Passes a chat to OGAI-E whole, for a model the app's own chat does not run. */
   runWhole?: typeof runWhole
+  /** Does a kind of work the app has no handler for, whole, on OGAI-E. */
+  runOnOgai: (request: OgaiRequest, res: http.ServerResponse) => Promise<void>
   /** The same steps the app's own chat takes first: web pictures, message order, the thinking switch. */
   prepareChat: (chat: Record<string, unknown>, model: string) => Promise<void>
   /** The engines beside the core ones, for the engine report. */
@@ -421,8 +425,7 @@ function engineRequest(
     ...(typeof body.engine === 'string' ? { engine: body.engine } : {}),
     ...(typeof body.device === 'string' ? { device: body.device as EngineDevice } : {}),
     ...(providerOf(body.provider) ? { provider: providerOf(body.provider) } : {}),
-    input:
-      body.input && typeof body.input === 'object' ? (body.input as Record<string, unknown>) : {}
+    input: inputOf(body)
   }
   if (
     setting !== 'auto' &&
@@ -434,6 +437,12 @@ function engineRequest(
   }
   return request
 }
+
+const isEngineType = (value: unknown): value is EngineType =>
+  (ENGINE_TYPES as readonly unknown[]).includes(value)
+
+const inputOf = ({ input }: Record<string, unknown>): Record<string, unknown> =>
+  input && typeof input === 'object' ? (input as Record<string, unknown>) : {}
 
 type Moved = EngineRanOn['fallback_from'][number]
 
@@ -517,8 +526,13 @@ export async function handleRun(
     return error(res, 400, 'Invalid JSON body.')
   }
   const type = body.type
-  if (!isDesktopType(type)) {
+  if (!isEngineType(type)) {
     return error(res, 400, `Field "type" must be one of: ${ENGINE_TYPES.join(', ')}.`)
+  }
+  if (!isDesktopType(type)) {
+    const { engine, device, provider } = body
+    const model = typeof body.model === 'string' ? body.model : ''
+    return deps.runOnOgai({ type, model, input: inputOf(body), engine, device, provider }, res)
   }
   const named = engineRequest(type, body, deps.userPreference(DESKTOP_TYPES[type].modality))
   const copies = type === 'chat' && deps.runWhole ? await deps.chatCopies?.(named.model) : undefined

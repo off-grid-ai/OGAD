@@ -30,7 +30,7 @@ import { withGrounder } from '../vision/grounder-loader'
 import { createVisionGrounder } from '../vision/vision-policy-runner'
 import { uiMateAdapter } from '../vision/model-adapters/ui-mate'
 import { llm } from '../llm'
-import { stopOgai } from '../ogai'
+import { ogai, stopOgai } from '../ogai'
 import { installOgaiEngines } from './harness/fake-ogai-engines'
 import { activateModel, KEV_4B_ID } from '../models-manager'
 import { getComputerUseSettings, setComputerUseSettings } from '../computer-use-settings'
@@ -226,6 +226,32 @@ it('downloads complete shards and serves decision, grounding, and selected chat 
   )
   expect(asyncChat.choices[0]!.message.content).toBe('fixture answer')
   expect(getActiveModel()).toBe(chat)
+}, 30_000)
+
+it('picks a label on /v1/run with the chat model that is loaded, and refuses one that is not here', async () => {
+  const label = (model?: string): Promise<Response> =>
+    fetch(`${endpoint}/v1/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'label',
+        model,
+        input: { question: 'Is this spam?', labels: ['spam', 'fine'], text: 'You won a prize' }
+      })
+    })
+  for (const model of [undefined, chat]) {
+    const reply = await label(model)
+    expect(reply.status).toBe(200)
+    expect(await reply.json()).toMatchObject({
+      items: [{ label: 'spam', score: 0.8 }, { label: 'fine' }],
+      ran_on: { runtime: 'llama.cpp' }
+    })
+  }
+  const copies = (await (await ogai()).loaded()).filter(({ model }) => model.includes('fixture'))
+  expect(copies, 'the model is not loaded twice').toHaveLength(1)
+  const missing = await label('nobody/has-this')
+  expect(missing.status).toBe(404)
+  expect((await missing.json()).error.message).toContain('not on this computer')
 }, 30_000)
 
 it("turns UI-Mate's own written call into a click on the screen", async () => {

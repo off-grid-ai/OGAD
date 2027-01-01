@@ -69,6 +69,7 @@ import {
   type EngineRunDeps
 } from './model-server/engine-run'
 import { chatCopies } from './model-server/chat-copies'
+import { runOnOgai } from './model-server/ogai-only'
 import { runWhole } from './model-server/run-whole'
 import { isTimedFormat, timedTranscript } from './model-server/timed-transcript'
 import { mlxEngineStatus } from './model-server/mlx-engine'
@@ -1326,6 +1327,7 @@ function engineRunDeps(): EngineRunDeps {
     withPreference: withRequestBackendPreference,
     chatCopies,
     runWhole,
+    runOnOgai: (request, res) => runOnOgai(request, res, () => suggestedModel('chat')),
     prepareChat: async (chat, model) => {
       await prepareChatBody(chat, () => modelThinkingDialect(model))
       applyLocalChatThinking(chat, await modelThinkingDialect(model))
