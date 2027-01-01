@@ -1612,6 +1612,9 @@ export async function toolChat(
         }))
       })
       for (const c of callsToRun) {
+        // Stop pressed while an earlier tool ran: the ones after it must not start.
+        if (opts.signal?.aborted)
+          return resultWithImages({ answer: content.trim(), toolCalls, unified, metrics })
         // Small models sometimes call a search tool with no query — backfill the
         // user's message so the search isn't empty (rather than erroring out).
         if (
