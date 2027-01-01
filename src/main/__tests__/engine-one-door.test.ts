@@ -352,7 +352,10 @@ const COPIED_RULES: Record<
   },
   'how to ask a model to think': {
     says: /enable_thinking|reasoning_strength|reasoning_format/,
-    left: {},
+    left: {
+      'src/main/llm.ts': 'screen-use models that think inside their answer: the main session',
+      'src/main/llm/thinking-dialect.ts': "unused: removing it waits for Mac's yes"
+    },
     stays: {
       'shared/models/src/model-card.ts': "what a model's own page says",
       'shared/models/src/refused-fields.ts': 'a server the person added',
