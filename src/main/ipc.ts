@@ -122,8 +122,12 @@ export function stopEveryReply(): void {
   for (const controller of streamControllers.values()) controller.abort()
 }
 
-/** Says a streamed reply has ended. `answered` is false when it has no words of its own: then a reply the quit ended
- *  was stopped, as by the person. It has no answer, and it did not fail. */
+/** A reply the quit ended before it had words of its own (`answered` is false) was stopped, as by the person: it has no
+ *  answer, and it did not fail. */
+const stoppedByQuitting = (signal: AbortSignal, answered: boolean): boolean =>
+  cutShortByQuitting && signal.aborted && !answered
+
+/** Says a streamed reply has ended. */
 function endStreamedReply(
   sender: { send: (channel: string, payload: unknown) => void },
   streamId: string,
@@ -131,7 +135,7 @@ function endStreamedReply(
   answered: boolean
 ): void {
   endChatStream(streamId, signal.aborted ? 'discarded' : 'record_pending')
-  const stopped = cutShortByQuitting && signal.aborted && !answered
+  const stopped = stoppedByQuitting(signal, answered)
   try {
     sender.send('rag:stream', { streamId, type: 'done', ...(stopped ? { stopped } : {}) })
   } catch {
@@ -1733,7 +1737,14 @@ export function setupIPC(): void {
       } else if (result.videoRequests?.length) {
         continuesAsMedia = continueChatStreamWithVideo(streamId)
       }
-      return modelName ? { ...result, metrics: { ...result.metrics, modelName } } : result
+      // Said by the result too: nothing makes the stream's own 'done' reach the chat before it.
+      const stopped = stoppedByQuitting(controller.signal, answered)
+      const reply = stopped ? { ...result, stopped } : result
+      return modelName ? { ...reply, metrics: { ...reply.metrics, modelName } } : reply
+    } catch (error) {
+      // The chat keeps the words and tools it has shown.
+      if (stoppedByQuitting(controller.signal, answered)) return { stopped: true }
+      throw error
     } finally {
       sender.removeListener('did-navigate', dropAsks)
       sender.removeListener('destroyed', dropAsks)

@@ -2875,6 +2875,8 @@ export function MemoryChat({
           earlyImageRequestByStream.current.delete(toolStreamId)
           voiceStreamer.finish(toolStreamId)
         })
+      // Ended by the app quitting, before its first word: the same as a press of Stop.
+      if (tr?.stopped) cancelledRef.current.add(convId)
       const toolCalls: ProjectedSyncedTool[] = (tr?.toolCalls || []).map(
         (c: { name: string; result: string; status?: 'completed' | 'failed' | 'pending' }) => ({
           name: c.name,
@@ -2906,7 +2908,7 @@ export function MemoryChat({
           answer: tr?.answer,
           context,
           persistContext: toolCtx,
-          toolCalls,
+          toolCalls: tr?.toolCalls ? toolCalls : undefined,
           toolsOffered: tr?.toolsOffered
         })
         return
@@ -4193,9 +4195,7 @@ export function MemoryChat({
       const data = { ...incoming, type: incoming.type }
       const cid = streamConvRef.current.get(data.streamId)
       if (!cid) return
-      // Ended by the app quitting, before its first word: the same as a press of Stop.
       const stopped = data.type === 'done' && data.stopped
-      if (stopped) cancelledRef.current.add(cid)
       if (unownedTerminal(data.type, rendererOwnsRun(cid))) {
         void settleUnownedStream(
           () =>

@@ -143,13 +143,12 @@ it('keeps a reply that quitting ended before its first word as stopped, without 
   const before = boundary.messages['conversation-a']?.length ?? 0
   await send('Asked just before quitting', user)
   await waitFor(() => expect(boundary.calls).toHaveLength(1))
-  const { streamId, turn } = boundary.calls[0]!
-  await act(async () => {
-    boundary.emitStream({ streamId, type: 'done', stopped: true })
-    turn.reject(
-      new Error("Error invoking remote method 'tools:chat': The chat model is not loaded.")
-    )
-  })
+  // The result may arrive before the stream's own 'done', so it says by itself that the reply was stopped.
+  const { streamId } = boundary.calls[0]!
+  await act(async () =>
+    boundary.calls[0]!.turn.resolve({ answer: '', toolCalls: [], stopped: true })
+  )
+  await act(async () => boundary.emitStream({ streamId, type: 'done', stopped: true }))
   await waitFor(() => expect(boundary.messages['conversation-a']).toHaveLength(before + 2))
   expect(boundary.messages['conversation-a']!.at(-1)).toMatchObject({
     role: 'assistant',
@@ -167,4 +166,23 @@ it('keeps a reply that quitting ended before its first word as stopped, without 
     ctrlKey: false
   })
   expect(await screen.findByRole('menuitem', { name: 'Regenerate' })).toBeTruthy()
+})
+
+it('keeps the words on screen when quitting ends a reply with an error', async () => {
+  const boundary = new ChatBoundary()
+  installBoundary(boundary)
+  const user = userEvent.setup()
+  renderChat({ conversationId: 'conversation-a' })
+  await send('A long question', user)
+  await waitFor(() => expect(boundary.calls).toHaveLength(1))
+  const { streamId } = boundary.calls[0]!
+  await act(async () => boundary.emitStream({ streamId, type: 'content', text: 'The first half' }))
+  await act(async () => boundary.calls[0]!.turn.resolve({ stopped: true }))
+  await waitFor(() =>
+    expect(boundary.messages['conversation-a']!.at(-1)).toMatchObject({
+      role: 'assistant',
+      content: 'The first half',
+      context: { status: 'cancelled' }
+    })
+  )
 })

@@ -404,11 +404,12 @@ describe('memory -> RAG -> scoped chat lifecycle', () => {
     const sentBefore = fake.requests.length
     const turn = Promise.resolve(
       handler('tools:chat')(chatWindow, 'Write me a story', [], { conversationId, streamId: 'cut' })
-    ).catch(() => undefined)
+    )
     await vi.waitFor(() => expect(fake.requests).toHaveLength(sentBefore + 1))
     stopEveryReply()
     await llm.close()
-    await turn
+    // Its result says so as well: that one may reach the chat first.
+    expect(await turn).toMatchObject({ stopped: true })
     expect(sent.at(-1)).toEqual({ streamId: 'cut', type: 'done', stopped: true })
 
     // One that only starts while the app quits ends the same way.
@@ -416,7 +417,7 @@ describe('memory -> RAG -> scoped chat lifecycle', () => {
       conversationId,
       streamId: 'late'
     })
-    await Promise.resolve(late).catch(() => undefined)
+    expect(await late).toMatchObject({ stopped: true })
     expect(sent.at(-1)).toEqual({ streamId: 'late', type: 'done', stopped: true })
   })
 })

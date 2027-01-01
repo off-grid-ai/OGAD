@@ -22,7 +22,8 @@ export type StreamEvent = {
   stopped?: boolean
 }
 type ThinkSplitter = Pick<ThinkingReader, 'add' | 'answer'>
-type RagResult = RagChatResultContract & {
+type RagResult = Partial<RagChatResultContract> & {
+  stopped?: boolean
   videoRequests?: Array<{ prompt: string; enhancePrompt?: boolean }>
   imageRequests?: Array<{ prompt: string; enhancePrompt?: boolean }>
   unified?: unknown[]
