@@ -27,7 +27,7 @@ protocol.registerSchemesAsPrivileged([
 ])
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { setupIPC } from './ipc' // IMPORT FROM IPC ONLY
+import { setupIPC, stopEveryReply } from './ipc' // IMPORT FROM IPC ONLY
 import { initializeAIRequestLogs } from './ai-request-log-store'
 import { activateInstalledPerformancePack } from './performance-pack'
 import { setupRagIPC } from './rag-ipc'
@@ -1064,8 +1064,9 @@ app.on('before-quit', (event) => {
     try {
       const { llm } = await import('./llm')
       const { repliesSaved } = await import('./chat-stream-state')
-      // Freeing the model ends the replies being written. Each chat then saves what it has.
+      // Each chat saves what its reply has so far.
       const saved = repliesSaved(UNLOAD_WITHIN_MS + SAVE_WITHIN_MS)
+      stopEveryReply()
       const waited = new Promise<void>((resolve) => setTimeout(resolve, UNLOAD_WITHIN_MS).unref())
       await Promise.race([llm.close(), waited])
       const late = new Promise<void>((resolve) => setTimeout(resolve, SAVE_WITHIN_MS).unref())

@@ -217,12 +217,17 @@ export async function ogaiAddress(): Promise<{ url: string; key: string }> {
   return { url: server.url, key: apiKey }
 }
 
+/** Another program on its API may still be waiting for an answer when it stops. */
+const FINISH_WITHIN_MS = 1_000
+
 /** Frees every model and stops the engines, when the app quits. */
 export async function stopOgai(): Promise<void> {
   const was = running
   running = null
   up = null
-  const stopped = was?.catch(() => undefined).then((it) => it?.server.stop())
+  const stopped = was
+    ?.catch(() => undefined)
+    .then((it) => it?.server.stop({ finishWithinMs: FINISH_WITHIN_MS }))
   if (stopped) stopping = Promise.allSettled([stopping, stopped])
   await stopped
 }

@@ -111,6 +111,11 @@ import { runChatWithFallback } from './chat-fallback'
 
 const streamControllers = new Map<string, AbortController>()
 
+/** Stop, for every reply being written or waiting its turn. Each keeps the words it has. */
+export function stopEveryReply(): void {
+  for (const controller of streamControllers.values()) controller.abort()
+}
+
 function deviceFallbackNotices(
   sender: { send: (channel: string, payload: unknown) => void } | undefined,
   streamId: string | undefined

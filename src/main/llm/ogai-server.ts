@@ -163,6 +163,8 @@ export class OgaiServer {
   private watching: AbortController | null = null
   /** The load under way. Aborted when its model is stopped before it is in memory. */
   private loading: AbortController | null = null
+  /** Ends everything its model is being asked. OGAI-E frees a model only when nothing is running on it. */
+  private asking = new AbortController()
   /** How many loads there have been: the engine's own counts start again with each. */
   private loads = 0
 
@@ -279,12 +281,15 @@ export class OgaiServer {
     options: { text: string; signal?: AbortSignal }
   ): Promise<ReplyByType['label']> {
     const model = this.required()
+    const until = this.until(options.signal)
     try {
-      const reply = await (await ogai()).label(question, [...labels], { ...options, model })
+      const reply = await (
+        await ogai()
+      ).label(question, [...labels], { ...options, signal: until, model })
       enginesAnswered()
       return reply
     } catch (error) {
-      if (options.signal?.aborted) throw new ModelServerError('aborted', 'aborted')
+      if (until.aborted) throw new ModelServerError('aborted', 'aborted')
       throw chatError(error)
     }
   }
@@ -292,7 +297,8 @@ export class OgaiServer {
   /** One whole answer, as the server's own JSON. */
   async post(body: string, timeoutMs?: number, signal?: AbortSignal): Promise<string> {
     const deadline = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs)
-    const until = AbortSignal.any([signal, deadline].filter((one) => one !== undefined))
+    const stopped = this.until(signal)
+    const until = deadline ? AbortSignal.any([stopped, deadline]) : stopped
     const model = this.required()
     try {
       const ai = await ogai()
@@ -300,7 +306,7 @@ export class OgaiServer {
       enginesAnswered()
       return JSON.stringify(reply)
     } catch (error) {
-      if (signal?.aborted) throw new ModelServerError('aborted', 'aborted')
+      if (stopped.aborted) throw new ModelServerError('aborted', 'aborted')
       if (deadline?.aborted)
         throw new ModelServerError('unavailable', 'LLM request timed out - try a shorter prompt')
       throw chatError(error)
@@ -328,10 +334,11 @@ export class OgaiServer {
       clearTimeout(timer)
       if (timeoutMs !== undefined) timer = setTimeout(() => silent.abort(), timeoutMs)
     }
-    const until = signal ? AbortSignal.any([signal, silent.signal]) : silent.signal
+    const stopped = this.until(signal)
+    const until = AbortSignal.any([stopped, silent.signal])
     heard()
     try {
-      if (!signal?.aborted) {
+      if (!stopped.aborted) {
         const run = await ogaiChat()
         for await (const event of run({ ...JSON.parse(body), model: this.required() }, until)) {
           heard()
@@ -344,8 +351,13 @@ export class OgaiServer {
     } finally {
       clearTimeout(timer)
     }
-    if (silent.signal.aborted && !signal?.aborted) throw new Error('LLM request timed out')
+    if (silent.signal.aborted && !stopped.aborted) throw new Error('LLM request timed out')
     return reply.finish()
+  }
+
+  /** Until the caller stops it, or the model is freed. */
+  private until(signal?: AbortSignal): AbortSignal {
+    return signal ? AbortSignal.any([signal, this.asking.signal]) : this.asking.signal
   }
 
   private required(): string {
@@ -384,9 +396,11 @@ export class OgaiServer {
     return true
   }
 
-  /** Frees the model's memory, and waits until it is free. */
+  /** Ends what it is writing, frees the model's memory, and waits until it is free. */
   async terminate(): Promise<TeardownOutcome> {
     const { model, ready } = this
+    this.asking.abort()
+    this.asking = new AbortController()
     if (!model) {
       await this.freeing
       return 'already-dead'
