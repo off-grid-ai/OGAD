@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { isWaylandSession, readOpenWindowTitles } from '../linux-desktop'
 import { resourceFile } from '../runtime-env'
 import { parseAxElements, type AxSnapshot } from './ax-elements'
 import type { AxBackend } from './ax-win'
@@ -47,7 +46,6 @@ export const linuxNativeAppPlatform: NativeAppPlatform = {
     }
   },
   async listWindowTitles(): Promise<string[]> {
-    if (!isWaylandSession()) return readOpenWindowTitles()
     try {
       return JSON.parse(await linuxAccessibility('windows')) as string[]
     } catch {

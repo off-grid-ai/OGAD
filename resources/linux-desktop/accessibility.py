@@ -2,6 +2,9 @@
 """Read Linux desktop controls through AT-SPI for the existing Computer Use rail."""
 import json
 import math
+import os
+import re
+import subprocess
 import sys
 
 import gi
@@ -52,6 +55,26 @@ def bounds(accessible):
 def windows(app):
     return [window for window in children(app)
             if bounds(window) and state(window, Atspi.StateType.SHOWING)]
+
+
+def xprop(*args):
+    return subprocess.check_output(['xprop', *args], timeout=4, text=True, stderr=subprocess.DEVNULL,
+                                   env={**os.environ, 'LC_ALL': 'C.UTF-8'})
+
+
+def x11_title(window_id):
+    """What one window's title bar says. Asked window by window: one that says little never hides the others."""
+    said = safe(lambda: xprop('-id', window_id, '-notype', '_NET_WM_NAME', 'WM_NAME'), '')
+    title = re.search(r'= "((?:[^"\\]|\\.)*)"', said)
+    return re.sub(r'\\(["\\])', r'\1', title[1]) if title else ''
+
+
+def window_titles():
+    """The titles of the open windows: those the accessibility tree has, and those X11 lists."""
+    titles = [safe(window.get_name, '') or '' for app in running_apps() for window in windows(app)]
+    listed = safe(lambda: xprop('-root', '_NET_CLIENT_LIST_STACKING'), '') if os.environ.get('DISPLAY') else ''
+    titles += [x11_title(window_id) for window_id in re.findall(r'0x[0-9a-f]+', listed)]
+    return [title for title in dict.fromkeys(titles) if title]
 
 
 def running_apps():
@@ -188,8 +211,7 @@ if __name__ == '__main__':
             for item in running_apps():
                 print(item.get_name())
         elif operation == 'windows':
-            print(json.dumps([safe(window.get_name, '') or '' for app in running_apps()
-                              for window in windows(app)]))
+            print(json.dumps(window_titles()))
         elif operation == 'elements':
             elements(sys.argv[2])
         elif operation == 'installed':
