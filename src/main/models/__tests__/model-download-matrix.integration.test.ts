@@ -647,7 +647,7 @@ describe('model download release matrix', () => {
     )
     if (!second) throw new Error('Model catalog needs two chat models')
     const totalmem = vi.spyOn(os, 'totalmem').mockReturnValue(256e9)
-    const { useFirstChatModelWhenItLands } = await import('../../model-activation-request')
+    const { useFirstChatModelWhenItLands } = await import('../../first-chat-model')
     const remote = await import('../../vision/remote-vision-server')
     await import('../../setup')
     useFirstChatModelWhenItLands()

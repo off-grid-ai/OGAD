@@ -511,7 +511,7 @@ app.whenReady().then(async () => {
   // A chat model downloaded on a machine whose Intel NPU can run it is compiled for the NPU in the background.
   if (process.platform === 'win32')
     (await import('./llm/prepare-downloaded')).prepareDownloadedModels()
-  ;(await import('./model-activation-request')).useFirstChatModelWhenItLands()
+  ;(await import('./first-chat-model')).useFirstChatModelWhenItLands()
   const { cleanupMovedModelStorage } = await import('./model-storage-move')
   const { modelsDir } = await import('./runtime-env')
   restoreCanonicalProductName()
