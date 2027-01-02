@@ -5,7 +5,8 @@ import path from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { PIPER_VOICE_REPOSITORY, piperVoice } from '@offgrid/speech'
-import type { OnnxDevice } from '@offgrid/models'
+import type { ModelFile, OnnxDevice } from '@offgrid/models'
+import { getActiveModal, setActiveModal } from '../active-models'
 import { onnxLadder } from '../backend-facts'
 import {
   bundledVoices,
@@ -13,7 +14,9 @@ import {
   executorchFiles,
   voiceCaches
 } from '../executorch-voice-folders'
-import { modelReadDirectories, resolveTransformersPackage } from '../model-paths'
+import { modelReadDirectories, resolveModelAsset, resolveTransformersPackage } from '../model-paths'
+import { downloadFailureMessage } from '../models/download-error'
+import { modelDownloadQueue } from '../models/download-queue'
 import type { ModelFiles } from '../ogai-models'
 import { modelsDir, requireModelStorage } from '../runtime-env'
 
@@ -33,14 +36,31 @@ interface VoiceFile {
   name: string
   url: string
   to: string
+  /** The publisher's size, for the total when a reply does not say. */
+  bytes?: number
   /** What a whole download adds up to, where its publisher says. */
   md5?: string
 }
 
-/** Kokoro's ONNX package on Hugging Face. */
-const KOKORO = 'onnx-community/Kokoro-82M-v1.0-ONNX'
+/** Kokoro's ONNX package on Hugging Face, which is also its id in the list of models. */
+export const KOKORO = 'onnx-community/Kokoro-82M-v1.0-ONNX'
 const KOKORO_SETTINGS = ['config.json', 'tokenizer.json', 'tokenizer_config.json']
 const [FULL, HALF, SMALL] = ['model.onnx', 'model_fp16.onnx', 'model_quantized.onnx']
+const KOKORO_BYTES: Record<string, number> = {
+  'config.json': 44,
+  'tokenizer.json': 3_497,
+  'tokenizer_config.json': 113,
+  [`onnx/${FULL}`]: 325_532_232,
+  [`onnx/${HALF}`]: 163_234_740,
+  [`onnx/${SMALL}`]: 92_361_116
+}
+/** Where a download puts the package, under the models folder, and where a copied one may be. */
+const KOKORO_HOME = `.cache/${KOKORO}`
+/** Kokoro's weights alone, in the models folder itself. Versions up to 0.0.64 downloaded this and spoke with others, and
+ *  one computer sends another the weights under this name. They move into the package when a voice needs them. */
+export const KOKORO_ONE_FILE = 'kokoro-82m-v1.0.onnx'
+
+const kokoroUrl = (name: string): string => `https://huggingface.co/${KOKORO}/resolve/main/${name}`
 
 /** Chips that could not speak Kokoro since it was last freed, and why. */
 const failedChips = new Map<OnnxDevice, string>()
@@ -76,6 +96,79 @@ function kokoroFiles(): ModelFiles | undefined {
     if (folder) return { main: path.join(folder, 'onnx', weights) }
   }
   return undefined
+}
+
+/** What to download for the chip that speaks now. DirectML's weights suit no other chip, so the small ones, which every
+ *  chip speaks, come along: when DirectML can't speak, nothing more is fetched. */
+function kokoroToFetch(): string[] {
+  if (kokoroChip() === 'cpu' || failedChips.size) return [SMALL]
+  return kokoroChip() === 'dml' ? [SMALL, HALF] : [FULL]
+}
+
+/** Kokoro as the list of models has it, named from the models folder: the weights on this computer, or else the ones to
+ *  download. What a person sees, downloads and deletes is what the voice uses. */
+export function kokoroModelFiles(): ModelFile[] {
+  const isHere = (name: string): boolean => !!resolveModelAsset(name)
+  const oneFile = kokoroOneFile()
+  const canSpeak =
+    !!oneFile ||
+    [KOKORO_HOME, KOKORO].some((home) =>
+      kokoroWeights().some((weights) => isHere(`${home}/onnx/${weights}`))
+    )
+  const names = [KOKORO_HOME, KOKORO].flatMap((home) => {
+    const fetched = (file: string): boolean =>
+      home === KOKORO_HOME && kokoroToFetch().includes(file)
+    const weights = [FULL, HALF, SMALL].filter((file) => {
+      const name = `${home}/onnx/${file}`
+      // One that a stopped download left half done still has to come.
+      return isHere(name) || (canSpeak ? isHere(`${name}.part`) : fetched(file))
+    })
+    const files = weights.length
+      ? [...weights.map((file) => `onnx/${file}`), ...KOKORO_SETTINGS]
+      : []
+    return files.map((name) => ({
+      name: `${home}/${name}`,
+      url: kokoroUrl(name),
+      sizeBytes: KOKORO_BYTES[name]
+    }))
+  })
+  const one = { name: KOKORO_ONE_FILE, url: kokoroUrl(`onnx/${SMALL}`) }
+  return [...(oneFile ? [{ ...one, sizeBytes: fs.statSync(oneFile).size }] : []), ...names].map(
+    (file, i) => ({ ...file, role: i ? 'aux' : 'primary' })
+  )
+}
+
+const inModelsFolder = (file: string): boolean =>
+  resolveModelAsset(KOKORO_ONE_FILE, [modelsDir()]) === file
+
+/** The weights that are alone in a models folder. In a folder from before they only count while the voice has no others. */
+function kokoroOneFile(): string | null {
+  const file = resolveModelAsset(KOKORO_ONE_FILE)
+  return file && (inModelsFolder(file) || !kokoroFiles()) ? file : null
+}
+
+/** Puts the weights that are alone in a models folder into the package, once its settings are there. */
+async function adoptOneFile(): Promise<void> {
+  const from = kokoroOneFile()
+  const home = path.join(modelsDir(), KOKORO_HOME)
+  if (!from || !KOKORO_SETTINGS.every((name) => fs.existsSync(path.join(home, name)))) return
+  const { size } = await fs.promises.stat(from)
+  const weights = [FULL, HALF].find((name) => KOKORO_BYTES[`onnx/${name}`] === size) ?? SMALL
+  const to = path.join(home, 'onnx', weights)
+  await fs.promises.mkdir(path.dirname(to), { recursive: true })
+  if (inModelsFolder(from)) await fs.promises.rename(from, to)
+  else {
+    // A folder from before is read only: the app takes a copy.
+    const partial = `${to}.${randomUUID()}.part`
+    try {
+      await fs.promises.copyFile(from, partial)
+      await fs.promises.rename(partial, to)
+    } finally {
+      await fs.promises.rm(partial, { force: true })
+    }
+  }
+  // The file was how a chosen voice model was written down.
+  if (getActiveModal('speech') === KOKORO_ONE_FILE) setActiveModal('speech', KOKORO)
 }
 
 const piperPath = (root: string, file: string): string =>
@@ -134,14 +227,17 @@ function filesToFetch(kind: VoiceKind, id: string): VoiceFile[] {
       to: path.join(downloadedVoices(), file.name)
     }))
   }
-  if (kind === 'kokoro')
-    return [...KOKORO_SETTINGS, `onnx/${kokoroWeights()[0]}`]
+  if (kind === 'kokoro') {
+    const weights = kokoroOneFile() ? [] : kokoroToFetch().map((file) => `onnx/${file}`)
+    return [...KOKORO_SETTINGS, ...weights]
       .map((name) => ({
         name,
-        url: `https://huggingface.co/${KOKORO}/resolve/main/${name}`,
-        to: path.join(modelsDir(), '.cache', KOKORO, name)
+        url: kokoroUrl(name),
+        to: path.join(modelsDir(), KOKORO_HOME, name),
+        bytes: KOKORO_BYTES[name]
       }))
       .filter(({ to }) => !fs.existsSync(to))
+  }
   const voice = piperVoice(id)
   if (!voice) throw new Error(`Unknown voice: ${id}`)
   const url = `${PIPER_VOICE_REPOSITORY}${voice.file.split('/').map(encodeURIComponent).join('/')}`
@@ -159,7 +255,9 @@ async function fetchFiles(
 ): Promise<number[]> {
   const replies = await Promise.all(
     files.map(async (file) => {
-      const reply = await fetch(file.url)
+      const reply = await fetch(file.url).catch((error: unknown) => {
+        throw new Error(downloadFailureMessage(error), { cause: error })
+      })
       if (!reply.ok || !reply.body) throw new Error(`Voice download failed (${reply.status}).`)
       // A compressed reply gives the size it travels at, not the file's.
       const packed = reply.headers.get('content-encoding')
@@ -170,9 +268,8 @@ async function fetchFiles(
       }
     })
   )
-  const total = replies.every(({ bytes }) => bytes)
-    ? replies.reduce((sum, { bytes }) => sum + bytes, 0)
-    : null
+  const sizes = replies.map(({ file, bytes }) => bytes || (file.bytes ?? 0))
+  const total = sizes.every(Boolean) ? sizes.reduce((sum, bytes) => sum + bytes, 0) : null
   let done = 0
   return Promise.all(
     replies.map(async ({ file, body, bytes }) => {
@@ -212,6 +309,11 @@ const downloadKey = (kind: VoiceKind, id: string): string => (kind === 'kokoro' 
 
 async function fetchVoice(kind: VoiceKind, id: string, follow: Set<OnProgress>): Promise<void> {
   requireModelStorage()
+  // The same files may be on their way already, started on the Models page or in setup.
+  if (kind === 'kokoro') {
+    await modelDownloadQueue.finished(KOKORO)
+    if (kokoroFiles()) return
+  }
   const files = filesToFetch(kind, id)
   let told = -1
   const sizes = await fetchFiles(files, (downloadedBytes, totalBytes, currentAsset) => {
@@ -221,6 +323,7 @@ async function fetchVoice(kind: VoiceKind, id: string, follow: Set<OnProgress>):
     for (const tell of follow)
       tell({ voiceId: id, downloadedBytes, totalBytes, percentage, currentAsset })
   })
+  if (kind === 'kokoro') await adoptOneFile()
   if (kind !== 'executorch') return
   const folder = downloadedVoices()
   const index = readIndex(folder)
@@ -235,6 +338,7 @@ export async function ensureVoiceFiles(
   id: string,
   onProgress?: OnProgress
 ): Promise<ModelFiles> {
+  if (kind === 'kokoro') await adoptOneFile()
   const here = voiceFiles(kind, id)
   if (here) return here
   const key = downloadKey(kind, id)

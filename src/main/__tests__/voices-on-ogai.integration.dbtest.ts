@@ -131,6 +131,27 @@ it('finds Kokoro in a models folder from before, and speaks French with it', asy
   fs.rmSync(before, { recursive: true })
 })
 
+it('takes a copy of the one Kokoro file in a models folder from before, and leaves that folder alone', async () => {
+  publishKokoro()
+  const before = path.join(PROFILE, 'other-models')
+  const file = path.join(before, 'kokoro-82m-v1.0.onnx')
+  fs.mkdirSync(before)
+  fs.writeFileSync(file, 'weights')
+  const { addModelScanFolder } = await import('../model-storage-choice')
+  const { kokoroModelFiles } = await import('../voices/voice-files')
+  addModelScanFolder(PROFILE, before)
+  expect(kokoroModelFiles().map(({ name }) => name)).toEqual([path.basename(file)])
+  await tts.synthesize('Hello there.', 'af_heart')
+  expect(engines.onnx.requests().at(-1)?.model).toMatch(
+    new RegExp(`^${MODELS}.*model_quantized.onnx$`)
+  )
+  expect(fetched.some((url) => url.endsWith('.onnx'))).toBe(false)
+  expect(fs.readdirSync(before)).toEqual([path.basename(file)])
+  // Its own copy is the one it lists from now on.
+  expect(kokoroModelFiles().map(({ name }) => name)).not.toContain(path.basename(file))
+  fs.rmSync(before, { recursive: true })
+})
+
 it('downloads Kokoro once for everyone who asks, and says how far it is', async () => {
   publishKokoro()
   const progress: (number | null)[] = []

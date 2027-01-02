@@ -66,6 +66,7 @@ import {
   type VisionStatus
 } from './models/catalog-logic'
 import { writeDiagnosticLog } from './diagnostics-log'
+import { KOKORO, KOKORO_ONE_FILE, kokoroModelFiles } from './voices/voice-files'
 import { kevStillToFetch, kevSupported, ogai } from './ogai'
 import {
   modelPackageIdentity,
@@ -580,7 +581,9 @@ export async function desktopCatalog(): Promise<ModelEntry[]> {
     const files =
       companion && !model.files.some((file) => file.name === companion.name)
         ? [...model.files, companion]
-        : model.files
+        : model.id === KOKORO
+          ? kokoroModelFiles()
+          : model.files
     return {
       ...model,
       files,
@@ -2517,15 +2520,17 @@ export async function getTransferableModel(
         : null
   if (!source) return null
 
+  // A voice travels as its weights alone, under the flat name every version takes.
+  const voiceAlone = source === 'catalog' && modelId === KOKORO
   const names = local
     ? [local.primary, local.mmproj].filter((name): name is string => Boolean(name))
     : downloaded
       ? downloaded.files
-      : (catalog?.files.map((file) => file.name) ?? [])
+      : (catalog?.files.map((file) => file.name) ?? []).slice(0, voiceAlone ? 1 : undefined)
   // Registry references may point to a folder left in place. Transfer manifests
   // still use relative filenames, while the read path comes from the shared lookup.
   const references = names.map((name) => ({
-    name: path.isAbsolute(name) ? path.basename(name) : name,
+    name: voiceAlone ? KOKORO_ONE_FILE : path.isAbsolute(name) ? path.basename(name) : name,
     path: modelFilePath(dir, name),
     sizeBytes: fileSizeOf(dir, name)
   }))
@@ -2590,7 +2595,11 @@ export async function registerTransferredModel(
   if (catalog) {
     const expected = new Set<string>(catalog.files.map((file) => file.name))
     const received = new Set(normalizedManifest.files.map((file) => file.name))
-    if (expected.size === received.size && [...expected].every((name) => received.has(name))) {
+    if (
+      (expected.size === received.size && [...expected].every((name) => received.has(name))) ||
+      // A voice's weights join the package when it first speaks (voice-files.ts).
+      (catalog.id === KOKORO && received.has(KOKORO_ONE_FILE))
+    ) {
       return { success: true, id: normalizedManifest.id }
     }
     // A catalog id can have several valid quantizations and projector variants. The sender's
@@ -2742,6 +2751,11 @@ export interface StorageInfo {
   dataUsage?: { id: string; label: string; count: number; bytes: number }[]
 }
 
+/** The listed models' files that are in folders of their own: Kev's and the voice's. */
+function nestedFiles(catalog: ModelEntry[]): ModelEntry['files'] {
+  return catalog.flatMap((model) => model.files).filter((file) => file.name.includes('/'))
+}
+
 /** Disk usage for models: per installed model, total, free space, and orphan files
  *  (gguf/.part in the models dir that no catalog entry or active selection claims). */
 export async function getStorageInfo(): Promise<StorageInfo> {
@@ -2826,10 +2840,9 @@ export async function getStorageInfo(): Promise<StorageInfo> {
   }
   const scanned = scanModelDir({ entries, known, statFile })
   // The generic scanner predates directory-backed packages and scans root GGUF
-  // files. Count managed Kev files here. A reused legacy base is outside this
+  // files. Count the files in folders here. A reused legacy base is outside this
   // models directory and is not app-managed storage.
-  const nestedModelBytes = KEV_MODELS.flatMap((model) => model.files).reduce((sum, file) => {
-    if (!file.name.includes('/')) return sum
+  const nestedModelBytes = nestedFiles(CATALOG).reduce((sum, file) => {
     try {
       return sum + fs.statSync(path.join(dir, file.name)).size
     } catch {
@@ -3047,6 +3060,7 @@ export async function clearInactiveDownloads(): Promise<{
     } catch {
       /* no models folder yet */
     }
+    entries.push(...nestedFiles(await desktopCatalog()).map((file) => `${file.name}.part`))
     for (const name of entries) {
       if (!name.endsWith('.part')) continue
       const part = path.join(dir, name)

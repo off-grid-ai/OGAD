@@ -17,6 +17,7 @@ interface DownloadTask {
 export class ModelDownloadQueue {
   private readonly waiting: DownloadTask[] = []
   private readonly active = new Map<string, AbortController>()
+  private readonly results = new Map<string, Promise<DownloadResult>>()
   private readonly idleWaiters = new Set<() => void>()
   private shuttingDown = false
 
@@ -26,6 +27,11 @@ export class ModelDownloadQueue {
 
   has(modelId: string): boolean {
     return this.active.has(modelId) || this.waiting.some((task) => task.modelId === modelId)
+  }
+
+  /** Resolves when this model's download is over, however it ended. At once when there is none. */
+  async finished(modelId: string): Promise<void> {
+    await this.results.get(modelId)
   }
 
   counts(): { running: number; queued: number } {
@@ -46,12 +52,17 @@ export class ModelDownloadQueue {
     }
     if (this.has(modelId)) return Promise.resolve({ success: false, error: 'already downloading' })
 
-    return new Promise<DownloadResult>((resolve) => {
+    const result = new Promise<DownloadResult>((resolve) => {
       const task = { modelId, run, onState, resolve }
       this.waiting.push(task)
       if (this.active.size >= this.limit) onState('queued')
       this.drain()
     })
+    this.results.set(modelId, result)
+    void result.then(() => {
+      if (this.results.get(modelId) === result) this.results.delete(modelId)
+    })
+    return result
   }
 
   cancel(modelId: string): boolean {
