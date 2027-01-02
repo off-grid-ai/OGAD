@@ -23,9 +23,10 @@ import {
 import { ACTION_VERIFICATION_SYSTEM_PROMPT } from './model-adapters/canonical-vision-contract'
 import {
   decodeActionVerification,
-  VERIFY_ACTION_TOOLS
+  GENERAL_VERIFICATION_TOOLS
 } from './model-adapters/general-vision-tools'
 import { serializeVisionPolicyMessages } from './model-adapters/model-input'
+import { trajectoryMessages } from './model-adapters/policy-turns'
 import { recordComputerUseModelCall } from '../actions/remote-screen-session'
 import {
   prepareVisionGrounding,
@@ -864,6 +865,7 @@ function reasonerRequest(
             ? ACTION_VERIFICATION_SYSTEM_PROMPT
             : HYBRID_REASONER_SYSTEM_PROMPT
       },
+      ...trajectoryMessages(input.history),
       {
         role: 'user',
         content: [
@@ -877,7 +879,7 @@ function reasonerRequest(
       ? { responseFormat: BONSAI_JSON_RESPONSE_FORMAT }
       : {
           tools: input.pendingActionVerification
-            ? [...VERIFY_ACTION_TOOLS]
+            ? [...GENERAL_VERIFICATION_TOOLS]
             : allowSemanticClick && input.semanticElements?.length
               ? [ACCESSIBILITY_CLICK_TOOL, ...HYBRID_REASONER_TOOLS]
               : [...HYBRID_REASONER_TOOLS],
@@ -982,6 +984,7 @@ export function createHybridVisionGrounder(
       const milestone = compactText(input.currentMilestone ?? input.goal, 160)
       return {
         response: JSON.stringify({ structuredSelector: structured }),
+        turn: { content: `Activate ${target}.`, toolCalls: [] },
         decision: {
           kind: 'actions',
           actionText: `Activate ${target}.`,
@@ -1013,6 +1016,7 @@ export function createHybridVisionGrounder(
       if ('error' in outcome) {
         return {
           response: serializedReasoner,
+          turn: response,
           decision: { kind: 'invalid', actionText: '', error: outcome.error },
           modelInput: redactedReasonerInput(request, input.guidance),
           screenshotDataUrl: prepared.screenshotDataUrl
@@ -1021,6 +1025,7 @@ export function createHybridVisionGrounder(
       if (outcome.decision) {
         return {
           response: serializedReasoner,
+          turn: response,
           decision: outcome.decision,
           modelInput: [structuredFailure, redactedReasonerInput(request, input.guidance)]
             .filter(Boolean)
@@ -1052,6 +1057,7 @@ export function createHybridVisionGrounder(
             structuredSelector: structured,
             reasoner: serializedReasoner
           }),
+          turn: response,
           decision: {
             kind: 'actions',
             actionText: outcome.delegation.summary,
@@ -1121,6 +1127,7 @@ export function createHybridVisionGrounder(
           reasoner: serializedReasoner,
           specialist: grounded.response
         }),
+        turn: response,
         modelInput: [
           structuredFailure,
           structured ? `Structured action selector:\n${structured.modelInput}` : '',

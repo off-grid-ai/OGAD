@@ -89,6 +89,12 @@ function completionForOperation(
   return undefined
 }
 
+/** The step the person asked for, when the planner counted exactly one. */
+function onlyRequestedStep(value: object): string | null {
+  const steps = (value as { requested_steps?: unknown }).requested_steps
+  return Array.isArray(steps) && steps.length === 1 ? cleanTitle(steps[0]) : null
+}
+
 export function normalizeTaskExecutionPlan(value: unknown): TaskExecutionPlan | null {
   if (!value || typeof value !== 'object') return null
   const phases = (value as { phases?: unknown }).phases
@@ -102,6 +108,12 @@ export function normalizeTaskExecutionPlan(value: unknown): TaskExecutionPlan | 
     })
     .slice(0, 16)
   if (normalizedPhases.length < 1) return null
+  const onlyStep = onlyRequestedStep(value)
+  // One thing was asked for, so the plan is that one thing. Anything more would be handed to the
+  // agent after the work is done, and it would do the work again.
+  if (onlyStep && normalizedPhases.length > 1) {
+    return { version: 1, phases: [{ id: 'phase-1', title: onlyStep }] }
+  }
   return {
     version: 1,
     phases: normalizedPhases.map(({ title, operation }, index) => {
@@ -248,6 +260,7 @@ export function taskPlanPrompt(
     `User goal: ${goal}`,
     targetLabel ? `${target}: ${targetLabel}` : '',
     currentState ? `Current visible app state:\n${currentState}` : '',
+    'First list in "requested_steps" each separate action the user asked for, in the words of the user goal. Naming the window, app, or place for an action is part of that action. Add nothing the user did not ask for.',
     'Return 1 to 16 outcome-based phases in the order the user and agent should expect.',
     'Each phase must contain exactly one atomic operation. Never combine clear and type, type and select, search and open, or any other two operations in one phase.',
     'When work requires multiple operations, return one phase for each operation in execution order.',
@@ -269,7 +282,7 @@ export function taskPlanPrompt(
     'For each phase, provide the single operation intent. Use target for the visible object or control and value for exact text or a selected value. Use null when target or value is not known.',
     "Use the exact visible label, or the common application-native action name when the control is not visible yet, in both the phase title and operation target. Use the application's action name even when the user described the same result with a different concept.",
     'Do not include individual click coordinates, hidden reasoning, or safety policy.',
-    `Reply with only JSON: an object with "phases", a list of phases. Each phase has "title" and "operation". Each operation has "kind" (one of: ${TASK_OPERATION_KINDS.join(', ')}), "target" and "value".`
+    `Reply with only JSON: an object with "requested_steps", a list of texts, and "phases", a list of phases. Each phase has "title" and "operation". Each operation has "kind" (one of: ${TASK_OPERATION_KINDS.join(', ')}), "target" and "value".`
   ]
     .filter(Boolean)
     .join('\n')
@@ -283,6 +296,7 @@ export const TASK_PLAN_RESPONSE_FORMAT = {
     schema: {
       type: 'object',
       properties: {
+        requested_steps: { type: 'array', minItems: 1, maxItems: 16, items: { type: 'string' } },
         phases: {
           type: 'array',
           minItems: 1,
@@ -310,7 +324,7 @@ export const TASK_PLAN_RESPONSE_FORMAT = {
           }
         }
       },
-      required: ['phases']
+      required: ['requested_steps', 'phases']
     }
   }
 } as const

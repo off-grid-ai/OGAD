@@ -110,7 +110,8 @@ function toolResponse(name: string, value: Record<string, unknown>): VisionPolic
 }
 
 function imageFrom(request: VisionPolicyRequest): string {
-  const user = request.messages.find((message) => message.role === 'user')
+  // The current screen is in the last user message; earlier ones show past steps.
+  const user = request.messages.filter((message) => message.role === 'user').at(-1)
   const parts = Array.isArray(user?.content) ? user.content : []
   const image = parts.find((part) => part.type === 'image_url')
   if (!image || image.type !== 'image_url') throw new Error('The request has no screen image.')
@@ -529,6 +530,62 @@ describe('Text + Specialist visual task journey', () => {
       }
     })
 
+    expect(result.decision).toMatchObject({ kind: 'phase_complete' })
+  })
+
+  it('shows the chat model its own last call and its result, and lets the check close the milestone', async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-hybrid-history-'))
+    tempDirs.push(directory)
+    const framePath = path.join(directory, 'frame.png')
+    await sharp({
+      create: { width: 320, height: 200, channels: 4, background: '#ffffff' }
+    })
+      .png()
+      .toFile(framePath)
+    const turn = toolResponse('ground_pointer_target', { action: 'click', target: 'Save' })
+    let sent: VisionPolicyRequest | undefined
+    const ground = createHybridVisionGrounder('desktop', {
+      runReasoner: async (request) => {
+        sent = request
+        return toolResponse('complete_milestone', {
+          summary: 'Saved.',
+          visible_evidence: 'The saved note is visible.'
+        })
+      },
+      withSpecialist: async () => {
+        throw new Error('The check must not invoke the specialist.')
+      },
+      activeSpecialistAdapter: () => uiTarsAdapter
+    })
+
+    const result = await ground({
+      goal: 'Press Save.',
+      currentMilestone: 'Press Save.',
+      image: framePath,
+      history: [],
+      retrievedFacts: [],
+      policyHistory: [
+        { response: 'audit record', turn, actionText: 'Press Save', result: 'The screen changed.' }
+      ],
+      guidance: [],
+      pendingActionVerification: true,
+      semanticElements: [],
+      coordinateFrame: {
+        encoded: { width: 320, height: 200 },
+        source: { width: 320, height: 200 }
+      }
+    })
+
+    const messages = sent!.messages
+    const at = messages.findIndex((message) => message.role === 'assistant')
+    expect(messages[at]).toMatchObject({
+      tool_calls: [{ function: { name: 'ground_pointer_target' } }]
+    })
+    expect(messages[at + 1]).toMatchObject({
+      role: 'tool',
+      content: 'Tool result: The screen changed.'
+    })
+    expect(JSON.stringify(sent!.tools)).toContain('complete_milestone')
     expect(result.decision).toMatchObject({ kind: 'phase_complete' })
   })
 

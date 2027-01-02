@@ -16,6 +16,7 @@ import type {
 } from './model-adapters/types'
 import { serializeVisionPolicyMessages } from './model-adapters/model-input'
 import { plainPointing } from './model-adapters/pointing'
+import { replayedTurn } from './model-adapters/policy-turns'
 
 /** Normalize presentation wrappers without weakening the adapter schema. The
  * same final-answer boundary is used for local and remote models. */
@@ -32,29 +33,28 @@ const MALFORMED_POLICY_RETRY =
 export function visionPolicyMessagesForAttempt(
   messages: VisionPolicyMessage[],
   attempt: number,
-  priorInvalidAnswer?: string,
+  priorInvalidAnswer?: VisionPolicyResponse,
   priorValidationError?: string
 ): VisionPolicyMessage[] {
   if (attempt === 1) return messages
+  const correction = [
+    priorValidationError
+      ? `The prior final answer failed validation: ${priorValidationError}.`
+      : 'The prior final answer failed validation.',
+    MALFORMED_POLICY_RETRY
+  ].join(' ')
+  // The correction is a USER turn or a tool result, never a system one. Several chat templates
+  // (Holo 3.1 among them) require the system message to be FIRST and raise on a later one, which
+  // turned a recoverable step into a hard 500.
   return [
     ...messages,
     ...(priorInvalidAnswer
-      ? [{ role: 'assistant' as const, content: priorInvalidAnswer.slice(0, 4_000) }]
-      : []),
-    {
-      // A USER turn, not a system one. Several chat templates (Holo 3.1 among them) require the
-      // system message to be FIRST and raise on a later one - appending a trailing system message
-      // made every retry fail with "Jinja Exception: System message must be at the beginning",
-      // turning a recoverable step into a hard 500. A late correction is a user turn anyway: it is
-      // feedback about the last answer, not a change to the model's standing instructions.
-      role: 'user',
-      content: [
-        priorValidationError
-          ? `The prior final answer failed validation: ${priorValidationError}.`
-          : 'The prior final answer failed validation.',
-        MALFORMED_POLICY_RETRY
-      ].join(' ')
-    }
+      ? replayedTurn(
+          { ...priorInvalidAnswer, content: priorInvalidAnswer.content.slice(0, 4_000) },
+          correction,
+          { id: 'retry' }
+        )
+      : [{ role: 'user' as const, content: correction }])
   ]
 }
 
@@ -105,7 +105,7 @@ export async function runVisionPolicyRequest(
     )
   }
   let lastError: unknown
-  let priorInvalidAnswer: string | undefined
+  let priorInvalidAnswer: VisionPolicyResponse | undefined
   let priorValidationError: string | undefined
   for (let attempt = 1; attempt <= request.maxAttempts; attempt += 1) {
     signal?.throwIfAborted()
@@ -176,7 +176,9 @@ export async function runVisionPolicyRequest(
         // Hand the model its OWN reasoning back. It reached a conclusion in prose and then failed
         // only to express it as a tool call, so replaying that conclusion asks it to finish the
         // job rather than re-derive it from the screenshot with no memory of what it just decided.
-        priorInvalidAnswer = reasoningText.trim() || undefined
+        priorInvalidAnswer = reasoningText.trim()
+          ? { content: reasoningText.trim(), toolCalls: [] }
+          : undefined
         priorValidationError = reasoningText.trim()
           ? 'you reasoned to a conclusion but called no tool, so the decision was lost. Restate that same conclusion with exactly one of the provided tools. Answering with nothing is never correct'
           : 'the response was empty. Call exactly one tool'
@@ -200,11 +202,11 @@ export async function runVisionPolicyRequest(
         throw new Error('Computer-use model returned reasoning without a final answer.')
       }
       if (request.validateResponse && !request.validateResponse(response)) {
-        priorInvalidAnswer = serializeVisionPolicyResponse(response)
+        priorInvalidAnswer = response
         const reason = request.responseValidationError?.(response)
         priorValidationError = reason
         console.warn(
-          `[vision-policy] model decision rejected: ${reason || 'unknown validation error'}; response=${JSON.stringify(priorInvalidAnswer.slice(0, 4_000))}`
+          `[vision-policy] model decision rejected: ${reason || 'unknown validation error'}; response=${JSON.stringify(serializeVisionPolicyResponse(response).slice(0, 4_000))}`
         )
         // Return the final malformed decision to the graph after the bounded
         // same-frame retry. The adapter supplies an invalid transition, and
@@ -445,6 +447,7 @@ async function runPreparedVisionGrounder(
     : adapter.parseResponse(response, bounds, input.coordinateFrame)
   return {
     response,
+    ...(adapter.parsePolicyResponse ? { turn: policyResponse } : {}),
     decision,
     modelInput: redactGuidance(
       `Visual step decision request:\n${serializeVisionPolicyMessages(request.messages)}`,

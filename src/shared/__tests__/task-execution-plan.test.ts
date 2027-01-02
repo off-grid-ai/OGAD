@@ -39,6 +39,25 @@ describe('task execution plan', () => {
     expect(decodeTaskExecutionPlan(encodeTaskExecutionPlan(plan!))).toEqual(plan)
   })
 
+  it('keeps one requested step one phase, so nothing is left to do after it', () => {
+    const plan = normalizeTaskExecutionPlan({
+      requested_steps: ['click the Green button in the window called Paint order'],
+      phases: [
+        { title: 'Open Paint order', operation: { kind: 'activate' } },
+        { title: 'Click the Green button', operation: { kind: 'select', target: 'Green' } }
+      ]
+    })
+    expect(plan?.phases).toEqual([
+      { id: 'phase-1', title: 'click the Green button in the window called Paint order' }
+    ])
+  })
+
+  it('keeps every phase when more than one step was requested, or none were listed', () => {
+    const phases = ['Clear the search box', 'Type cats', 'Press Search']
+    expect(normalizeTaskExecutionPlan({ requested_steps: phases, phases })?.phases).toHaveLength(3)
+    expect(normalizeTaskExecutionPlan({ phases })?.phases).toHaveLength(3)
+  })
+
   it('provides a stable fallback and validates phase markers', () => {
     expect(fallbackTaskExecutionPlan('booking.com').phases[0]?.title).toBe(
       'Complete the requested work in booking.com'
