@@ -1,5 +1,5 @@
 import type { ContentPart } from '../../llm/chat-payload'
-import type { Bounds, VisionAction } from '../vision-action'
+import type { Bounds, Point, VisionAction } from '../vision-action'
 import type { VisionActionEffect, VisionSemanticElement } from '../vision-common-types'
 
 export interface VisionModelArtifacts {
@@ -146,6 +146,20 @@ export type VisionPolicyDecision = (
   continuation?: VisionContinuationCapsule
 }
 
+/** One thing to find in one picture. */
+export interface VisionPointInput {
+  screenshotDataUrl: string
+  /** Size of that picture. The point comes back in its pixels. */
+  bounds: Bounds
+  target: string
+  operatorEnvironment?: VisionPolicyInput['operatorEnvironment']
+}
+
+export interface VisionPointing {
+  buildRequest(input: VisionPointInput): VisionPolicyRequest
+  parse(response: VisionPolicyResponse, bounds: Bounds): Point | null
+}
+
 export interface VisionModelAdapter {
   readonly id: string
   readonly screenshotResizeFactor?: number
@@ -161,6 +175,8 @@ export interface VisionModelAdapter {
     bounds: Bounds,
     coordinateFrame?: VisionPolicyCoordinateFrame
   ): VisionPolicyDecision
+  /** How a family with its own trained format is asked for one point. Left out: the plain question (pointing.ts). */
+  readonly pointing?: VisionPointing
   /** General and remote models route from native tool calls. Specialist text
    * protocols omit this hook and continue through parseResponse. */
   parsePolicyResponse?(

@@ -10,6 +10,7 @@ import {
 } from './ui-mate/policy'
 import type { VisionModelAdapter, VisionPolicyDecision } from './types'
 import { formatContinuationCapsule } from './continuation-capsule'
+import { pointingInOwnFormat } from './pointing'
 
 const MAX_WAIT_MS = 30_000
 const UI_MATE_TASK_CONTEXT_CHARS = 1_000
@@ -29,12 +30,7 @@ function uiMateScrollPixels(amount: number): number {
 }
 
 type PointActionType =
-  | 'click'
-  | 'double_click'
-  | 'right_click'
-  | 'middle_click'
-  | 'triple_click'
-  | 'mouse_move'
+  'click' | 'double_click' | 'right_click' | 'middle_click' | 'triple_click' | 'mouse_move'
 
 /** UI-Mate verbs that map 1:1 onto a shared point action. */
 const POINT_ACTION_TYPES: Partial<Record<UIMateAction['action'], PointActionType>> = {
@@ -201,6 +197,23 @@ function uiMateDecision(
   }
 }
 
+function buildUiMateRequest(
+  input: Parameters<VisionModelAdapter['buildRequest']>[0]
+): ReturnType<VisionModelAdapter['buildRequest']> {
+  return {
+    messages: buildUIMateMessages({
+      instruction: policyInstruction(input),
+      currentScreenshotDataUrl: input.currentScreenshotDataUrl,
+      history: input.history
+    }),
+    maxAttempts: 2,
+    rawReply: true,
+    maxTokens: UI_MATE_GENERATION_CONFIG.maxTokens,
+    temperature: UI_MATE_GENERATION_CONFIG.temperature,
+    topP: UI_MATE_GENERATION_CONFIG.topP
+  }
+}
+
 /** UI-Mate remains on its native XML computer_use protocol. */
 export const uiMateAdapter: VisionModelAdapter = {
   id: 'ui-mate',
@@ -222,19 +235,9 @@ export const uiMateAdapter: VisionModelAdapter = {
       availableFiles: model.availableFiles
     })
   },
-  buildRequest(input) {
-    return {
-      messages: buildUIMateMessages({
-        instruction: policyInstruction(input),
-        currentScreenshotDataUrl: input.currentScreenshotDataUrl,
-        history: input.history
-      }),
-      maxAttempts: 2,
-      rawReply: true,
-      maxTokens: UI_MATE_GENERATION_CONFIG.maxTokens,
-      temperature: UI_MATE_GENERATION_CONFIG.temperature,
-      topP: UI_MATE_GENERATION_CONFIG.topP
-    }
-  },
+  buildRequest: buildUiMateRequest,
+  pointing: pointingInOwnFormat(buildUiMateRequest, ({ content }, bounds) =>
+    uiMateDecision(content, bounds)
+  ),
   parseResponse: uiMateDecision
 }

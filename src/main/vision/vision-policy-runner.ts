@@ -6,7 +6,7 @@ import { llm } from '../llm'
 import { remoteModelUnreachable } from '../llm/remote-chat'
 import { TASK_GUIDANCE_APPLIED_TRACE } from '../tasks/task-guide'
 import type { VisionGroundingInput, VisionGroundingResult } from './vision-agent'
-import type { VisionAction } from './vision-action'
+import type { Point, VisionAction } from './vision-action'
 import type {
   VisionModelAdapter,
   VisionPolicyInput,
@@ -15,6 +15,7 @@ import type {
   VisionPolicyResponse
 } from './model-adapters/types'
 import { serializeVisionPolicyMessages } from './model-adapters/model-input'
+import { plainPointing } from './model-adapters/pointing'
 
 /** Normalize presentation wrappers without weakening the adapter schema. The
  * same final-answer boundary is used for local and remote models. */
@@ -429,13 +430,12 @@ export async function prepareVisionGrounding(
 
 /** Run one adapter against an already-prepared frame. The adapter remains the
  * sole parser for its model protocol. */
-export async function runPreparedVisionGrounder(
+async function runPreparedVisionGrounder(
   adapter: VisionModelAdapter,
   input: VisionGroundingInput,
-  prepared: PreparedVisionGrounding,
-  policyInput: VisionPolicyInput = prepared.policyInput
+  prepared: PreparedVisionGrounding
 ): Promise<VisionGroundingResult> {
-  const request = adapter.buildRequest(policyInput)
+  const request = adapter.buildRequest(prepared.policyInput)
   input.reportProgress?.('Reviewing direction, milestone, and next action')
   const policyResponse = await runVisionPolicyRequest(request, input.signal, input.reportReasoning)
   const response = serializeVisionPolicyResponse(policyResponse)
@@ -451,6 +451,32 @@ export async function runPreparedVisionGrounder(
       input.guidance
     ),
     screenshotDataUrl: prepared.screenshotDataUrl
+  }
+}
+
+/** Ask a pointing model where one thing is in an already-prepared frame. */
+export async function runPreparedVisionPointing(
+  adapter: VisionModelAdapter,
+  input: VisionGroundingInput,
+  prepared: PreparedVisionGrounding,
+  target: string
+): Promise<{ point: Point | null; response: string; modelInput: string }> {
+  const bounds = input.coordinateFrame?.encoded ?? { width: 0, height: 0 }
+  const pointing = adapter.pointing ?? plainPointing
+  const request = pointing.buildRequest({
+    screenshotDataUrl: prepared.screenshotDataUrl,
+    bounds,
+    target,
+    operatorEnvironment: prepared.policyInput.operatorEnvironment
+  })
+  const response = await runVisionPolicyRequest(request, input.signal, input.reportReasoning)
+  return {
+    point: pointing.parse(response, bounds),
+    response: serializeVisionPolicyResponse(response),
+    modelInput: redactGuidance(
+      `Visual target request:\n${serializeVisionPolicyMessages(request.messages)}`,
+      input.guidance
+    )
   }
 }
 

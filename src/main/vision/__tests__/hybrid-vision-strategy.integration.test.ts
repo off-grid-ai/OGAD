@@ -34,6 +34,7 @@ import type { VisionPolicyRequest, VisionPolicyResponse } from '../model-adapter
 import { VisionGuard } from '../vision-guard'
 import { runVisionTaskGraph } from '../vision-task-graph'
 import { createHybridVisionGrounder } from '../hybrid-vision-grounder'
+import { holo31Adapter } from '../model-adapters/holo-3-1'
 import { uiTarsAdapter } from '../model-adapters/ui-tars'
 import {
   activeModelProjectionIdentity,
@@ -607,6 +608,56 @@ describe('Text + Specialist visual task journey', () => {
     })
     expect(reasoningRecoveries).toBe(1)
     expect(specialistCalls).toBe(1)
+  })
+
+  it('asks a pointing model one short question: the picture, the thing to find, one point back', async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-plain-pointing-'))
+    tempDirs.push(directory)
+    const framePath = path.join(directory, 'frame.png')
+    await sharp({ create: { width: 320, height: 200, channels: 4, background: '#ffffff' } })
+      .png()
+      .toFile(framePath)
+    specialistReply = '{"x":250,"y":500}'
+    const asked = brain.requests.length
+    const ground = createHybridVisionGrounder('desktop', {
+      runReasoner: async () =>
+        toolResponse('ground_pointer_target', {
+          action: 'right_click',
+          target: 'the Blue button',
+          summary: 'Open the button menu.',
+          visible_evidence: 'A Blue button is visible.',
+          expected_effect: 'A menu opens.'
+        }),
+      withSpecialist: async (task) => ({ result: await task() }),
+      activeSpecialistAdapter: () => holo31Adapter
+    })
+
+    const result = await ground({
+      goal: 'The whole task is the business of the operator.',
+      currentMilestone: 'Open the button menu.',
+      image: framePath,
+      history: ['An earlier step.'],
+      retrievedFacts: [],
+      policyHistory: [],
+      guidance: [],
+      coordinateFrame: {
+        encoded: { width: 320, height: 200 },
+        source: { width: 320, height: 200 }
+      }
+    })
+
+    expect(result.decision).toMatchObject({
+      kind: 'actions',
+      actions: [{ type: 'right_click', point: { x: 80, y: 100 } }]
+    })
+    const sent = brain.requests.slice(asked).map(({ body }) => body)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]!.tools).toBeUndefined()
+    expect(sent[0]!.max_tokens).toBeLessThanOrEqual(512)
+    const words = JSON.stringify(sent[0]!.messages)
+    expect(words).toContain('the Blue button')
+    expect(words).not.toContain('business of the operator')
+    expect(words).not.toContain('An earlier step.')
   })
 
   it.each([

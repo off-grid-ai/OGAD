@@ -29,10 +29,9 @@ import { serializeVisionPolicyMessages } from './model-adapters/model-input'
 import { recordComputerUseModelCall } from '../actions/remote-screen-session'
 import {
   prepareVisionGrounding,
-  runPreparedVisionGrounder,
+  runPreparedVisionPointing,
   runVisionPolicyRequest,
-  serializeVisionPolicyResponse,
-  type PreparedVisionGrounding
+  serializeVisionPolicyResponse
 } from './vision-policy-runner'
 
 const text = { type: 'string' } as const
@@ -912,44 +911,6 @@ function reasonerRequest(
   }
 }
 
-function specialistInput(
-  prepared: PreparedVisionGrounding,
-  delegation: ReasonerDelegation
-): VisionPolicyInput {
-  return {
-    ...prepared.policyInput,
-    goal: [
-      'Locate one visible target. Return one coordinate-bearing pointer action at its center.',
-      'Do not decide the action verb. Do not type, press keys, scroll, wait, or report completion.',
-      `Target: ${delegation.target}`,
-      `Visible target: ${delegation.visibleEvidence}`,
-      `Expected effect: ${delegation.expectedEffect}`
-    ].join('\n'),
-    currentMilestone: '',
-    history: [],
-    recentSteps: [],
-    olderVisualFacts: []
-  }
-}
-
-function groundedPoint(action: VisionAction): Point | null {
-  switch (action.type) {
-    case 'click':
-    case 'double_click':
-    case 'right_click':
-    case 'middle_click':
-    case 'triple_click':
-    case 'mouse_move':
-      return action.point
-    case 'drag':
-      return action.to
-    case 'drag_to':
-      return action.to
-    default:
-      return null
-  }
-}
-
 function pointerAction(type: GroundedPointerAction, point: Point): VisionAction {
   return type === 'drag_to' ? { type, to: point } : { type, point }
 }
@@ -1112,39 +1073,28 @@ export function createHybridVisionGrounder(
       }
       const { result: grounded } = await dependencies.withSpecialist(async () => {
         const adapter = dependencies.activeSpecialistAdapter()
-        const request = specialistInput(prepared, outcome.delegation)
+        const { target } = outcome.delegation
         const startedAt = Date.now()
-        let result: VisionGroundingResult
+        const call = {
+          role: 'grounding' as const,
+          stage: 'visual_target_grounding',
+          rail: 'vision' as const,
+          model: dependencies.specialistModelId?.(),
+          request: { target },
+          startedAt
+        }
+        let result: Awaited<ReturnType<typeof runPreparedVisionPointing>>
         try {
-          result = await runPreparedVisionGrounder(adapter, input, prepared, request)
-          await recordComputerUseModelCall({
-            role: 'grounding',
-            stage: 'visual_target_grounding',
-            rail: 'vision',
-            model: dependencies.specialistModelId?.(),
-            request,
-            response: result,
-            startedAt
-          })
+          result = await runPreparedVisionPointing(adapter, input, prepared, target)
+          await recordComputerUseModelCall({ ...call, response: result })
         } catch (error) {
-          await recordComputerUseModelCall({
-            role: 'grounding',
-            stage: 'visual_target_grounding',
-            rail: 'vision',
-            model: dependencies.specialistModelId?.(),
-            request,
-            error,
-            startedAt
-          })
+          await recordComputerUseModelCall({ ...call, error })
           throw error
         }
-        const point =
-          result.decision?.kind === 'actions' && result.decision.actions.length === 1
-            ? groundedPoint(result.decision.actions[0]!)
-            : null
+        const { point, ...asked } = result
         if (!point) {
           return {
-            ...result,
+            ...asked,
             decision: {
               kind: 'invalid' as const,
               actionText: '',
@@ -1153,7 +1103,7 @@ export function createHybridVisionGrounder(
           }
         }
         return {
-          ...result,
+          ...asked,
           decision: {
             kind: 'actions' as const,
             actionText: outcome.delegation.summary,
