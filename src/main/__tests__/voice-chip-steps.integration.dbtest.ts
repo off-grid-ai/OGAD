@@ -268,6 +268,26 @@ it('moves the one file once when two ask for the voice together', async () => {
   expect(fetched).toEqual([])
 })
 
+it('ends the wait for a voice that is still coming when Stop is pressed, and lets it come', async () => {
+  computer('linux')
+  let arrive = (): void => {}
+  const held = new Promise<void>((resolve) => (arrive = resolve))
+  huggingFace = () => held
+  const download = models.downloadModel(KOKORO_PACKAGE)
+  await vi.waitFor(() => expect(fetched).toHaveLength(1))
+  const stop = new AbortController()
+  const speech = tts.synthesize('Hello there.', 'af_heart', undefined, { signal: stop.signal })
+  const ended = expect(speech).rejects.toThrow(/abort/i)
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  stop.abort()
+  await ended
+  arrive()
+  expect(await download).toEqual({ success: true })
+  expect(spokenWith()).toEqual([])
+  await tts.synthesize('Hello there.', 'af_heart')
+  expect(spokenWith()).toEqual([FULL])
+})
+
 it('counts what a download has brought so far', async () => {
   computer('linux')
   const home = path.join(MODELS, '.cache', KOKORO_PACKAGE, 'onnx')

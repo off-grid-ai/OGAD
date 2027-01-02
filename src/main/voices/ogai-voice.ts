@@ -97,7 +97,7 @@ const CHIPS: Partial<Record<string, string>> = { dml: 'directml', coreml: 'ane' 
 export async function speak(speaker: Speaker, request: SpeechRequest): Promise<Speech> {
   const { voice, onProgress, onPart, signal } = request
   const files =
-    speaker === 'packed' ? undefined : await ensureVoiceFiles(speaker, voice, onProgress)
+    speaker === 'packed' ? undefined : await ensureVoiceFiles(speaker, voice, onProgress, signal)
   signal?.throwIfAborted()
   if (speaker !== 'kokoro') return speakWith(speaker, files, request, chosenChip(speaker))
   const chip = kokoroChip()

@@ -19,6 +19,7 @@ import { downloadFailureMessage } from '../models/download-error'
 import { modelDownloadQueue } from '../models/download-queue'
 import type { ModelFiles } from '../ogai-models'
 import { modelsDir, requireModelStorage } from '../runtime-env'
+import { untilStopped } from '../until-stopped'
 
 export interface VoiceDownload {
   voiceId: string
@@ -352,11 +353,13 @@ async function fetchVoice(kind: VoiceKind, id: string, follow: Set<OnProgress>):
   await fs.promises.writeFile(path.join(folder, 'index.json'), text)
 }
 
-/** The voice's files, downloaded first when they are not here. */
+/** The voice's files, downloaded first when they are not here. `signal` ends this wait only: others may follow the same
+ *  download. */
 export async function ensureVoiceFiles(
   kind: VoiceKind,
   id: string,
-  onProgress?: OnProgress
+  onProgress?: OnProgress,
+  signal?: AbortSignal
 ): Promise<ModelFiles> {
   if (kind === 'kokoro') await adoptOneFile()
   const here = voiceFiles(kind, id)
@@ -370,7 +373,9 @@ export async function ensureVoiceFiles(
     downloads.set(key, download)
   }
   if (onProgress) download.follow.add(onProgress)
-  await download.done
+  await untilStopped(download.done, signal)
+  if (onProgress && signal?.aborted) download.follow.delete(onProgress)
+  signal?.throwIfAborted()
   const files = voiceFiles(kind, id)
   if (!files) throw new Error('The voice download was damaged. Try again.')
   return files
