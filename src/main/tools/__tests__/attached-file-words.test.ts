@@ -4,7 +4,10 @@ import { withAttachedFilesInHand } from '../attached-file-words'
 describe('the name of an attached file in a message', () => {
   it.each([
     ['Summarise notes.txt.', 'Summarise this message.'],
-    ['What does "Notes.txt" say?', 'What does "this message" say?']
+    ['What does "Notes.txt" say?', 'What does "this message" say?'],
+    ['请总结notes.txt的内容', '请总结this message的内容'],
+    ['これはnotes.txtです', 'これはthis messageです'],
+    ['notes.txt를 요약해 줘', 'this message를 요약해 줘']
   ])('stands for the message: %s', (message, heard) => {
     expect(withAttachedFilesInHand(message, ['notes.txt'])).toBe(heard)
   })

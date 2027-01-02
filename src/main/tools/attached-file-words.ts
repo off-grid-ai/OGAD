@@ -17,6 +17,10 @@ const IN_HAND = 'this message'
 const DESTINATION =
   /\b(?:save|write|export|put|append|add|copy)\b[^.!?\n]*\b(?:to|into|as)\s+(?:the\s+file\s+)?$/i
 
+/** What makes a name longer when it stands right beside it. Chinese, Japanese and others put no space round a name, so
+ *  their letters don't. */
+const NAME_GOES_ON = String.raw`\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}`
+
 const escaped = (words: string): string => words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** `message` with every mention of a file attached to this chat as part of the message. `names` are those files' names. */
@@ -25,7 +29,7 @@ export function withAttachedFilesInHand(message: string, names: readonly string[
   const named = names.filter(Boolean).map(escaped)
   // The whole name only: notes.txt is not in archived-notes.txt, and ~/work/notes.txt is a file on the disk.
   const whole = new RegExp(
-    String.raw`(?<![\p{L}\p{N}_.~/\\-])(?:${named.join('|')})(?![\p{L}\p{N}_/\\-]|\.[\p{L}\p{N}])`,
+    String.raw`(?<![${NAME_GOES_ON}_.~/\\-])(?:${named.join('|')})(?![${NAME_GOES_ON}_/\\-]|\.[${NAME_GOES_ON}])`,
     'giu'
   )
   const byName = named.length
