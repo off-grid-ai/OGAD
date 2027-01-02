@@ -348,6 +348,28 @@ it('clears what a voice download left when the app closed, but not one that is r
   expect(fs.existsSync(left)).toBe(false)
 })
 
+it('counts and clears what is left of other weights while the voice speaks with the ones it has', async () => {
+  computer('win32')
+  writeKokoro(MODELS, SMALL)
+  const whole = (await models.getStorageInfo()).totalBytes
+  const home = path.join(MODELS, '.cache', KOKORO_PACKAGE, 'onnx')
+  const left = path.join(home, `${HALF}.3f2b8c1e-5d4a-4b6f-9c7e-1a2b3c4d5e6f.part`)
+  fs.writeFileSync(left, 'half')
+  expect(await installed()).toBe(true)
+  expect((await models.getStorageInfo()).totalBytes).toBe(whole + 4)
+
+  const { withStorageDownload } = await import('../model-storage-guard')
+  await withStorageDownload(() => models.clearInactiveDownloads())
+  expect(fs.existsSync(left)).toBe(true)
+  expect(await models.clearInactiveDownloads()).toMatchObject({ freedBytes: 4 })
+  expect(fs.readdirSync(home)).toEqual([SMALL])
+  expect(await installed()).toBe(true)
+
+  fs.writeFileSync(left, 'half')
+  await models.deleteModel(KOKORO_PACKAGE)
+  expect(fs.readdirSync(home)).toEqual([])
+})
+
 it('waits for the download that is running, and fetches nothing twice', async () => {
   computer('linux')
   let arrive = (): void => {}

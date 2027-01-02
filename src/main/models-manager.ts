@@ -66,7 +66,13 @@ import {
   type VisionStatus
 } from './models/catalog-logic'
 import { writeDiagnosticLog } from './diagnostics-log'
-import { KOKORO, KOKORO_ONE_FILE, kokoroFileToSend, kokoroModelFiles } from './voices/voice-files'
+import {
+  KOKORO,
+  KOKORO_ONE_FILE,
+  KOKORO_WEIGHTS,
+  kokoroFileToSend,
+  kokoroModelFiles
+} from './voices/voice-files'
 import { kevStillToFetch, kevSupported, ogai } from './ogai'
 import {
   modelPackageIdentity,
@@ -1870,7 +1876,10 @@ async function deleteModelFiles(modelId: string): Promise<DeleteModelResult> {
     } catch {
       /* ignore */
     }
-    for (const part of partialsOf(dir, f.name)) {
+  }
+  for (const name of downloadNames(entry)) {
+    if (retainedVideoFiles.has(name)) continue
+    for (const part of partialsOf(dir, name)) {
       try {
         fs.rmSync(path.join(dir, part), { force: true })
       } catch {
@@ -2755,9 +2764,16 @@ export interface StorageInfo {
   dataUsage?: { id: string; label: string; count: number; bytes: number }[]
 }
 
+/** The names a model's downloads may have left parts of: its files, and for the voice also the weights it does not list.
+ *  Only for what is on the disk: a leftover says nothing about whether the model is installed. */
+function downloadNames(model: ModelEntry): string[] {
+  const names = model.files.map((file) => file.name)
+  return model.id === KOKORO ? [...new Set([...names, ...KOKORO_WEIGHTS])] : names
+}
+
 /** The listed models' files that are in folders of their own: Kev's and the voice's. */
-function nestedFiles(catalog: ModelEntry[]): ModelEntry['files'] {
-  return catalog.flatMap((model) => model.files).filter((file) => file.name.includes('/'))
+function nestedNamesOf(catalog: ModelEntry[]): string[] {
+  return [...new Set(catalog.flatMap(downloadNames))].filter((name) => name.includes('/'))
 }
 
 const VOICE_PART = /^\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.part$/
@@ -2869,7 +2885,7 @@ export async function getStorageInfo(): Promise<StorageInfo> {
   // The generic scanner predates directory-backed packages and scans root GGUF
   // files. Count the files in folders here. A reused legacy base is outside this
   // models directory and is not app-managed storage.
-  const nestedNames = [...new Set(nestedFiles(CATALOG).map(({ name }) => name))]
+  const nestedNames = nestedNamesOf(CATALOG)
   const nestedModelBytes = [...new Set(nestedNames.map((name) => path.posix.dirname(name)))]
     .flatMap((folder) =>
       fs.existsSync(path.join(dir, folder))
@@ -3093,8 +3109,7 @@ export async function clearInactiveDownloads(): Promise<{
     } catch {
       /* no models folder yet */
     }
-    const nested = new Set(nestedFiles(await desktopCatalog()).map((file) => file.name))
-    for (const name of nested) entries.push(...partialsOf(dir, name))
+    for (const name of nestedNamesOf(await desktopCatalog())) entries.push(...partialsOf(dir, name))
     for (const name of entries) {
       if (!name.endsWith('.part')) continue
       const part = path.join(dir, name)

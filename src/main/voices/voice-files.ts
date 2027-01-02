@@ -58,6 +58,8 @@ const KOKORO_BYTES: Record<string, number> = {
 }
 /** Where a download puts the package, under the models folder, and where a copied one may be. */
 const KOKORO_HOME = `.cache/${KOKORO}`
+/** Every weights file a download may have begun, here or not. A stopped one leaves its part beside that name. */
+export const KOKORO_WEIGHTS = [FULL, HALF, SMALL].map((file) => `${KOKORO_HOME}/onnx/${file}`)
 /** Kokoro's weights alone, in the models folder itself. Versions up to 0.0.64 downloaded this and spoke with others, and
  *  one computer sends another the weights under this name. They move into the package when a voice needs them. */
 export const KOKORO_ONE_FILE = 'kokoro-82m-v1.0.onnx'
