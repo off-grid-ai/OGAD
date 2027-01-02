@@ -1439,26 +1439,29 @@ describe('<MemoryChat/> - chat lifecycle integration (#36-#42, #47-#48)', () => 
       screen.queryByText('Sorry, something went wrong while generating a response.')
     ).toBeNull()
   })
-  it('shows only the reason when a model fails to load, never the name of the error', async () => {
-    const boundary = new ChatBoundary()
-    installBoundary(boundary)
-    const user = userEvent.setup()
-    renderChat({ conversationId: 'conversation-a' })
+  it.each(['GenerationFailure', 'ModelServerError'])(
+    'shows only the reason when a model fails to load, never the name of the error (%s)',
+    async (name) => {
+      const boundary = new ChatBoundary()
+      installBoundary(boundary)
+      const user = userEvent.setup()
+      renderChat({ conversationId: 'conversation-a' })
 
-    await send('say hello', user)
-    await waitFor(() => expect(boundary.calls).toHaveLength(1))
-    boundary.reject(
-      0,
-      new Error(
-        "Error invoking remote method 'tools:chat': GenerationFailure: The model file is damaged or incomplete. Download it again."
+      await send('say hello', user)
+      await waitFor(() => expect(boundary.calls).toHaveLength(1))
+      boundary.reject(
+        0,
+        new Error(
+          `Error invoking remote method 'tools:chat': ${name}: The model file is damaged or incomplete. Download it again.`
+        )
       )
-    )
 
-    expect(
-      await screen.findByText('The model file is damaged or incomplete. Download it again.')
-    ).toBeTruthy()
-    expect(screen.queryByText(/GenerationFailure/)).toBeNull()
-  })
+      expect(
+        await screen.findByText('The model file is damaged or incomplete. Download it again.')
+      ).toBeTruthy()
+      expect(screen.queryByText(new RegExp(name))).toBeNull()
+    }
+  )
 
   it.each(['done', 'error', 'cancel'] as const)(
     'settles a reload-mid-stream with no sender on %s and drains the restored queue',

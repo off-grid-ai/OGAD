@@ -223,8 +223,10 @@ const server = http.createServer((req, res) => {
       }
       // As the real one: a chat model whose engine died is started again, as it was loaded, by the next question.
       const last = lastLoad.get(bare(asked.model))
-      if (!loaded.has(bare(asked.model)) && last && models.has(bare(asked.model))) await (returning[last.model_name] ??= routes['POST /api/v1/load'](last).finally(() => delete returning[last.model_name]))
+      const again = !loaded.has(bare(asked.model)) && last && models.has(bare(asked.model)) && await (returning[last.model_name] ??= routes['POST /api/v1/load'](last).finally(() => delete returning[last.model_name]))
       const one = loaded.get(bare(asked.model))
+      // A model that does not come back is answered with the failed load itself.
+      if (!one && Array.isArray(again)) return res.writeHead(again[0], { 'content-type': 'application/json' }).end(JSON.stringify(again[1]))
       if (!one) return res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { message: 'model not loaded' } }))
       const pass = http.request(one.backend_url + words[1], { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': raw.length } }, (reply) => {
         res.writeHead(reply.statusCode, reply.headers)

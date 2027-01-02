@@ -10,7 +10,10 @@ const MISSING_MODEL = new Set<FailureCode>(['no-text-model', 'no-image-model', '
 export function generationErrorContent(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error ?? '')
   const message = raw
-    .replace(/^Error invoking remote method '[^']+': (?:(?:Error|GenerationFailure): )?/, '')
+    .replace(
+      /^Error invoking remote method '[^']+': (?:(?:[A-Za-z]*Error|GenerationFailure): )?/,
+      ''
+    )
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 800)
