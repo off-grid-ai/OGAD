@@ -12,12 +12,13 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { CONVERSATION_SUMMARY_FORMAT } from '@offgrid/models'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
 import { closeAndWait, mainWindow } from './helpers/windows'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const SUMMARY_MARKER = 'COMPACTED-SUMMARY-MARKER'
-const COMPACTION_PROMPT = 'You are compacting a conversation'
 
 let app: ElectronApplication | null = null
 let page: Page
@@ -28,6 +29,19 @@ interface ChatRequest {
   system: string
   text: string
 }
+
+interface RequestBody {
+  messages?: { role: string; content: unknown }[]
+  response_format?: { json_schema?: { name?: string } }
+}
+
+const requests = (): RequestBody[] =>
+  (fs.existsSync(modelLog) ? fs.readFileSync(modelLog, 'utf8').split('\n') : [])
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as RequestBody)
+
+const isSummary = (body: RequestBody): boolean =>
+  body.response_format?.json_schema?.name === CONVERSATION_SUMMARY_FORMAT.json_schema.name
 
 const textOf = (content: unknown): string =>
   typeof content === 'string'
@@ -41,9 +55,8 @@ const textOf = (content: unknown): string =>
 
 /** The chat requests that answered `question`: not the summary call, not a follow-up suggestion. */
 const answersTo = (question: string): ChatRequest[] =>
-  (fs.existsSync(modelLog) ? fs.readFileSync(modelLog, 'utf8').split('\n') : [])
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as { messages?: { role: string; content: unknown }[] })
+  requests()
+    .filter((body) => !isSummary(body))
     .map((body) => {
       const messages = body.messages ?? []
       const users = messages.filter((message) => message.role === 'user')
@@ -54,17 +67,11 @@ const answersTo = (question: string): ChatRequest[] =>
       }
     })
     .filter(
-      (request) =>
-        !request.system.includes(COMPACTION_PROMPT) &&
-        request.last.includes(question) &&
-        !request.last.includes('The user asked:')
+      (request) => request.last.includes(question) && !request.last.includes('The user asked:')
     )
     .map(({ system, text }) => ({ system, text }))
 
-const compactionRequests = (): number =>
-  (fs.existsSync(modelLog) ? fs.readFileSync(modelLog, 'utf8') : '')
-    .split('\n')
-    .filter((line) => line.includes(COMPACTION_PROMPT)).length
+const compactionRequests = (): number => requests().filter(isSummary).length
 
 const launch = async (): Promise<void> => {
   app = await launchOffGrid({
@@ -122,9 +129,7 @@ test.describe('Long-chat compaction', () => {
     profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-compaction-'))
     modelLog = path.join(profileDir, 'model-requests.jsonl')
     const modelsDir = path.join(profileDir, 'models')
-    const llamaDir = path.join(profileDir, 'bin', 'llama')
     fs.mkdirSync(modelsDir, { recursive: true })
-    fs.mkdirSync(llamaDir, { recursive: true })
     const gguf = Buffer.alloc(2_048)
     gguf.write('GGUF')
     fs.writeFileSync(path.join(modelsDir, 'compaction.gguf'), gguf)
@@ -134,9 +139,7 @@ test.describe('Long-chat compaction', () => {
     )
     // A small window, as a person sets it in the model's settings.
     fs.writeFileSync(path.join(modelsDir, 'llm-settings.json'), JSON.stringify({ ctxSize: 4096 }))
-    const executable = path.join(llamaDir, 'llama-server')
-    fs.copyFileSync(path.resolve('e2e/fixtures/chat-compaction-llama-server.mjs'), executable)
-    fs.chmodSync(executable, 0o755)
+    installFakeEngine(path.join(profileDir, 'bin'), 'chat-compaction-llama-server.mjs')
     await launch()
   })
 

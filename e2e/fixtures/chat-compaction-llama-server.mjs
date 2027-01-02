@@ -13,7 +13,14 @@ const args = process.argv.slice(2)
 const portFlag = Math.max(args.indexOf('--port'), args.indexOf('-p'))
 const port = portFlag >= 0 ? Number(args[portFlag + 1]) : 8439
 const log = process.env.OFFGRID_COMPACTION_LOG
-const SUMMARY = 'COMPACTED-SUMMARY-MARKER: the user is planning the harbour lantern festival.'
+// The parts the app's summary form asks for.
+const SUMMARY = JSON.stringify({
+  facts: ['COMPACTED-SUMMARY-MARKER: the festival is at the harbour.'],
+  done: ['The stalls and the music were planned.'],
+  open: [],
+  goal: 'The user is planning the harbour lantern festival.',
+  leftOff: 'The route along the old stone wall.'
+})
 
 const delta = (content, finishReason = null) =>
   `data: ${JSON.stringify({ choices: [{ delta: content ? { content } : {}, finish_reason: finishReason }] })}\n\n`
@@ -52,12 +59,12 @@ const server = http.createServer((request, response) => {
   request.on('end', () => {
     if (log) fs.appendFileSync(log, `${body}\n`)
     const payload = JSON.parse(body)
-    const system = textOf(payload.messages?.[0]?.content)
     const users = (payload.messages ?? []).filter((message) => message.role === 'user')
     const last = textOf(users[users.length - 1]?.content)
-    const text = system.includes('You are compacting a conversation')
-      ? SUMMARY
-      : `Answered: ${last.slice(-60)}`
+    const text =
+      payload.response_format?.json_schema?.name === 'conversation_summary'
+        ? SUMMARY
+        : `Answered: ${last.slice(-60)}`
     if (!payload.stream) {
       response.writeHead(200, { 'Content-Type': 'application/json' })
       response.end(
