@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { systemPreferences } from 'electron'
+import { readOpenWindows } from '../linux-desktop'
 import type { InstalledNativeApp, NativeAppPlatform } from './native-app-target'
 
 const execFileAsync = promisify(execFile)
@@ -85,9 +87,14 @@ export async function resolveMacDefaultBrowser(
 }
 
 export function createMacNativeAppPlatform(helper: string): NativeAppPlatform {
+  const openWindows = (): ReturnType<typeof readOpenWindows> =>
+    readOpenWindows(systemPreferences.getMediaAccessStatus('screen') === 'granted')
   return {
     listRunning: () => runningAppNames(helper),
     listInstalled: installedMacApps,
+    listWindowTitles: async () => (await openWindows()).map(({ title }) => title),
+    windowApp: async (title) =>
+      (await openWindows()).find((window) => window.title === title)?.app ?? null,
     async identify(app) {
       const stableId = app.launchRef ? await bundleId(app.launchRef) : null
       return stableId ? { ...app, id: stableId } : app

@@ -60,7 +60,10 @@ export default defineConfig({
     // jsdom intentionally omits layout observers that real Chromium provides. Keep
     // those browser boundaries in one renderer harness so Radix-backed components
     // exercise the real product tree without every suite redefining the platform.
-    setupFiles: ['src/renderer/src/__tests__/browser-boundaries.setup.ts'],
+    setupFiles: [
+      'src/main/__tests__/harness/own-data-folder.ts',
+      'src/renderer/src/__tests__/browser-boundaries.setup.ts'
+    ],
     // The session type is the host's, so a Wayland workstation sent capture through the portal
     // path the fakes do not cover while CI (no session) did not. Tests that exercise Wayland set
     // it themselves.

@@ -2,6 +2,9 @@
 """Read Linux desktop controls through AT-SPI for the existing Computer Use rail."""
 import json
 import math
+import os
+import re
+import subprocess
 import sys
 
 import gi
@@ -52,6 +55,35 @@ def bounds(accessible):
 def windows(app):
     return [window for window in children(app)
             if bounds(window) and state(window, Atspi.StateType.SHOWING)]
+
+
+def xprop(*args):
+    return subprocess.check_output(['xprop', *args], timeout=4, text=True, stderr=subprocess.DEVNULL,
+                                   env={**os.environ, 'LC_ALL': 'C.UTF-8'})
+
+
+def x11_title(window_id):
+    """What one window's title bar says. Asked window by window: one that says little never hides the others."""
+    said = safe(lambda: xprop('-id', window_id, '-notype', '_NET_WM_NAME', 'WM_NAME'), '')
+    title = re.search(r'= "((?:[^"\\]|\\.)*)"', said)
+    return re.sub(r'\\(["\\])', r'\1', title[1]) if title else ''
+
+
+def window_titles():
+    """The titles of the open windows. X11 lists them all. On Wayland it has only the older apps, so the accessibility
+    tree is asked too; without its message bus that library ends this process, which X11 does not need."""
+    session = os.environ.get('XDG_SESSION_TYPE')
+    wayland = session == 'wayland' or (session != 'x11' and bool(os.environ.get('WAYLAND_DISPLAY')))
+    titles = [safe(window.get_name, '') or '' for app in running_apps() for window in windows(app)] if wayland else []
+    listed = safe(lambda: xprop('-root', '_NET_CLIENT_LIST_STACKING'), '') if os.environ.get('DISPLAY') else ''
+    titles += [x11_title(window_id) for window_id in re.findall(r'0x[0-9a-f]+', listed)]
+    return [title for title in dict.fromkeys(titles) if title]
+
+
+def window_app(title):
+    """The app, as 'apps' names it, whose open window has this title."""
+    return next((app.get_name() for app in running_apps()
+                 if any(safe(window.get_name) == title for window in windows(app))), None)
 
 
 def running_apps():
@@ -187,6 +219,10 @@ if __name__ == '__main__':
         if operation == 'apps':
             for item in running_apps():
                 print(item.get_name())
+        elif operation == 'windows':
+            print(json.dumps(window_titles()))
+        elif operation == 'window-app':
+            print(json.dumps(window_app(sys.argv[2])))
         elif operation == 'elements':
             elements(sys.argv[2])
         elif operation == 'installed':

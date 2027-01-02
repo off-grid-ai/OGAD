@@ -1,6 +1,6 @@
 // What a model server's refusal means, decided once from its status and body.
 
-import { requestFailure, type RequestFailureCode } from 'ogai-e'
+import { requestFailure, type LoadFailureCode, type RequestFailureCode } from 'ogai-e'
 
 /**
  * WHY a failure happened, decided by the only layer that can see it.
@@ -32,18 +32,26 @@ export class ModelServerError extends Error {
   }
 }
 
-/** The server's own explanation of a non-200, unwrapped from its JSON envelope. */
-function serverDetail(body: string): string {
+/** The server's own explanation of a non-200, unwrapped from its JSON envelope, with the cause OGAI-E names when it
+ *  could not load the model back for the request. */
+function serverSaid(body: string): { detail: string; cause?: unknown } {
   const raw = (body || '').trim()
   try {
-    const j = JSON.parse(body) as { error?: { message?: unknown }; message?: unknown } | null
+    const j = JSON.parse(body) as {
+      error?: { message?: unknown; cause?: unknown }
+      message?: unknown
+    } | null
     const m = j?.error?.message ?? j?.message
-    if (typeof m === 'string' && m) return m
+    return { detail: typeof m === 'string' && m ? m : raw, cause: j?.error?.cause }
   } catch {
     /* non-JSON body — use the raw text */
   }
-  return raw
+  return { detail: raw }
 }
+
+/** Causes that take an answering model off its graphics chip: the chip stopped, or its memory filled up. The same model
+ *  answers once it is started again, on the processor when the chip has no room for it. */
+const LOST_THE_CHIP: ReadonlySet<unknown> = new Set<LoadFailureCode>(['gpu_fault', 'out_of_memory'])
 
 /** What each cause OGAI-E names comes to here. Without words of ours the server's own stand. */
 const CAUSES: Record<RequestFailureCode, { kind: ModelServerFailureKind; message?: string }> = {
@@ -68,9 +76,10 @@ function classifyServerError(
   statusCode: number | undefined,
   body: string
 ): { kind: ModelServerFailureKind; message: string } {
-  const detail = serverDetail(body)
+  const { detail, cause: notLoaded } = serverSaid(body)
   const cause = requestFailure(detail)
   if (cause) return { message: detail, ...CAUSES[cause] }
+  if (LOST_THE_CHIP.has(notLoaded)) return { kind: 'device_fault', message: detail }
   // A 4xx means the server understood the request and refused it. Anything else — 502, 503, 504, a
   // bare 500 — is the server failing to service it, which is the definition of an outage.
   //

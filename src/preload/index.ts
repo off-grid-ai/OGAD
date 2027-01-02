@@ -1197,13 +1197,15 @@ const offGridApi = {
   /**
    * Speak `text`; resolves with the whole clip. With `onPass`, each finished pass of a reply that
    * is spoken in several arrives first, so playback can start before the whole clip is made.
+   * `stopKey` is any name of your own: `stopSpeaking` with it ends this one.
    */
   speak: (
     text: string,
     voice?: string,
-    onPass?: (pass: { index: number; count: number; dataUrl: string }) => void
+    onPass?: (pass: { index: number; count: number; dataUrl: string }) => void,
+    stopKey?: string
   ): Promise<{ dataUrl: string }> => {
-    if (!onPass) return ipcRenderer.invoke('tts:speak', text, voice)
+    if (!onPass) return ipcRenderer.invoke('tts:speak', text, voice, undefined, stopKey)
     const key = `speak-${Date.now()}-${Math.random().toString(36).slice(2)}`
     const listener = (
       _event: unknown,
@@ -1213,8 +1215,9 @@ const offGridApi = {
     }
     ipcRenderer.on('tts:speech-pass', listener)
     const stop = unsubscribe('tts:speech-pass', listener)
-    return ipcRenderer.invoke('tts:speak', text, voice, key).finally(stop)
+    return ipcRenderer.invoke('tts:speak', text, voice, key, stopKey).finally(stop)
   },
+  stopSpeaking: (stopKey: string): void => ipcRenderer.send('tts:stop', stopKey),
   saveVoiceRecording: (audio: Uint8Array, extension: string): Promise<string> =>
     ipcRenderer.invoke('voice:save-recording', audio, extension),
 

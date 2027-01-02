@@ -68,6 +68,7 @@ import {
   type RecordSearchStatus
 } from '@offgrid/rag/records'
 import { noteDocumentPrefill } from './documents'
+import { untilStopped } from './until-stopped'
 import { buildPageBlock, buildPageFence, pageBudgetChars } from './tools/page-fence'
 import {
   isToolAllowedForOrigin,
@@ -76,6 +77,7 @@ import {
   type ToolOrigin
 } from './tools/tool-origin'
 import { selectChatToolSchemas } from './tools/chat-tool-selection'
+import { forgetOfferedTools } from './tools/sticky-tool-set'
 import { budgetTools } from './tools/tool-budget'
 import {
   claimsTaskLaunch,
@@ -777,6 +779,10 @@ export async function selectChatTools(
     imageAvailable?: boolean
     videoAvailable?: boolean
     conversationId?: string
+    /** Files attached to this chat (see selectChatToolSchemas). */
+    attachedFiles?: readonly string[]
+    /** The turn's stop signal: it ends the wait for the ranking. */
+    signal?: AbortSignal
   } = {},
   history: { role: string; content: string }[] = []
 ): Promise<{
@@ -1092,11 +1098,19 @@ export async function toolChat(
     }
   }
 
+  const { attachedFileNames, prepareTurnDocuments } = await import('./documents/chat-turn')
+  const attachedFiles = await attachedFileNames(opts.conversationId, opts.documents ?? [])
   const { tools, switchedOn, protectedToolCount, hints, hintSources, exts } = await selectChatTools(
     query,
-    { ...opts, imageAvailable },
+    { ...opts, imageAvailable, attachedFiles },
     history
   )
+  const dropTools = (): void => forgetOfferedTools(opts.conversationId)
+  if (opts.signal?.aborted) dropTools()
+  else opts.signal?.addEventListener('abort', dropTools, { once: true })
+  // Stopped while the turn was being prepared: nothing was asked of the model yet.
+  const stoppedEarly = { answer: '', toolCalls: [], unified: [], imageRequests: [] }
+  if (opts.signal?.aborted) return stoppedEarly
   const ctx = await llm.contextWindow()
   if (tools.length) {
     const plannerUnavailable = await llm.toolPlannerPreflight()
@@ -1123,7 +1137,7 @@ export async function toolChat(
   const systemParts: [source: string, text: string][] = [
     [
       'base',
-      'You are Off Grid AI, a private on-device assistant. Answer general questions using your knowledge. Use the provided tools when they help answer precisely. Before calling web_use, use the full conversation and ask the user one concise set of questions only when a material fact is missing. Answer questions directly. Call web_use only when the user asks you to do something on a website. Keep answers concise.'
+      'You are Off Grid AI, a private on-device assistant. Answer general questions using your knowledge. Use the provided tools when they help answer precisely. Before calling web_use, use the full conversation and ask the user one concise set of questions only when a material fact is missing. Answer questions directly. Call web_use only when the user asks you to do something on a website. Keep answers concise. Write stories, letters and other texts the user asks for in full.'
     ],
     [
       'memory',
@@ -1207,8 +1221,7 @@ export async function toolChat(
   // The person's message object; compaction keeps it, so history is what lies between it and the
   // system prompt and tool rounds are what follows it.
   const questionMessage = messages[messages.length - 1]
-  const { prepareTurnDocuments } = await import('./documents/chat-turn')
-  const attachedDocuments = await prepareTurnDocuments({
+  const preparing = prepareTurnDocuments({
     conversationId: opts.conversationId,
     ...(opts.projectId ? { projectId: opts.projectId } : {}),
     current: opts.documents ?? [],
@@ -1225,6 +1238,8 @@ export async function toolChat(
     },
     onActivity: opts.onActivity
   })
+  const attachedDocuments = await untilStopped(preparing, opts.signal)
+  if (opts.signal?.aborted) return stoppedEarly
   if (attachedDocuments) {
     // A model that uses tools may look further into the documents (search, exact pages), unless it
     // already has all of them: offered a search for text in front of it, a small model asks for the

@@ -123,6 +123,50 @@ describe('agentic tool loop — real toolChat + real LLMService over a fake llam
     expect(offered(long)).toEqual(expect.arrayContaining(['search_documents', 'read_pages']))
   })
 
+  it('ends a turn stopped while its attached file is being prepared, without asking the model', async () => {
+    const { DOCUMENT_RERANKER } = await import('../embedding-models')
+    const { searchModelPath } = await import('../search/search-files')
+    fake.reset()
+    // The re-ranker is not here yet and its download hangs, as on a slow line.
+    vi.stubEnv('OFFGRID_EMBEDDINGS_OFFLINE', undefined)
+    let asked = (): void => {}
+    const downloading = new Promise<void>((resolve) => (asked = resolve))
+    const real = globalThis.fetch
+    vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input)
+      if (!url.includes('huggingface.co')) return real(input, init)
+      if (!url.includes(DOCUMENT_RERANKER)) return Promise.reject(new Error('offline'))
+      asked()
+      return new Promise<Response>(() => {})
+    })
+    try {
+      expect(fs.existsSync(searchModelPath(DOCUMENT_RERANKER, 'config.json'))).toBe(false)
+      const stop = new AbortController()
+      const turn = toolChat('calculator: what is the codeword for the lighthouse?', [], {
+        documents: [
+          {
+            name: 'many.txt',
+            kind: 'text',
+            text: Array.from(
+              { length: 600 },
+              (_, i) => `The codeword for lighthouse number ${i} is MARZIPAN-${i}.`
+            ).join('\n\n')
+          }
+        ],
+        signal: stop.signal
+      })
+      await downloading
+      const pressed = Date.now()
+      stop.abort()
+      expect(await turn).toMatchObject({ answer: '', toolCalls: [] })
+      expect(Date.now() - pressed).toBeLessThan(1_000)
+      expect(fake.requests).toEqual([])
+    } finally {
+      vi.unstubAllGlobals()
+      vi.stubEnv('OFFGRID_EMBEDDINGS_OFFLINE', '1')
+    }
+  })
+
   it('streams reasoning + content and returns the answer when no tool is called', async () => {
     enqueueReactiveAfterEmptyPlan({ reasoning: 'Let me think', content: 'Hi there' })
     const deltas: { text: string; kind: string }[] = []
@@ -963,6 +1007,47 @@ describe('agentic tool loop — real toolChat + real LLMService over a fake llam
     ac.abort()
     await p
     expect(ran).toBe(false) // the MCP write tool never fired after Stop
+  })
+
+  it('a stopped request leaves no tools on offer for the next question; an answered one does', async () => {
+    registerToolExtension({
+      id: 'kept-ext',
+      schemas: () => [
+        {
+          type: 'function',
+          function: {
+            name: 'kept_tool',
+            description: 'x',
+            parameters: { type: 'object', properties: {} }
+          }
+        }
+      ],
+      canHandle: (name) => name === 'kept_tool',
+      execute: async () => 'done',
+      systemHint: () => ''
+    })
+    const offered = async (conversationId: string, stop: boolean): Promise<string[]> => {
+      const ac = new AbortController()
+      fake.reset() // only this turn's own request tells that it is running
+      fake.enqueue(stop ? { content: 'Once', hold: true } : { content: 'Once upon a time.' })
+      const asked = toolChat('kept_tool: write a story', [], {
+        connectors: true,
+        conversationId,
+        signal: ac.signal
+      })
+      if (stop) {
+        await vi.waitFor(() => expect(fake.requests.length).toBeGreaterThan(0))
+        ac.abort()
+      }
+      await asked
+      fake.reset()
+      fake.enqueue({ content: 'Oslo' })
+      await toolChat('What is the capital of Norway?', [], { connectors: true, conversationId })
+      const tools = (fake.requests.at(-1)?.tools ?? []) as { function: { name: string } }[]
+      return tools.map((tool) => tool.function.name)
+    }
+    expect(await offered('chat-answered', false)).toContain('kept_tool')
+    expect(await offered('chat-stopped', true)).not.toContain('kept_tool')
   })
 
   it('Stop during the first of several tools leaves the rest unrun', async () => {

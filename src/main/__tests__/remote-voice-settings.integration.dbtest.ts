@@ -14,7 +14,8 @@ vi.mock('electron', () => ({
   app: { getPath: () => directory, isPackaged: false, getAppPath: () => process.cwd() },
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
-      handlers.set(channel, handler)
+      handlers.set(channel, handler),
+    on: () => {}
   },
   safeStorage: { isEncryptionAvailable: () => false }
 }))

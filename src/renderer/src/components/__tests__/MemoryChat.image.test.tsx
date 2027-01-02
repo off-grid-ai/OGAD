@@ -20,6 +20,7 @@
 //   (b) divergence — the composer's model dropdown didn't write through the same owner
 //       as the Active-models panel, so the two disagreed on which model ran.
 
+import { STOPPED_REPLY } from '../../../../shared/chat-history'
 import { createVideoBoundary } from './harness/video-boundary'
 import { afterEach, describe, it, expect, beforeEach, vi, type Mock } from 'vitest'
 import { render, screen, waitFor, cleanup, fireEvent, act, within } from '@testing-library/react'
@@ -2075,7 +2076,7 @@ describe('<MemoryChat/> image and vision release journeys', () => {
     await waitFor(() => expect(boundary.toolChat).toHaveBeenCalledTimes(1))
     const history = boundary.toolChat.mock.calls[0]!.find(Array.isArray) as { role: string }[]
     expect(history.map((entry) => entry.role)).toEqual(['user', 'assistant'])
-    expect(history[1]).toMatchObject({ content: 'Okay, I stopped.' })
+    expect(history[1]).toMatchObject({ content: STOPPED_REPLY })
   })
 
   it('sends a ready image through the vision path and preserves the typed question (#68)', async () => {

@@ -118,7 +118,15 @@ describe('makeComputerTaskExecutor', () => {
 
     await exec(action({ args: { goal: 'open the DM with sidd' } }))
 
-    expect(routingSnapshot).toHaveBeenCalledWith('open the DM with sidd')
+    expect(routingSnapshot).toHaveBeenCalledWith('open the DM with sidd', true)
+  })
+
+  it('says that vision may not take over when only accessibility is on', async () => {
+    const routingSnapshot = vi.fn(async () => null)
+    const exec = makeComputerTaskExecutor(makeTiers({ routingSnapshot }), { enabledRails: ['ax'] })
+
+    expect(await exec(action())).toMatchObject({ ok: false })
+    expect(routingSnapshot).toHaveBeenCalledWith('message sidd on Slack', false)
   })
 
   it('keeps the originating Chat as the AX task journey', async () => {
@@ -148,7 +156,7 @@ describe('makeComputerTaskExecutor', () => {
 
       const result = await exec(action())
 
-      expect(routingSnapshot).toHaveBeenCalledWith('message sidd on Slack')
+      expect(routingSnapshot).toHaveBeenCalledWith('message sidd on Slack', true)
       expect(tiers.runAx).not.toHaveBeenCalled()
       expect(tiers.visionExecute).toHaveBeenCalledOnce()
       expect(result).toEqual({ ok: true, effectId: 'vision' })

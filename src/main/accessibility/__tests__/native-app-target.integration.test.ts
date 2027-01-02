@@ -9,6 +9,8 @@ class NativeBoundaryFake implements NativeAppPlatform {
   running: string[] = []
   installed: InstalledNativeApp[] = []
   launches: string[] = []
+  windowTitles: string[] = []
+  windowApps: Record<string, string> = {}
   activations: Array<{ id: string; runningName: string }> = []
   revealAfterLaunch = true
 
@@ -18,6 +20,14 @@ class NativeBoundaryFake implements NativeAppPlatform {
 
   async listInstalled(): Promise<InstalledNativeApp[]> {
     return [...this.installed]
+  }
+
+  async listWindowTitles(): Promise<string[]> {
+    return [...this.windowTitles]
+  }
+
+  async windowApp(title: string): Promise<string | null> {
+    return this.windowApps[title] ?? null
   }
 
   async identify(app: InstalledNativeApp): Promise<InstalledNativeApp> {
@@ -101,6 +111,48 @@ describe('Computer Use native application targeting', () => {
     await expect(targeter.ensureReady(target!)).resolves.toBeNull()
     expect(native.launches).toEqual(['com.example.Unavailable'])
     expect(native.activations).toEqual([])
+  })
+
+  it('knows the window the person named, so no other app is opened over it', async () => {
+    const native = new NativeBoundaryFake()
+    native.windowTitles = ['Paint order', 'Budget 2027 - LibreOffice Calc', '', 'Inbox']
+    const targeter = new NativeAppTargeter(native, { selfName: 'Off Grid AI Desktop' })
+
+    for (const goal of [
+      'In the window called Paint order, click the Blue button.',
+      'In the window titled Budget 2027, press Save.'
+    ]) {
+      await expect(targeter.resolve(goal)).resolves.toBeNull()
+      await expect(targeter.namesOpenWindow(goal)).resolves.toBe(true)
+    }
+    for (const goal of ['Write a note that says buy milk.', 'Count the letters in my inbox today.'])
+      await expect(targeter.namesOpenWindow(goal)).resolves.toBe(false)
+  })
+
+  it('finds the running app of the window the person named, and starts none', async () => {
+    const native = new NativeBoundaryFake()
+    native.running = ['soffice', 'Painter', 'Off Grid AI Desktop']
+    native.installed = [
+      { id: 'org.example.Painter', name: 'Painter' },
+      { id: 'org.example.Closed', name: 'Closed' }
+    ]
+    native.windowTitles = ['Paint order', 'Budget 2027', 'Old list', 'Chats']
+    native.windowApps = {
+      'Paint order': 'Painter',
+      'Budget 2027': 'soffice',
+      'Old list': 'Closed',
+      Chats: 'Off Grid AI Desktop'
+    }
+    const targeter = new NativeAppTargeter(native, { selfName: 'Off Grid AI Desktop' })
+    const appOf = async (window: string): Promise<string | undefined> =>
+      (await targeter.openWindowApp(`In the window called ${window}, click Save.`))?.name
+
+    expect(await appOf('Paint order')).toBe('Painter')
+    expect(await appOf('Budget 2027')).toBe('soffice')
+    expect(await appOf('Old list')).toBeUndefined()
+    expect(await appOf('Chats')).toBeUndefined()
+    expect(await appOf('Holiday plans')).toBeUndefined()
+    expect(native.launches).toEqual([])
   })
 
   it('never selects the Off Grid host as the controlled application', async () => {

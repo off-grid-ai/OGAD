@@ -244,7 +244,8 @@ export function ModelPicker({ onClose }: { onClose: () => void }): React.ReactEl
           invalidateLlmSettings()
         }
       } else {
-        const fname = primaryFile(m)
+        // The other engines load a file by name. Which of its files a voice uses is the voice's own matter.
+        const saved = mode === 'speech' ? m.id : primaryFile(m)
         if (m.remoteServerId) {
           const result = await api().activateModel?.(m.id, undefined, 'model_picker')
           if (!result?.success) {
@@ -252,8 +253,8 @@ export function ModelPicker({ onClose }: { onClose: () => void }): React.ReactEl
           }
           await load()
         } else {
-          await api().setActiveModalModel?.(mode, fname, 'model_picker')
-          setActive((a) => ({ ...a, [mode]: fname }))
+          await api().setActiveModalModel?.(mode, saved, 'model_picker')
+          setActive((a) => ({ ...a, [mode]: saved }))
         }
       }
     } catch (error) {
@@ -389,10 +390,10 @@ export function ModelPicker({ onClose }: { onClose: () => void }): React.ReactEl
                         : mode === 'video'
                           ? 'Local · loads for each clip'
                           : backendFor(mode === 'text' ? 'chat' : mode, [
-                            current.id,
-                            primaryFile(current),
-                            ...(mode === 'speech' ? ['Kokoro'] : [])
-                          ])
+                              current.id,
+                              primaryFile(current),
+                              ...(mode === 'speech' ? ['Kokoro'] : [])
+                            ])
                     }
                   : null
               }

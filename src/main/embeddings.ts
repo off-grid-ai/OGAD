@@ -43,18 +43,42 @@ class EmbeddingService {
   /** The model files OGAI-E was given, to free them when search lets go of its memory. */
   private readonly ogaiFiles = new Set<string>()
 
+  /** Models whose files are being fetched, each once however many requests wait for it. */
+  private readonly fetching = new Map<string, Promise<string>>()
+
+  /** The model's file, fetched on first use. Outside the queue: a download takes minutes, and every other search model
+   *  works meanwhile. */
+  private modelFile(model: string, weights: readonly string[]): Promise<string> {
+    const started = this.fetching.get(model)
+    if (started) return started
+    const first = this.ogaiBackend
+      ? null
+      : (this.ogaiBackend = beginRuntimeBackend('embeddings', model))
+    const file = searchModelFile(model, weights, this.closing.signal)
+      .catch((error: unknown) => {
+        // Said of search as a whole only while no other model of it has run.
+        if (first && this.ogaiBackend === first && !this.ogaiFiles.size) {
+          first.fail(error)
+          this.ogaiBackend = null
+        }
+        throw error
+      })
+      .finally(() => this.fetching.delete(model))
+    this.fetching.set(model, file)
+    return file
+  }
+
   /** One request on OGAI-E, which loads the model when it is not in memory. */
   private async onOgai<T>(
     model: string,
-    weights: readonly string[],
+    file: string,
     log: AIRequestHandle,
-    run: (file: string) => Promise<SearchAnswer<T>>
+    run: () => Promise<SearchAnswer<T>>
   ): Promise<T> {
     const backend = (this.ogaiBackend ??= beginRuntimeBackend('embeddings', model))
     try {
-      const file = await searchModelFile(model, weights, this.closing.signal)
       this.ogaiFiles.add(file)
-      const { result, device, moved } = await run(file)
+      const { result, device, moved } = await run()
       backend.ready(providerLabel(device), undefined, moved)
       backend.recordRequest(log)
       this.reportedDevice = device
@@ -83,7 +107,7 @@ class EmbeddingService {
   /** Stops the request in progress and takes no more. OGAI-E frees its own models as the app closes. */
   async shutdown(): Promise<void> {
     this.closing.abort(new Error('Embedding runtime is shutting down.'))
-    await this.queue
+    await Promise.allSettled([this.queue, ...this.fetching.values()])
     this.reportedDevice = null
   }
 
@@ -121,12 +145,13 @@ class EmbeddingService {
         texts.length === 1
           ? { text: texts[0], pooling: 'mean', normalize: true }
           : { passages: texts.length, characters: texts.reduce((sum, t) => sum + t.length, 0) },
-        (log) =>
-          this.onOgai(model, EMBEDDER_WEIGHTS, log, (file) =>
+        (log, file) =>
+          this.onOgai(model, file, log, () =>
             embedOnOgai(file, texts, { chip, signal: this.closing.signal })
           ),
         opts.interactive === true,
         model,
+        EMBEDDER_WEIGHTS,
         source,
         (vectors) => ({ dimensions: vectors[0]?.length ?? 0 })
       )
@@ -263,8 +288,8 @@ class EmbeddingService {
     return withStorageDownload(() =>
       this.runModel(
         { query, passages: passages.length },
-        async (log) => {
-          const scores = await this.onOgai(DOCUMENT_RERANKER, RERANKER_WEIGHTS, log, (file) =>
+        async (log, file) => {
+          const scores = await this.onOgai(DOCUMENT_RERANKER, file, log, () =>
             scoreOnOgai(file, query, passages, { chip, signal: this.closing.signal })
           )
           // The engine gives the model's raw score; the app's scores run from 0 to 1.
@@ -272,6 +297,7 @@ class EmbeddingService {
         },
         true,
         DOCUMENT_RERANKER,
+        RERANKER_WEIGHTS,
         'Document reranking'
       )
     )
@@ -279,19 +305,21 @@ class EmbeddingService {
 
   private async runModel<T>(
     request: Record<string, unknown>,
-    run: (log: AIRequestHandle) => Promise<T>,
+    run: (log: AIRequestHandle, file: string) => Promise<T>,
     interactive: boolean,
     model: string,
+    weights: readonly string[],
     source: string,
     metrics?: (result: T) => Record<string, number>
   ): Promise<T> {
     this.closing.signal.throwIfAborted()
     return recordAIRequest({ modality: 'embedding', source, model, request }, async (log) => {
+      const file = await this.modelFile(model, weights)
       const result = await this.schedule(
         () =>
           this.withResidency(() => {
             this.closing.signal.throwIfAborted()
-            return run(log)
+            return run(log, file)
           }),
         interactive
       )

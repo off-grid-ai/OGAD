@@ -39,7 +39,8 @@ const STOP = new Set([
   'all',
   'tell',
   'any',
-  'across'
+  'across',
+  'this'
 ])
 
 /** One form for a word and its plural, so "emails" meets "email" and "calendars" meets

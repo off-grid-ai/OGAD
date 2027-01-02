@@ -176,6 +176,44 @@ describe('<App/> desktop navigation integration', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/projects'))
   })
 
+  it('opens one feature of the guide from elsewhere, and Back returns there', async () => {
+    render(
+      <TooltipProvider>
+        <App />
+      </TooltipProvider>
+    )
+    expect(await screen.findByRole('heading', { name: 'Projects' })).toBeTruthy()
+    act(
+      () =>
+        void window.dispatchEvent(
+          new CustomEvent('og:navigate', { detail: { view: 'guide', subroute: 'notes' } })
+        )
+    )
+    expect(await screen.findByRole('article', { name: 'Notes' }, { timeout: 5_000 })).toBeTruthy()
+    expect(window.location.pathname).toBe('/guide/notes')
+    act(
+      () =>
+        void window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: '[', metaKey: true, bubbles: true })
+        )
+    )
+    await waitFor(() => expect(window.location.pathname).toBe('/projects'), { timeout: 5_000 })
+  })
+
+  it('opens a feature of the guide from its address, and the Ask pane from the guide itself', async () => {
+    const user = userEvent.setup()
+    window.history.replaceState(null, '', '/guide/notes')
+    render(
+      <TooltipProvider>
+        <App />
+      </TooltipProvider>
+    )
+    expect(await screen.findByRole('article', { name: 'Notes' }, { timeout: 5_000 })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Ask about Off Grid AI' }))
+    await waitFor(() => expect(window.location.pathname).toBe('/guide'))
+    expect(screen.queryByRole('article', { name: 'Notes' })).toBeNull()
+  })
+
   it('returns to a usable Chat after moving through Projects and Settings', async () => {
     const user = userEvent.setup()
     installAppBoundary({

@@ -9,6 +9,9 @@ import { sampleProgressRate, type ProgressRateSample } from '@offgrid/ui'
 /** Voices already offered for download this run: a declined offer does not come back per reply. */
 const offeredVoices = new Set<string>()
 
+/** Replies being spoken that the person can still stop, by the key the renderer gave them. */
+const speaking = new Map<string, AbortController>()
+
 export function setupTtsIpc(): void {
   const progressSender = (event: Electron.IpcMainInvokeEvent) => {
     let sample: ProgressRateSample | undefined
@@ -63,7 +66,28 @@ export function setupTtsIpc(): void {
 
   // `passKey`: the renderer wants each finished pass of a long reply as it is ready
   // ('tts:speech-pass'), so it can start playing before the whole clip is made.
-  ipcMain.handle('tts:speak', async (event, text: string, voice?: string, passKey?: string) => {
+  // `stopKey`: 'tts:stop' with the same key ends it, also while it waits for its turn or its voice.
+  ipcMain.on('tts:stop', (_event, stopKey: string) => speaking.get(stopKey)?.abort())
+  ipcMain.handle(
+    'tts:speak',
+    async (event, text: string, voice?: string, passKey?: string, stopKey?: string) => {
+      const stop = new AbortController()
+      if (stopKey) speaking.set(stopKey, stop)
+      try {
+        return await speakReply(event, text, voice, passKey, stop.signal)
+      } finally {
+        if (stopKey) speaking.delete(stopKey)
+      }
+    }
+  )
+
+  async function speakReply(
+    event: Electron.IpcMainInvokeEvent,
+    text: string,
+    voice: string | undefined,
+    passKey: string | undefined,
+    signal: AbortSignal
+  ): Promise<{ dataUrl: string }> {
     const { synthesize, replyVoice } = await import('./tts')
     const { getActiveRemoteVisionServerForModality } = await import('./vision/remote-vision-server')
     const remote = getActiveRemoteVisionServerForModality('voice')
@@ -89,6 +113,7 @@ export function setupTtsIpc(): void {
       }
     }
     return synthesize(text, chosenVoice, progressSender(event), {
+      signal,
       onPass: passKey
         ? (pass) => {
             if (!event.sender.isDestroyed())
@@ -96,5 +121,5 @@ export function setupTtsIpc(): void {
           }
         : undefined
     })
-  })
+  }
 }

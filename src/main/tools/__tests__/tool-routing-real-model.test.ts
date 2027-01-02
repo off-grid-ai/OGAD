@@ -16,6 +16,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] }
 }))
 
+import { WORKSPACE_TOOL_SCHEMAS } from '@offgrid/workspace'
 import { enabledToolSchemas } from '../../tools'
 import { contextualToolRoutingText, selectRelevantToolsSemantic } from '../tool-embedding-ranking'
 import { embedOnOgai } from '../../search/search-engine'
@@ -158,5 +159,92 @@ describe.skipIf(!onDisk)('tool routing with the real model', () => {
     expect(offered.map((tool) => (tool as { function: { name: string } }).function.name)).toContain(
       'read_url'
     )
+  }, 60_000)
+
+  it('reads the screen when asked about it, and not for a story', async () => {
+    for (const request of [
+      'What was I just looking at?',
+      'Explain the error on my screen',
+      'Translate the text on my screen',
+      'Answer the message I am looking at',
+      'Draft a reply to the email on my screen',
+      'Write a story about what I did today'
+    ])
+      expect(await routedTo(request), request).toContain('read_screen')
+    for (const request of [
+      'Write a long story about a fox.',
+      'Tell me a bedtime story about a fox',
+      'Write a 1500 word story about a lighthouse keeper.'
+    ])
+      expect(await routedTo(request), request).not.toContain('read_screen')
+  }, 60_000)
+
+  it('looks for an attached file in the chat, not on the disk', async () => {
+    const tools = [
+      ...(await enabledToolSchemas([])).map((tool) => tool.schema),
+      ...WORKSPACE_TOOL_SCHEMAS
+    ]
+    const folderTools = async (request: string, attachedFiles: string[]): Promise<string[]> =>
+      (
+        await selectChatToolSchemas(request, tools, [], {
+          contextSize: 16_384,
+          attachedFiles,
+          embed,
+          semanticWaitMs: 30_000
+        })
+      ).tools
+        .map((tool) => (tool as { function: { name: string } }).function.name)
+        .filter((name) => WORKSPACE_TOOL_SCHEMAS.some((schema) => schema.function.name === name))
+
+    const attached = ['harbour-notes.txt']
+    for (const request of [
+      'Summarise this file in one sentence.',
+      'What is the code word in this file?',
+      'Read the attached document and list the dates.',
+      'Summarise harbour-notes.txt',
+      'Who is mentioned in the document?',
+      'Translate the document into French'
+    ])
+      expect(await folderTools(request, attached), request).toEqual([])
+    // A place on the disk still means the disk.
+    expect(await folderTools('Find the newest PDF in my Downloads folder', attached)).toContain(
+      'find_files'
+    )
+    expect(
+      await folderTools('Save a summary of this file to ~/Desktop/summary.txt', attached)
+    ).toContain('write_file')
+  }, 60_000)
+
+  it('writes a story in the chat, and a file when one is asked for', async () => {
+    const tools = [
+      ...(await enabledToolSchemas([])).map((tool) => tool.schema),
+      ...WORKSPACE_TOOL_SCHEMAS
+    ]
+    const writesFile = async (request: string): Promise<boolean> =>
+      (
+        await selectChatToolSchemas(request, tools, [], {
+          contextSize: 16_384,
+          embed,
+          semanticWaitMs: 30_000
+        })
+      ).tools.some(
+        (tool) => (tool as { function: { name: string } }).function.name === 'write_file'
+      )
+    for (const request of [
+      'Write a long story about a fox.',
+      'Write a letter to my bank',
+      'Create a new poem',
+      'Create a new story about a fox',
+      'Create a new logo'
+    ])
+      expect(await writesFile(request), request).toBe(false)
+    for (const request of [
+      'Write a story about a fox and save it as fox.txt on my Desktop',
+      'Create a text file',
+      'Create a new file',
+      'Add eggs to shopping.md',
+      'Create notes.md in ~/work with the meeting notes'
+    ])
+      expect(await writesFile(request), request).toBe(true)
   }, 60_000)
 })

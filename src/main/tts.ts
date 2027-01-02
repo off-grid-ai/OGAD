@@ -187,7 +187,7 @@ interface SynthesizeOptions {
   readonly onPass?: (pass: SpeechPass) => void
   /** Team gateway mode: speak beside other requests, instead of one at a time through the speech job. */
   readonly parallel?: boolean
-  /** Stops the voice (team mode: the client left). */
+  /** Stops the voice: the person pressed Stop, or in team mode the client left. */
   readonly signal?: AbortSignal
   /** API callers: while the faster voice is still to download, answer now with the voice this
    *  build ships (a reported fallback) and download it behind the answer. */
@@ -207,9 +207,11 @@ export async function synthesize(
     return withStorageDownload(() => synthesizeInner(text, voice, onProgress, options, requestedAt))
   // First synthesis can download assets even without an explicit Prepare request. A queue job, so
   // no background model pass starts while the listener waits for this voice.
-  return modalityQueue.run(SPEECH_JOB, () =>
-    withStorageDownload(() => synthesizeInner(text, voice, onProgress, options, requestedAt))
-  )
+  return modalityQueue.run(SPEECH_JOB, () => {
+    // Stopped while it waited behind another voice.
+    options.signal?.throwIfAborted()
+    return withStorageDownload(() => synthesizeInner(text, voice, onProgress, options, requestedAt))
+  })
 }
 
 const wavDataUrl = (wav: Uint8Array): string =>

@@ -45,6 +45,20 @@ export const linuxNativeAppPlatform: NativeAppPlatform = {
       return []
     }
   },
+  async listWindowTitles(): Promise<string[]> {
+    try {
+      return JSON.parse(await linuxAccessibility('windows')) as string[]
+    } catch {
+      return []
+    }
+  },
+  async windowApp(title): Promise<string | null> {
+    try {
+      return JSON.parse(await linuxAccessibility('window-app', title)) as string | null
+    } catch {
+      return null
+    }
+  },
   async launch(app): Promise<void> {
     if (app.id.startsWith('running:')) return
     const launched = JSON.parse(await linuxAccessibility('launch', app.id)) as boolean

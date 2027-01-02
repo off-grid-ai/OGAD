@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { psQuote, UIA_APPS_SCRIPT, uiaActivateScript, uiaElementsScript } from '../ax-uia-script'
+import {
+  psQuote,
+  UIA_APPS_SCRIPT,
+  uiaActivateScript,
+  uiaAppNameScript,
+  uiaElementsScript
+} from '../ax-uia-script'
 
 describe('psQuote', () => {
   it('wraps in single quotes and doubles embedded quotes (PowerShell injection boundary)', () => {
@@ -21,6 +27,19 @@ describe('UIA_APPS_SCRIPT', () => {
     expect(UIA_APPS_SCRIPT).toContain('Get-Process')
     expect(UIA_APPS_SCRIPT).toContain('MainWindowHandle')
     expect(UIA_APPS_SCRIPT).toContain('Write-Output')
+  })
+
+  it('names an app one way in the list, for a window and when it is driven', () => {
+    const naming = /function AppName[\s\S]*?\n\}/.exec(UIA_APPS_SCRIPT)![0]
+    // Notepad, Explorer and Task Manager share one product name; so do Word and Excel.
+    expect(naming).toContain("'^Microsoft\\S* (Windows\\S* Operating System|Office)'")
+    for (const script of [
+      uiaAppNameScript(42),
+      uiaElementsScript('Notepad'),
+      uiaActivateScript('Notepad')
+    ])
+      expect(script).toContain(naming)
+    expect(uiaAppNameScript(42)).toContain('Get-Process -Id 42')
   })
 })
 
@@ -58,6 +77,18 @@ describe('uiaElementsScript', () => {
   it('bounds the tree walk so a huge app cannot hang the step', () => {
     expect(script).toContain('$count -lt 400')
   })
+})
+
+describe('the process an app name finds', () => {
+  it.each([uiaElementsScript('Microsoft Excel'), uiaActivateScript('Microsoft Excel')])(
+    'is the app of exactly that name before a window that only mentions it',
+    (script) => {
+      const exact = script.indexOf('(AppName $_) -eq $target')
+      const mentions = script.indexOf('$_.MainWindowTitle -like')
+      expect(exact).toBeGreaterThan(0)
+      expect(script.slice(exact, mentions)).toContain('if (-not $proc)')
+    }
+  )
 })
 
 describe('uiaActivateScript', () => {

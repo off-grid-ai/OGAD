@@ -22,7 +22,14 @@ const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-voices-ogai-'))
 const MODELS = path.join(PROFILE, 'models')
 const GERMAN = piperVoice('piper:de_DE-thorsten-medium')!
 const LONG = 'The boat is ready. It leaves the harbour at noon. Bring a coat, a map and some water.'
+/** What the renderer can call, by channel. */
+const ipc = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
 vi.mock('electron', () => ({
+  BrowserWindow: { getAllWindows: () => [] },
+  ipcMain: {
+    handle: (channel: string, work: (...args: unknown[]) => unknown) => ipc.set(channel, work),
+    on: (channel: string, work: (...args: unknown[]) => unknown) => ipc.set(channel, work)
+  },
   app: { getPath: () => PROFILE, isPackaged: false, getAppPath: () => process.cwd() },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
@@ -128,6 +135,27 @@ it('finds Kokoro in a models folder from before, and speaks French with it', asy
     voice: 'ff_siwis'
   })
   expect(fetched).toEqual([])
+  fs.rmSync(before, { recursive: true })
+})
+
+it('takes a copy of the one Kokoro file in a models folder from before, and leaves that folder alone', async () => {
+  publishKokoro()
+  const before = path.join(PROFILE, 'other-models')
+  const file = path.join(before, 'kokoro-82m-v1.0.onnx')
+  fs.mkdirSync(before)
+  fs.writeFileSync(file, 'weights')
+  const { addModelScanFolder } = await import('../model-storage-choice')
+  const { kokoroModelFiles } = await import('../voices/voice-files')
+  addModelScanFolder(PROFILE, before)
+  expect(kokoroModelFiles().map(({ name }) => name)).toEqual([path.basename(file)])
+  await tts.synthesize('Hello there.', 'af_heart')
+  expect(engines.onnx.requests().at(-1)?.model).toMatch(
+    new RegExp(`^${MODELS}.*model_quantized.onnx$`)
+  )
+  expect(fetched.some((url) => url.endsWith('.onnx'))).toBe(false)
+  expect(fs.readdirSync(before)).toEqual([path.basename(file)])
+  // Its own copy is the one it lists from now on.
+  expect(kokoroModelFiles().map(({ name }) => name)).not.toContain(path.basename(file))
   fs.rmSync(before, { recursive: true })
 })
 
@@ -267,6 +295,33 @@ it('stops when the caller leaves, and nothing else speaks', async () => {
   await stopped
   engines.onnx.release()
   expect(engines.executorch.requests()).toHaveLength(before)
+})
+
+it('ends read aloud at Stop while its voice downloads or waits for its turn, and the next one speaks', async () => {
+  publishKokoro()
+  let arrive = (): void => {}
+  gate = new Promise<void>((resolve) => (arrive = resolve))
+  ;(await import('../tts-ipc')).setupTtsIpc()
+  const { storageDownloadsActive } = await import('../model-storage-guard')
+  const event = { sender: { isDestroyed: () => false, send: () => {} } }
+  const readAloud = (stopKey: string): Promise<{ dataUrl: string }> =>
+    ipc.get('tts:speak')!(event, 'Hello.', 'af_heart', undefined, stopKey) as Promise<{
+      dataUrl: string
+    }>
+  const first = expect(readAloud('first')).rejects.toThrow('aborted')
+  await vi.waitFor(() => expect(fetched).toHaveLength(4))
+  const waiting = expect(readAloud('waiting')).rejects.toThrow('aborted')
+  ipc.get('tts:stop')!(event, 'waiting')
+  ipc.get('tts:stop')!(event, 'first')
+  await first
+  await waiting
+  // The download goes on, so the models folder must stay where it is.
+  expect(storageDownloadsActive()).toBe(true)
+  const next = readAloud('next')
+  arrive()
+  expect(samplesIn(bytesOf(await next))).toBeGreaterThan(0)
+  expect(fetched).toHaveLength(4)
+  expect(storageDownloadsActive()).toBe(false)
 })
 
 it('takes memory while a voice is loaded, gives it back, and speaks again after', async () => {

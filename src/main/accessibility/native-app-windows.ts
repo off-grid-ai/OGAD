@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { readOpenWindows } from '../linux-desktop'
 import type { InstalledNativeApp, NativeAppPlatform } from './native-app-target'
-import { UIA_APPS_SCRIPT, psQuote, uiaActivateScript } from './ax-uia-script'
+import { UIA_APPS_SCRIPT, psQuote, uiaActivateScript, uiaAppNameScript } from './ax-uia-script'
 
 const execFileAsync = promisify(execFile)
 const INVENTORY_TTL_MS = 5 * 60_000
@@ -37,8 +38,7 @@ async function runPowerShell(script: string, timeoutMs: number): Promise<string>
 async function listInstalled(): Promise<InstalledNativeApp[]> {
   if (cachedInventory && cachedInventory.expiresAt > Date.now()) return cachedInventory.apps
   const parsed = JSON.parse(await runPowerShell(START_APPS_SCRIPT, 6_000)) as
-    | { Name?: string; AppID?: string }
-    | { Name?: string; AppID?: string }[]
+    { Name?: string; AppID?: string } | { Name?: string; AppID?: string }[]
   const rows = Array.isArray(parsed) ? parsed : [parsed]
   const apps = rows
     .filter((row) => Boolean(row.Name?.trim() && row.AppID?.trim()))
@@ -82,6 +82,14 @@ export const windowsNativeAppPlatform: NativeAppPlatform = {
       .filter(Boolean)
   },
   listInstalled,
+  listWindowTitles: async () => (await readOpenWindows()).map(({ title }) => title),
+  async windowApp(title) {
+    const window = (await readOpenWindows()).find((open) => open.title === title)
+    if (!window) return null
+    // The window list names apps another way than listRunning does.
+    const name = await runPowerShell(uiaAppNameScript(window.processId), 3_000).catch(() => '')
+    return name.trim() || window.app
+  },
   async launch(app) {
     if (app.launchRef) {
       await runPowerShell(

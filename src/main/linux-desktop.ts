@@ -111,6 +111,35 @@ export async function readFocusedWindow(): Promise<FocusedWindow | undefined> {
   }
 }
 
+/** The open windows on macOS and Windows, each with its app. On Linux the accessibility helper reads them, one window at a
+ *  time: this package lists none when a single window does not say which process it is. macOS gives titles only
+ *  with screen recording allowed, and is never asked for it here. */
+export async function readOpenWindows(
+  screenRecordingAllowed = true
+): Promise<{ title: string; app: string; processId: number }[]> {
+  const { nativeSteps } = await import('./native-step-guard')
+  try {
+    return await nativeSteps().run(
+      'active-window',
+      async () => {
+        const { openWindows } = await import('get-windows')
+        const windows = await openWindows({
+          screenRecordingPermission: screenRecordingAllowed,
+          accessibilityPermission: false
+        })
+        return windows.map(({ title, owner }) => ({
+          title,
+          app: owner.name,
+          processId: owner.processId
+        }))
+      },
+      () => []
+    )
+  } catch {
+    return []
+  }
+}
+
 /** Whether GNOME holds the capture helper in a stopped state that only a new sign-in clears. */
 async function helperStoppedByGnome(): Promise<boolean> {
   try {

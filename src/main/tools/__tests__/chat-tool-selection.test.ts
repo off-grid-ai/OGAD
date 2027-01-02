@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { selectChatToolSchemas } from '../chat-tool-selection'
+import { previousOfferedTools } from '../sticky-tool-set'
 
 const tool = (name: string, description: string): unknown => ({
   type: 'function',
@@ -141,6 +142,107 @@ describe('chat tool selection while the embedding model is unavailable', () => {
     )
 
     expect(names(result.tools)).toContain('calendar_events')
+  })
+})
+
+describe('chat tool selection for a file attached to the chat', () => {
+  const READ_FILE = tool('read_file', 'Read a file on this computer: text, PDF or Word')
+  const offeredTo = async (
+    query: string,
+    attachedFiles: string[],
+    embed: (text: string) => Promise<number[]>
+  ): Promise<string[]> =>
+    names(
+      (
+        await selectChatToolSchemas(query, [READ_FILE, WEATHER], [], {
+          contextSize: 16_384,
+          attachedFiles,
+          embed,
+          semanticWaitMs: 50
+        })
+      ).tools
+    )
+  /** Hears only whether a text is about a file. */
+  const hearsFiles = async (text: string): Promise<number[]> =>
+    /file|document|\.txt/i.test(text) ? [1, 0] : [0, 1]
+  const neverLoads = (): Promise<number[]> => new Promise(() => {})
+
+  it.each([
+    'Summarise this file in one sentence.',
+    'Read the attached document and list the dates.',
+    'Who wrote notes (1).txt?'
+  ])('offers no folder tool to "%s", ranked or not', async (query) => {
+    const attached = ['notes (1).txt']
+    expect(await offeredTo(query, attached, hearsFiles)).not.toContain('read_file')
+    expect(await offeredTo(query, attached, neverLoads)).not.toContain('read_file')
+    expect(await offeredTo(query, [], hearsFiles)).toContain('read_file')
+  })
+
+  it('still offers it for another file on the disk', async () => {
+    expect(
+      await offeredTo('Read the file report.pdf in my Downloads', ['notes.txt'], hearsFiles)
+    ).toContain('read_file')
+  })
+})
+
+describe('chat tool selection for a file to write', () => {
+  const WRITE_FILE = tool('write_file', 'Create or replace a text file on this computer')
+  const neverLoads = (): Promise<number[]> => new Promise(() => {})
+  const writes = async (query: string, attachedFiles: string[] = []): Promise<boolean> =>
+    names(
+      (
+        await selectChatToolSchemas(query, [WRITE_FILE, WEATHER], [], {
+          contextSize: 16_384,
+          attachedFiles,
+          embed: neverLoads,
+          semanticWaitMs: 50
+        })
+      ).tools
+    ).includes('write_file')
+
+  it.each([
+    'Create a file',
+    'Create a text file',
+    'Create a new file',
+    'Please create a new text file for me'
+  ])('offers it to "%s"', async (query) => expect(await writes(query)).toBe(true))
+
+  it.each([
+    'Write this to ~/work/notes.txt',
+    'Save a summary as notes.txt',
+    'Write this to "notes.txt"',
+    'Write a summary of notes.txt to notes.txt'
+  ])('offers it to "%s" when a file of that name is attached', async (query) =>
+    expect(await writes(query, ['notes.txt'])).toBe(true)
+  )
+
+  it.each([
+    'Write a long story about a fox.',
+    'Create a new poem',
+    'Create a new story about a fox',
+    'Create a new logo',
+    'Create a poem',
+    'Write a new story',
+    'Create a short text for a birthday card'
+  ])('offers it to no text for the chat: "%s"', async (query) =>
+    expect(await writes(query)).toBe(false)
+  )
+})
+
+describe('Stop while the tools are being chosen', () => {
+  it('ends the wait at once and keeps nothing on offer', async () => {
+    const stop = new AbortController()
+    setTimeout(() => stop.abort(), 30)
+    const started = Date.now()
+    await selectChatToolSchemas('what is the weather in Pune?', [WEATHER, CALENDAR], [], {
+      contextSize: 16_384,
+      conversationId: 'stopped-while-routing',
+      embed: () => new Promise(() => {}),
+      semanticWaitMs: 20_000,
+      signal: stop.signal
+    })
+    expect(Date.now() - started).toBeLessThan(1_000)
+    expect(previousOfferedTools('stopped-while-routing')).toEqual([])
   })
 })
 

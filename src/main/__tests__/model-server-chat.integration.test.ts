@@ -69,8 +69,13 @@ let fixtureCatalog: string | undefined
 async function publishFixtureCatalog(): Promise<void> {
   const remote = await import('../models/remote-catalog')
   const { desktopCatalog } = await import('../models-manager')
-  // With the helper files the app adds to a model, so that those download from here as well.
-  const filesOf = new Map((await desktopCatalog()).map(({ id, files }) => [id, files]))
+  // With the helper files the app adds to a model, so that those download from here as well. A voice's
+  // folders are this computer's own: a published list names files alone.
+  const filesOf = new Map(
+    (await desktopCatalog())
+      .filter(({ files }) => files.every((file) => !file.name.includes('/')))
+      .map(({ id, files }) => [id, files])
+  )
   const models = remote.baseCatalogModels().map((model) => ({
     ...model,
     files: (filesOf.get(model.id) ?? model.files).map((file) =>

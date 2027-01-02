@@ -33,6 +33,7 @@ export default defineConfig({
     // Every file leaves the model port free for the next one - see the harness for why that has to be
     // suite-wide rather than each file's own business.
     setupFiles: [
+      'src/main/__tests__/harness/own-data-folder.ts',
       'src/main/__tests__/harness/db-teardown.ts',
       // The UI journeys in this suite render real Radix components, which construct a
       // ResizeObserver in a layout effect. Inert in the node-environment files.
