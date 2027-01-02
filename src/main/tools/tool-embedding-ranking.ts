@@ -6,7 +6,7 @@
 // isn't ready. Tool embeddings are cached by content hash (name+description
 // rarely change), so across turns only the query is embedded fresh.
 
-import { requestSentences, toolIntentExamples, toolIntents } from './tool-intent'
+import { cacheToolExamples, requestSentences, toolIntentExamples, toolIntents } from './tool-intent'
 
 export interface EmbedDeps {
   /** Returns a NORMALIZED embedding (so cosine similarity == dot product). */
@@ -153,7 +153,9 @@ export async function selectRelevantToolsSemantic(
     return t.function?.name ?? t.name ?? ''
   }
   const sentences = await Promise.all(requestSentences(request ?? '').map((s) => deps.embed(s)))
-  const intents = await toolIntents(qv, deps.embed, tools.map(toolName), sentences)
+  const names = tools.map(toolName)
+  if (deps.embedMany) await cacheToolExamples(names, deps.embedMany)
+  const intents = await toolIntents(qv, deps.embed, names, sentences)
   const byExample = tools
     .filter((tool) => intents.has(toolName(tool)))
     .sort((a, b) => (intents.get(toolName(b)) ?? 0) - (intents.get(toolName(a)) ?? 0))
