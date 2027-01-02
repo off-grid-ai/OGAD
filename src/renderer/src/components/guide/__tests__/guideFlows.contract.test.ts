@@ -20,8 +20,11 @@ function read(dir: string, into: string[]): void {
     const file = path.join(dir, name)
     if (fs.statSync(file).isDirectory()) read(file, into)
     else if (/\.(tsx?|swift)$/.test(name) && !/\.test\./.test(name))
-      // JSX writes "&" as "&amp;", and a style can capitalize a tab named in lower case.
-      into.push(fs.readFileSync(file, 'utf8').replace(/&amp;/g, '&').toLowerCase())
+      // JSX writes "&" as "&amp;" and shows a text written over two lines as one, and a style can
+      // capitalize a tab named in lower case.
+      into.push(
+        fs.readFileSync(file, 'utf8').replace(/&amp;/g, '&').replace(/\s+/g, ' ').toLowerCase()
+      )
   }
 }
 
@@ -43,10 +46,15 @@ describe('guide flows match the desktop app', () => {
   })
 
   const flows = GUIDE_FLOWS.filter((f) => checked.includes(f))
-  it.each(flows.map((f) => [f.id, f] as const))('%s names only labels the app shows', (_id, flow) => {
-    const missing = guideFlowLabels(flow).filter((label: string) => !texts.some((t) => t.includes(label.toLowerCase())))
-    expect(missing).toEqual([])
-  })
+  it.each(flows.map((f) => [f.id, f] as const))(
+    '%s names only labels the app shows',
+    (_id, flow) => {
+      const missing = guideFlowLabels(flow).filter(
+        (label: string) => !texts.some((t) => t.includes(label.toLowerCase()))
+      )
+      expect(missing).toEqual([])
+    }
+  )
 
   // "computer" marks the app's own settings (Gateway, updates, backup, licence): those answers show
   // with no card. Every other topic must be one this guide shows.

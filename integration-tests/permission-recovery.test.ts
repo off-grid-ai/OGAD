@@ -101,6 +101,8 @@ function installApi(): void {
   const api = new Proxy(values, {
     get(target, property: string) {
       if (property in target) return target[property]
+      // As in the preload: on… subscribes at once and hands back its unsubscribe, the rest answer later.
+      if (/^on[A-Z]/.test(property)) return () => () => undefined
       return async () => undefined
     }
   })
