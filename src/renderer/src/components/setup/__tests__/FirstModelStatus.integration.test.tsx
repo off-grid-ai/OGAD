@@ -61,4 +61,18 @@ describe('the first chat model on its way', () => {
     )
     expect(screen.queryByRole('button')).toBeNull()
   })
+
+  it('shows a download setup is not running, such as one that carries on after reopening', () => {
+    const download = {
+      modelId,
+      modelName: 'LFM3 VL 2B',
+      percent: 37,
+      status: 'downloading'
+    } as const
+    const { rerender } = render(<FirstModelStatus download={download} />)
+    expect(screen.getByRole('status').textContent).toContain('LFM3 VL 2B')
+    expect(screen.getByRole('status').textContent).toContain('37%')
+    rerender(<FirstModelStatus download={null} />)
+    expect(screen.queryByRole('status')).toBeNull()
+  })
 })

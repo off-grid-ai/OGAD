@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
-import { arrivingChatModelIds, onItsWay, type ArrivingDownload } from '../lib/chat-model-arriving'
+import {
+  arrivingChatModel,
+  arrivingChatModelIds,
+  onItsWay,
+  type ArrivingDownload
+} from '../lib/chat-model-arriving'
 
 // Not every window that hosts chat wires every model API, as useActiveModelSummary reads them.
 type ArrivalApi = Partial<
@@ -19,15 +24,19 @@ const ACTIVATION_GRACE_MS = 15_000
 /**
  * Whether a chat model is on its way: downloading, landed and about to be made active, or starting.
  * `read` turns true once the downloads were looked at; before that, `arriving` says nothing yet.
+ * `download` is that model's own download as the download list has it, so it also shows one that
+ * carries on after a quit, or that was started on the Models page.
  * The counter moves when the installed models or the chat engine change, so the active-model
  * summary re-reads the moment the model becomes active.
  */
 export function useChatModelArriving(): {
   arriving: boolean
+  download: ArrivingDownload | null
   read: boolean
   inventoryRevision: number
 } {
   const [downloading, setDownloading] = useState<boolean>()
+  const [download, setDownload] = useState<ArrivingDownload | null>(null)
   const [settling, setSettling] = useState(false)
   const [starting, setStarting] = useState(false)
   const [inventoryRevision, setInventoryRevision] = useState(0)
@@ -65,9 +74,12 @@ export function useChatModelArriving(): {
         }
         previouslyArriving = arrivingIds
         setDownloading(now)
+        setDownload(arrivingChatModel(downloads, catalog?.models ?? []))
       } catch {
         // Unknown is not arriving: the send goes through and reports what is wrong.
-        if (live && readId === latestRead) setDownloading(false)
+        if (!live || readId !== latestRead) return
+        setDownloading(false)
+        setDownload(null)
       }
     }
     void read()
@@ -102,6 +114,7 @@ export function useChatModelArriving(): {
 
   return {
     arriving: Boolean(downloading) || settling || starting,
+    download,
     read: downloading !== undefined,
     inventoryRevision
   }

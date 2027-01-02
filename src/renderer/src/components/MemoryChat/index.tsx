@@ -6195,7 +6195,10 @@ export function MemoryChat({
                         ) : (
                           <PromptInputBody>
                           {/* The first chat model's download, started by onboarding's Start chatting. */}
-                          <FirstModelStatus className="px-3 pt-2" />
+                          <FirstModelStatus
+                            className="px-3 pt-2"
+                            download={waitingForModel ? modelArrival.download : null}
+                          />
                           {/* Dictation: the words appear here as they are spoken, then move into the draft. */}
                           <LiveTranscript
                             subscribe={voiceTurns.subscribeLiveTranscript}
@@ -6519,10 +6522,15 @@ export function MemoryChat({
                                 variant="outline"
                                 size="sm"
                                 onClick={() => openModelsTab('chat')}
-                                title="No chat model yet."
+                                title={
+                                  waitingForModel
+                                    ? 'Your chat model is on its way.'
+                                    : 'No chat model yet.'
+                                }
                                 className="h-8 gap-1 rounded-full border-amber-500/40 text-amber-300"
                               >
-                                <Cpu className="h-3.5 w-3.5 shrink-0" /> Get a model
+                                <Cpu className="h-3.5 w-3.5 shrink-0" />{' '}
+                                {waitingForModel ? 'Getting a model' : 'Get a model'}
                               </Button>
                             )}
                             {modelSummary.name && !paneKey && (

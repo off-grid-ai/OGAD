@@ -26,6 +26,7 @@ import { projectProgress, type ProgressLike } from '@offgrid/ui'
 import { formatStorageBytes } from './setup/storage-format'
 import { useTaskWorkspaceOpen } from '@renderer/lib/task-side-panel'
 import { useChatComposerTop } from '@renderer/lib/chat-composer-area'
+import { useChatModelArriving } from '@renderer/hooks/useChatModelArriving'
 import { useModelDownloadProgress } from '@renderer/hooks/useModelDownloadProgress'
 
 interface PermissionGateProps {
@@ -309,7 +310,7 @@ export function PermissionGate({ children }: PermissionGateProps): React.JSX.Ele
         {children}
         <AnimatePresence>
           {!ready && !setupDismissed && (
-            <SetupNudge
+            <ChatModelNudge
               key="setup-nudge"
               missingModel={!modelStatus?.downloaded}
               modelName={chatSetup?.modelName}
@@ -430,6 +431,27 @@ export function PermissionGate({ children }: PermissionGateProps): React.JSX.Ele
 // Non-blocking: people can explore the whole app and finish setup whenever.
 /** A download's numbers, and why nothing is arriving when it is waiting. */
 type DownloadProgressLike = ProgressLike & { waiting?: string }
+
+/** The setup nudge while no chat model is here. Setup says how its own download goes; any other (one
+ *  that carries on after the app was closed, or was started on the Models page) is read from the
+ *  download list. */
+function ChatModelNudge(props: React.ComponentProps<typeof SetupNudge>): React.JSX.Element | null {
+  const { download } = useChatModelArriving()
+  if (!props.missingModel || props.progress || !download) return <SetupNudge {...props} />
+  return (
+    <SetupNudge
+      {...props}
+      modelName={download.modelName ?? null}
+      progress={{
+        downloadedBytes: download.downloadedBytes,
+        totalBytes: download.totalBytes,
+        bytesPerSecond: download.bytesPerSecond,
+        waiting: download.waiting
+      }}
+      failure={null}
+    />
+  )
+}
 
 function SetupNudge({
   missingModel,

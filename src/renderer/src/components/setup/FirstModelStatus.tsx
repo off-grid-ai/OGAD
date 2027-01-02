@@ -7,17 +7,22 @@ import {
 import { Button } from '../ui/button'
 import { TextShimmer } from '@offgrid/operator-ui/operator/text-shimmer'
 import { STARTER_CHAT_MODEL_ID, type SetupProgress } from '../../../../shared/setup-contract'
+import type { ArrivingDownload } from '../../lib/chat-model-arriving'
 
 const READY_SHOWN_MS = 4_000
 
 // The chat box's line while the first chat model gets ready ("Start chatting" begins it in the
 // background). Without it, chat opened with no sign that a model was on its way.
 export function FirstModelStatus({
-  className = ''
+  className = '',
+  download = null
 }: {
   className?: string
+  /** The first chat model's download when setup is not the one running it: it carried on after the
+   *  app was closed, or was started on the Models page. */
+  download?: ArrivingDownload | null
 }): React.ReactElement | null {
-  const [progress, setProgress] = useState<SetupProgress | null>(null)
+  const [setupProgress, setProgress] = useState<SetupProgress | null>(null)
   /** Its own download stopped, so trying again here carries it on. A model that would not start is Settings' to fix. */
   const [canRetry, setCanRetry] = useState(false)
 
@@ -35,11 +40,23 @@ export function FirstModelStatus({
     })
   }, [])
 
+  const setupIsRunning =
+    setupProgress && setupProgress.phase !== 'select' && setupProgress.phase !== 'error'
+  const progress: SetupProgress | null =
+    download && !setupIsRunning
+      ? {
+          phase: 'download',
+          message: download.waiting ?? `Downloading ${download.modelName ?? 'your chat model'}...`,
+          modelId: download.modelId,
+          percent: download.percent ?? 0
+        }
+      : setupProgress
+
   useEffect(() => {
-    if (progress?.phase !== 'done') return
+    if (setupProgress?.phase !== 'done') return
     const timer = setTimeout(() => setProgress(null), READY_SHOWN_MS)
     return () => clearTimeout(timer)
-  }, [progress])
+  }, [setupProgress])
 
   if (!progress || progress.phase === 'select') return null
   if (progress.phase === 'error')
