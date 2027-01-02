@@ -1028,6 +1028,7 @@ describe('agentic tool loop — real toolChat + real LLMService over a fake llam
     })
     const offered = async (conversationId: string, stop: boolean): Promise<string[]> => {
       const ac = new AbortController()
+      fake.reset() // only this turn's own request tells that it is running
       fake.enqueue(stop ? { content: 'Once', hold: true } : { content: 'Once upon a time.' })
       const asked = toolChat('kept_tool: write a story', [], {
         connectors: true,
