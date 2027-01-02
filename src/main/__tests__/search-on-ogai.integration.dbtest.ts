@@ -23,8 +23,8 @@ vi.mock('electron', () => ({
 let engine: FakeSearchEngine
 let search: typeof import('../embeddings').embeddings
 let door: typeof import('../ogai')
-/** What Hugging Face has, by path; anything else is a 404. */
-const hub = new Map<string, string>()
+/** What Hugging Face has, by path; anything else is a 404. A promise is a file still on its way. */
+const hub = new Map<string, string | Promise<string>>()
 
 beforeAll(async () => {
   vi.stubEnv('OFFGRID_DATA_DIR', PROFILE)
@@ -38,7 +38,7 @@ beforeAll(async () => {
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input)
     if (url.hostname !== 'huggingface.co') return real(input, init)
-    const file = hub.get(url.pathname)
+    const file = await hub.get(url.pathname)
     return file === undefined ? new Response('no', { status: 404 }) : new Response(file)
   })
   search = (await import('../embeddings')).embeddings
@@ -90,6 +90,29 @@ it('fetches a model it does not have, weights in parts included, then uses the c
   ])
   hub.clear()
   expect(await search.embed(['hello again'], { model: id })).toHaveLength(1)
+})
+
+it('answers with a model it has while another is still being downloaded', async () => {
+  const { DEFAULT_EMBEDDER, DOCUMENT_EMBEDDER } = await import('../embedding-models')
+  writeSearchModel(MODELS, DEFAULT_EMBEDDER.model)
+  let arrive = (_: string): void => {}
+  for (const name of ['config.json', 'tokenizer.json', 'tokenizer_config.json'])
+    hub.set(`/${DOCUMENT_EMBEDDER}/resolve/main/${name}`, '{}')
+  hub.set(
+    `/${DOCUMENT_EMBEDDER}/resolve/main/onnx/model.onnx`,
+    new Promise((resolve) => (arrive = resolve))
+  )
+  const indexing = search.embedDocumentTexts(['a page of a document'])
+  const alsoIndexing = search.embedDocumentTexts(['its next page'])
+
+  const started = Date.now()
+  expect(await search.embed(['which tool is this for'], { interactive: true })).toHaveLength(1)
+  expect(Date.now() - started).toBeLessThan(2_000)
+
+  arrive('weights')
+  expect(await indexing).toHaveLength(1)
+  expect(await alsoIndexing).toHaveLength(1)
+  hub.clear()
 })
 
 it('scores web page lines with the raw score, best first for the question', async () => {
