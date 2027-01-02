@@ -44,7 +44,7 @@ import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 import { appendTimelineEvent, applyStreamEvent } from '@renderer/lib/stream-reducer'
 import { useActiveModelSummary } from '@renderer/hooks/useActiveModelSummary'
 import { useChatModelArriving } from '@renderer/hooks/useChatModelArriving'
-import { movedByLayout, shouldFollowBottom } from '@renderer/lib/scroll-follow'
+import { useFollowLatest } from '@renderer/hooks/useFollowLatest'
 import {
   attachmentKindFor,
   describeAttachment,
@@ -1219,49 +1219,14 @@ export function MemoryChat({
   const speechRequestRef = useRef(0)
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
-  const [showScrollToBottom, setShowScrollToBottom] = useState(false)
-  // Whether streamed output should keep scrolling to the bottom. Set from the container's onScroll
-  // so it tracks the USER'S intent: pinned-to-bottom = follow; scrolled up = leave them be.
-  const followBottomRef = useRef(true)
-  // The messages' height when last laid out or followed, to tell the person's scroll from the
-  // browser moving the view because the messages changed size.
-  const settledHeightRef = useRef<number | null>(null)
-  const settleHeight = useCallback((): void => {
-    settledHeightRef.current = scrollRef.current?.scrollHeight ?? null
-  }, [])
-  const watchHeight = useCallback(
-    (messagesArea: HTMLDivElement): (() => void) => {
-      const observer = new ResizeObserver(settleHeight)
-      observer.observe(messagesArea)
-      return () => observer.disconnect()
-    },
-    [settleHeight]
-  )
-  const scrollToBottom = useCallback(
-    (behavior: ScrollBehavior = 'auto'): void => {
-      followBottomRef.current = true
-      setShowScrollToBottom(false)
-      bottomRef.current?.scrollIntoView({ block: 'end', behavior })
-      settleHeight()
-    },
-    [settleHeight]
-  )
-  const onScrollFollow = useCallback(
-    (e: React.UIEvent<HTMLDivElement>) => {
-      const followsBottom = shouldFollowBottom(e.currentTarget)
-      if (
-        !followsBottom &&
-        followBottomRef.current &&
-        movedByLayout(e.currentTarget, settledHeightRef.current)
-      ) {
-        scrollToBottom()
-        return
-      }
-      followBottomRef.current = followsBottom
-      setShowScrollToBottom(!followsBottom)
-    },
-    [scrollToBottom]
-  )
+  const {
+    away: showScrollToBottom,
+    toLatest: scrollToBottom,
+    keepUp,
+    followAgain,
+    stopFollowing,
+    onScroll: onScrollFollow
+  } = useFollowLatest(scrollRef, bottomRef)
   // Per-conversation generation lock + queue: a send belongs to its OWN conversation,
   // never the active tab. generatingRef is the synchronous source of truth for the
   // queue decision; generatingConvs mirrors it for rendering.
@@ -1607,19 +1572,11 @@ export function MemoryChat({
 
   useEffect(() => {
     console.log('MemoryChat effect: follow streamed messages')
-    // Follow the stream to the bottom ONLY while the user hasn't scrolled up. followBottomRef is
-    // driven by the container's onScroll (below), so it reflects the user's intent — not a
-    // mid-animation position. Instant (not smooth): a smooth animation kept scrollTop near the
-    // bottom between tokens, so the next token re-measured as "near bottom" and re-scrolled — a
-    // feedback loop that made it impossible to scroll up during generation.
-    if (followBottomRef.current) {
-      scrollToBottom()
-    }
-  }, [messages.length, loading, scrollToBottom])
-
-  const followStreamRender = useCallback(() => {
-    if (followBottomRef.current) scrollToBottom()
-  }, [scrollToBottom])
+    // Instant (not smooth): a smooth animation kept scrollTop near the bottom between tokens, so the
+    // next token re-measured as "near bottom" and re-scrolled: a feedback loop that made it
+    // impossible to scroll up during generation.
+    keepUp()
+  }, [messages.length, loading, keepUp])
 
   // Opening / switching a chat lands you at the latest message (after it loads).
   const justSwitched = useRef(false)
@@ -1628,9 +1585,8 @@ export function MemoryChat({
     justSwitched.current = true
     // A fresh conversation opens pinned to the bottom: reset the follow flag so a scroll-up in the
     // PREVIOUS chat doesn't leave the new one refusing to auto-scroll its stream.
-    followBottomRef.current = true
-    setShowScrollToBottom(false)
-  }, [activeConversationId])
+    followAgain()
+  }, [activeConversationId, followAgain])
   useEffect(() => {
     console.log('MemoryChat effect: scroll after conversation switch')
     if (!justSwitched.current || !messages.length) return
@@ -5456,6 +5412,7 @@ export function MemoryChat({
                   <ChatFind
                     key={activeConversationId ?? 'new'}
                     scrollRef={scrollRef}
+                    onJump={stopFollowing}
                     enabled={messages.length > 0}
                     ownsKeys={ownsKeys}
                   />
@@ -5601,7 +5558,7 @@ export function MemoryChat({
                           )}
                         </div>
                       ) : (
-                        <div ref={watchHeight} className="w-full px-6 py-5">
+                        <div className="w-full px-6 py-5">
                           {/* New turns rise in. Rows are keyed by position, not message id, so a draft id
                     swapping for its saved id (or a streamed answer settling) never replays the entrance. */}
                           <AnimatePresence initial={false}>
@@ -5638,7 +5595,7 @@ export function MemoryChat({
                                   <MessageRow
                                     key={message.id}
                                     message={displayedMessage}
-                                    onStreamRender={followStreamRender}
+                                    onStreamRender={keepUp}
                                     journeyId={activeConversationId}
                                     nextMessageRole={displayMessages[messageIndex + 1]?.role}
                                     timelineThinking={
