@@ -9,13 +9,16 @@ export interface TaskExecutionPhase {
   completion?: TaskExecutionCompletion
 }
 
-export type TaskExecutionOperationKind =
-  | 'clear'
-  | 'type'
-  | 'activate'
-  | 'select'
-  | 'set_value'
-  | 'navigate'
+const TASK_OPERATION_KINDS = [
+  'clear',
+  'type',
+  'activate',
+  'select',
+  'set_value',
+  'navigate'
+] as const
+
+export type TaskExecutionOperationKind = (typeof TASK_OPERATION_KINDS)[number]
 
 export interface TaskExecutionOperation {
   kind: TaskExecutionOperationKind
@@ -49,22 +52,13 @@ function cleanTitle(value: unknown): string | null {
   return title.length >= 3 ? title : null
 }
 
-
 function parsedPhaseOperation(value: unknown): TaskExecutionOperation | undefined {
   if (!value || typeof value !== 'object') return undefined
   const operation = (value as { operation?: unknown }).operation
   if (!operation || typeof operation !== 'object') return undefined
-  const kind = (operation as { kind?: unknown }).kind
-  if (
-    kind !== 'clear' &&
-    kind !== 'type' &&
-    kind !== 'activate' &&
-    kind !== 'select' &&
-    kind !== 'set_value' &&
-    kind !== 'navigate'
-  ) {
-    return undefined
-  }
+  const named = (operation as { kind?: unknown }).kind
+  const kind = TASK_OPERATION_KINDS.find((known) => known === named)
+  if (!kind) return undefined
   const target = (operation as { target?: unknown }).target
   const operationValue = (operation as { value?: unknown }).value
   return {
@@ -271,11 +265,11 @@ export function taskPlanPrompt(
     'Keep the plan compact. Do not add a separate verification, reporting, or summary phase; the agent verifies each visible outcome while it works.',
     'Plan directly and keep internal reasoning brief. Spend the response on the required JSON plan.',
     'Name the visible result that completes the final phase. Do not use a generic phase such as "Complete the requested work" or "Verify the result".',
-    'Use short, specific titles such as "Clear the search field", "Type AAPL", "Select AAPL", or "Show the AAPL details".',
+    'Use short, specific titles that name the action and its object in the words of the user goal.',
     'For each phase, provide the single operation intent. Use target for the visible object or control and value for exact text or a selected value. Use null when target or value is not known.',
     "Use the exact visible label, or the common application-native action name when the control is not visible yet, in both the phase title and operation target. Use the application's action name even when the user described the same result with a different concept.",
     'Do not include individual click coordinates, hidden reasoning, or safety policy.',
-    'Reply with only JSON: {"phases":[{"title":"Type AAPL in the search field","operation":{"kind":"type","target":"search field","value":"AAPL"}},{"title":"Select AAPL","operation":{"kind":"select","target":"AAPL","value":null}}]}'
+    `Reply with only JSON: an object with "phases", a list of phases. Each phase has "title" and "operation". Each operation has "kind" (one of: ${TASK_OPERATION_KINDS.join(', ')}), "target" and "value".`
   ]
     .filter(Boolean)
     .join('\n')
@@ -302,7 +296,7 @@ export const TASK_PLAN_RESPONSE_FORMAT = {
                 properties: {
                   kind: {
                     type: 'string',
-                    enum: ['clear', 'type', 'activate', 'select', 'set_value', 'navigate']
+                    enum: TASK_OPERATION_KINDS
                   },
                   target: { type: ['string', 'null'] },
                   value: { type: ['string', 'null'] }

@@ -10,10 +10,23 @@ import {
   encodeTaskPhaseResume,
   fallbackTaskExecutionPlan,
   normalizeTaskExecutionPlan,
-  taskExecutionPlanProgress
+  taskExecutionPlanProgress,
+  taskPlanPrompt
 } from '../task-execution-plan'
 
 describe('task execution plan', () => {
+  it.each(['web', 'computer'] as const)(
+    'gives the %s planner the form of an answer and no content a plan could copy',
+    (surface) => {
+      const prompt = taskPlanPrompt('Click the Blue button.', undefined, surface)
+      for (const field of ['phases', 'title', 'operation', 'kind', 'target', 'value']) {
+        expect(prompt).toContain(`"${field}"`)
+      }
+      // A filled-in example is what small models copied into their plans.
+      expect(prompt).not.toMatch(/\{\s*"phases"/)
+    }
+  )
+
   it('normalizes bounded user-visible phases and round-trips the trace marker', () => {
     const plan = normalizeTaskExecutionPlan({
       phases: [' Open booking.com ', 'Set the travel filters', 'Review matching stays']
