@@ -13,9 +13,9 @@ const ATTACHED = new RegExp(
 )
 const IN_HAND = 'this message'
 
-/** "save it as notes.txt", "write this to notes.txt": where the result goes, whatever is attached. */
+/** "save it as notes.txt", 'write a summary of a.txt to "notes.txt"': where the result goes, whatever is attached. */
 const DESTINATION =
-  /\b(?:save|write|export|put|append|add|copy)\b[^.!?\n]*\b(?:to|into|as)\s+(?:the\s+file\s+)?$/i
+  /\b(?:save|write|export|put|append|add|copy)\b(?:[^.!?\n]|\.(?=\S))*\b(?:to|into|as)\s+(?:the\s+file\s+)?["'`“‘«]?$/i
 
 /** What makes a name longer when it stands right beside it. Chinese, Japanese and others put no space round a name, so
  *  their letters don't. */
@@ -34,7 +34,7 @@ export function withAttachedFilesInHand(message: string, names: readonly string[
   )
   const byName = named.length
     ? message.replace(whole, (name, at: number) =>
-        DESTINATION.test(message.slice(0, at)) ? name : IN_HAND
+        DESTINATION.test(message.slice(Math.max(0, at - 300), at)) ? name : IN_HAND
       )
     : message
   return byName.replace(ATTACHED, IN_HAND)

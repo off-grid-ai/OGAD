@@ -207,9 +207,13 @@ describe('chat tool selection for a file to write', () => {
     'Please create a new text file for me'
   ])('offers it to "%s"', async (query) => expect(await writes(query)).toBe(true))
 
-  it.each(['Write this to ~/work/notes.txt', 'Save a summary as notes.txt'])(
-    'offers it to "%s" when a file of that name is attached',
-    async (query) => expect(await writes(query, ['notes.txt'])).toBe(true)
+  it.each([
+    'Write this to ~/work/notes.txt',
+    'Save a summary as notes.txt',
+    'Write this to "notes.txt"',
+    'Write a summary of notes.txt to notes.txt'
+  ])('offers it to "%s" when a file of that name is attached', async (query) =>
+    expect(await writes(query, ['notes.txt'])).toBe(true)
   )
 
   it.each([
