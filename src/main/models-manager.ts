@@ -66,7 +66,7 @@ import {
   type VisionStatus
 } from './models/catalog-logic'
 import { writeDiagnosticLog } from './diagnostics-log'
-import { KOKORO, KOKORO_ONE_FILE, kokoroModelFiles } from './voices/voice-files'
+import { KOKORO, KOKORO_ONE_FILE, kokoroFileToSend, kokoroModelFiles } from './voices/voice-files'
 import { kevStillToFetch, kevSupported, ogai } from './ogai'
 import {
   modelPackageIdentity,
@@ -2526,7 +2526,9 @@ export async function getTransferableModel(
     ? [local.primary, local.mmproj].filter((name): name is string => Boolean(name))
     : downloaded
       ? downloaded.files
-      : (catalog?.files.map((file) => file.name) ?? []).slice(0, voiceAlone ? 1 : undefined)
+      : voiceAlone
+        ? [kokoroFileToSend()].filter((name) => name !== undefined)
+        : (catalog?.files.map((file) => file.name) ?? [])
   // Registry references may point to a folder left in place. Transfer manifests
   // still use relative filenames, while the read path comes from the shared lookup.
   const references = names.map((name) => ({

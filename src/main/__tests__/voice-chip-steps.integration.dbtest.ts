@@ -354,3 +354,14 @@ it('goes to another computer as one file, which speaks there', async () => {
   await tts.synthesize('Hello there.', 'af_heart')
   expect(spokenWith()).toEqual([SMALL])
 })
+
+it('sends the weights every computer can speak with, and the half-size ones only when alone', async () => {
+  computer('win32')
+  expect(await models.getTransferableModel(KOKORO_PACKAGE)).toBeNull()
+  writeKokoro(MODELS, HALF)
+  const sent = async (): Promise<string> =>
+    path.basename((await models.getTransferableModel(KOKORO_PACKAGE))!.files[0]!.path)
+  expect(await sent()).toBe(HALF)
+  writeKokoro(MODELS, SMALL)
+  expect(await sent()).toBe(SMALL)
+})

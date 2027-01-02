@@ -147,6 +147,15 @@ function kokoroOneFile(): string | null {
   return file && (inModelsFolder(file) || !kokoroFiles()) ? file : null
 }
 
+/** The one file to send another computer, by its name in the models folder. The half-size weights speak on DirectML
+ *  alone, so they go only when there are no others. */
+export function kokoroFileToSend(): string | undefined {
+  const weights = kokoroModelFiles()
+    .map((file) => file.name)
+    .filter((name) => name.endsWith('.onnx') && resolveModelAsset(name))
+  return weights.find((name) => !name.endsWith(`/${HALF}`)) ?? weights[0]
+}
+
 let adopting: Promise<void> | undefined
 
 /** Moves Kokoro's single file into the package. Everyone who asks at the same time follows the one move there is. */
