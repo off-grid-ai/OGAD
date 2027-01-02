@@ -997,6 +997,9 @@ export async function resolveComputerUseModelArtifact(
   }
 }
 
+export const taskModelInstalled = async (modelId: string): Promise<boolean> =>
+  (await resolveComputerUseModelArtifact(modelId)) !== null
+
 export async function searchModels(
   query: string,
   kind?: string,
@@ -2141,13 +2144,18 @@ export async function getActiveModelIds(): Promise<string[]> {
  * the task projection reads). The reasoner is the Chat model, already active as text.
  */
 async function taskRoleModelIds(): Promise<string[]> {
-  const { selectedGrounderModelId } = await import('./vision/grounder-selection')
+  const { selectedGrounderModelId, strategyThatRuns } = await import('./vision/grounder-selection')
   const computer = getComputerUseSettings()
   const web = getWebUseSettings()
-  const { taskModelStrategy } = await import('./vision/task-strategy')
   const tasks = [
-    { strategy: await taskModelStrategy('computer_use'), decision: computer.decisionModelId },
-    { strategy: await taskModelStrategy('web_use'), decision: web.decisionModelId }
+    {
+      strategy: await strategyThatRuns('computer_use', taskModelInstalled),
+      decision: computer.decisionModelId
+    },
+    {
+      strategy: await strategyThatRuns('web_use', taskModelInstalled),
+      decision: web.decisionModelId
+    }
   ]
   return tasks.flatMap(({ strategy, decision }) =>
     strategyTaskRoles(strategy).map((role) =>
