@@ -1217,6 +1217,12 @@ export function MemoryChat({
   const imageInputRef = useRef<HTMLInputElement>(null)
   const audioRef = useRef<PlayableClip | null>(null)
   const voiceMountedRef = useRef(true)
+  // The reply being made into speech. Stop ends it in the main process too, so the next one does not wait behind it.
+  const speechStopKeyRef = useRef<string | null>(null)
+  const stopSpeechRequest = useCallback(() => {
+    if (speechStopKeyRef.current) window.api.stopSpeaking(speechStopKeyRef.current)
+    speechStopKeyRef.current = null
+  }, [])
   const speechRequestRef = useRef(0)
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -1344,6 +1350,7 @@ export function MemoryChat({
     voiceMountedRef.current = true
     return () => {
       voiceMountedRef.current = false
+      stopSpeechRequest()
       speechRequestRef.current++
       audioRef.current?.pause()
       audioRef.current = null
@@ -3875,6 +3882,7 @@ export function MemoryChat({
   const speakMessage = useCallback(
     async (id: string, text: string) => {
       const request = ++speechRequestRef.current
+      stopSpeechRequest()
       if (audioRef.current) {
         audioRef.current.pause()
         audioRef.current = null
@@ -3915,9 +3923,14 @@ export function MemoryChat({
         const stopDownload = window.api.onTtsVoiceProgress(({ progress, totalBytes }) =>
           setSpeakDownload({ id, totalBytes: totalBytes ?? null, percent: progress })
         )
+        const stopKey = crypto.randomUUID()
+        speechStopKeyRef.current = stopKey
         const made = window.api
-          .speak(messageToSpeakable(text), undefined, (pass) =>
-            audio.addPass(pass.index, pass.dataUrl)
+          .speak(
+            messageToSpeakable(text),
+            undefined,
+            (pass) => audio.addPass(pass.index, pass.dataUrl),
+            stopKey
           )
           .then(({ dataUrl }) => {
             if (!dataUrl) throw new Error('empty dataUrl')
@@ -3925,6 +3938,7 @@ export function MemoryChat({
           })
           .finally(() => {
             stopDownload()
+            if (speechStopKeyRef.current === stopKey) speechStopKeyRef.current = null
             setSpeakDownload((cur) => (cur?.id === id ? null : cur))
           })
         const playing = audio.play()

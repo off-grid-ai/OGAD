@@ -22,7 +22,14 @@ const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-voices-ogai-'))
 const MODELS = path.join(PROFILE, 'models')
 const GERMAN = piperVoice('piper:de_DE-thorsten-medium')!
 const LONG = 'The boat is ready. It leaves the harbour at noon. Bring a coat, a map and some water.'
+/** What the renderer can call, by channel. */
+const ipc = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
 vi.mock('electron', () => ({
+  BrowserWindow: { getAllWindows: () => [] },
+  ipcMain: {
+    handle: (channel: string, work: (...args: unknown[]) => unknown) => ipc.set(channel, work),
+    on: (channel: string, work: (...args: unknown[]) => unknown) => ipc.set(channel, work)
+  },
   app: { getPath: () => PROFILE, isPackaged: false, getAppPath: () => process.cwd() },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
@@ -288,6 +295,33 @@ it('stops when the caller leaves, and nothing else speaks', async () => {
   await stopped
   engines.onnx.release()
   expect(engines.executorch.requests()).toHaveLength(before)
+})
+
+it('ends read aloud at Stop while its voice downloads or waits for its turn, and the next one speaks', async () => {
+  publishKokoro()
+  let arrive = (): void => {}
+  gate = new Promise<void>((resolve) => (arrive = resolve))
+  ;(await import('../tts-ipc')).setupTtsIpc()
+  const { storageDownloadsActive } = await import('../model-storage-guard')
+  const event = { sender: { isDestroyed: () => false, send: () => {} } }
+  const readAloud = (stopKey: string): Promise<{ dataUrl: string }> =>
+    ipc.get('tts:speak')!(event, 'Hello.', 'af_heart', undefined, stopKey) as Promise<{
+      dataUrl: string
+    }>
+  const first = expect(readAloud('first')).rejects.toThrow('aborted')
+  await vi.waitFor(() => expect(fetched).toHaveLength(4))
+  const waiting = expect(readAloud('waiting')).rejects.toThrow('aborted')
+  ipc.get('tts:stop')!(event, 'waiting')
+  ipc.get('tts:stop')!(event, 'first')
+  await first
+  await waiting
+  // The download goes on, so the models folder must stay where it is.
+  expect(storageDownloadsActive()).toBe(true)
+  const next = readAloud('next')
+  arrive()
+  expect(samplesIn(bytesOf(await next))).toBeGreaterThan(0)
+  expect(fetched).toHaveLength(4)
+  expect(storageDownloadsActive()).toBe(false)
 })
 
 it('takes memory while a voice is loaded, gives it back, and speaks again after', async () => {

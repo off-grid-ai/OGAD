@@ -746,6 +746,32 @@ describe('<MemoryChat/> - chat lifecycle integration (#36-#42, #47-#48)', () => 
     await waitFor(() => expect(screen.queryByText(/Getting a voice ready/)).toBeNull())
   })
 
+  it('ends a voice that is still being made when Stop is pressed or the chat closes', async () => {
+    const boundary = new ChatBoundary()
+    installBoundary(boundary)
+    const user = userEvent.setup()
+    const { unmount } = renderChat({ conversationId: 'conversation-b' })
+    const keyOf = (call: number): unknown =>
+      (boundary.api.speak.mock.calls as unknown[][])[call]![3]
+
+    await screen.findByText('Conversation B baseline')
+    await openActionsFor('Conversation B baseline')
+    await user.click(screen.getByRole('menuitem', { name: 'Speak' }))
+    await waitFor(() => expect(boundary.speechTurns).toHaveLength(1))
+    await openActionsFor('Conversation B baseline')
+    await user.click(screen.getByRole('menuitem', { name: /Speak|Stop|Generating/ }))
+    expect(boundary.api.stopSpeaking).toHaveBeenLastCalledWith(keyOf(0))
+    boundary.speechTurns[0]!.reject(new Error('This operation was aborted'))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+
+    await openActionsFor('Conversation B baseline')
+    await user.click(screen.getByRole('menuitem', { name: 'Speak' }))
+    await waitFor(() => expect(boundary.speechTurns).toHaveLength(2))
+    unmount()
+    expect(boundary.api.stopSpeaking).toHaveBeenLastCalledWith(keyOf(1))
+    expect(boundary.api.stopSpeaking).toHaveBeenCalledTimes(2)
+  })
+
   it('shows an actionable error when assistant speech cannot be generated (#105)', async () => {
     const boundary = new ChatBoundary()
     installBoundary(boundary)
@@ -779,7 +805,8 @@ describe('<MemoryChat/> - chat lifecycle integration (#36-#42, #47-#48)', () => 
     expect(boundary.api.speak).toHaveBeenCalledWith(
       'Read this answer.',
       undefined,
-      expect.any(Function)
+      expect.any(Function),
+      expect.any(String)
     )
   })
 
