@@ -685,6 +685,7 @@ export function MemoryChat({
     taskWorkspaceRef,
     chatCollapsed: chatBodyCollapsed,
     conversationsVisible,
+    narrow: narrowWindow,
     conversationsToggleWillShow,
     taskWorkspaceSize,
     toggleChat: toggleChatBodyVisibility,
@@ -5326,7 +5327,8 @@ export function MemoryChat({
           >
             <PanelGroup
               direction="horizontal"
-              autoSaveId={god ? 'offgrid-god-chat-layout' : 'offgrid-memory-chat-layout'}
+              // A narrow window keeps its own layout, so closing the list there never closes it in a wide one.
+              autoSaveId={`${god ? 'offgrid-god-chat-layout' : 'offgrid-memory-chat-layout'}${narrowWindow ? '-narrow' : ''}`}
               className="min-h-0 flex-1"
             >
               <Panel
@@ -5335,7 +5337,7 @@ export function MemoryChat({
                 order={1}
                 // God's chat column is narrow beside Ares and the rail: a fifth of it cut every
                 // title to two words and the search box to "Search con".
-                defaultSize={god ? 34 : 20}
+                defaultSize={narrowWindow ? 0 : god ? 34 : 20}
                 minSize={god ? 28 : 14}
                 maxSize={god ? 50 : 40}
                 collapsible

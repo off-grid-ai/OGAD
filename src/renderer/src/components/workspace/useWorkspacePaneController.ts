@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { ImperativePanelHandle } from 'react-resizable-panels'
+import { useNarrowWindow } from '@renderer/hooks/useNarrowWindow'
 
 const DEFAULT_TASK_SIZE = 48
 const MIN_TASK_SIZE = 32
@@ -8,7 +9,8 @@ const KEYBOARD_RESIZE_STEP = 5
 
 interface WorkspacePaneState {
   chatCollapsed: boolean
-  conversationsVisible: boolean
+  /** The list open beside the chat, one choice for each window: a narrow one starts without it. */
+  conversations: { wide: boolean; narrow: boolean }
 }
 
 /** One state owner for the Chat, conversation-list, and Task workspace panels.
@@ -19,6 +21,8 @@ export function useWorkspacePaneController(taskWorkspaceVisible: boolean): {
   taskWorkspaceRef: RefObject<ImperativePanelHandle | null>
   chatCollapsed: boolean
   conversationsVisible: boolean
+  /** A narrow window: the list starts closed there. */
+  narrow: boolean
   /** What toggleConversations would do next: true means it will SHOW the list.
    * One source for the toggle button's label, defined by the same rule the
    * toggle itself applies. */
@@ -33,8 +37,11 @@ export function useWorkspacePaneController(taskWorkspaceVisible: boolean): {
 } {
   const [panes, setPanes] = useState<WorkspacePaneState>({
     chatCollapsed: false,
-    conversationsVisible: true
+    conversations: { wide: true, narrow: false }
   })
+  const narrow = useNarrowWindow()
+  const windowKind = narrow ? 'narrow' : 'wide'
+  const conversationsVisible = panes.conversations[windowKind]
   const [taskWorkspaceSize, setTaskWorkspaceSize] = useState(DEFAULT_TASK_SIZE)
   const chatBodyRef = useRef<ImperativePanelHandle>(null)
   const historyPanelRef = useRef<ImperativePanelHandle>(null)
@@ -77,7 +84,7 @@ export function useWorkspacePaneController(taskWorkspaceVisible: boolean): {
     historyFrameRef.current = requestAnimationFrame(() => {
       historyFrameRef.current = null
       try {
-        if (panes.conversationsVisible) historyPanelRef.current?.expand()
+        if (conversationsVisible) historyPanelRef.current?.expand()
         else historyPanelRef.current?.collapse()
       } catch {
         // The next measured frame applies the same authoritative state.
@@ -86,7 +93,7 @@ export function useWorkspacePaneController(taskWorkspaceVisible: boolean): {
     return () => {
       if (historyFrameRef.current !== null) cancelAnimationFrame(historyFrameRef.current)
     }
-  }, [panes.conversationsVisible])
+  }, [conversationsVisible])
 
   const setChatCollapsed = useCallback((collapsed: boolean): void => {
     setPanes((current) =>
@@ -100,21 +107,24 @@ export function useWorkspacePaneController(taskWorkspaceVisible: boolean): {
 
   const toggleConversations = useCallback((): void => {
     setPanes((current) => {
-      const conversationsVisible = current.chatCollapsed || !current.conversationsVisible
+      const visible = current.chatCollapsed || !current.conversations[windowKind]
       return {
-        chatCollapsed: conversationsVisible ? false : current.chatCollapsed,
-        conversationsVisible
+        chatCollapsed: visible ? false : current.chatCollapsed,
+        conversations: { ...current.conversations, [windowKind]: visible }
       }
     })
-  }, [])
+  }, [windowKind])
 
-  const setConversationsVisible = useCallback((conversationsVisible: boolean): void => {
-    setPanes((current) =>
-      current.conversationsVisible === conversationsVisible
-        ? current
-        : { ...current, conversationsVisible }
-    )
-  }, [])
+  const setConversationsVisible = useCallback(
+    (visible: boolean): void => {
+      setPanes((current) =>
+        current.conversations[windowKind] === visible
+          ? current
+          : { ...current, conversations: { ...current.conversations, [windowKind]: visible } }
+      )
+    },
+    [windowKind]
+  )
 
   const reportTaskSize = useCallback((size: number): void => {
     if (size < MIN_TASK_SIZE || size > MAX_TASK_SIZE) return
@@ -158,8 +168,9 @@ export function useWorkspacePaneController(taskWorkspaceVisible: boolean): {
     historyPanelRef,
     taskWorkspaceRef,
     chatCollapsed: panes.chatCollapsed,
-    conversationsVisible: panes.conversationsVisible,
-    conversationsToggleWillShow: panes.chatCollapsed || !panes.conversationsVisible,
+    conversationsVisible,
+    narrow,
+    conversationsToggleWillShow: panes.chatCollapsed || !conversationsVisible,
     taskWorkspaceSize,
     toggleChat,
     toggleConversations,
