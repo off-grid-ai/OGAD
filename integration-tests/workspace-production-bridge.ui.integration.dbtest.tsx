@@ -394,12 +394,19 @@ describe('production workspace bridge', () => {
     'shows and saves a compaction notice with its summary when the chat reaches 80% of its context',
     async () => {
       const longAnswer = `Stored answer ${'A'.repeat(54_000)}`
+      const notes = {
+        facts: ['The stored answer is long.'],
+        done: [],
+        open: [],
+        goal: 'Start a long conversation.',
+        leftOff: 'A long stored answer.'
+      }
       const summary =
-        '## Goal\nStart a long conversation.\n## Where we left off\nA long stored answer.'
+        '## Goal\nStart a long conversation.\n## Facts and preferences\n- The stored answer is long.\n## Where we left off\nA long stored answer.'
       fake.enqueue(
         { content: longAnswer },
         { content: 'Continue after the context fills' },
-        { content: summary },
+        { content: JSON.stringify(notes) },
         { content: 'The next answer still works.' },
         { content: 'Review the shorter conversation' }
       )
@@ -428,8 +435,9 @@ describe('production workspace bridge', () => {
           timeout: SUGGESTION_WAIT_MS
         })
       ).toBeTruthy()
-      const summaryRequest = JSON.stringify(fake.requests[2])
-      expect(summaryRequest).toContain('## Facts and preferences')
+      expect(fake.requests[2]).toMatchObject({
+        response_format: { json_schema: { name: 'conversation_summary' } }
+      })
       const nextModelRequest = JSON.stringify(fake.requests[3])
       expect(nextModelRequest).toContain('Summary of the earlier conversation')
       expect(nextModelRequest).toContain('Start a long conversation.')

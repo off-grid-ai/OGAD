@@ -199,12 +199,10 @@ test('APP-093 generates one owned image and keeps it usable across a full relaun
   // dialog a frame before the image finishes loading).
   await expect
     .poll(() =>
-      preview
-        .getByRole('img', { name: 'Generated image' })
-        .evaluate((image: HTMLImageElement) => ({
-          width: image.naturalWidth,
-          height: image.naturalHeight
-        }))
+      preview.getByRole('img', { name: 'Generated image' }).evaluate((image: HTMLImageElement) => ({
+        width: image.naturalWidth,
+        height: image.naturalHeight
+      }))
     )
     .toEqual({ width: 96, height: 64 })
   await preview.getByRole('button', { name: 'Close' }).click()
@@ -330,7 +328,8 @@ test('Send Now cancels the active image and saves urgent and queued images in or
     async (conversationId) =>
       (await window.api.getRagMessages(conversationId)).map((message) => ({
         role: message.role,
-        content: message.content
+        content: message.content,
+        context: String(message.context)
       })),
     before.conversationId
   )
@@ -338,9 +337,12 @@ test('Send Now cancels the active image and saves urgent and queued images in or
     stored.filter((message) => message.role === 'user').map((message) => message.content)
   ).toEqual([held, urgent, queued])
   const replies = stored.filter((message) => message.role === 'assistant')
-  expect(replies).toHaveLength(2)
-  expect(replies[0]?.content).toContain(urgent)
-  expect(replies[1]?.content).toContain(queued)
+  // The cancelled picture leaves a stopped reply, so the model does not take its request up again.
+  expect(replies).toHaveLength(3)
+  expect(replies[0]?.content).toBe('')
+  expect(JSON.parse(replies[0]!.context)).toMatchObject({ status: 'cancelled' })
+  expect(replies[1]?.content).toContain(urgent)
+  expect(replies[2]?.content).toContain(queued)
 
   await closeApp()
   await launch()
