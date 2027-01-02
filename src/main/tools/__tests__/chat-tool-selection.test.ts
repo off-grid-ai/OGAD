@@ -200,19 +200,29 @@ describe('chat tool selection for a file to write', () => {
       ).tools
     ).includes('write_file')
 
-  it.each(['Create a text file', 'Create a new file', 'Please create a new text file for me'])(
-    'offers it to "%s"',
-    async (query) => expect(await writes(query)).toBe(true)
-  )
+  it.each([
+    'Create a file',
+    'Create a text file',
+    'Create a new file',
+    'Please create a new text file for me'
+  ])('offers it to "%s"', async (query) => expect(await writes(query)).toBe(true))
 
   it.each(['Write this to ~/work/notes.txt', 'Save a summary as notes.txt'])(
     'offers it to "%s" when a file of that name is attached',
     async (query) => expect(await writes(query, ['notes.txt'])).toBe(true)
   )
 
-  it('offers it to no story', async () => {
-    expect(await writes('Write a long story about a fox.')).toBe(false)
-  })
+  it.each([
+    'Write a long story about a fox.',
+    'Create a new poem',
+    'Create a new story about a fox',
+    'Create a new logo',
+    'Create a poem',
+    'Write a new story',
+    'Create a short text for a birthday card'
+  ])('offers it to no text for the chat: "%s"', async (query) =>
+    expect(await writes(query)).toBe(false)
+  )
 })
 
 describe('Stop while the tools are being chosen', () => {

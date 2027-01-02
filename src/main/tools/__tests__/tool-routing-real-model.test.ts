@@ -230,7 +230,13 @@ describe.skipIf(!onDisk)('tool routing with the real model', () => {
       ).tools.some(
         (tool) => (tool as { function: { name: string } }).function.name === 'write_file'
       )
-    for (const request of ['Write a long story about a fox.', 'Write a letter to my bank'])
+    for (const request of [
+      'Write a long story about a fox.',
+      'Write a letter to my bank',
+      'Create a new poem',
+      'Create a new story about a fox',
+      'Create a new logo'
+    ])
       expect(await writesFile(request), request).toBe(false)
     for (const request of [
       'Write a story about a fox and save it as fox.txt on my Desktop',
