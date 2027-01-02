@@ -205,6 +205,11 @@ describe('chat tool selection for a file to write', () => {
     async (query) => expect(await writes(query)).toBe(true)
   )
 
+  it.each(['Write this to ~/work/notes.txt', 'Save a summary as notes.txt'])(
+    'offers it to "%s" when a file of that name is attached',
+    async (query) => expect(await writes(query, ['notes.txt'])).toBe(true)
+  )
+
   it('offers it to no story', async () => {
     expect(await writes('Write a long story about a fox.')).toBe(false)
   })
