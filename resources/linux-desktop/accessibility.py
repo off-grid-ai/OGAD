@@ -70,8 +70,11 @@ def x11_title(window_id):
 
 
 def window_titles():
-    """The titles of the open windows: those the accessibility tree has, and those X11 lists."""
-    titles = [safe(window.get_name, '') or '' for app in running_apps() for window in windows(app)]
+    """The titles of the open windows. X11 lists them all. On Wayland it has only the older apps, so the accessibility
+    tree is asked too; without its message bus that library ends this process, which X11 does not need."""
+    session = os.environ.get('XDG_SESSION_TYPE')
+    wayland = session == 'wayland' or (session != 'x11' and bool(os.environ.get('WAYLAND_DISPLAY')))
+    titles = [safe(window.get_name, '') or '' for app in running_apps() for window in windows(app)] if wayland else []
     listed = safe(lambda: xprop('-root', '_NET_CLIENT_LIST_STACKING'), '') if os.environ.get('DISPLAY') else ''
     titles += [x11_title(window_id) for window_id in re.findall(r'0x[0-9a-f]+', listed)]
     return [title for title in dict.fromkeys(titles) if title]
