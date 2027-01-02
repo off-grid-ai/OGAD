@@ -79,6 +79,18 @@ describe('uiaElementsScript', () => {
   })
 })
 
+describe('the process an app name finds', () => {
+  it.each([uiaElementsScript('Microsoft Excel'), uiaActivateScript('Microsoft Excel')])(
+    'is the app of exactly that name before a window that only mentions it',
+    (script) => {
+      const exact = script.indexOf('(AppName $_) -eq $target')
+      const mentions = script.indexOf('$_.MainWindowTitle -like')
+      expect(exact).toBeGreaterThan(0)
+      expect(script.slice(exact, mentions)).toContain('if (-not $proc)')
+    }
+  )
+})
+
 describe('uiaActivateScript', () => {
   it('foregrounds the target window (the open -a equivalent)', () => {
     const script = uiaActivateScript('Notepad')

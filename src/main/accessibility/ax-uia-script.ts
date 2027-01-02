@@ -55,17 +55,18 @@ Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle }
 }
 `.trim()
 
-/** The `Get-Process | Where-Object ...` clause that finds the target app's windowed
- *  process by process name, window title OR the name the list gives it - shared by the elements + activate scripts. */
+/** Finds the target app's windowed process: the one with exactly this name, else one whose process name or window title
+ *  holds it - shared by the elements + activate scripts. */
 function targetProcessClause(appName: string): string {
   return `${APP_NAME_FUNCTION}
 $target = ${psQuote(appName)}
-$proc = Get-Process | Where-Object {
-  $_.MainWindowHandle -ne 0 -and (
-    $_.ProcessName -like ('*' + $target + '*') -or $_.MainWindowTitle -like ('*' + $target + '*') -or
-    (AppName $_) -eq $target
-  )
-} | Select-Object -First 1`
+$windowed = @(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 })
+$proc = $windowed | Where-Object { $_.ProcessName -eq $target -or (AppName $_) -eq $target } | Select-Object -First 1
+if (-not $proc) {
+  $proc = $windowed | Where-Object {
+    $_.ProcessName -like ('*' + $target + '*') -or $_.MainWindowTitle -like ('*' + $target + '*')
+  } | Select-Object -First 1
+}`
 }
 
 /** `--elements <app>`: walk one app's UIA control tree and emit the ax-elements
