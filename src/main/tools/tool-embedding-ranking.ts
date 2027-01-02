@@ -6,7 +6,13 @@
 // isn't ready. Tool embeddings are cached by content hash (name+description
 // rarely change), so across turns only the query is embedded fresh.
 
-import { cacheToolExamples, requestSentences, toolIntentExamples, toolIntents } from './tool-intent'
+import {
+  cacheToolExamples,
+  chatCloseness,
+  requestSentences,
+  toolIntentExamples,
+  toolIntents
+} from './tool-intent'
 
 export interface EmbedDeps {
   /** Returns a NORMALIZED embedding (so cosine similarity == dot product). */
@@ -17,6 +23,11 @@ export interface EmbedDeps {
 
 const MAX_RELEVANT_TOOLS = 6
 const RELEVANCE_FLOOR = 0.24
+/** A request this close to one the chat answers itself needs a clearer tool. "Write a long story about a fox" is 0.54
+ *  from a chat answer and 0.27 from read_screen, and a small model offered that tool refused the story; "reply to the
+ *  email on my screen" is 0.29 from it. */
+const CHAT_ANSWER = 0.5
+const RELEVANCE_FLOOR_IN_CHAT = 0.28
 const SCORE_WINDOW = 0.1
 const ROUTING_USER_TURNS = 2
 const ROUTING_CHARS_PER_TURN = 400
@@ -171,14 +182,13 @@ export async function selectRelevantToolsSemantic(
   )
   scored.sort((a, b) => b.score - a.score || a.index - b.index)
   const best = scored[0]?.score ?? -1
+  const floor =
+    (await chatCloseness(qv, deps.embed)) >= CHAT_ANSWER ? RELEVANCE_FLOOR_IN_CHAT : RELEVANCE_FLOOR
   const byDescription =
-    best < RELEVANCE_FLOOR
+    best < floor
       ? []
       : scored
-          .filter(
-            (candidate) =>
-              candidate.score >= RELEVANCE_FLOOR && candidate.score >= best - SCORE_WINDOW
-          )
+          .filter((candidate) => candidate.score >= floor && candidate.score >= best - SCORE_WINDOW)
           .map((candidate) => candidate.tool)
 
   return [...byExample, ...byDescription].slice(0, MAX_RELEVANT_TOOLS)

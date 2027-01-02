@@ -50,6 +50,8 @@ export const ANSWER_IN_CHAT = [
   'write an essay about climate change',
   'write a poem about the sea',
   'write a story of 500 words',
+  'write a 1500 word story',
+  'write a long story about an animal',
   'write a short story for my class',
   'tell me a bedtime story',
   'continue the story',
@@ -140,6 +142,25 @@ export const ANSWER_IN_CHAT = [
 
 /** Requests each routed tool serves. Tools not listed here route by their description. */
 export const TOOL_INTENT_EXAMPLES: Readonly<Record<string, readonly string[]>> = {
+  // By its description alone "write a python script" and, without MiniLM, every "write a story" went here. A small model
+  // offered a tool it has no use for refuses the story.
+  write_file: [
+    'save this as a text file on my desktop',
+    'save this story to my documents',
+    'write a story and save it as a file on my desktop',
+    'write a script and save it to my scripts folder',
+    'save that to a file',
+    'write this to notes.txt',
+    'create a file called plan.md in my documents folder',
+    'put the summary in a file in my downloads',
+    'add milk to shopping.md',
+    'append this line to my log file',
+    'edit the config file in this folder',
+    'change the title in index.html',
+    'replace the word draft with final in report.txt',
+    'update the readme in my project folder',
+    'export this table as a csv file'
+  ],
   generate_image: [
     'draw a dog',
     'paint a sunset over the ocean',
@@ -315,6 +336,10 @@ async function closest(
   const vecs = await Promise.all(examples.map((e) => embedExample(e, embed, cache)))
   return Math.max(-1, ...vecs.map((v) => dot(query, v)))
 }
+
+/** How close a request is to what the model answers in the chat itself, from 0 to 1. */
+export const chatCloseness = (query: number[], embed: Embed): Promise<number> =>
+  closest(query, ANSWER_IN_CHAT, embed, exampleVecCache)
 
 /** Embed every example not yet cached in one call, so the first message does not wait for them one
  *  by one. A failure leaves them to embedExample. */
