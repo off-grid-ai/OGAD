@@ -1,4 +1,5 @@
 import { CONNECTOR_ABOUT, type ConnectorAbout } from '@offgrid/features'
+import { RIGHT_SUITE_URL } from '../../../shared/connector-live'
 import { MCP_OAUTH_REDIRECT_PORT } from '../../../shared/mcp-oauth-callback'
 
 // Curated connector catalog — the "just hit Connect" gallery, tuned for tech
@@ -655,7 +656,7 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
     color: '#1FA67F',
     letter: 'R',
     transport: 'http',
-    url: 'https://www.rightsuite.co/api/mcp',
+    url: RIGHT_SUITE_URL,
     auth: 'oauth',
     docsUrl: 'https://www.rightsuite.co/mcp',
     ready: true,

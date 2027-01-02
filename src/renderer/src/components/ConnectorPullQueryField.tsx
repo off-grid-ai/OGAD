@@ -43,7 +43,7 @@ export function ConnectorPullQueryField({
           onKeyDown={(e) => {
             if (e.key === 'Enter' && pullable && !disabled) onPull(query)
           }}
-          placeholder={`Ask ${connectorName} for… (e.g. ABSLI)`}
+          placeholder={`Ask ${connectorName} for…`}
           className="text-xs"
         />
       </InputGroup>
