@@ -456,7 +456,9 @@ class AxRailHost {
     console.log(
       `[computer-task] native target lexical=${target?.name ?? 'none'} websiteGoal=${websiteGoal}`
     )
-    if (!target && targeter && !websiteGoal) {
+    // A small model asked which app fits always names one. Opened over the window the person means,
+    // it covers the control they asked for.
+    if (!target && targeter && !websiteGoal && !(await targeter.namesOpenWindow(goal))) {
       target = await inferInstalledAppTarget(goal)
     }
     if (!target) {

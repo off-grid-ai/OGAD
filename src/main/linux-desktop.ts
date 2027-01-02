@@ -111,6 +111,28 @@ export async function readFocusedWindow(): Promise<FocusedWindow | undefined> {
   }
 }
 
+/** The titles of the open windows, where the system shows them to other apps: everywhere but Wayland.
+ *  macOS gives them only with screen recording allowed, and is never asked for it here. */
+export async function readOpenWindowTitles(screenRecordingAllowed = true): Promise<string[]> {
+  const { nativeSteps } = await import('./native-step-guard')
+  try {
+    return await nativeSteps().run(
+      'active-window',
+      async () => {
+        const { openWindows } = await import('get-windows')
+        const windows = await openWindows({
+          screenRecordingPermission: screenRecordingAllowed,
+          accessibilityPermission: false
+        })
+        return windows.map((window) => window.title)
+      },
+      () => []
+    )
+  } catch {
+    return []
+  }
+}
+
 /** Whether GNOME holds the capture helper in a stopped state that only a new sign-in clears. */
 async function helperStoppedByGnome(): Promise<boolean> {
   try {

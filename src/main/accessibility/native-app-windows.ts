@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { readOpenWindowTitles } from '../linux-desktop'
 import type { InstalledNativeApp, NativeAppPlatform } from './native-app-target'
 import { UIA_APPS_SCRIPT, psQuote, uiaActivateScript } from './ax-uia-script'
 
@@ -82,6 +83,7 @@ export const windowsNativeAppPlatform: NativeAppPlatform = {
       .filter(Boolean)
   },
   listInstalled,
+  listWindowTitles: () => readOpenWindowTitles(),
   async launch(app) {
     if (app.launchRef) {
       await runPowerShell(

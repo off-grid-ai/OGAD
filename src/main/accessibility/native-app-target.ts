@@ -14,6 +14,8 @@ export interface InstalledNativeApp {
 export interface NativeAppPlatform {
   listRunning(): Promise<string[]>
   listInstalled(): Promise<InstalledNativeApp[]>
+  /** What the open windows say in their title bars. */
+  listWindowTitles(): Promise<string[]>
   /** Replace a discovery reference with the stable native identity when needed. */
   identify?(app: InstalledNativeApp): Promise<InstalledNativeApp>
   launch(app: InstalledNativeApp): Promise<void>
@@ -47,6 +49,15 @@ function runningDescriptor(name: string): ApplicationTargetDescriptor {
     launchable: false,
     running: true,
     hasVisibleWindow: true
+  }
+}
+
+/** A window by its title, and by the part before the app's own name: "Budget 2027 - LibreOffice Calc". */
+function windowDescriptor(title: string): ApplicationTargetDescriptor {
+  return {
+    ...runningDescriptor(title),
+    id: `window:${title}`,
+    aliases: title.split(/\s[-–—|]\s/).slice(0, 1)
   }
 }
 
@@ -106,6 +117,13 @@ export class NativeAppTargeter {
       id: selection.target.id,
       name: selection.target.displayName
     }
+  }
+
+  /** The goal names a window that is open now, so the work is there and no other app has to be opened. */
+  async namesOpenWindow(goal: string): Promise<boolean> {
+    const titles = new Set(await this.platform.listWindowTitles())
+    const windows = [...titles].filter((title) => title.trim()).map(windowDescriptor)
+    return selectApplicationTargetFromGoal(goal, windows).outcome !== 'not_found'
   }
 
   async ensureReady(target: InstalledNativeApp): Promise<ReadyNativeApp | null> {

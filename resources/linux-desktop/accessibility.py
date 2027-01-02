@@ -187,6 +187,9 @@ if __name__ == '__main__':
         if operation == 'apps':
             for item in running_apps():
                 print(item.get_name())
+        elif operation == 'windows':
+            print(json.dumps([safe(window.get_name, '') or '' for app in running_apps()
+                              for window in windows(app)]))
         elif operation == 'elements':
             elements(sys.argv[2])
         elif operation == 'installed':

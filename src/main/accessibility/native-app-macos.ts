@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { systemPreferences } from 'electron'
+import { readOpenWindowTitles } from '../linux-desktop'
 import type { InstalledNativeApp, NativeAppPlatform } from './native-app-target'
 
 const execFileAsync = promisify(execFile)
@@ -88,6 +90,8 @@ export function createMacNativeAppPlatform(helper: string): NativeAppPlatform {
   return {
     listRunning: () => runningAppNames(helper),
     listInstalled: installedMacApps,
+    listWindowTitles: () =>
+      readOpenWindowTitles(systemPreferences.getMediaAccessStatus('screen') === 'granted'),
     async identify(app) {
       const stableId = app.launchRef ? await bundleId(app.launchRef) : null
       return stableId ? { ...app, id: stableId } : app
