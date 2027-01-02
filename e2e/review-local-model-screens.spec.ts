@@ -7,6 +7,7 @@ import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid } from './helpers/launch'
 import { closeAndWait, mainWindow } from './helpers/windows'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const OUT = process.env.REVIEW_OUT ?? ''
 test.skip(!OUT, 'Review capture: set REVIEW_OUT to a folder to run it.')
@@ -20,7 +21,9 @@ const shot = async (name: string): Promise<void> => {
 }
 
 const openTab = async (name: string): Promise<boolean> => {
-  const el = page.getByRole('radiogroup', { name: 'Model types' }).getByRole('radio', { name: new RegExp(`^${name}`, 'i') })
+  const el = page
+    .getByRole('radiogroup', { name: 'Model types' })
+    .getByRole('radio', { name: new RegExp(`^${name}`, 'i') })
   if (!(await el.isVisible().catch(() => false))) return false
   await el.click()
   return true
@@ -47,11 +50,16 @@ test.afterEach(async () => {
 
 test('Models screen, every tab and state', async () => {
   await page.getByRole('button', { name: 'Models', exact: true }).click()
-  await expect(page.getByRole('list', { name: /^Picks for this / })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole('list', { name: /^Picks for this / })).toBeVisible({
+    timeout: 60_000
+  })
   await shot('01-models-text')
 
   // A capability icon's tooltip.
-  const icon = page.getByRole('list', { name: /^Picks for this / }).locator('[aria-label][title]').first()
+  const icon = page
+    .getByRole('list', { name: /^Picks for this / })
+    .locator('[aria-label][title]')
+    .first()
   if (await icon.isVisible().catch(() => false)) {
     await icon.hover()
     await shot('02-models-capability-tooltip')
@@ -66,7 +74,10 @@ test('Models screen, every tab and state', async () => {
   }
 
   // A model's detail panel: fit verdict and files.
-  const firstCard = page.getByRole('list', { name: /^Picks for this / }).getByRole('listitem').first()
+  const firstCard = page
+    .getByRole('list', { name: /^Picks for this / })
+    .getByRole('listitem')
+    .first()
   const nameButton = firstCard.getByRole('button').first()
   await nameButton.click()
   await shot('04-models-detail')
@@ -103,9 +114,7 @@ test('GPU placement, settled', async () => {
   // Same boundary as gpu-placement.spec.ts: a fake llama-server that reports placed layers.
   if (app) await closeAndWait(app)
   const modelsDir = path.join(profileDir, 'models')
-  const llamaDir = path.join(profileDir, 'bin', 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
   const model = Buffer.alloc(2_048)
   model.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'gpu-placement.gguf'), model)
@@ -113,9 +122,7 @@ test('GPU placement, settled', async () => {
     path.join(modelsDir, 'active-model.json'),
     JSON.stringify({ id: 'gpu-placement-model', primary: 'gpu-placement.gguf', mmproj: null })
   )
-  const exe = path.join(llamaDir, 'llama-server')
-  fs.copyFileSync(path.resolve('e2e/fixtures/placement-llama-server.mjs'), exe)
-  fs.chmodSync(exe, 0o755)
+  installFakeEngine(path.join(profileDir, 'bin'), 'placement-llama-server.mjs')
   app = await launchOffGrid({
     env: {
       ...process.env,
@@ -133,7 +140,9 @@ test('GPU placement, settled', async () => {
   const composer = page.getByRole('textbox', { name: 'Message', exact: true })
   await composer.fill('Are you there?')
   await composer.press('Enter')
-  await expect(page.getByText('The local engine answered.').first()).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText('The local engine answered.').first()).toBeVisible({
+    timeout: 60_000
+  })
   await page.getByRole('button', { name: 'Settings', exact: true }).last().click()
   const drawer = page.getByLabel('Model settings')
   await expect(drawer).toBeVisible()

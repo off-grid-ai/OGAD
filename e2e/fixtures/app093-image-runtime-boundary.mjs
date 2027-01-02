@@ -42,7 +42,8 @@ function start({ prompt, width, height }) {
     audit(`progress:${job.step}`, job)
     setTimeout(next, STEP_MS)
   }
-  setTimeout(next, (HELD_MS[prompt] ?? 0) + STEP_MS)
+  // A spec about Stop holds every picture: it ends only when it is stopped.
+  if (!process.env.OFFGRID_E2E_HOLD_PICTURES) setTimeout(next, (HELD_MS[prompt] ?? 0) + STEP_MS)
   return jobs.push(job) - 1
 }
 

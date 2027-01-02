@@ -5,6 +5,7 @@ import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { gotoSettings, openSettingsSection } from './helpers/settings'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
+import { installFakeEngine } from './helpers/fake-engine'
 
 // A custom width × height typed in the composer reaches the native image runtime.
 const IMAGE_MODEL = 'sdxl-lightning-custom-size.gguf'
@@ -31,9 +32,7 @@ test.beforeEach(async () => {
   const sdServer = path.join(binDir, 'sd', 'sd-server')
   fs.copyFileSync(path.resolve('e2e/fixtures/app093-image-runtime-boundary.mjs'), sdServer)
   fs.chmodSync(sdServer, 0o755)
-  const llamaServer = path.join(binDir, 'llama', 'llama-server')
-  fs.copyFileSync(path.resolve('e2e/fixtures/chat-queue-versions-llama-server.mjs'), llamaServer)
-  fs.chmodSync(llamaServer, 0o755)
+  installFakeEngine(binDir, 'chat-queue-versions-llama-server.mjs')
   const chatModel = Buffer.alloc(2_048)
   chatModel.write('GGUF')
   fs.writeFileSync(path.join(profileDir, 'models', 'custom-size-chat.gguf'), chatModel)

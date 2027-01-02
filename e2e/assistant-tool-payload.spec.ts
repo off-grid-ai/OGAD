@@ -4,6 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
+import { installSearch, searchMissing } from './helpers/search-model'
+import { installFakeEngine } from './helpers/fake-engine'
 
 let app: ElectronApplication | null = null
 let page: Page
@@ -26,9 +28,7 @@ test.beforeEach(async () => {
   profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-assistant-tools-'))
   auditFile = path.join(profileDir, 'model-requests.jsonl')
   const modelsDir = path.join(profileDir, 'models')
-  const llamaDir = path.join(profileDir, 'bin', 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
   const model = Buffer.alloc(2_048)
   model.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'assistant-tools.gguf'), model)
@@ -38,27 +38,10 @@ test.beforeEach(async () => {
   )
   // Routing to pertinent tools needs MiniLM; reuse the installed embedding cache the way the
   // retrieval journeys do, so this turn is ranked rather than sent every tool while it downloads.
-  const embeddingCache = path.join(
-    os.homedir(),
-    'Library',
-    'Application Support',
-    'Off Grid AI Desktop',
-    'models',
-    '.cache',
-    'Xenova'
-  )
-  test.skip(
-    !fs.existsSync(embeddingCache),
-    `This journey requires the installed local embedding cache at ${embeddingCache}`
-  )
-  fs.mkdirSync(path.join(modelsDir, '.cache'), { recursive: true })
-  fs.symlinkSync(embeddingCache, path.join(modelsDir, '.cache', 'Xenova'), 'dir')
-  const executable = path.join(llamaDir, 'llama-server')
-  fs.copyFileSync(
-    path.join(process.cwd(), 'e2e/fixtures/app045-streaming-llama-server.mjs'),
-    executable
-  )
-  fs.chmodSync(executable, 0o755)
+  const missing = searchMissing()
+  test.skip(missing !== null, missing ?? '')
+  installSearch(path.join(profileDir, 'bin'), modelsDir)
+  installFakeEngine(path.join(profileDir, 'bin'), 'app045-streaming-llama-server.mjs')
 
   app = await launchOffGrid({
     cwd: profileDir,

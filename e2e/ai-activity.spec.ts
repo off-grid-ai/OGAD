@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
-import { skipGpuSetup } from './helpers/launch'
+import { launchOffGrid } from './helpers/launch'
+import { installFakeEngine } from './helpers/fake-engine'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -19,23 +20,18 @@ const freePort = async (): Promise<number> => {
 const IMAGE_MODEL = 'sdxl-lightning-resident.gguf'
 const TEXT_REPLY = 'Here is your weekly summary.'
 
-test('AI activity uses the window, filters records, and keeps the main window open', async ({
-  playwright
-}, testInfo) => {
+test('AI activity uses the window, filters records, and keeps the main window open', async () => {
+  const testInfo = test.info()
   test.setTimeout(180_000)
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-ai-activity-ui-'))
   const bin = path.join(profile, 'bin')
   const modelsDir = path.join(profile, 'models')
-  fs.mkdirSync(path.join(bin, 'llama'), { recursive: true })
   fs.mkdirSync(path.join(bin, 'sd'), { recursive: true })
   fs.mkdirSync(modelsDir, { recursive: true })
-  for (const [source, target] of [
-    ['e2e/fixtures/fake-llama-server.mjs', 'llama/llama-server'],
-    ['e2e/fixtures/app093-image-runtime-boundary.mjs', 'sd/sd-cli']
-  ]) {
-    fs.copyFileSync(path.resolve(source), path.join(bin, target))
-    fs.chmodSync(path.join(bin, target), 0o755)
-  }
+  installFakeEngine(bin, 'fake-llama-server.mjs')
+  const painter = path.join(bin, 'sd', 'sd-server')
+  fs.copyFileSync(path.resolve('e2e/fixtures/app093-image-runtime-boundary.mjs'), painter)
+  fs.chmodSync(painter, 0o755)
   const gguf = Buffer.alloc(2_048)
   gguf.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'activity.gguf'), gguf)
@@ -52,22 +48,20 @@ test('AI activity uses the window, filters records, and keeps the main window op
     JSON.stringify({ image: IMAGE_MODEL })
   )
   const gatewayPort = await freePort()
-  const app = skipGpuSetup(
-    await playwright._electron.launch({
-      args: [process.env.OFFGRID_AI_ACTIVITY_APP ?? '.'],
-      env: {
-        ...process.env,
-        OFFGRID_USER_DATA: profile,
-        OFFGRID_BIN_DIR: bin,
-        OFFGRID_GATEWAY_PORT: String(gatewayPort),
-        OFFGRID_E2E_ISOLATED_INSTANCE: '1',
-        OFFGRID_E2E_HEADLESS: '1',
-        OFFGRID_PRO: '0',
-        OFFGRID_SEED: '',
-        NO_PROXY: '127.0.0.1,localhost'
-      }
-    })
-  )
+  const app = await launchOffGrid({
+    appEntry: process.env.OFFGRID_AI_ACTIVITY_APP,
+    env: {
+      ...process.env,
+      OFFGRID_USER_DATA: profile,
+      OFFGRID_BIN_DIR: bin,
+      OFFGRID_GATEWAY_PORT: String(gatewayPort),
+      OFFGRID_E2E_ISOLATED_INSTANCE: '1',
+      OFFGRID_E2E_HEADLESS: '1',
+      OFFGRID_PRO: '0',
+      OFFGRID_SEED: '',
+      NO_PROXY: '127.0.0.1,localhost'
+    }
+  })
   const post = async (route: string, body: unknown): Promise<void> => {
     const response = await fetch(`http://127.0.0.1:${gatewayPort}${route}`, {
       method: 'POST',

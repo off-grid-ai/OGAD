@@ -6,21 +6,15 @@
  * boundaries: macOS (the APP-120 native fixture reports the window in front and its pixels) and
  * the local model (a fake llama-server that reads an ask from the captured text).
  */
-import {
-  _electron as electron,
-  expect,
-  test,
-  type ElectronApplication,
-  type Locator,
-  type Page
-} from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { targetIsPackaged, skipGpuSetup } from './helpers/launch'
+import { launchOffGrid, targetIsPackaged } from './helpers/launch'
 import { completeOnboarding } from './helpers/onboarding'
 import { assertEnginePortsFree } from './helpers/ports'
 import { closeAndWait } from './helpers/windows'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const PRO_PRESENT = fs.existsSync(path.resolve('pro/package.json'))
 const DECK = 'Please send the Q3 deck by Friday'
@@ -51,9 +45,7 @@ const chatInFront = (ask: string): void => {
 
 function installModel(): void {
   const modelsDir = path.join(userDataDir, 'models')
-  const llamaDir = path.join(userDataDir, 'bin', 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
   const gguf = Buffer.alloc(2_048)
   gguf.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'todo.gguf'), gguf)
@@ -61,9 +53,7 @@ function installModel(): void {
     path.join(modelsDir, 'active-model.json'),
     JSON.stringify({ id: 'todo-capture-model', primary: 'todo.gguf', mmproj: null })
   )
-  const executable = path.join(llamaDir, 'llama-server')
-  fs.copyFileSync(path.resolve('e2e/fixtures/todo-capture-llama-server.mjs'), executable)
-  fs.chmodSync(executable, 0o755)
+  installFakeEngine(path.join(userDataDir, 'bin'), 'todo-capture-llama-server.mjs')
 }
 
 const nav = (name: string): Locator =>
@@ -102,6 +92,8 @@ const reprocessToday = async (): Promise<void> => {
 
 test.describe('Suggested to-dos', () => {
   test.skip(targetIsPackaged(), 'The native capture boundary targets the source-built app.')
+  // The fixture stands in for macOS's screen permission, which Electron has on no Linux computer.
+  test.skip(process.platform !== 'darwin', 'The capture boundary fakes a macOS permission')
 
   test.beforeEach(async () => {
     test.skip(!PRO_PRESENT, 'pro package not present: to-dos are a Pro surface')
@@ -110,22 +102,20 @@ test.describe('Suggested to-dos', () => {
     controlPath = path.join(userDataDir, 'native-control.json')
     installModel()
     chatInFront(DECK)
-    app = skipGpuSetup(
-      await electron.launch({
-        args: [path.resolve('e2e/fixtures/app120-app122-capture-privacy-native-boundary.cjs')],
-        env: {
-          ...process.env,
-          OFFGRID_USER_DATA: userDataDir,
-          OFFGRID_BIN_DIR: path.join(userDataDir, 'bin'),
-          OFFGRID_TODO_MODEL_LOG: path.join(userDataDir, 'model-requests.jsonl'),
-          OFFGRID_APP120_APP122_NATIVE_LEDGER: path.join(userDataDir, 'native-ledger.jsonl'),
-          OFFGRID_APP120_APP122_NATIVE_CONTROL: controlPath,
-          OFFGRID_PRO: '1',
-          NODE_ENV: 'production',
-          NO_PROXY: '127.0.0.1,localhost'
-        }
-      })
-    )
+    app = await launchOffGrid({
+      appEntry: 'e2e/fixtures/app120-app122-capture-privacy-native-boundary.cjs',
+      env: {
+        ...process.env,
+        OFFGRID_USER_DATA: userDataDir,
+        OFFGRID_BIN_DIR: path.join(userDataDir, 'bin'),
+        OFFGRID_TODO_MODEL_LOG: path.join(userDataDir, 'model-requests.jsonl'),
+        OFFGRID_APP120_APP122_NATIVE_LEDGER: path.join(userDataDir, 'native-ledger.jsonl'),
+        OFFGRID_APP120_APP122_NATIVE_CONTROL: controlPath,
+        OFFGRID_PRO: '1',
+        NODE_ENV: 'production',
+        NO_PROXY: '127.0.0.1,localhost'
+      }
+    })
     page = await app.firstWindow()
     await completeOnboarding(page)
   })

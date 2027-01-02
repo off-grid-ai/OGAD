@@ -14,6 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid } from './helpers/launch'
+import { installFakeEngine } from './helpers/fake-engine'
 
 let app: ElectronApplication | null = null
 let page: Page
@@ -22,9 +23,7 @@ let binDir: string
 
 function installChatModel(): void {
   const modelsDir = path.join(userDataDir, 'models')
-  const llamaDir = path.join(binDir, 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
   const model = Buffer.alloc(2_048)
   model.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'guide.gguf'), model)
@@ -32,9 +31,7 @@ function installChatModel(): void {
     path.join(modelsDir, 'active-model.json'),
     JSON.stringify({ id: 'guide-model', primary: 'guide.gguf', mmproj: null })
   )
-  const executable = path.join(llamaDir, 'llama-server')
-  fs.copyFileSync(path.join(process.cwd(), 'e2e/fixtures/guide-ask-llama-server.mjs'), executable)
-  fs.chmodSync(executable, 0o755)
+  installFakeEngine(binDir, 'guide-ask-llama-server.mjs')
 }
 
 /** The role order of every request the app sent the model. */
@@ -103,23 +100,23 @@ test('a question is answered; after a failed ask, Try again and the next questio
   // Sent, the box is empty and ready for the next question.
   await expect(page.getByRole('textbox', { name: 'Your question' })).toHaveValue('')
 
-  await ask('Please drop this one')
+  await ask('How tall is a giraffe?')
   await expect(notice('Try again')).toBeVisible({ timeout: 30_000 })
-  await expect(pane.getByText('Please drop this one', { exact: true })).toHaveCount(1)
+  await expect(pane.getByText('How tall is a giraffe?', { exact: true })).toHaveCount(1)
 
   // Try again resends the same question without a second copy on screen.
   await pane.getByRole('button', { name: 'Try again' }).click()
   await expect(notice('Try again')).toBeVisible({ timeout: 30_000 })
-  await expect(pane.getByText('Please drop this one', { exact: true })).toHaveCount(1)
+  await expect(pane.getByText('How tall is a giraffe?', { exact: true })).toHaveCount(1)
 
   // A new question after the failure is answered: the unanswered one stays on screen but is not
   // sent, so a model that needs alternating turns still answers.
-  await ask('Can I use it on my phone?')
-  await expect(
-    pane.getByText('You asked: Can I use it on my phone?', { exact: false })
-  ).toBeVisible({ timeout: 30_000 })
+  await ask('How old is the moon?')
+  await expect(pane.getByText('You asked: How old is the moon?', { exact: false })).toBeVisible({
+    timeout: 30_000
+  })
   await expect(notice('Try again')).toHaveCount(0)
-  await expect(pane.getByText('Please drop this one', { exact: true })).toHaveCount(1)
+  await expect(pane.getByText('How tall is a giraffe?', { exact: true })).toHaveCount(1)
 
   const last = sentRoles().at(-1)!
   expect(last).toEqual(['system', 'user', 'assistant', 'user'])

@@ -6,6 +6,7 @@
  */
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { launchOffGrid } from './helpers/launch'
+import { completeOnboarding } from './helpers/onboarding'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
@@ -13,14 +14,6 @@ import path from 'path'
 let app: ElectronApplication
 let page: Page
 let userDataDir: string
-
-async function finishOnboarding(): Promise<void> {
-  for (let step = 0; step < 6; step += 1) {
-    const button = page.getByRole('button', { name: /Continue|Start using Off Grid AI/i })
-    if (!(await button.isVisible().catch(() => false))) return
-    await button.click()
-  }
-}
 
 test.beforeAll(async () => {
   userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-projects-layout-'))
@@ -36,7 +29,7 @@ test.beforeAll(async () => {
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.waitForLoadState('domcontentloaded')
-  await finishOnboarding()
+  await completeOnboarding(page)
   await expect(page.getByRole('heading', { name: 'Models' })).toBeVisible()
 
   await page.evaluate(async () => {
@@ -67,7 +60,8 @@ test.beforeAll(async () => {
   await navigation.hover()
   await navigation.getByRole('button', { name: 'Pin sidebar', exact: true }).click()
   await navigation.getByRole('button', { name: 'Projects', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible()
+  // The heading is the open project's name; finding a project is on the screen either way.
+  await expect(page.getByRole('textbox', { name: 'Find a project', exact: true })).toBeVisible()
 })
 
 test.afterAll(async () => {
@@ -76,20 +70,21 @@ test.afterAll(async () => {
 })
 
 test('populated projects stay dense, adjacent, and reachable on a wide desktop (#59)', async () => {
-  const heading = page.getByRole('heading', { name: 'Projects' })
   const lastProject = page.getByRole('button', { name: 'Synthetic Project 12', exact: true })
-  // ProjectsScreen has no list/detail landmarks. Use the closest containers from its heading
-  // and named controls; generic roles omit plain divs from the accessible tree.
-  const master = heading.locator('../..')
+  // ProjectsScreen has no list/detail landmarks. Use the closest containers from its named
+  // controls; generic roles omit plain divs from the accessible tree.
+  const master = page.getByRole('textbox', { name: 'Find a project', exact: true }).locator('../..')
   const projectList = lastProject.locator('..')
-  const detail = page
+  const detail = master.locator('xpath=following-sibling::div[1]')
+  const header = page
     .getByRole('banner')
     .filter({ has: page.getByRole('radiogroup', { name: 'Project view' }) })
-    .locator('..')
 
   await expect(master.getByRole('button', { name: /^Synthetic Project \d{2}$/ })).toHaveCount(12)
   await lastProject.click()
-  await expect(detail.getByText('Synthetic Project 12', { exact: true })).toBeVisible()
+  await expect(
+    header.getByRole('heading', { name: 'Synthetic Project 12', exact: true })
+  ).toBeVisible()
   await expect(detail.getByText('8 chats', { exact: true })).toBeVisible()
 
   const geometry = await Promise.all([
@@ -119,16 +114,20 @@ test('populated projects stay dense, adjacent, and reachable on a wide desktop (
   expect(selectedBox.y + selectedBox.height).toBeLessThanOrEqual(listBox.y + listBox.height)
 
   const viewControls = ['Chats', 'Artifacts', 'Knowledge & settings'].map((name) =>
-    detail.getByRole('radio', { name, exact: true })
+    header.getByRole('radio', { name, exact: true })
   )
+  const headerBox = await header.boundingBox()
+  expect(headerBox).not.toBeNull()
+  if (!headerBox) return
   for (const control of viewControls) {
     await expect(control).toBeVisible()
     const box = await control.boundingBox()
     expect(box).not.toBeNull()
     if (!box) continue
-    expect(box.x).toBeGreaterThanOrEqual(detailBox.x)
-    expect(box.x + box.width).toBeLessThanOrEqual(detailBox.x + detailBox.width)
-    expect(box.y).toBeGreaterThanOrEqual(detailBox.y)
+    expect(box.x).toBeGreaterThanOrEqual(headerBox.x)
+    expect(box.x + box.width).toBeLessThanOrEqual(headerBox.x + headerBox.width)
+    expect(box.y).toBeGreaterThanOrEqual(headerBox.y)
+    expect(box.y + box.height).toBeLessThanOrEqual(detailBox.y)
   }
 
   const chatGrid = detail.getByRole('button', { name: /^Synthetic chat 01\b/ }).locator('..')

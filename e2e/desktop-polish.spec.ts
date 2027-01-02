@@ -1,5 +1,6 @@
 import { test, expect, type ElectronApplication, type Page, type Locator } from '@playwright/test'
 import { launchOffGrid } from './helpers/launch'
+import { completeOnboarding } from './helpers/onboarding'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
@@ -7,14 +8,6 @@ import path from 'path'
 let app: ElectronApplication
 let page: Page
 let userDataDir: string
-
-async function finishOnboarding(): Promise<void> {
-  for (let step = 0; step < 6; step += 1) {
-    const button = page.getByRole('button', { name: /Continue|Start using Off Grid AI/i })
-    if (!(await button.isVisible().catch(() => false))) return
-    await button.click()
-  }
-}
 
 /** The field slots the focus beam runs round (operator-ui alive/field-slots). */
 const FIELD_SLOTS = [
@@ -35,7 +28,10 @@ async function expectVisibleKeyboardFocus(
   await expect(locator, `${label} receives focus in the expected order`).toBeFocused()
   // A text field or picker is marked by the focus beam round its outermost field slot, and by
   // nothing else (main.css; operator-ui alive/field-focus). Every other control keeps the ring.
-  const beamed = await locator.evaluate((element) => element.closest(FIELD_SLOTS) !== null)
+  const beamed = await locator.evaluate(
+    (element, slots) => element.closest(slots) !== null,
+    FIELD_SLOTS
+  )
   if (beamed) {
     await expect
       .poll(
@@ -121,7 +117,7 @@ test.beforeAll(async () => {
   // prefers-reduced-motion) so the page reaches a stable state for keyboard-focus assertions.
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.waitForLoadState('domcontentloaded')
-  await finishOnboarding()
+  await completeOnboarding(page)
   await expect(page.getByRole('heading', { name: 'Models' })).toBeVisible()
 })
 
@@ -174,6 +170,11 @@ test('keyboard focus follows navigation, form, dialog, and primary-action order 
   const searchNavigation = page.getByRole('button', { name: /^Search( Pro)?$/ })
   const dayNavigation = page.getByRole('button', { name: /^Day( Pro)?$/ })
   await expectVisibleKeyboardFocus(sidebarPin, 'sidebar pin')
+  await page.keyboard.press('Tab')
+  await expectVisibleKeyboardFocus(
+    navigation.getByRole('button', { name: 'What it does for you', exact: true }),
+    'guide'
+  )
   await page.keyboard.press('Tab')
   // Clicking the logo opens the rail before keyboard traversal begins.
   await expectVisibleKeyboardFocus(
@@ -249,16 +250,13 @@ test('keyboard focus follows navigation, form, dialog, and primary-action order 
   await page.keyboard.press('Home')
   await expect(useCases.getByRole('radio', { name: 'All', exact: true })).toBeChecked()
 
+  // Which model comes first depends on this computer, so the card is found by its place.
   const firstCard = page
     .getByRole('list', { name: 'Models available to download' })
     .getByRole('listitem')
-    .filter({ has: page.getByRole('button', { name: 'Bonsai 2 27B', exact: true }) })
+    .first()
   // Capability filters precede the cards in keyboard order.
-  await tabUntilFocused(
-    firstCard.getByRole('button', { name: 'Bonsai 2 27B', exact: true }),
-    'model detail trigger',
-    24
-  )
+  await tabUntilFocused(firstCard.getByRole('button').first(), 'model detail trigger', 24)
   await page.keyboard.press('Tab')
   await expectVisibleKeyboardFocus(
     firstCard.getByRole('button', { name: 'Download', exact: true }),

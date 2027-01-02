@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test'
-import { skipGpuSetup } from './helpers/launch'
+import { launchOffGrid } from './helpers/launch'
 import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import { installFakeEngine } from './helpers/fake-engine'
 
 // Two real requests to the app's local API: one sent with the API key "laptop", one with no key.
 // The AI activity window names the key on the first and nothing extra on the second. The model is
@@ -17,13 +18,11 @@ const freePort = async (): Promise<number> => {
   return port
 }
 
-test('AI activity names the API key that sent a request', async ({ playwright }) => {
+test('AI activity names the API key that sent a request', async () => {
   test.setTimeout(120_000)
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-ai-activity-key-'))
   const modelsDir = path.join(profile, 'models')
-  const llamaDir = path.join(profile, 'bin', 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
   const gguf = Buffer.alloc(2_048)
   gguf.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'activity.gguf'), gguf)
@@ -31,28 +30,22 @@ test('AI activity names the API key that sent a request', async ({ playwright })
     path.join(modelsDir, 'active-model.json'),
     JSON.stringify({ id: 'activity-model', primary: 'activity.gguf', mmproj: null })
   )
-  fs.copyFileSync(
-    path.resolve('e2e/fixtures/fake-llama-server.mjs'),
-    path.join(llamaDir, 'llama-server')
-  )
-  fs.chmodSync(path.join(llamaDir, 'llama-server'), 0o755)
+  installFakeEngine(path.join(profile, 'bin'), 'fake-llama-server.mjs')
   const gatewayPort = await freePort()
-  const app = skipGpuSetup(
-    await playwright._electron.launch({
-      args: [process.env.OFFGRID_AI_ACTIVITY_APP ?? '.'],
-      env: {
-        ...process.env,
-        OFFGRID_USER_DATA: profile,
-        OFFGRID_BIN_DIR: path.join(profile, 'bin'),
-        OFFGRID_GATEWAY_PORT: String(gatewayPort),
-        OFFGRID_E2E_ISOLATED_INSTANCE: '1',
-        OFFGRID_E2E_HEADLESS: '1',
-        OFFGRID_PRO: '0',
-        OFFGRID_SEED: '',
-        NO_PROXY: '127.0.0.1,localhost'
-      }
-    })
-  )
+  const app = await launchOffGrid({
+    appEntry: process.env.OFFGRID_AI_ACTIVITY_APP,
+    env: {
+      ...process.env,
+      OFFGRID_USER_DATA: profile,
+      OFFGRID_BIN_DIR: path.join(profile, 'bin'),
+      OFFGRID_GATEWAY_PORT: String(gatewayPort),
+      OFFGRID_E2E_ISOLATED_INSTANCE: '1',
+      OFFGRID_E2E_HEADLESS: '1',
+      OFFGRID_PRO: '0',
+      OFFGRID_SEED: '',
+      NO_PROXY: '127.0.0.1,localhost'
+    }
+  })
   try {
     const main = await app.firstWindow()
     await main.waitForFunction(() => !!window.api?.aiLogsOpenWindow)
