@@ -45,8 +45,6 @@ import { GuideTiles } from './guide/GuideTiles'
 
 type Turn = { role: 'user' | 'assistant'; content: string }
 
-const ASK = 'ask'
-
 const STARTERS = GUIDE_STARTERS.desktop
 
 /** A few features worth a first look, shown under the Ask box before anything is asked. */
@@ -752,27 +750,32 @@ function NavRow({
  * "What it does for you": ask about anything, or pick a feature to see it, what it does and a
  * way in. Covers this app, the phone app and the browser extension. The list and the pane
  * scroll on their own, so picking something never moves the page. The Ask pane stays mounted
- * while a feature is shown, so the conversation is there when you come back. Onboarding's How it
+ * while a feature is shown, so the conversation is there when you come back. Which feature shows is
+ * the app's route (/guide/<feature>), so a link can open one and Back leaves it. Onboarding's How it
  * works uses the same pieces (AskPane, TopicDetail) laid out for the picks.
  */
 export function FeatureGuide({
   isPro,
+  topicId,
+  onTopic,
   onOpen
 }: Readonly<{
   isPro: boolean
+  /** The feature to show; null shows the Ask pane. */
+  topicId: string | null
+  onTopic: (id: string | null) => void
   onOpen: (view: ViewMode) => void
 }>): React.ReactElement {
   const topics = useMemo(() => guideTopics(currentPlatform()), [])
-  const [selectedId, setSelectedId] = useState<string>(ASK)
   const [pending, setPending] = useState<{ question: string; at: number } | null>(null)
-  const selected = topics.find((t) => t.id === selectedId)
+  const selected = topics.find((t) => t.id === topicId)
 
   const body = (
     <div className="grid min-h-0 flex-1 gap-8 md:grid-cols-[220px_minmax(0,1fr)]">
       <nav aria-label="Features" className="grid min-h-0 content-start gap-5 overflow-y-auto pr-1">
         <NavRow
           active={!selected}
-          onClick={() => setSelectedId(ASK)}
+          onClick={() => onTopic(null)}
           icon={SparkleIcon}
           label="Ask about Off Grid AI"
         />
@@ -791,8 +794,8 @@ export function FeatureGuide({
                 {inGroup.map((t) => (
                   <li key={t.id}>
                     <NavRow
-                      active={t.id === selectedId}
-                      onClick={() => setSelectedId(t.id)}
+                      active={t.id === topicId}
+                      onClick={() => onTopic(t.id)}
                       icon={t.icon}
                       label={t.label}
                       locked={t.pro && !isPro && Boolean(t.route)}
@@ -809,7 +812,7 @@ export function FeatureGuide({
           <AskPane
             topics={topics}
             isPro={isPro}
-            onShow={setSelectedId}
+            onShow={onTopic}
             onOpen={onOpen}
             pending={pending}
           />
@@ -821,10 +824,10 @@ export function FeatureGuide({
               topics={topics}
               isPro={isPro}
               onOpen={onOpen}
-              onShow={setSelectedId}
+              onShow={onTopic}
               onAsk={(question) => {
                 setPending({ question, at: Date.now() })
-                setSelectedId(ASK)
+                onTopic(null)
               }}
             />
           </div>

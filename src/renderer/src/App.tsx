@@ -170,12 +170,9 @@ const LAUNCH_VIEWS: Record<string, ViewMode> = {
 function launchRoute(path: string): LaunchRoute | null {
   const internalTab = internalTabLocation(path)
   if (internalTab) return { view: internalTab.view, subroute: internalTab.subroute, section: null }
-  if (path.startsWith('/video/'))
-    return { view: 'video', subroute: path.slice('/video/'.length) || null, section: null }
-  if (path.startsWith('/notes/'))
-    return { view: 'notes', subroute: path.slice('/notes/'.length) || null, section: null }
-  if (path.startsWith('/scribe/'))
-    return { view: 'scribe', subroute: path.slice('/scribe/'.length) || null, section: null }
+  const [, first = '', ...page] = path.split('/')
+  if (hasPathSubroute(first))
+    return { view: first as ViewMode, subroute: page.join('/') || null, section: null }
   if (path.startsWith('/settings/')) {
     let section: string | null = null
     try {
@@ -1746,7 +1743,12 @@ function AppContent(): React.JSX.Element {
                     ) : viewMode === 'gateway' ? (
                       <GatewayScreen />
                     ) : viewMode === 'guide' ? (
-                      <FeatureGuide isPro={isPro} onOpen={(view) => goToView(view)} />
+                      <FeatureGuide
+                        isPro={isPro}
+                        topicId={navigationSubroute}
+                        onTopic={setNavigationSubroute}
+                        onOpen={(view) => goToView(view)}
+                      />
                     ) : viewMode === 'settings' ? (
                       <Settings
                         key={settingsNavigationKey}

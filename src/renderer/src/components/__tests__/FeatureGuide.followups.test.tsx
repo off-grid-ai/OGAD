@@ -29,7 +29,9 @@ Object.assign(window, {
 const askBox = (): HTMLElement => screen.getByRole('textbox', { name: 'Your question' })
 
 it("pairing's answer offers the other-network branch, and tapping it shows that flow", async () => {
-  render(<FeatureGuide isPro={false} onOpen={() => undefined} />)
+  render(
+    <FeatureGuide isPro={false} topicId={null} onTopic={() => undefined} onOpen={() => undefined} />
+  )
   await userEvent.type(askBox(), 'Pair another device{Enter}')
   // Pairing a device and turning on Pro by pairing read alike: the person picks.
   await userEvent.click(
@@ -48,7 +50,9 @@ it("pairing's answer offers the other-network branch, and tapping it shows that 
 })
 
 it('a follow-up about the condition is answered from the flow just shown, with no model', async () => {
-  render(<FeatureGuide isPro={false} onOpen={() => undefined} />)
+  render(
+    <FeatureGuide isPro={false} topicId={null} onTopic={() => undefined} onOpen={() => undefined} />
+  )
   await userEvent.type(askBox(), 'Pair another device{Enter}')
   // Pairing a device and turning on Pro by pairing read alike: the person picks.
   await userEvent.click(
@@ -63,7 +67,14 @@ it('a follow-up about the condition is answered from the flow just shown, with n
 
 it('each feature on the first look links straight to where it is used', async () => {
   const opened: string[] = []
-  render(<FeatureGuide isPro onOpen={(view) => opened.push(view)} />)
+  render(
+    <FeatureGuide
+      isPro
+      topicId={null}
+      onTopic={() => undefined}
+      onOpen={(view) => opened.push(view)}
+    />
+  )
   const tiles = [...document.querySelectorAll('figure')]
   expect(tiles.length).toBeGreaterThan(0)
   // Every tile carries its own way in, beside its preview.

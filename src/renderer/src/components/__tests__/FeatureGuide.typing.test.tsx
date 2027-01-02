@@ -6,6 +6,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState, type ReactElement } from 'react'
 import { FeatureGuide } from '../FeatureGuide'
 
 afterEach(cleanup)
@@ -28,8 +29,16 @@ Object.assign(window, {
   })
 })
 
+/** The guide with the app's part of it: the route says which feature shows. */
+function RoutedGuide(): ReactElement {
+  const [topicId, setTopicId] = useState<string | null>(null)
+  return (
+    <FeatureGuide isPro={false} topicId={topicId} onTopic={setTopicId} onOpen={() => undefined} />
+  )
+}
+
 it('an answer types out, then shows whole with the card it names', async () => {
-  render(<FeatureGuide isPro={false} onOpen={() => undefined} />)
+  render(<RoutedGuide />)
   await userEvent.click(screen.getByRole('button', { name: 'What works on my phone?' }))
 
   // Its card comes after its words, so right after the question it is not there yet.
@@ -40,7 +49,7 @@ it('an answer types out, then shows whole with the card it names', async () => {
 })
 
 it("a feature's Ask more asks about it, and New starts over", async () => {
-  render(<FeatureGuide isPro={false} onOpen={() => undefined} />)
+  render(<RoutedGuide />)
   await userEvent.click(screen.getByRole('button', { name: /^Chat/ }))
   await userEvent.click(await screen.findByTestId('guide-topic-ask'))
 
