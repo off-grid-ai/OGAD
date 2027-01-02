@@ -4,6 +4,7 @@ import {
   ProgressIndicator,
   ProgressTrack
 } from '@offgrid/operator-ui/operator/coss/progress'
+import { projectProgress } from '@offgrid/ui'
 import { Button } from '../ui/button'
 import { TextShimmer } from '@offgrid/operator-ui/operator/text-shimmer'
 import { STARTER_CHAT_MODEL_ID, type SetupProgress } from '../../../../shared/setup-contract'
@@ -48,7 +49,14 @@ export function FirstModelStatus({
           phase: 'download',
           message: download.waiting ?? `Downloading ${download.modelName ?? 'your chat model'}...`,
           modelId: download.modelId,
-          percent: download.percent ?? 0
+          // By its bytes, as the setup card counts it.
+          percent:
+            projectProgress({
+              downloadedBytes: download.downloadedBytes,
+              totalBytes: download.totalBytes
+            }).percentage ??
+            download.percent ??
+            0
         }
       : setupProgress
 

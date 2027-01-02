@@ -63,12 +63,9 @@ describe('the first chat model on its way', () => {
   })
 
   it('shows a download setup is not running, such as one that carries on after reopening', () => {
-    const download = {
-      modelId,
-      modelName: 'LFM3 VL 2B',
-      percent: 37,
-      status: 'downloading'
-    } as const
+    // A download that has just started again can still report 0 %; its bytes say where it is.
+    const bytes = { downloadedBytes: 3.7e8, totalBytes: 1e9, percent: 0 }
+    const download = { modelId, modelName: 'LFM3 VL 2B', status: 'downloading', ...bytes } as const
     const { rerender } = render(<FirstModelStatus download={download} />)
     expect(screen.getByRole('status').textContent).toContain('LFM3 VL 2B')
     expect(screen.getByRole('status').textContent).toContain('37%')
