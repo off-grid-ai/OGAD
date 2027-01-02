@@ -33,8 +33,10 @@ export interface HistoryTurn {
 
 /** What the model reads for a reply the person stopped before anything was written. Without it the
  *  request still looks open, and the model takes it up again at the next question. The words are
- *  measured: after a bare "Stopped." small models stop using their tools for the next question too. */
-const STOPPED_REPLY = 'Okay, I stopped.'
+ *  measured on small models: after "Okay, I stopped." they still wrote the stopped file at the next
+ *  question, and some did not go on when asked to try again. */
+export const STOPPED_REPLY =
+  '[The user stopped this request. It is not to be done unless the user asks for it again.]'
 
 function modelContent(turn: HistoryTurn): string {
   if (turn.role !== 'user') {

@@ -76,6 +76,7 @@ import {
   type ToolOrigin
 } from './tools/tool-origin'
 import { selectChatToolSchemas } from './tools/chat-tool-selection'
+import { forgetOfferedTools } from './tools/sticky-tool-set'
 import { budgetTools } from './tools/tool-budget'
 import {
   claimsTaskLaunch,
@@ -1097,6 +1098,9 @@ export async function toolChat(
     { ...opts, imageAvailable },
     history
   )
+  const dropTools = (): void => forgetOfferedTools(opts.conversationId)
+  if (opts.signal?.aborted) dropTools()
+  else opts.signal?.addEventListener('abort', dropTools, { once: true })
   const ctx = await llm.contextWindow()
   if (tools.length) {
     const plannerUnavailable = await llm.toolPlannerPreflight()

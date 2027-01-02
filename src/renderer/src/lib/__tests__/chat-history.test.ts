@@ -4,7 +4,7 @@
 // so the model answered one conversation with another's transcript.
 
 import { describe, it, expect } from 'vitest'
-import { buildSendHistory } from '../chat-history'
+import { buildSendHistory, STOPPED_REPLY } from '../chat-history'
 
 const turn = (role: string, content: string): { role: string; content: string } => ({
   role,
@@ -22,7 +22,7 @@ describe('buildSendHistory (D8)', () => {
       buildSendHistory([turn('user', 'Draw a boat'), stopped(content)], false, 'Next').map(
         (entry) => entry.content
       )
-    expect(replies('')).toEqual(['Draw a boat', 'Okay, I stopped.', 'Next'])
+    expect(replies('')).toEqual(['Draw a boat', STOPPED_REPLY, 'Next'])
     expect(replies('Half an')).toEqual(['Draw a boat', 'Half an', 'Next'])
   })
 

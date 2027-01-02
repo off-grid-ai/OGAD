@@ -67,3 +67,9 @@ export function rememberOfferedTools(
     offeredByConversation.delete(oldest)
   }
 }
+
+/** A request the person stopped keeps nothing on offer: with its tools still in reach, a small
+ *  model takes the old request up again at the next question. That question picks its own. */
+export function forgetOfferedTools(conversationId: string | undefined): void {
+  if (conversationId) offeredByConversation.delete(conversationId)
+}
