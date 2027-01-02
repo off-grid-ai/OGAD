@@ -40,3 +40,13 @@ export const gotoScreen = async (page: Page, name: string): Promise<void> => {
     .getByRole('button', { name, exact: true })
     .click()
 }
+
+/** Close the Model settings panel with Escape. A picker just used keeps the focus, and with it the
+ *  Escape, until its list has gone. */
+export const closeModelSettings = async (page: Page): Promise<void> => {
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.closest('[role=listbox]') === null))
+    .toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Model settings' })).toBeHidden()
+}

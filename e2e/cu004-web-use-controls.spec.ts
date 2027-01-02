@@ -6,6 +6,8 @@ import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid } from './helpers/launch'
+import { installFakeEngine } from './helpers/fake-engine'
+import { installSearch } from './helpers/search-model'
 
 const MODEL_ID = 'mradermacher/UI-TARS-1.5-7B-GGUF'
 
@@ -20,9 +22,7 @@ test.describe.configure({ timeout: 180_000 })
 
 function stageModelBoundary(): void {
   const modelDir = path.join(profileDir, 'models')
-  const llamaDir = path.join(profileDir, 'bin', 'llama')
   fs.mkdirSync(modelDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
 
   for (const file of ['UI-TARS-1.5-7B-Q4_K_M.gguf', 'mmproj-UI-TARS-1.5-7B-f16.gguf']) {
     const bytes = Buffer.alloc(2_048)
@@ -38,12 +38,9 @@ function stageModelBoundary(): void {
     })
   )
 
-  const executable = path.join(llamaDir, 'llama-server')
-  fs.copyFileSync(
-    path.join(process.cwd(), 'e2e', 'fixtures', 'cu004-web-use-llama-server.mjs'),
-    executable
-  )
-  fs.chmodSync(executable, 0o755)
+  installFakeEngine(path.join(profileDir, 'bin'), 'cu004-web-use-llama-server.mjs')
+  // Chat picks the tools for a request with the search model; without it, it offers no web task here.
+  installSearch(path.join(profileDir, 'bin'), path.join(profileDir, 'models'))
 }
 
 async function startLocalPage(): Promise<void> {
@@ -202,7 +199,7 @@ test('runs Web Use through Pause, Take Over, HITL, Resume, and terminal Stop', a
   await page.getByRole('tab', { name: 'CU-004 Pointer Lab', exact: true }).last().click()
   // Asked in chat: the model starts the web task (web_use) on the open page.
   const composer = page.getByRole('textbox', { name: 'Message', exact: true })
-  await composer.fill('Complete the protected web form on this page.')
+  await composer.fill(`Complete the protected web form at ${localPageUrl}`)
   await composer.press('Enter')
   await waitForTaskStatus('running')
   await waitForModelPort()

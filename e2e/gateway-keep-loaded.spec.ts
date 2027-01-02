@@ -1,8 +1,8 @@
 /**
  * Keep several models loaded: on the Gateway screen the person ticks the chat models to keep
- * loaded, sees what they take in memory, and saves. The gateway then runs them in llama.cpp's
- * router and sends a request naming a kept model straight to it. Real app, real gateway; the only
- * fake is the native llama-server executable, which speaks the router's HTTP contract.
+ * loaded, sees what they take in memory, and saves. The gateway then runs an engine for
+ * each and sends a request naming a kept model straight to it. Real app, real gateway; the only
+ * fake is the native llama-server executable, which answers as the model it was started with.
  */
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import fs from 'node:fs'
@@ -14,9 +14,12 @@ import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid } from './helpers/launch'
 import { assertEnginePortsFree, e2eGatewayPort } from './helpers/ports'
 import { closeAndWait, gotoScreen, mainWindow } from './helpers/windows'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const SMALL = 'unsloth/Qwen3.5-0.8B-GGUF'
 const LARGER = 'unsloth/Qwen3.5-2B-GGUF'
+const SMALL_FILE = 'Qwen3.5-0.8B-Q4_K_M.gguf'
+const LARGER_FILE = 'Qwen3.5-2B-Q4_K_M.gguf'
 
 let app: ElectronApplication | null = null
 let page: Page
@@ -56,26 +59,19 @@ const ask = (model: string): Promise<string> =>
 function stageModels(): void {
   const models = path.join(profileDir, 'models')
   fs.mkdirSync(models, { recursive: true })
-  fs.writeFileSync(path.join(models, 'Qwen3.5-0.8B-Q4_K_M.gguf'), ggufFile())
+  fs.writeFileSync(path.join(models, SMALL_FILE), ggufFile())
   fs.writeFileSync(path.join(models, 'mmproj-Qwen3.5-0.8B-BF16.gguf'), ggufFile())
-  fs.writeFileSync(path.join(models, 'Qwen3.5-2B-Q4_K_M.gguf'), ggufFile())
+  fs.writeFileSync(path.join(models, LARGER_FILE), ggufFile())
   fs.writeFileSync(path.join(models, 'mmproj-Qwen3.5-2B-BF16.gguf'), ggufFile())
   fs.writeFileSync(
     path.join(models, 'active-model.json'),
     JSON.stringify({
       id: SMALL,
-      primary: 'Qwen3.5-0.8B-Q4_K_M.gguf',
+      primary: SMALL_FILE,
       mmproj: 'mmproj-Qwen3.5-0.8B-BF16.gguf'
     })
   )
-  const llamaDir = path.join(profileDir, 'bin', 'llama')
-  fs.mkdirSync(llamaDir, { recursive: true })
-  const executable = path.join(llamaDir, 'llama-server')
-  fs.copyFileSync(
-    path.join(process.cwd(), 'e2e', 'fixtures', 'keep-loaded-llama-server.mjs'),
-    executable
-  )
-  fs.chmodSync(executable, 0o755)
+  installFakeEngine(path.join(profileDir, 'bin'), 'keep-loaded-llama-server.mjs')
 }
 
 const launch = async (): Promise<void> => {
@@ -127,10 +123,10 @@ test.describe('Gateway keep loaded', () => {
     await expect(kept.getByText('loaded', { exact: true })).toHaveCount(2, { timeout: 30_000 })
     await page.screenshot({ path: 'e2e/screenshots/gateway-keep-loaded.png' })
 
-    // A client naming a kept model is answered by that model in the router, with the planned
+    // A client naming a kept model is answered by that model's engine, with the planned
     // threads and no busy-waiting.
-    expect(await ask(LARGER)).toMatch(new RegExp(`^kept ${LARGER} threads=\\d+ poll=0$`))
-    expect(await ask(SMALL)).toMatch(new RegExp(`^kept ${SMALL} threads=\\d+ poll=0$`))
+    expect(await ask(LARGER)).toMatch(new RegExp(`^kept ${LARGER_FILE} threads=\\d+ poll=0$`))
+    expect(await ask(SMALL)).toMatch(new RegExp(`^kept ${SMALL_FILE} threads=\\d+ poll=0$`))
 
     // The set is kept across a relaunch and loads again with the gateway.
     await closeAndWait(app!)
@@ -143,6 +139,6 @@ test.describe('Gateway keep loaded', () => {
     await expect(relaunched.getByText('loaded', { exact: true })).toHaveCount(2, {
       timeout: 30_000
     })
-    expect(await ask(LARGER)).toMatch(new RegExp(`^kept ${LARGER} `))
+    expect(await ask(LARGER)).toMatch(new RegExp(`^kept ${LARGER_FILE} `))
   })
 })
