@@ -329,6 +329,25 @@ it('brings the rest of a download that was stopped half way, and clears what it 
   expect(await installed()).toBe(true)
 })
 
+it('clears what a voice download left when the app closed, but not one that is running', async () => {
+  computer('linux')
+  const home = path.join(MODELS, '.cache', KOKORO_PACKAGE, 'onnx')
+  const left = path.join(home, `${FULL}.3f2b8c1e-5d4a-4b6f-9c7e-1a2b3c4d5e6f.part`)
+  const leave = (): void => {
+    fs.mkdirSync(home, { recursive: true })
+    fs.writeFileSync(left, 'half')
+  }
+  leave()
+  const { withStorageDownload } = await import('../model-storage-guard')
+  await withStorageDownload(() => models.clearInactiveDownloads())
+  expect(fs.existsSync(left)).toBe(true)
+  expect(await models.clearInactiveDownloads()).toMatchObject({ freedBytes: 4 })
+  expect((await models.getStorageInfo()).totalBytes).toBe(0)
+  leave()
+  await models.deleteModel(KOKORO_PACKAGE)
+  expect(fs.existsSync(left)).toBe(false)
+})
+
 it('waits for the download that is running, and fetches nothing twice', async () => {
   computer('linux')
   let arrive = (): void => {}

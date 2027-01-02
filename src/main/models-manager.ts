@@ -2,7 +2,7 @@ import { reportDownloadStatus } from './analytics'
 import { totalmem } from 'os'
 import { settingsChanged, settingsVersion } from './settings-version'
 import { chatModelChanged } from './chat-model-changes'
-import { withStorageDownload } from './model-storage-guard'
+import { storageDownloadsActive, withStorageDownload } from './model-storage-guard'
 // Central model management — the single source of truth for catalog, install
 // listing, download (pull), delete, and activation. Used by BOTH the desktop IPC
 // handlers (UI) AND the headless gateway HTTP admin endpoints, so the full
@@ -1870,10 +1870,12 @@ async function deleteModelFiles(modelId: string): Promise<DeleteModelResult> {
     } catch {
       /* ignore */
     }
-    try {
-      fs.rmSync(path.join(dir, `${f.name}.part`), { force: true })
-    } catch {
-      /* ignore */
+    for (const part of partialsOf(dir, f.name)) {
+      try {
+        fs.rmSync(path.join(dir, part), { force: true })
+      } catch {
+        /* ignore */
+      }
     }
   }
   // Drop it from the downloaded registry too (no-op for a catalog model).
@@ -2758,6 +2760,29 @@ function nestedFiles(catalog: ModelEntry[]): ModelEntry['files'] {
   return catalog.flatMap((model) => model.files).filter((file) => file.name.includes('/'))
 }
 
+const VOICE_PART = /^\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.part$/
+
+/** What is left of unfinished downloads of a model's file: `<file>.part`, and a voice's `<file>.<id>.part`. A voice has no
+ *  entry in the download list, so its parts are leftovers only while nothing is downloading. */
+function partialsOf(dir: string, name: string): string[] {
+  const file = path.posix.basename(name)
+  let entries: string[] = []
+  try {
+    entries = fs.readdirSync(path.join(dir, path.posix.dirname(name)))
+  } catch {
+    /* no such folder yet */
+  }
+  return entries
+    .filter(
+      (entry) =>
+        entry === `${file}.part` ||
+        (entry.startsWith(file) &&
+          VOICE_PART.test(entry.slice(file.length)) &&
+          !storageDownloadsActive())
+    )
+    .map((entry) => path.posix.join(path.posix.dirname(name), entry))
+}
+
 /** Disk usage for models: per installed model, total, free space, and orphan files
  *  (gguf/.part in the models dir that no catalog entry or active selection claims). */
 export async function getStorageInfo(): Promise<StorageInfo> {
@@ -3068,7 +3093,8 @@ export async function clearInactiveDownloads(): Promise<{
     } catch {
       /* no models folder yet */
     }
-    entries.push(...nestedFiles(await desktopCatalog()).map((file) => `${file.name}.part`))
+    const nested = new Set(nestedFiles(await desktopCatalog()).map((file) => file.name))
+    for (const name of nested) entries.push(...partialsOf(dir, name))
     for (const name of entries) {
       if (!name.endsWith('.part')) continue
       const part = path.join(dir, name)
