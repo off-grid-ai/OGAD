@@ -10,6 +10,8 @@ import os from 'os'
 import path from 'path'
 import { launchOffGrid } from './helpers/launch'
 import { completeOnboarding } from './helpers/onboarding'
+import { createVaultThroughGate } from './helpers/vault'
+import { gotoScreen, mainWindow } from './helpers/windows'
 import { ZOOM_STEP } from '../src/shared/window-zoom'
 
 test.describe.configure({ timeout: 180_000 })
@@ -215,6 +217,55 @@ test('a list and its detail take turns in a narrow window, and come back in a wi
       await expect(find).toBeVisible()
       await expect(page.getByRole('button', { name: 'Back to projects' })).toBeHidden()
     })
+  } finally {
+    await app.close().catch(() => undefined)
+    fs.rmSync(userDataDir, { recursive: true, force: true })
+  }
+})
+
+test('the last button of Notes and Vault stays in a narrow window at every zoom step', async () => {
+  test.skip(!fs.existsSync(path.resolve('pro/package.json')), 'Notes and Vault are Pro screens')
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-narrow-'))
+  const app = await launchOffGrid({
+    env: {
+      ...process.env,
+      OFFGRID_USER_DATA: userDataDir,
+      OFFGRID_PRO: '1',
+      OFFGRID_E2E_HEADLESS: '1',
+      NODE_ENV: 'production'
+    }
+  })
+  try {
+    const page = await mainWindow(app)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await completeOnboarding(page)
+    await gotoScreen(page, 'Vault')
+    await createVaultThroughGate(page, 'Narrow-demo-2026!')
+    await gotoScreen(page, 'Notes')
+    await page.getByRole('button', { name: 'New note' }).first().click()
+    const narrow = await app.browserWindow(page)
+    await narrow.evaluate((window) => window.setSize(600, 944))
+    for (const level of ZOOM_LEVELS) {
+      await page.evaluate(async (steps) => {
+        await window.api.zoom.step(0)
+        for (let step = 0; step < steps; step += 1) await window.api.zoom.step(1)
+      }, level / ZOOM_STEP)
+      await expect
+        .poll(async () => Math.abs((await page.evaluate(() => innerWidth)) - 600 / 1.2 ** level))
+        .toBeLessThan(1)
+      for (const [screen, buttons] of [
+        ['Notes', ['History', 'Export a copy', 'Notes settings']],
+        ['Vault', ['Shared links', 'Lock vault']]
+      ] as const) {
+        await gotoScreen(page, screen)
+        for (const name of buttons)
+          await expect(
+            page.getByRole('button', { name, exact: true }),
+            `${name} at zoom level ${level}`
+          ).toBeInViewport({ ratio: 1 })
+        await page.screenshot({ path: test.info().outputPath(`${screen}-${level}.png`) })
+      }
+    }
   } finally {
     await app.close().catch(() => undefined)
     fs.rmSync(userDataDir, { recursive: true, force: true })
