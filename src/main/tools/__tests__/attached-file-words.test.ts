@@ -22,7 +22,8 @@ describe('the name of an attached file in a message', () => {
     'Save the answer as notes.txt',
     'Write this to notes.txt',
     'Write this to "notes.txt"',
-    'Write this to “notes.txt”'
+    'Write this to “notes.txt”',
+    `Write ${'a line about tea, '.repeat(100)}to notes.txt`
   ])('stays when it is another file or a place to write: %s', (message) => {
     expect(withAttachedFilesInHand(message, ['notes.txt'])).toBe(message)
   })

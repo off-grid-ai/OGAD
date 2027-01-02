@@ -34,7 +34,7 @@ export function withAttachedFilesInHand(message: string, names: readonly string[
   )
   const byName = named.length
     ? message.replace(whole, (name, at: number) =>
-        DESTINATION.test(message.slice(Math.max(0, at - 300), at)) ? name : IN_HAND
+        DESTINATION.test(message.slice(Math.max(0, at - 4000), at)) ? name : IN_HAND
       )
     : message
   return byName.replace(ATTACHED, IN_HAND)
