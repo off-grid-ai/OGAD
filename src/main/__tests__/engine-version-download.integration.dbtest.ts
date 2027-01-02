@@ -161,6 +161,27 @@ describe('a version for another engine', () => {
     ])
   })
 
+  it("is the file made for a graphics chip, when its publisher has one this computer's LiteRT runs", async () => {
+    const plain = repos[LITERT_REPO]!
+    const file = (runtime: string): string => `Qwen3.5-0.8B_int8_gpu_composite_${runtime}.litertlm`
+    const names = [FILE, file('v0200'), file('v0990')]
+    repos[LITERT_REPO] = {
+      ...plain,
+      siblings: names.map((rfilename) => ({ rfilename, size: bytes.length }))
+    }
+    try {
+      const versions = await listEngineVersions(GGUF_REPO)
+      expect(versions.map(({ id, recommended }) => ({ id, recommended }))).toEqual([
+        { id: `litert:${LITERT_REPO}/${file('v0200')}`, recommended: true }
+      ])
+      // The plain file somebody already has still downloads and runs by its own id.
+      expect(await manager.downloadModel(ID)).toEqual({ success: true })
+      expect(await manager.listInstalled()).toContain(ID)
+    } finally {
+      repos[LITERT_REPO] = plain
+    }
+  })
+
   it('is not looked for when this computer has no such engine', async () => {
     fs.rmSync(engineDir, { recursive: true })
     const versions = await listEngineVersions(GGUF_REPO)

@@ -24,6 +24,10 @@ const PLATFORMS: Partial<Record<NodeJS.Platform, 'macos' | 'windows' | 'linux'>>
 }
 const platform = PLATFORMS[process.platform] ?? 'linux'
 
+/** The LiteRT-LM in OGAI-E's engine packs. With it, the lookup offers the file made for a graphics chip first: the
+ *  plain one is prepared again at every start, half a minute for a small model. */
+const LITERT_LM_VERSION = '0.21.0'
+
 /** The engines beside llama.cpp that this computer has, or can add with one press. */
 async function enginesHere(): Promise<EngineFormat[]> {
   return [
@@ -44,7 +48,11 @@ export async function listEngineVersions(modelId: string): Promise<EngineVersion
   // A version already here has its own id; its page lists the family of the repo it came from.
   const repo = engineModelSource(modelId)?.repoId ?? modelId
   if (!formats.length || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return []
-  const versions = await findModelVersions(repo, { formats, platform })
+  const versions = await findModelVersions(repo, {
+    formats,
+    platform,
+    liteRtRuntime: LITERT_LM_VERSION
+  })
   return versions.map((version) => ({
     id: engineModelId(version),
     format: version.format,

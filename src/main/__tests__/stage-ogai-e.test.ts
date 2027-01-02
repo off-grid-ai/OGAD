@@ -62,6 +62,16 @@ describe('engines staged for an installer', () => {
     expect(() => requireEngines(from)).toThrow('lacks sherpa-onnx.')
     add('sherpa-onnx')
     expect(() => requireEngines(from)).not.toThrow()
+    // Windows: LiteRT needs the DirectX compiler in its own folder, not only in ort-server's.
+    add('litert-server')
+    const put = (...files: string[]): void =>
+      files.forEach((file) => fs.writeFileSync(path.join(bin, file), ''))
+    put('litert-server/litert-server.exe', 'ort-server/dxcompiler.dll', 'ort-server/dxil.dll')
+    expect(() => requireEngines(from)).toThrow(
+      'lacks litert-server/dxcompiler.dll, litert-server/dxil.dll.'
+    )
+    put('litert-server/dxcompiler.dll', 'litert-server/dxil.dll')
+    expect(() => requireEngines(from)).not.toThrow()
   })
 
   it('leaves nothing of an earlier build behind', () => {

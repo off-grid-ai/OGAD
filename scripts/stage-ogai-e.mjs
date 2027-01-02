@@ -44,11 +44,18 @@ const NEEDED = [
   'speaker-diarize'
 ]
 
-/** Stops the build when the staged engines lack a program the app relies on. */
+/** LiteRT looks for the DirectX compiler only beside itself: without it, no LiteRT model starts on a graphics card. */
+const BESIDE_LITERT = ['dxcompiler.dll', 'dxil.dll']
+
+/** Stops the build when the staged engines lack a program or library the app relies on. */
 export function requireEngines(dir) {
   const there = fs.readdirSync(path.join(dir, 'bin'))
   // A processor-only pack names its engine folders llama-cpu, sd-cpu and whisper-cpu.
   const missing = NEEDED.filter((name) => !there.includes(name) && !there.includes(`${name}-cpu`))
+  const litert = path.join(dir, 'bin', 'litert-server')
+  if (fs.existsSync(path.join(litert, 'litert-server.exe')))
+    for (const name of BESIDE_LITERT)
+      if (!fs.existsSync(path.join(litert, name))) missing.push(`litert-server/${name}`)
   if (missing.length) throw new Error(`The OGAI-E engine pack lacks ${missing.join(', ')}.`)
 }
 
