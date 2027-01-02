@@ -2144,9 +2144,10 @@ async function taskRoleModelIds(): Promise<string[]> {
   const { selectedGrounderModelId } = await import('./vision/grounder-selection')
   const computer = getComputerUseSettings()
   const web = getWebUseSettings()
+  const { taskModelStrategy } = await import('./vision/task-strategy')
   const tasks = [
-    { strategy: computer.modelStrategy, decision: computer.decisionModelId },
-    { strategy: web.modelStrategy, decision: web.decisionModelId }
+    { strategy: await taskModelStrategy('computer_use'), decision: computer.decisionModelId },
+    { strategy: await taskModelStrategy('web_use'), decision: web.decisionModelId }
   ]
   return tasks.flatMap(({ strategy, decision }) =>
     strategyTaskRoles(strategy).map((role) =>

@@ -44,6 +44,7 @@ import { getAxRailHost } from '../accessibility/ax-host'
 import { callConnectorTool, getConnectorMeta } from '../mcp'
 import { makeConnectorRailExecutor } from './connector-rail'
 import { withRemoteScreenGate } from './remote-screen-gate'
+import { currentRemoteScreenTaskSession } from './remote-screen-session'
 import { getTaskExecutionDevice, getTaskRun, recordTaskRun } from '../tasks/task-history'
 import { taskLaunchFromActionArgs } from '../tasks/task-launch-identity'
 import { taskKindForActionType } from '../tools/nativeActionToolExtension-logic'
@@ -314,16 +315,16 @@ export function getActionsRuntime(): ActionsRuntime {
   }
   const computerTaskExecute = withRemoteScreenGate('computer_use', (action) => {
     const settings = getComputerUseSettings()
+    const strategy = currentRemoteScreenTaskSession()?.modelStrategy ?? settings.modelStrategy
     return makeComputerTaskExecutor(computerTaskTiers, {
       // The composed strategies use one verified graph for native selection,
       // reasoning recovery, visual grounding, actuation, and verification.
       forcedRail: parseForcedRail(process.env.OFFGRID_COMPUTER_RAIL),
       enabledRails:
-        settings.modelStrategy === 'decision_plus_specialist' ||
-        settings.modelStrategy === 'decision_plus_reasoning'
+        strategy === 'decision_plus_specialist' || strategy === 'decision_plus_reasoning'
           ? ['ax', ...settings.enabledRails.filter((rail) => rail !== 'ax')]
           : settings.enabledRails,
-      preferVisionGraph: settings.modelStrategy === 'text_plus_specialist'
+      preferVisionGraph: strategy === 'text_plus_specialist'
     })(action)
   })
   const engine = new UseEngine({

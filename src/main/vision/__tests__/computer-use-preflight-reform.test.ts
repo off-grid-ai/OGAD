@@ -13,8 +13,6 @@ const ready: ComputerUsePreflightInput = {
   inputActuationAvailable: true,
   decisionModelAvailable: true,
   decisionRuntimeAvailable: true,
-  specialistRequired: false,
-  specialistAvailable: true,
   remoteCapabilityRequired: false,
   remoteCapabilityAvailable: true
 }

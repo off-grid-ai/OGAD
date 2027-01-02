@@ -6,7 +6,6 @@ export type ComputerUseAdmissionFailure =
   | 'input_actuation_unavailable'
   | 'decision_model_missing'
   | 'decision_runtime_failed'
-  | 'specialist_missing'
   | 'remote_capability_missing'
   | 'model_out_of_memory'
 
@@ -18,16 +17,13 @@ export interface ComputerUsePreflightInput {
   inputActuationAvailable: boolean
   decisionModelAvailable: boolean
   decisionRuntimeAvailable: boolean
-  specialistRequired: boolean
-  specialistAvailable: boolean
   remoteCapabilityRequired: boolean
   remoteCapabilityAvailable: boolean
   modelOutOfMemory?: boolean
 }
 
 export type ComputerUsePreflightResult =
-  | { ok: true }
-  | { ok: false; failure: ComputerUseAdmissionFailure; countsAsPolicyFailure: false }
+  { ok: true } | { ok: false; failure: ComputerUseAdmissionFailure; countsAsPolicyFailure: false }
 
 /** Admission runs before policy evaluation. The order is intentional: missing hardware,
  * permissions, targets, and tools must never be reported as model accuracy failures. */
@@ -48,11 +44,9 @@ export function computerUsePreflight(input: ComputerUsePreflightInput): Computer
                 ? 'model_out_of_memory'
                 : !input.decisionRuntimeAvailable
                   ? 'decision_runtime_failed'
-                  : input.specialistRequired && !input.specialistAvailable
-                    ? 'specialist_missing'
-                    : input.remoteCapabilityRequired && !input.remoteCapabilityAvailable
-                      ? 'remote_capability_missing'
-                      : undefined
+                  : input.remoteCapabilityRequired && !input.remoteCapabilityAvailable
+                    ? 'remote_capability_missing'
+                    : undefined
   return failure ? { ok: false, failure, countsAsPolicyFailure: false } : { ok: true }
 }
 
