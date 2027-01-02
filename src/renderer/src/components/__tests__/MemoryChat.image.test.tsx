@@ -2040,6 +2040,44 @@ describe('<MemoryChat/> image and vision release journeys', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull())
   })
 
+  it('closes a cancelled picture, so the next question is not answered with the picture', async () => {
+    const turn = deferred<ImageResult>()
+    const boundary = installApi({
+      active: FULL,
+      models: [FULL],
+      conversations: [conversation('conversation-a', 'Conversation A')],
+      generate: () => turn.promise
+    })
+    const user = userEvent.setup()
+    renderChat({ conversationId: 'conversation-a' })
+    await waitFor(() => expect(boundary.getRagMessages).toHaveBeenCalledWith('conversation-a'))
+    const ask = (text: string): void => {
+      const composer = screen.getByPlaceholderText(/ask anything/i)
+      fireEvent.change(composer, { target: { value: text } })
+      fireEvent.keyDown(composer, { key: 'Enter' })
+    }
+
+    await waitFor(() => expect(screen.getByPlaceholderText(/ask anything/i)).toBeTruthy())
+    ask('Draw a blue boat')
+    await waitFor(() => expect(boundary.generateImage).toHaveBeenCalledTimes(1))
+    await user.click(screen.getByRole('button', { name: /^stop/i }))
+    turn.reject(new Error('Image generation cancelled.'))
+    await waitFor(() =>
+      expect(boundary.addRagMessage).toHaveBeenCalledWith(
+        'conversation-a',
+        'assistant',
+        '',
+        expect.objectContaining({ status: 'cancelled' })
+      )
+    )
+
+    ask('Name one colour. One word.')
+    await waitFor(() => expect(boundary.toolChat).toHaveBeenCalledTimes(1))
+    const history = boundary.toolChat.mock.calls[0]!.find(Array.isArray) as { role: string }[]
+    expect(history.map((entry) => entry.role)).toEqual(['user', 'assistant'])
+    expect(history[1]).toMatchObject({ content: 'Okay, I stopped.' })
+  })
+
   it('sends a ready image through the vision path and preserves the typed question (#68)', async () => {
     const boundary = installApi({
       active: FULL,

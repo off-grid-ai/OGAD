@@ -12,6 +12,20 @@ const turn = (role: string, content: string): { role: string; content: string } 
 })
 
 describe('buildSendHistory (D8)', () => {
+  it('tells the model a request was stopped, and keeps what a stopped reply did say', () => {
+    const stopped = (content: string): Parameters<typeof buildSendHistory>[0][number] => ({
+      role: 'assistant',
+      content,
+      turnStatus: 'cancelled'
+    })
+    const replies = (content: string): string[] =>
+      buildSendHistory([turn('user', 'Draw a boat'), stopped(content)], false, 'Next').map(
+        (entry) => entry.content
+      )
+    expect(replies('')).toEqual(['Draw a boat', 'Okay, I stopped.', 'Next'])
+    expect(replies('Half an')).toEqual(['Draw a boat', 'Half an', 'Next'])
+  })
+
   it('appends the new user turn on a normal send', () => {
     const convA = [turn('user', 'A1'), turn('assistant', 'A2')]
     expect(buildSendHistory(convA, false, 'A3')).toEqual([

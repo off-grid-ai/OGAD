@@ -25,9 +25,16 @@ export interface HistoryTurn {
   } | null
   attachments?: { name: string; kind: string; text?: string }[]
   notice?: boolean
+  /** How the turn ended; 'cancelled' when the person stopped it. */
+  turnStatus?: string
   /** When the turn was written, epoch ms. Earlier days get a date marker in the replay. */
   createdAt?: number
 }
+
+/** What the model reads for a reply the person stopped before anything was written. Without it the
+ *  request still looks open, and the model takes it up again at the next question. The words are
+ *  measured: after a bare "Stopped." small models stop using their tools for the next question too. */
+const STOPPED_REPLY = 'Okay, I stopped.'
 
 function modelContent(turn: HistoryTurn): string {
   if (turn.role !== 'user') {
@@ -39,7 +46,10 @@ function modelContent(turn: HistoryTurn): string {
       index >= 0
         ? turn.variants?.[index]
         : undefined
-    return versionContent(selected, turn.content)
+    const content = versionContent(selected, turn.content)
+    return turn.role === 'assistant' && turn.turnStatus === 'cancelled' && !content.trim()
+      ? STOPPED_REPLY
+      : content
   }
   // Attached documents are not replayed here: main rebuilds them for every turn from the
   // conversation (documents/chat-turn.ts). Replaying their full text made every follow-up overflow

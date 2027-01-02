@@ -10,7 +10,7 @@ import { isNewChatShortcut } from '@renderer/lib/useNewChatShortcut'
 import { restoredStreamMessage, withRestoredStream } from '@renderer/lib/chat-stream-restore'
 import { stopChatRun } from '@renderer/lib/chat-stop'
 import { observeOwnedRun, type RunEvent } from '@renderer/lib/chat-run-owner'
-import { persistObservedTurn } from '@renderer/lib/chat-turn-persistence'
+import { persistObservedTurn, saveStoppedMediaTurn } from '@renderer/lib/chat-turn-persistence'
 import type { ResponseVersion } from '../../../../shared/chat-versions'
 import {
   appendAnswerVersion,
@@ -2491,6 +2491,12 @@ export function MemoryChat({
               { id: `a-${Date.now()}`, role: 'assistant', content }
             ])
             await window.api.addRagMessage(convId, 'assistant', content).catch(() => {})
+          } else {
+            await saveStoppedMediaTurn(
+              { setConvMessages, api: window.api },
+              convId,
+              opts?.versionOf
+            )
           }
         } finally {
           setVideoGenConv((owner) => (owner === convId ? null : owner))
@@ -2612,8 +2618,14 @@ export function MemoryChat({
           const memoryGuard = parseImageMemoryGuardError(e)
           const errorContent =
             memoryGuard?.message || (e as Error).message || 'Image generation failed.'
-          // User-cancelled: just drop the loading state, no error bubble.
-          if (!/cancel/i.test(errorContent)) {
+          // User-cancelled: a stopped reply, no error bubble.
+          if (/cancel/i.test(errorContent)) {
+            await saveStoppedMediaTurn(
+              { setConvMessages, api: window.api },
+              convId,
+              opts?.versionOf
+            )
+          } else {
             console.error('Image generation failed', e)
             setConvMessages(convId, (prev) => [
               ...prev,
@@ -3057,6 +3069,7 @@ export function MemoryChat({
         setImgProgress(null)
         setImageGenConv(convId)
         let generatedImageCount = 0
+        let imageStopped = false
         if (comicPageTotal) {
           comicTitle = comicBookTitle(imageRequests[0]?.prompt ?? '') ?? comicTitle
           // A tool row without tool calls is not grouped with the reader and still shows its answer.
@@ -3196,12 +3209,16 @@ export function MemoryChat({
             } catch (error) {
               // One failed image does not erase or block another completed tool request. Stop is
               // the exception: it cancels the active runtime and ends the remaining local work.
-              if (cancelledRef.current.has(convId)) break
+              if (cancelledRef.current.has(convId)) {
+                imageStopped = true
+                break
+              }
               const memoryGuard = parseImageMemoryGuardError(error)
               const message =
                 memoryGuard?.message ||
                 (error instanceof Error ? error.message : 'Image generation failed.')
-              if (!/cancel/i.test(message)) {
+              imageStopped = /cancel/i.test(message)
+              if (!imageStopped) {
                 setComicImageToolStatus(imageRequestIndex, 'failed')
                 const failure: ChatMessage = {
                   id: crypto.randomUUID(),
@@ -3294,14 +3311,19 @@ export function MemoryChat({
           setImageGenConv((owner) => (owner === convId ? null : owner))
         }
         if (generatedImageCount === 0) {
+          // A picture stopped before the model said anything is a stopped reply.
+          const turnStatus = imageStopped && !answer.trim() ? ('cancelled' as const) : undefined
+          const savedContext = turnStatus
+            ? { ...toolCtxWithReasoning, status: turnStatus }
+            : toolCtxWithReasoning
           let restoredMessageId = toolStreamId
           try {
             const retainedId =
               opts?.replacementMessageId ??
               (comicReaderPersistence.saved ? comicReaderMessageId : undefined)
             const stored = retainedId
-              ? await window.api.updateRagMessage(convId, retainedId, answer, toolCtxWithReasoning)
-              : await window.api.addRagMessage(convId, 'assistant', answer, toolCtxWithReasoning)
+              ? await window.api.updateRagMessage(convId, retainedId, answer, savedContext)
+              : await window.api.addRagMessage(convId, 'assistant', answer, savedContext)
             if (!stored) throw new Error('Comic reader message was not found')
             restoredMessageId = stored === true ? retainedId! : stored.uuid
           } catch {
@@ -3324,6 +3346,7 @@ export function MemoryChat({
               toolCalls,
               toolsOffered: tr?.toolsOffered,
               metrics: tr?.metrics,
+              turnStatus,
               streaming: false
             }
           ])

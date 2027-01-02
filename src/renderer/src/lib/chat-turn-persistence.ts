@@ -67,6 +67,28 @@ export function observedAnswer(
   return { ...answer, variants, variantIndex, context }
 }
 
+/** A picture or clip the person stopped leaves the same stopped reply a text answer does, so its
+ *  request is closed. A stopped retry (`versionOf`) leaves nothing: the answer it was to stand
+ *  beside is still the one the chat shows. */
+export async function saveStoppedMediaTurn(
+  d: Pick<TurnPersistence, 'setConvMessages'> & { api: Pick<Window['api'], 'addRagMessage'> },
+  convId: string,
+  versionOf?: string
+): Promise<void> {
+  if (versionOf) return
+  const id = `a-${crypto.randomUUID()}`
+  const answer = { ...observedAnswer(undefined, { id, content: '' }), createdAt: Date.now() }
+  d.setConvMessages(convId, (previous) => [...previous, answer])
+  try {
+    const stored = await d.api.addRagMessage(convId, 'assistant', '', answer.context)
+    d.setConvMessages(convId, (previous) =>
+      previous.map((message) => (message.id === id ? { ...message, id: stored.uuid } : message))
+    )
+  } catch (error) {
+    console.error('Failed to save the stopped reply:', error)
+  }
+}
+
 // The API is shared by mounted views and senders that survive navigation. Local
 // stream maps are routing state; they cannot arbitrate two observers of one run.
 const finalizedTurns = new WeakMap<TurnPersistence['api'], Map<string, Promise<ChatMessage>>>()
