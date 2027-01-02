@@ -241,6 +241,17 @@ it('speaks with the one file that older versions downloaded, and fetches the sma
   )
 })
 
+it('keeps the chosen voice when its package was whole already', async () => {
+  computer('linux')
+  writeKokoro(MODELS, FULL)
+  setActiveModal('speech', ONE_FILE)
+  await tts.synthesize('Hello there.', 'af_heart')
+  expect(getActiveModal('speech')).toBe(KOKORO_PACKAGE)
+  expect((await models.getStorageInfo()).models).toContainEqual(
+    expect.objectContaining({ id: KOKORO_PACKAGE, active: true })
+  )
+})
+
 it('counts and deletes every file the voice uses', async () => {
   computer('linux')
   await tts.synthesize('Hello there.', 'af_heart')

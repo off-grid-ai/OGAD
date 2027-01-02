@@ -147,8 +147,15 @@ function kokoroOneFile(): string | null {
   return file && (inModelsFolder(file) || !kokoroFiles()) ? file : null
 }
 
-/** Puts the weights that are alone in a models folder into the package, once its settings are there. */
 async function adoptOneFile(): Promise<void> {
+  await moveIntoPackage()
+  // The file was how a chosen voice model was written down. The package may have been whole without it.
+  const moved = !kokoroOneFile() && kokoroFiles()
+  if (moved && getActiveModal('speech') === KOKORO_ONE_FILE) setActiveModal('speech', KOKORO)
+}
+
+/** Puts the weights that are alone in a models folder into the package, once its settings are there. */
+async function moveIntoPackage(): Promise<void> {
   const from = kokoroOneFile()
   const home = path.join(modelsDir(), KOKORO_HOME)
   if (!from || !KOKORO_SETTINGS.every((name) => fs.existsSync(path.join(home, name)))) return
@@ -167,8 +174,6 @@ async function adoptOneFile(): Promise<void> {
       await fs.promises.rm(partial, { force: true })
     }
   }
-  // The file was how a chosen voice model was written down.
-  if (getActiveModal('speech') === KOKORO_ONE_FILE) setActiveModal('speech', KOKORO)
 }
 
 const piperPath = (root: string, file: string): string =>
