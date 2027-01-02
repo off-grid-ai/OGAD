@@ -268,6 +268,15 @@ it('moves the one file once when two ask for the voice together', async () => {
   expect(fetched).toEqual([])
 })
 
+it('counts what a download has brought so far', async () => {
+  computer('linux')
+  const home = path.join(MODELS, '.cache', KOKORO_PACKAGE, 'onnx')
+  fs.mkdirSync(home, { recursive: true })
+  fs.writeFileSync(path.join(home, `${FULL}.part`), 'half we')
+  fs.writeFileSync(path.join(home, `${FULL}.0b9d.part`), 'half')
+  expect((await models.getStorageInfo()).totalBytes).toBe(11)
+})
+
 it('counts and deletes every file the voice uses', async () => {
   computer('linux')
   await tts.synthesize('Hello there.', 'af_heart')

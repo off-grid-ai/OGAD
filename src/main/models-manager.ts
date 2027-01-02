@@ -2844,13 +2844,19 @@ export async function getStorageInfo(): Promise<StorageInfo> {
   // The generic scanner predates directory-backed packages and scans root GGUF
   // files. Count the files in folders here. A reused legacy base is outside this
   // models directory and is not app-managed storage.
-  const nestedModelBytes = nestedFiles(CATALOG).reduce((sum, file) => {
-    try {
-      return sum + fs.statSync(path.join(dir, file.name)).size
-    } catch {
-      return sum
-    }
-  }, 0)
+  const nestedNames = [...new Set(nestedFiles(CATALOG).map(({ name }) => name))]
+  const nestedModelBytes = [...new Set(nestedNames.map((name) => path.posix.dirname(name)))]
+    .flatMap((folder) =>
+      fs.existsSync(path.join(dir, folder))
+        ? fs.readdirSync(path.join(dir, folder)).map((entry) => `${folder}/${entry}`)
+        : []
+    )
+    .filter((file) =>
+      nestedNames.some(
+        (name) => file === name || (file.startsWith(`${name}.`) && file.endsWith('.part'))
+      )
+    )
+    .reduce((sum, file) => sum + (statFile(file)?.size ?? 0), 0)
   // Search (embedding) models live in the Transformers.js cache folder, not the scanned root.
   const embeddingModels = (await import('./embedding-setup-download')).installedEmbeddingModels()
   models.push(...embeddingModels)
