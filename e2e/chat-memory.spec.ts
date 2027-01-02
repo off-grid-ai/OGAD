@@ -52,10 +52,14 @@ const closeApp = async (): Promise<void> => {
   await waitForExit(child)
 }
 
+/** The app killed by the system. Chromium's own helper processes outlive it on Linux and keep the
+ *  test runner waiting, so the test ends what is left of its group (afterEach). */
+let killedGroup: number | undefined
 const forceCloseApp = async (): Promise<void> => {
   const child = app.process()
   child.kill('SIGKILL')
   await waitForExit(child)
+  killedGroup = child.pid
 }
 
 const enterChat = async (): Promise<void> => {
@@ -88,6 +92,14 @@ test.beforeEach(async () => {
 
 test.afterEach(async () => {
   if (app) await closeApp()
+  if (killedGroup !== undefined && process.platform !== 'win32') {
+    try {
+      process.kill(-killedGroup, 'SIGKILL')
+    } catch {
+      /* nothing was left */
+    }
+  }
+  killedGroup = undefined
   try {
     fs.rmSync(userDataDir, { recursive: true, force: true })
   } catch {
