@@ -19,6 +19,7 @@ import { downloadFailureMessage } from '../models/download-error'
 import { modelDownloadQueue } from '../models/download-queue'
 import type { ModelFiles } from '../ogai-models'
 import { modelsDir, requireModelStorage } from '../runtime-env'
+import { withStorageDownload } from '../model-storage-guard'
 import { untilStopped } from '../until-stopped'
 
 export interface VoiceDownload {
@@ -368,7 +369,10 @@ export async function ensureVoiceFiles(
   let download = downloads.get(key)
   if (!download) {
     const follow = new Set<OnProgress>()
-    const done = fetchVoice(kind, id, follow).finally(() => downloads.delete(key))
+    // The download outlives a wait that is stopped, so it keeps the models folder in place itself.
+    const done = withStorageDownload(() => fetchVoice(kind, id, follow)).finally(() =>
+      downloads.delete(key)
+    )
     download = { done, follow }
     downloads.set(key, download)
   }
