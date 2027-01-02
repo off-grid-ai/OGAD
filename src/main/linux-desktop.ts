@@ -116,7 +116,7 @@ export async function readFocusedWindow(): Promise<FocusedWindow | undefined> {
  *  with screen recording allowed, and is never asked for it here. */
 export async function readOpenWindows(
   screenRecordingAllowed = true
-): Promise<{ title: string; app: string }[]> {
+): Promise<{ title: string; app: string; processId: number }[]> {
   const { nativeSteps } = await import('./native-step-guard')
   try {
     return await nativeSteps().run(
@@ -127,7 +127,11 @@ export async function readOpenWindows(
           screenRecordingPermission: screenRecordingAllowed,
           accessibilityPermission: false
         })
-        return windows.map(({ title, owner }) => ({ title, app: owner.name }))
+        return windows.map(({ title, owner }) => ({
+          title,
+          app: owner.name,
+          processId: owner.processId
+        }))
       },
       () => []
     )

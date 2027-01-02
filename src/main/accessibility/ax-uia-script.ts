@@ -19,24 +19,51 @@ export function psQuote(value: string): string {
   return `'${String(value).replace(/'/g, "''")}'`
 }
 
+/** What this rail calls a running app: its product, else its process. Windows' own apps all carry one product name, and so
+ *  do the Office apps, so those go by the description Task Manager shows (Notepad, Microsoft Excel). */
+const APP_NAME_FUNCTION = `
+function AppName($process) {
+  $name = $process.ProcessName
+  try {
+    $info = $process.MainModule.FileVersionInfo
+    if ($info.ProductName) { $name = $info.ProductName }
+    if ($info.FileDescription -and $name -match '^Microsoft\\S* (Windows\\S* Operating System|Office)') {
+      $name = $info.FileDescription
+    }
+  } catch {}
+  $name
+}`.trim()
+
+/** The name of the app with this process id, as UIA_APPS_SCRIPT lists it. */
+export function uiaAppNameScript(processId: number): string {
+  return `
+$ErrorActionPreference = 'SilentlyContinue'
+${APP_NAME_FUNCTION}
+$process = Get-Process -Id ${Math.trunc(processId)}
+if ($process) { Write-Output (AppName $process) }
+`.trim()
+}
+
 /** `--apps`: one display name per line for every app that owns a foreground window. */
 export const UIA_APPS_SCRIPT = `
 $ErrorActionPreference = 'SilentlyContinue'
+${APP_NAME_FUNCTION}
 $seen = @{}
 Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle } | ForEach-Object {
-  $name = $_.ProcessName
-  try { $p = $_.MainModule.FileVersionInfo.ProductName; if ($p) { $name = $p } } catch {}
+  $name = AppName $_
   if ($name -and -not $seen.ContainsKey($name)) { $seen[$name] = $true; Write-Output $name }
 }
 `.trim()
 
 /** The `Get-Process | Where-Object ...` clause that finds the target app's windowed
- *  process by process name OR window title - shared by the elements + activate scripts. */
+ *  process by process name, window title OR the name the list gives it - shared by the elements + activate scripts. */
 function targetProcessClause(appName: string): string {
-  return `$target = ${psQuote(appName)}
+  return `${APP_NAME_FUNCTION}
+$target = ${psQuote(appName)}
 $proc = Get-Process | Where-Object {
   $_.MainWindowHandle -ne 0 -and (
-    $_.ProcessName -like ('*' + $target + '*') -or $_.MainWindowTitle -like ('*' + $target + '*')
+    $_.ProcessName -like ('*' + $target + '*') -or $_.MainWindowTitle -like ('*' + $target + '*') -or
+    (AppName $_) -eq $target
   )
 } | Select-Object -First 1`
 }
