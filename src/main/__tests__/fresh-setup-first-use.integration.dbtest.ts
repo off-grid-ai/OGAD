@@ -148,10 +148,10 @@ function installDownloadBoundary(models: JourneyModel[]): void {
       delivery.set(file.url, fixtureBytes(file.name, modelIndex * 10 + fileIndex + 1))
     })
   })
-  // What the voice needs beside the weights the catalog names, fetched when it first speaks.
+  // The voice's engine reads the settings beside its weights, so those are real ones.
   for (const [name, text] of Object.entries(KOKORO_FILES)) {
-    const url = `https://huggingface.co/${KOKORO_PACKAGE}/resolve/main/${name}`
-    if (!delivery.has(url)) delivery.set(url, Buffer.from(text))
+    if (name.startsWith('onnx/')) continue
+    delivery.set(`https://huggingface.co/${KOKORO_PACKAGE}/resolve/main/${name}`, Buffer.from(text))
   }
   vi.stubGlobal(
     'fetch',
@@ -236,12 +236,13 @@ describe('fresh setup to first use', () => {
     expect(fs.existsSync(dataDir)).toBe(false)
     installRuntimeBoundaries()
 
-    const [{ llm }, setup, manager, { CATALOG, MODEL_KINDS }] = await Promise.all([
+    const [{ llm }, setup, manager, { MODEL_KINDS }] = await Promise.all([
       import('../llm'),
       import('../setup'),
       import('../models-manager'),
       import('@offgrid/models')
     ])
+    const catalog = await manager.desktopCatalog()
 
     // This is the real settings owner. Fresh setup has no model to relaunch yet, so choosing a
     // mode saves it for the first launch instead of failing the choice.
@@ -270,7 +271,7 @@ describe('fresh setup to first use', () => {
     expect(baselineItems.map((item) => item.kind)).toEqual(['chat', 'transcription', 'voice'])
 
     const baselineModels: JourneyModel[] = baselineItems.map((item) => {
-      const catalogEntry = CATALOG.find((entry) => entry.id === item.id)
+      const catalogEntry = catalog.find((entry) => entry.id === item.id)
       if (!catalogEntry) throw new Error(`Setup selected a model outside the catalog: ${item.id}`)
       if (!isFirstUseModelKind(catalogEntry.kind)) {
         throw new Error(`Setup selected an optional ${catalogEntry.kind} model: ${item.id}`)
@@ -290,7 +291,7 @@ describe('fresh setup to first use', () => {
     // policy package to the baseline that prepares chat, image, transcription, and voice.
     const requiredKinds = MODEL_KINDS.filter(
       (kind): kind is JourneyModel['kind'] =>
-        isFirstUseModelKind(kind) && CATALOG.some((entry) => entry.kind === kind)
+        isFirstUseModelKind(kind) && catalog.some((entry) => entry.kind === kind)
     )
     expect(requiredKinds).toEqual(
       expect.arrayContaining(['vision', 'image', 'transcription', 'voice'])
@@ -299,7 +300,7 @@ describe('fresh setup to first use', () => {
     const additionalModels: JourneyModel[] = requiredKinds
       .filter((kind) => !baselineKinds.has(kind))
       .map((kind) => {
-        const catalogEntry = CATALOG.find((entry) => entry.kind === kind)
+        const catalogEntry = catalog.find((entry) => entry.kind === kind)
         if (!catalogEntry) throw new Error(`Catalog has no ${kind} model for first use`)
         return {
           id: catalogEntry.id,
@@ -311,7 +312,7 @@ describe('fresh setup to first use', () => {
     expect(new Set(models.map((model) => model.kind))).toEqual(new Set(requiredKinds))
     // The HTTP boundary serves tiny valid fixture bytes; give those bytes a matching
     // test-only digest, in the list the app reads, so the real download integrity gate remains exercised.
-    installCatalogFixtureHashes(models, await manager.desktopCatalog())
+    installCatalogFixtureHashes(models, catalog)
     installDownloadBoundary(models)
 
     // Each representative modality download loses its connection after writing a
