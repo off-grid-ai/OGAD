@@ -8,6 +8,14 @@ import http from 'node:http'
 const args = process.argv.slice(2)
 const portFlag = Math.max(args.indexOf('--port'), args.indexOf('-p'))
 const port = portFlag >= 0 ? Number(args[portFlag + 1]) : 8439
+const toolCall = (name, args) => [
+  {
+    index: 0,
+    id: 'call-task',
+    type: 'function',
+    function: { name, arguments: JSON.stringify(args) }
+  }
+]
 const delta = (content, finishReason = null) =>
   `data: ${JSON.stringify({ choices: [{ delta: content ? { content } : {}, finish_reason: finishReason }] })}\n\n`
 
@@ -59,11 +67,15 @@ http
         .map((message) => message.content)
         .join('\n')
       let text = 'Ready to review an action.'
+      let calls = null
       // A scheduled routine asks for the same write on its own; nobody is watching, so the app
       // must hold it for approval. Once the tool answers (held), the routine reports it.
       const routine = prompt.includes('File the guarded release task in Desktop P0.')
       if (routine && tool && !result && !brief) {
-        text = `<tool_call>${JSON.stringify({ name: tool.function.name, arguments: { title: 'Ship guarded approval journey', project: 'Desktop P0' } })}</tool_call>`
+        calls = toolCall(tool.function.name, {
+          title: 'Ship guarded approval journey',
+          project: 'Desktop P0'
+        })
       } else if (routine && result && !brief) {
         text = 'The release task is waiting for your approval.'
       } else if (prompt.includes('You are my proactive personal secretary.')) {
@@ -92,20 +104,33 @@ http
         const title = brief.match(/^title: (.+)$/m)?.[1]
         const project = brief.match(/^project: (.+)$/m)?.[1]
         if (!title || !project) throw new Error('Approved task inputs missing')
-        text = `<tool_call>${JSON.stringify({ name: tool.function.name, arguments: { title, project } })}</tool_call>`
+        calls = toolCall(tool.function.name, { title, project })
       }
       if (!payload.stream) {
         response.writeHead(200, { 'Content-Type': 'application/json' })
         response.end(
           JSON.stringify({
-            choices: [{ message: { role: 'assistant', content: text }, finish_reason: 'stop' }]
+            choices: [
+              {
+                message: {
+                  role: 'assistant',
+                  content: calls ? '' : text,
+                  ...(calls ? { tool_calls: calls } : {})
+                },
+                finish_reason: calls ? 'tool_calls' : 'stop'
+              }
+            ]
           })
         )
         return
       }
       response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
-      for (const piece of text.match(/.{1,24}/gs) ?? []) response.write(delta(piece))
-      response.write(delta(null, 'stop'))
+      if (calls)
+        response.write(
+          `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: calls } }] })}\n\n`
+        )
+      else for (const piece of text.match(/.{1,24}/gs) ?? []) response.write(delta(piece))
+      response.write(delta(null, calls ? 'tool_calls' : 'stop'))
       response.end('data: [DONE]\n\n')
     })
   })

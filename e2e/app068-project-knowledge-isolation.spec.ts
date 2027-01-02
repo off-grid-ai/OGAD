@@ -15,6 +15,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
+import { installSearch } from './helpers/search-model'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const ALPHA = {
   project: 'Celestial Atlas',
@@ -56,9 +58,7 @@ async function closeApp(): Promise<void> {
 function installModelBoundary(profile: string): string {
   const modelsDir = path.join(profile, 'models')
   const binDir = path.join(profile, 'e2e-bin')
-  const llamaDir = path.join(binDir, 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
 
   const model = Buffer.alloc(2_048)
   model.write('GGUF')
@@ -72,28 +72,9 @@ function installModelBoundary(profile: string): string {
     })
   )
 
-  const embeddingCache = path.join(
-    os.homedir(),
-    'Library',
-    'Application Support',
-    'Off Grid AI Desktop',
-    'models',
-    '.cache',
-    'Xenova'
-  )
-  if (!fs.existsSync(embeddingCache)) {
-    throw new Error(`APP-068 requires the installed local embedding cache at ${embeddingCache}`)
-  }
-  const cacheParent = path.join(modelsDir, '.cache')
-  fs.mkdirSync(cacheParent, { recursive: true })
-  fs.symlinkSync(embeddingCache, path.join(cacheParent, 'Xenova'), 'dir')
+  installSearch(binDir, modelsDir)
 
-  const executable = path.join(llamaDir, 'llama-server')
-  fs.copyFileSync(
-    path.join(process.cwd(), 'e2e', 'fixtures', 'app068-project-isolation-llama-server.mjs'),
-    executable
-  )
-  fs.chmodSync(executable, 0o755)
+  installFakeEngine(binDir, 'app068-project-isolation-llama-server.mjs')
   return binDir
 }
 
@@ -110,7 +91,8 @@ async function openProjects(): Promise<void> {
     .getByRole('button', { name: 'Projects', exact: true })
   await expect(projects).toBeVisible()
   await projects.click()
-  await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible()
+  // The heading is the open project's name once there is one; the list is there either way.
+  await expect(page.getByRole('textbox', { name: 'Find a project', exact: true })).toBeVisible()
 }
 
 async function createProject(project: string, document: string, content: string): Promise<void> {
@@ -138,7 +120,7 @@ async function createProject(project: string, document: string, content: string)
 
 async function startFreshProjectChat(project: string): Promise<void> {
   await openProjects()
-  await page.getByText(project, { exact: true }).first().click()
+  await page.getByRole('button', { name: project, exact: true }).click()
   await page.getByRole('radio', { name: 'Chats', exact: true }).click()
   await page.getByRole('button', { name: 'New chat', exact: true }).click()
   // The composer is named Message; the project scope shows in its placeholder.

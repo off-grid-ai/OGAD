@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 
 // APP-250's model boundary: a scripted llama-server. The production app still
-// owns model discovery, the tool loop, tool-call parsing, the @offgrid/use
+// owns model discovery, the tool loop, the @offgrid/use
 // engine, the semantic rail, read-back verification, IPC, and rendering.
 // Turn 1 (an agentic turn carrying the reminders_create schema): emit the
-// tool call AS TEXT, exactly how small local models do. Turn 2 (the request
+// tool call the way llama-server sends one. Turn 2 (the request
 // carries the tool's result): confirm in plain text.
 
 import http from 'node:http'
@@ -16,8 +16,25 @@ const port = portFlag >= 0 ? Number(args[portFlag + 1]) : 8439
 const delta = (content, finishReason = null) =>
   `data: ${JSON.stringify({ choices: [{ delta: content ? { content } : {}, finish_reason: finishReason }] })}\n\n`
 
-const TOOL_CALL =
-  '<tool_call>{"name":"reminders_create","arguments":{"title":"Send the deck","due":"2026-08-14T18:00:00"}}</tool_call>'
+const TOOL_CALL = `data: ${JSON.stringify({
+  choices: [
+    {
+      delta: {
+        tool_calls: [
+          {
+            index: 0,
+            id: 'call-reminder',
+            type: 'function',
+            function: {
+              name: 'reminders_create',
+              arguments: JSON.stringify({ title: 'Send the deck', due: '2026-08-14T18:00:00' })
+            }
+          }
+        ]
+      }
+    }
+  ]
+})}\n\n`
 const CONFIRMATION = 'Done - the reminder is set for 6pm today.'
 
 const server = http.createServer((request, response) => {
@@ -48,11 +65,9 @@ const server = http.createServer((request, response) => {
     })
     const isAgenticFirstTurn =
       body.includes('reminders_create') && !body.includes('Created the reminder.')
-    const text = isAgenticFirstTurn ? TOOL_CALL : CONFIRMATION
-    for (const piece of text.match(/.{1,24}/gs) ?? []) {
-      response.write(delta(piece))
-    }
-    response.write(delta(null, 'stop'))
+    if (isAgenticFirstTurn) response.write(TOOL_CALL)
+    else for (const piece of CONFIRMATION.match(/.{1,24}/gs) ?? []) response.write(delta(piece))
+    response.write(delta(null, isAgenticFirstTurn ? 'tool_calls' : 'stop'))
     response.write('data: [DONE]\n\n')
     response.end()
   })

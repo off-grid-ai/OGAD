@@ -12,6 +12,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid } from './helpers/launch'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const PRO_PRESENT = fs.existsSync(path.resolve('pro/package.json'))
 const MCP_SERVER = path.resolve('e2e/fixtures/app143-approval-connector.mjs')
@@ -125,9 +126,7 @@ test.beforeEach(async () => {
   profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-connectors-switch-'))
   modelLog = path.join(profileDir, 'model-requests.jsonl')
   const modelsDir = path.join(profileDir, 'models')
-  const llamaDir = path.join(profileDir, 'bin', 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
   const gguf = Buffer.alloc(2048)
   gguf.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'connectors-local.gguf'), gguf)
@@ -135,11 +134,7 @@ test.beforeEach(async () => {
     path.join(modelsDir, 'active-model.json'),
     JSON.stringify({ id: 'connectors-local-model', primary: 'connectors-local.gguf', mmproj: null })
   )
-  fs.copyFileSync(
-    path.resolve('e2e/fixtures/app143-approval-llama-server.mjs'),
-    path.join(llamaDir, 'llama-server')
-  )
-  fs.chmodSync(path.join(llamaDir, 'llama-server'), 0o755)
+  installFakeEngine(path.join(profileDir, 'bin'), 'app143-approval-llama-server.mjs')
   await launch()
 })
 
@@ -186,8 +181,8 @@ test('Enable connectors off stops every connector tool reaching the model, and s
   await page.getByRole('menuitem', { name: 'Connectors Off', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: 'Connectors On', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
-  await ask('Which connector tools can you use right now?')
-  expect(offeredConnectorTools('Which connector tools can you use right now?')).toContain(
+  await ask('Create an external task for the release notes.')
+  expect(offeredConnectorTools('Create an external task for the release notes.')).toContain(
     `mcp__${connectorId}__create_external_task`
   )
 
@@ -199,10 +194,8 @@ test('Enable connectors off stops every connector tool reaching the model, and s
   await expect(master).not.toBeChecked()
   await page.keyboard.press('Escape')
 
-  await ask('With connectors switched off, which connector tools remain?')
-  expect(
-    offeredConnectorTools('With connectors switched off, which connector tools remain?')
-  ).toEqual([])
+  await ask('Create an external task for the second release.')
+  expect(offeredConnectorTools('Create an external task for the second release.')).toEqual([])
 
   // The choice is saved: after a relaunch the switch is still off.
   // Relaunch only once the first instance has exited: a second instance would hit the

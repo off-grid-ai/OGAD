@@ -48,15 +48,24 @@ function replyFor(payload, body) {
   const lastUser = messages.map((message) => message.role).lastIndexOf('user')
   const searched = messages.slice(lastUser + 1).some((message) => message.role === 'tool')
   if (offered && !searched) {
-    return `<tool_call>${JSON.stringify({
-      name: 'search_knowledge_base',
-      arguments: { query: currentQuestion(messages) }
-    })}</tool_call>`
+    return {
+      tool_calls: [
+        {
+          index: 0,
+          id: 'call-search',
+          type: 'function',
+          function: {
+            name: 'search_knowledge_base',
+            arguments: JSON.stringify({ query: currentQuestion(messages) })
+          }
+        }
+      ]
+    }
   }
   const topic = requestedTopic(messages)
-  if (topic === 'celestial' && body.includes(ALPHA_FACT)) return ALPHA_FACT
-  if (topic === 'marine' && body.includes(BETA_FACT)) return BETA_FACT
-  return NOT_FOUND
+  if (topic === 'celestial' && body.includes(ALPHA_FACT)) return { content: ALPHA_FACT }
+  if (topic === 'marine' && body.includes(BETA_FACT)) return { content: BETA_FACT }
+  return { content: NOT_FOUND }
 }
 
 const server = http.createServer((request, response) => {
@@ -90,11 +99,11 @@ const server = http.createServer((request, response) => {
     })
 
     if (!payload.stream) {
-      response.end(JSON.stringify({ choices: [{ message: { content: replyFor(payload, body) } }] }))
+      response.end(JSON.stringify({ choices: [{ message: replyFor(payload, body) }] }))
       return
     }
 
-    response.write(delta({ content: replyFor(payload, body) }))
+    response.write(delta(replyFor(payload, body)))
     response.write('data: [DONE]\n\n')
     response.end()
   })

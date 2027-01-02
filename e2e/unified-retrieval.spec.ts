@@ -21,6 +21,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const PROMISE = 'Note for later: I promised Kunal the RBI filing by Friday.'
 const ENGLISH = 'Quarterly compliance review with the audit team.'
@@ -35,22 +36,19 @@ let modelLog: string
 function installModelBoundary(profileDir: string): string {
   const modelsDir = path.join(profileDir, 'models')
   const binDir = path.join(profileDir, 'bin')
-  const llamaDir = path.join(binDir, 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
   const model = Buffer.alloc(2_048)
   model.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'unified-retrieval.gguf'), model)
   fs.writeFileSync(
     path.join(modelsDir, 'active-model.json'),
-    JSON.stringify({ id: 'unified-retrieval-model', primary: 'unified-retrieval.gguf', mmproj: null })
+    JSON.stringify({
+      id: 'unified-retrieval-model',
+      primary: 'unified-retrieval.gguf',
+      mmproj: null
+    })
   )
-  const executable = path.join(llamaDir, 'llama-server')
-  fs.copyFileSync(
-    path.join(process.cwd(), 'e2e', 'fixtures', 'unified-retrieval-llama-server.mjs'),
-    executable
-  )
-  fs.chmodSync(executable, 0o755)
+  installFakeEngine(binDir, 'unified-retrieval-llama-server.mjs')
   return binDir
 }
 
