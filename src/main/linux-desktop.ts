@@ -111,10 +111,12 @@ export async function readFocusedWindow(): Promise<FocusedWindow | undefined> {
   }
 }
 
-/** The titles of the open windows on macOS and Windows. On Linux the accessibility helper reads them, one window at a
- *  time: this package lists none when a single window does not say which process it is. macOS gives them only
+/** The open windows on macOS and Windows, each with its app. On Linux the accessibility helper reads them, one window at a
+ *  time: this package lists none when a single window does not say which process it is. macOS gives titles only
  *  with screen recording allowed, and is never asked for it here. */
-export async function readOpenWindowTitles(screenRecordingAllowed = true): Promise<string[]> {
+export async function readOpenWindows(
+  screenRecordingAllowed = true
+): Promise<{ title: string; app: string }[]> {
   const { nativeSteps } = await import('./native-step-guard')
   try {
     return await nativeSteps().run(
@@ -125,7 +127,7 @@ export async function readOpenWindowTitles(screenRecordingAllowed = true): Promi
           screenRecordingPermission: screenRecordingAllowed,
           accessibilityPermission: false
         })
-        return windows.map((window) => window.title)
+        return windows.map(({ title, owner }) => ({ title, app: owner.name }))
       },
       () => []
     )

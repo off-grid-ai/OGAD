@@ -54,3 +54,53 @@ esac
   },
   20_000
 )
+
+it.runIf(process.platform !== 'win32')(
+  'names the app of an open window, and none for a title nobody has',
+  async () => {
+    const folder = mkdtempSync(path.join(tmpdir(), 'window-app-'))
+    try {
+      mkdirSync(path.join(folder, 'gi'))
+      writeFileSync(path.join(folder, 'gi/__init__.py'), 'def require_version(*_): pass\n')
+      writeFileSync(
+        path.join(folder, 'gi/repository.py'),
+        `from types import SimpleNamespace as Box
+class Node:
+    def __init__(self, name, *kids): self.name, self.kids = name, kids
+    def get_name(self): return self.name
+    def get_child_count(self): return len(self.kids)
+    def get_child_at_index(self, index): return self.kids[index]
+    def get_state_set(self): return Box(contains=lambda _: True)
+    def get_component_iface(self):
+        return Box(get_extents=lambda _: Box(x=0, y=0, width=300, height=200))
+class Atspi:
+    StateType = Box(SHOWING=1, ACTIVE=2)
+    CoordType = Box(SCREEN=0)
+    @staticmethod
+    def get_desktop(_):
+        return Node('desktop', Node('Painter', Node('Palette'), Node('Paint order')), Node('Notes', Node('Inbox')))
+class Gio: pass
+`
+      )
+      const appOf = async (title: string): Promise<unknown> =>
+        JSON.parse(
+          (
+            await promisify(execFile)(
+              'python3',
+              [path.resolve('resources/linux-desktop/accessibility.py'), 'window-app', title],
+              {
+                timeout: 15_000,
+                env: { ...process.env, PYTHONPATH: folder, PYTHONDONTWRITEBYTECODE: '1' }
+              }
+            )
+          ).stdout
+        )
+      expect(await appOf('Paint order')).toBe('Painter')
+      expect(await appOf('Inbox')).toBe('Notes')
+      expect(await appOf('Holiday plans')).toBeNull()
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
+  },
+  20_000
+)

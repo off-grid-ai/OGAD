@@ -28,8 +28,8 @@ import type { ComputerUseRail } from '../../shared/computer-use-settings'
 import type { VisionExecuteResult } from '../vision/vision-rail'
 
 export interface ComputerTaskTiers {
-  /** Resolve + read the target app for routing, or null to fall to vision. */
-  routingSnapshot(goal: string): Promise<AxRouting | null>
+  /** Resolve + read the target app for routing, or null to fall to vision, when that may take over. */
+  routingSnapshot(goal: string, visionEnabled: boolean): Promise<AxRouting | null>
   /** Drive the resolved app over the accessibility rail. */
   runAx(
     goal: string,
@@ -107,7 +107,7 @@ export function makeComputerTaskExecutor(
     // Resolve and activate a named native app before either control rail runs.
     // Vision-only does not use the AX tree, but it still needs the verified app
     // identity so planning cannot guess a web version of an installed app.
-    const routing = await tiers.routingSnapshot(goal)
+    const routing = await tiers.routingSnapshot(goal, visionEnabled)
     const viable = routing !== null && axRailViable(routing.snapshot)
     // AX-only drives whenever a target app resolved, even below the richness
     // threshold. With both rails enabled, AX still requires a viable tree.

@@ -80,6 +80,12 @@ def window_titles():
     return [title for title in dict.fromkeys(titles) if title]
 
 
+def window_app(title):
+    """The app, as 'apps' names it, whose open window has this title."""
+    return next((app.get_name() for app in running_apps()
+                 if any(safe(window.get_name) == title for window in windows(app))), None)
+
+
 def running_apps():
     desktop = Atspi.get_desktop(0)
     for app in children(desktop):
@@ -215,6 +221,8 @@ if __name__ == '__main__':
                 print(item.get_name())
         elif operation == 'windows':
             print(json.dumps(window_titles()))
+        elif operation == 'window-app':
+            print(json.dumps(window_app(sys.argv[2])))
         elif operation == 'elements':
             elements(sys.argv[2])
         elif operation == 'installed':

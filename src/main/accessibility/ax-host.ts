@@ -438,7 +438,7 @@ class AxRailHost {
   /** Resolve or launch the target app and read its elements for the router.
    * Null means no verified application target. An empty tree still preserves
    * the verified native target for visual control. */
-  async routingSnapshot(goal: string): Promise<AxRouting | null> {
+  async routingSnapshot(goal: string, visionEnabled = true): Promise<AxRouting | null> {
     const backend = axBackend()
     if (!backend.available()) {
       return null
@@ -458,8 +458,10 @@ class AxRailHost {
     )
     // A small model asked which app fits always names one. Opened over the window the person means,
     // it covers the control they asked for.
-    if (!target && targeter && !websiteGoal && !(await targeter.namesOpenWindow(goal))) {
-      target = await inferInstalledAppTarget(goal)
+    if (!target && targeter && !websiteGoal) {
+      if (!(await targeter.namesOpenWindow(goal))) target = await inferInstalledAppTarget(goal)
+      // Vision sees that window where it is. The Accessibility rail alone needs the app it belongs to.
+      else if (!visionEnabled) target = await targeter.openWindowApp(goal)
     }
     if (!target) {
       return null

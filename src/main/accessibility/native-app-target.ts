@@ -1,7 +1,8 @@
 import {
   selectApplicationTarget,
   selectApplicationTargetFromGoal,
-  type ApplicationTargetDescriptor
+  type ApplicationTargetDescriptor,
+  type ApplicationTargetSelection
 } from '@offgrid/automation'
 
 export interface InstalledNativeApp {
@@ -16,6 +17,8 @@ export interface NativeAppPlatform {
   listInstalled(): Promise<InstalledNativeApp[]>
   /** What the open windows say in their title bars. */
   listWindowTitles(): Promise<string[]>
+  /** The running app, as listRunning names it, whose open window has this title. */
+  windowApp(title: string): Promise<string | null>
   /** Replace a discovery reference with the stable native identity when needed. */
   identify?(app: InstalledNativeApp): Promise<InstalledNativeApp>
   launch(app: InstalledNativeApp): Promise<void>
@@ -84,6 +87,17 @@ export class NativeAppTargeter {
   }
 
   async resolve(goal: string): Promise<InstalledNativeApp | null> {
+    return this.choose((candidates, excludedIds) =>
+      selectApplicationTargetFromGoal(goal, candidates, excludedIds)
+    )
+  }
+
+  private async choose(
+    select: (
+      candidates: readonly ApplicationTargetDescriptor[],
+      excludedIds: readonly string[]
+    ) => ApplicationTargetSelection
+  ): Promise<InstalledNativeApp | null> {
     const running = await this.platform.listRunning()
     const installed = await this.platform.listInstalled()
     const runningCandidates = running.map(runningDescriptor)
@@ -108,7 +122,7 @@ export class NativeAppTargeter {
           selectApplicationTarget(this.options.selfName, [candidate]).outcome === 'selected'
       )
       .map((candidate) => candidate.id)
-    const selection = selectApplicationTargetFromGoal(goal, candidates, excludedIds)
+    const selection = select(candidates, excludedIds)
     if (selection.outcome !== 'selected') return null
 
     const installedTarget = installed.find((app) => app.id === selection.target.id)
@@ -119,11 +133,29 @@ export class NativeAppTargeter {
     }
   }
 
-  /** The goal names a window that is open now, so the work is there and no other app has to be opened. */
-  async namesOpenWindow(goal: string): Promise<boolean> {
+  private async namedWindow(goal: string): Promise<ApplicationTargetSelection> {
     const titles = new Set(await this.platform.listWindowTitles())
     const windows = [...titles].filter((title) => title.trim()).map(windowDescriptor)
-    return selectApplicationTargetFromGoal(goal, windows).outcome !== 'not_found'
+    return selectApplicationTargetFromGoal(goal, windows)
+  }
+
+  /** The goal names a window that is open now, so the work is there and no other app has to be opened. */
+  async namesOpenWindow(goal: string): Promise<boolean> {
+    return (await this.namedWindow(goal)).outcome !== 'not_found'
+  }
+
+  /** The running app whose open window the goal names, or null when that is not certain. */
+  async openWindowApp(goal: string): Promise<InstalledNativeApp | null> {
+    const window = await this.namedWindow(goal)
+    if (window.outcome !== 'selected') return null
+    const app = await this.platform.windowApp(window.target.displayName)
+    if (!app) return null
+    return this.choose((candidates, excludedIds) =>
+      selectApplicationTarget(
+        app,
+        candidates.filter(({ id, running }) => running && !excludedIds.includes(id))
+      )
+    )
   }
 
   async ensureReady(target: InstalledNativeApp): Promise<ReadyNativeApp | null> {

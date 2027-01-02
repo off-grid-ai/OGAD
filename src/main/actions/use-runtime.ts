@@ -304,7 +304,7 @@ export function getActionsRuntime(): ActionsRuntime {
   // graph in charge and feed it aligned AX/UIA controls. The environment override
   // still forces one rail for diagnostics.
   const computerTaskTiers: ComputerTaskTiers = {
-    routingSnapshot: (goal) => getAxRailHost().routingSnapshot(goal),
+    routingSnapshot: (goal, visionEnabled) => getAxRailHost().routingSnapshot(goal, visionEnabled),
     runAx: (goal, taskId, journeyId, app, request) =>
       getAxRailHost().runTask(goal, taskId, app, request.initial, {
         journeyId,
