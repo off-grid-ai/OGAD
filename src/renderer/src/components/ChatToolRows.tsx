@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { t } from '@offgrid/i18n'
 import type { ChatStreamTool, ProjectedSyncedTool } from '@offgrid/sync'
 import { parseSearchBlock, type SearchBlockPassage } from '@offgrid/rag/documents'
 import {
@@ -444,15 +445,20 @@ function shortResult(tool: DisplayTool, status = workStatus(tool), taskSummary?:
   if (key === 'generate_image' || key === 'image_generation') {
     return status === 'failed' ? 'The image could not be created.' : 'Created the requested image.'
   }
-  if (key === 'web_search' || key === 'brave_search') return 'Search results are ready.'
-  if (key === 'read_url') return 'Read the selected web page.'
+  if (key === 'web_search' || key === 'brave_search') {
+    return status === 'failed' ? t("Couldn't search the web.") : 'Search results are ready.'
+  }
+  if (key === 'read_url') {
+    return status === 'failed' ? t("Couldn't read the page.") : 'Read the selected web page.'
+  }
+  // Every tool below says how it went in its own result: a failed one has nothing good to say.
+  if (status === 'failed') return 'This step failed. Open it for details.'
   if (key === 'search_meetings' || PASSAGE_SEARCH_TOOLS.has(key)) {
     const result = visibleToolText(tool.result).trim()
     if (result) return result.split(/\r?\n/, 1)[0]!
   }
   if (key.startsWith('search_')) return 'Found matching items.'
-  if (status === 'failed') return 'This step failed. Open it for details.'
-  const value = ('error' in tool && tool.error?.trim()) || visibleToolText(tool.result)
+  const value = visibleToolText(tool.result)
   if (!value) return 'Step finished.'
   const firstLine = value
     .split(/\r?\n/, 1)[0]!

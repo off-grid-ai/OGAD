@@ -9,6 +9,7 @@ import logo from './assets/logo.png'
 import { useMeetingRecorder } from './useMeetingRecorder'
 import { MemoryChat } from './components/MemoryChat'
 import { PageShell } from './components/PageShell'
+import { OverflowFade } from './components/ui/overflow-fade'
 import type { ViewMode } from './lib/view-modes'
 import {
   ACTIVE_CHAT_TAB_KEY,
@@ -1251,6 +1252,7 @@ function AppContent(): React.JSX.Element {
         key={item.view}
         onClick={() => goToView(item.view)}
         aria-label={item.label}
+        aria-current={active ? 'page' : undefined}
         title={!sidebarOpen ? item.label : undefined}
         data-slot="button"
         className={navRowClass(sidebarOpen, active)}
@@ -1506,7 +1508,9 @@ function AppContent(): React.JSX.Element {
                 <div className="mt-1 flex w-full shrink-0 flex-col">{renderNavItem(guideNav)}</div>
 
                 {/* Navigation (scrolls; Settings is pinned to the bottom) */}
-                <div
+                <OverflowFade
+                  edges="both"
+                  current={viewMode}
                   className={cn(
                     // Side padding (offset by the negative margin) keeps the selected row's glow
                     // inside this scroll area's clip instead of cut at the edges.
@@ -1534,7 +1538,7 @@ function AppContent(): React.JSX.Element {
                     // With picks, only they start open: the rest is one click away, not in the way.
                     initiallyOpen={pickedItems.length ? ['Your picks'] : undefined}
                   />
-                </div>
+                </OverflowFade>
               </div>
 
               {/* Pinned bottom */}

@@ -64,6 +64,37 @@ afterAll(async () => {
   else process.env.OFFGRID_BIN_DIR = previousBinDir
 })
 
+describe('the chosen chat model', () => {
+  it('is announced when it is chosen, moved to a server or removed, and the new answer is ready', async () => {
+    const manager = await import('../../models-manager')
+    const { setRemoteModelSelected } = await import('../../active-models')
+    const { onChatModelChanged } = await import('../../chat-model-changes')
+    const before = manager.getActiveModel()!
+    const model = await manager.importLocalModel(
+      writeGguf(path.join(PROFILE_DIR, 'fixtures'), 'other.gguf')
+    )
+    const seen: (string | null)[] = []
+    const off = onChatModelChanged(() => seen.push(manager.getActiveModel()))
+    try {
+      await manager.setActiveModel(model.id!)
+      expect(seen.length).toBeGreaterThan(0)
+      expect(new Set(seen)).toEqual(new Set([model.id]))
+
+      seen.length = 0
+      setRemoteModelSelected('image', false)
+      expect(seen).toEqual([])
+      setRemoteModelSelected('text', false)
+      expect(seen).toEqual([model.id])
+
+      await manager.deleteModel(model.id!)
+      expect(seen.at(-1)).toBeNull()
+    } finally {
+      off()
+      await manager.setActiveModel(before)
+    }
+  })
+})
+
 describe('model switch during startup', () => {
   it('waits for the cancelled load, then starts a fresh load', async () => {
     await startService(['llama'])

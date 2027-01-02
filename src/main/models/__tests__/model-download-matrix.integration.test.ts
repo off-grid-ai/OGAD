@@ -633,4 +633,59 @@ describe('model download release matrix', () => {
     expect(await manager.listInstalled()).toContain(downloading.id)
     expect(manager.downloadStatus(downloading.id)).toMatchObject({ status: 'completed' })
   })
+
+  // Last: from here on, the app's own rule listens to every download in this file.
+  it('uses the first chat model when it lands, and leaves every later choice alone', async () => {
+    const second = CATALOG.find(
+      (entry) =>
+        entry.kind === 'vision' &&
+        entry.id !== chatModel.id &&
+        entry.files.length === 2 &&
+        entry.files.every(
+          (file) => !file.sha256 && !chatModel.files.some((own) => own.name === file.name)
+        )
+    )
+    if (!second) throw new Error('Model catalog needs two chat models')
+    const totalmem = vi.spyOn(os, 'totalmem').mockReturnValue(256e9)
+    const { useFirstChatModelWhenItLands } = await import('../../first-chat-model')
+    const remote = await import('../../vision/remote-vision-server')
+    await import('../../setup')
+    useFirstChatModelWhenItLands()
+    const settled = (): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, 300))
+
+    // A person who chats through their server stays on it.
+    remote.setRemoteVisionServerSettings({
+      provider: 'custom',
+      endpoint: 'https://server.test/v1',
+      model: 'server-chat',
+      serverId: 'my-server',
+      name: 'My server'
+    })
+    expect(remote.remoteServerIdFor('text')).toBe('my-server')
+    await downloadEveryRequiredFile(chatModel)
+    await settled()
+    expect(manager.getActiveModel()).toBeNull()
+    for (const server of remote.getRemoteVisionServerSettings().servers)
+      remote.removeRemoteVisionServer(server.id)
+    await manager.deleteModel(chatModel.id)
+    await manager.clearDownload(chatModel.id)
+    vi.unstubAllGlobals()
+
+    // One that does not run well here waits to be chosen.
+    totalmem.mockReturnValue(1e9)
+    await downloadEveryRequiredFile(chatModel)
+    await settled()
+    expect(manager.getActiveModel()).toBeNull()
+    await manager.deleteModel(chatModel.id)
+    await manager.clearDownload(chatModel.id)
+    vi.unstubAllGlobals()
+    totalmem.mockReturnValue(256e9)
+
+    await downloadEveryRequiredFile(chatModel)
+    await vi.waitFor(() => expect(manager.getActiveModel()).toBe(chatModel.id), { timeout: 10_000 })
+    vi.unstubAllGlobals()
+    await downloadEveryRequiredFile(second)
+    await settled()
+    expect(manager.getActiveModel()).toBe(chatModel.id)
+  })
 })

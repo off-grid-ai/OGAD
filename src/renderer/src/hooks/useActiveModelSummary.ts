@@ -21,7 +21,8 @@ export interface ActiveModelSummary {
   recommendedCtx: string | null
   /** The model runs on a remote server, whose own setting decides its window. */
   remote?: boolean
-  /** True once the catalog was read: no name then means no chat model, not still loading. */
+  /** True once the catalog was read: no name then means no chat model. False when it could not be read, and not
+   *  there while it is still loading. */
   known?: boolean
 }
 
@@ -78,7 +79,13 @@ export function useActiveModelSummary(refreshWhen: unknown): ActiveModelSummary 
         })
       } catch {
         if (request.active)
-          setSummary({ name: null, ctx: null, configuredCtx: null, recommendedCtx: null })
+          setSummary({
+            name: null,
+            ctx: null,
+            configuredCtx: null,
+            recommendedCtx: null,
+            known: false
+          })
       }
     })()
     return () => {

@@ -359,6 +359,8 @@ interface RendererAPIOverrides {
       call?: { name: string; result: string; status: 'completed' | 'failed' | 'pending' }
       request?: { prompt: string; enhancePrompt?: boolean }
       workspace?: import('../../shared/workspace-contract').WorkspaceLive
+      /** With 'done': the app's quit ended the reply before its first word. */
+      stopped?: boolean
     }) => void
   ) => () => void
   getActiveRagStreams?: () => Promise<

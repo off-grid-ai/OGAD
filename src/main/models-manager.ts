@@ -1,6 +1,7 @@
 import { reportDownloadStatus } from './analytics'
 import { totalmem } from 'os'
 import { settingsChanged, settingsVersion } from './settings-version'
+import { chatModelChanged } from './chat-model-changes'
 import { withStorageDownload } from './model-storage-guard'
 // Central model management — the single source of truth for catalog, install
 // listing, download (pull), delete, and activation. Used by BOTH the desktop IPC
@@ -634,6 +635,8 @@ export interface DownloadProgress {
   /** Why nothing is arriving right now, in words. Gone as soon as anything else is reported. */
   waiting?: string
   error?: string
+  /** A quit cut it off, and it starts again by itself when the app is open again. */
+  carriesOn?: boolean
   /** On completion: the exact installed package to activate (an alternate size of a catalog model
    *  is its own package), so a switch loads the size that was downloaded. */
   installedId?: string
@@ -649,6 +652,13 @@ export { DOWNLOAD_INTERRUPTED_ERROR, shutdownModelDownloads }
 
 function activeModelFile(): string {
   return path.join(llm.getModelsDir(), 'active-model.json')
+}
+
+/** Write down the chosen chat model, or that none is chosen. */
+function saveActiveModel(chosen: object | null): void {
+  if (chosen) fs.writeFileSync(activeModelFile(), JSON.stringify(chosen, null, 2))
+  else fs.rmSync(activeModelFile(), { force: true })
+  chatModelChanged()
 }
 
 const KEV_BASE_PREFIX = 'kev-4b/base/'
@@ -1038,7 +1048,10 @@ export function cancelDownload(modelId: string): boolean {
   // list that resumes at startup, so it stays put like any cancelled download.
   ensureRegistryLoaded()
   const cutOff = cutOffDownloads.indexOf(modelId)
-  if (cutOff >= 0) cutOffDownloads.splice(cutOff, 1)
+  if (cutOff >= 0) {
+    cutOffDownloads.splice(cutOff, 1)
+    staysCutOff(modelId)
+  }
   const cancelled = downloadQueue.cancel(modelId) || cutOff >= 0
   writeDiagnosticLog('models.download', 'cancel.requested', { modelId, cancelled })
   return cancelled
@@ -1286,6 +1299,7 @@ async function downloadModelInner(
       modelName,
       selectedFile: fileName,
       waiting: undefined,
+      carriesOn: undefined,
       ...data
     }
     lastProgress.set(modelId, p)
@@ -1309,7 +1323,7 @@ async function downloadModelInner(
   const interruptedResult = (signal: AbortSignal): { success: false; error: string } => {
     const interrupted = signal.reason === DOWNLOAD_INTERRUPTED_ERROR
     const error = interrupted ? DOWNLOAD_INTERRUPTED_ERROR : 'cancelled'
-    send(interrupted ? { status: 'failed', error } : { status: 'cancelled' })
+    send(interrupted ? { status: 'failed', error, carriesOn: true } : { status: 'cancelled' })
     return { success: false, error }
   }
   return downloadQueue.enqueue(
@@ -1615,7 +1629,7 @@ async function downloadModelInner(
     },
     (state) => {
       if (state === 'interrupted') {
-        send({ status: 'failed', error: DOWNLOAD_INTERRUPTED_ERROR, percent: 0 })
+        send({ status: 'failed', error: DOWNLOAD_INTERRUPTED_ERROR, percent: 0, carriesOn: true })
       } else {
         send({ status: state, percent: 0 })
       }
@@ -1656,7 +1670,7 @@ function clearTransferredModelSelections(target: DownloadedModel, requestedId: s
   const activeId = getActiveModel()
   if (activeId === target.id || activeId === requestedId) {
     try {
-      fs.rmSync(activeModelFile(), { force: true })
+      saveActiveModel(null)
     } catch {
       /* already clear */
     }
@@ -1745,7 +1759,7 @@ async function trashExternalModel(modelId: string, dir: string): Promise<DeleteM
     freedFiles++
   }
   if (getActiveModel() === modelId) {
-    fs.rmSync(activeModelFile(), { force: true })
+    saveActiveModel(null)
     llm.reloadModel()
   }
   return { success: true, freedFiles }
@@ -1799,7 +1813,7 @@ async function deleteModelFiles(modelId: string): Promise<DeleteModelResult> {
     saveLocalModels(list.filter((m) => m.id !== modelId))
     if (getActiveModel() === modelId) {
       try {
-        fs.rmSync(activeModelFile(), { force: true })
+        saveActiveModel(null)
       } catch {
         /* ignore */
       }
@@ -1862,7 +1876,7 @@ async function deleteModelFiles(modelId: string): Promise<DeleteModelResult> {
   // If this was the active chat model, clear the selection so we don't point at gone files.
   if (getActiveModel() === modelId) {
     try {
-      fs.rmSync(activeModelFile(), { force: true })
+      saveActiveModel(null)
     } catch {
       /* ignore */
     }
@@ -1992,7 +2006,7 @@ async function setActiveLlamaModel(
     llm.useRuntimeModel(resolved.files)
   } else {
     requireModelStorage()
-    fs.writeFileSync(activeModelFile(), JSON.stringify(resolved.files, null, 2))
+    saveActiveModel(resolved.files)
     llm.restoreSelectedModel()
   }
   return { success: true }
@@ -2067,10 +2081,7 @@ export async function reconcileActiveModelProjector(): Promise<boolean> {
       fileSizeOf(dir, mmproj) > 0 &&
       (active.id !== transferred.id || active.primary !== primary || active.mmproj !== mmproj)
     ) {
-      fs.writeFileSync(
-        activeModelFile(),
-        JSON.stringify({ id: transferred.id, primary, mmproj }, null, 2)
-      )
+      saveActiveModel({ id: transferred.id, primary, mmproj })
       settingsChanged()
       llm.reloadModel()
       return true
@@ -2081,7 +2092,7 @@ export async function reconcileActiveModelProjector(): Promise<boolean> {
   if (!projector) {
     return false // already has one / no projector / not downloaded yet — leave as is
   }
-  fs.writeFileSync(activeModelFile(), JSON.stringify({ ...cfg, mmproj: projector }, null, 2))
+  saveActiveModel({ ...cfg, mmproj: projector })
   settingsChanged()
   llm.reloadModel()
   return true
@@ -2885,6 +2896,11 @@ function downloadsFile(): string {
 let registryLoaded = false
 /** Downloads a quit or crash cut off, in the order they ran: active ones first, then the queue. */
 const cutOffDownloads: string[] = []
+/** It will not start again by itself after all. */
+function staysCutOff(modelId: string): void {
+  const p = lastProgress.get(modelId)
+  if (p?.carriesOn) lastProgress.set(modelId, { ...p, carriesOn: undefined })
+}
 let startedCutOffs = 0
 function ensureRegistryLoaded(): void {
   if (registryLoaded) return
@@ -2905,7 +2921,8 @@ function ensureRegistryLoaded(): void {
       }
       // A clean quit already saved its downloads as interrupted, so that mark (not the status)
       // says a quit or crash cut it off. Started ones go first, then the queue in its order.
-      if (p.error === DOWNLOAD_INTERRUPTED_ERROR) {
+      p.carriesOn = p.error === DOWNLOAD_INTERRUPTED_ERROR || undefined
+      if (p.carriesOn) {
         if ((p.percent ?? 0) > 0) cutOffDownloads.splice(startedCutOffs++, 0, p.modelId)
         else cutOffDownloads.push(p.modelId)
       }
@@ -2937,9 +2954,11 @@ export function resumeInterruptedDownloads(onProgress?: ProgressCb): string[] {
   const ids = cutOffDownloads.splice(0)
   for (const id of ids) {
     if (lastProgress.get(id)?.error !== DOWNLOAD_INTERRUPTED_ERROR) continue
-    void downloadModel(id, onProgress, lastProgress.get(id)?.selectedFile).catch((error) =>
-      console.warn('[models.download] resume failed', id, (error as Error).message)
-    )
+    void downloadModel(id, onProgress, lastProgress.get(id)?.selectedFile)
+      .catch((error) =>
+        console.warn('[models.download] resume failed', id, (error as Error).message)
+      )
+      .finally(() => staysCutOff(id))
   }
   return ids
 }

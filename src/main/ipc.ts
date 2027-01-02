@@ -2,6 +2,7 @@ import { ANALYTICS_SETTING_KEYS, isAnalyticsSettingKey } from '../shared/analyti
 import { analytics, countInteraction, reportModelSelected, track } from './analytics'
 import { chips } from './chips'
 import { settingsChanged } from './settings-version'
+import { onChatModelChanged } from './chat-model-changes'
 import { applySpellcheck, SPELLCHECK_SETTING_KEY } from './spellcheck'
 import { storageDownloadsActive } from './model-storage-guard'
 import { moveModelStorage } from './model-storage-move'
@@ -107,10 +108,39 @@ const streamControllers = new Map<string, AbortController>()
 /** The app is quitting, so a reply saved from now on was cut short by that and not by the person. */
 let cutShortByQuitting = false
 
+/** What ends this reply when it is stopped. One that starts while the app quits is stopped at once. */
+function replyController(streamId: string): AbortController {
+  const controller = new AbortController()
+  streamControllers.set(streamId, controller)
+  if (cutShortByQuitting) controller.abort()
+  return controller
+}
+
 /** Ends every reply being written or waiting its turn, as the app quits. Each keeps the words it has. */
 export function stopEveryReply(): void {
   cutShortByQuitting = true
   for (const controller of streamControllers.values()) controller.abort()
+}
+
+/** A reply the quit ended before it had words of its own (`answered` is false) was stopped, as by the person: it has no
+ *  answer, and it did not fail. */
+const stoppedByQuitting = (signal: AbortSignal, answered: boolean): boolean =>
+  cutShortByQuitting && signal.aborted && !answered
+
+/** Says a streamed reply has ended. */
+function endStreamedReply(
+  sender: { send: (channel: string, payload: unknown) => void },
+  streamId: string,
+  signal: AbortSignal,
+  answered: boolean
+): void {
+  endChatStream(streamId, signal.aborted ? 'discarded' : 'record_pending')
+  const stopped = stoppedByQuitting(signal, answered)
+  try {
+    sender.send('rag:stream', { streamId, type: 'done', ...(stopped ? { stopped } : {}) })
+  } catch {
+    /* window gone */
+  }
 }
 
 function deviceFallbackNotices(
@@ -172,8 +202,8 @@ async function streamAnswer(
   // Register the abort controller BEFORE queuing so a rag:cancel that arrives while
   // this turn is still WAITING in the queue is honored - the stream then starts with
   // an already-aborted signal (and resolves immediately) rather than running in full.
-  const controller = new AbortController()
-  streamControllers.set(streamId, controller)
+  const controller = replyController(streamId)
+  let answered = false
   try {
     // Interactive streaming chat = Tier 2 (see above). Await the full stream inside
     // the run() callback so the queue slot is held for the whole generation; the
@@ -214,16 +244,12 @@ async function streamAnswer(
         }
       )
       const response = toResponseGenerationResult(result)
+      answered = Boolean(response.answer.trim())
       return modelName ? { ...response, metrics: { ...response.metrics, modelName } } : response
     })
   } finally {
     streamControllers.delete(streamId)
-    endChatStream(streamId, controller.signal.aborted ? 'discarded' : 'record_pending')
-    try {
-      sender.send('rag:stream', { streamId, type: 'done' })
-    } catch {
-      /* window gone */
-    }
+    endStreamedReply(sender, streamId, controller.signal, answered)
   }
 }
 
@@ -926,6 +952,10 @@ export function setupIPC(): void {
       .then((m) => m.ensureBestSettings())
       .catch((error: unknown) => console.warn('[best-settings] refresh failed', error))
   }
+  // A model can be chosen outside the window (the browser panel, the local API, a finished download).
+  onChatModelChanged(() =>
+    BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('models:chat-model-changed'))
+  )
   ipcMain.handle('models:set-active', async (_, modelId: string, source?: unknown) => {
     const result = await import('./models-manager').then((m) => m.setActiveModel(modelId))
     refreshBestSettings()
@@ -1587,10 +1617,10 @@ export function setupIPC(): void {
     }
     // Streaming: same channel/queue/abort as streamAnswer, so a tools turn streams
     // thinking -> tool-call activity -> answer, and the stop button (rag:cancel) aborts it.
-    const controller = new AbortController()
-    streamControllers.set(streamId, controller)
+    const controller = replyController(streamId)
     bindChatStream(streamId, opts.conversationId, opts.thinking ? 'thinking' : 'waiting')
     let continuesAsMedia = false
+    let answered = false
     let toolStarted = false
     // Files and terminal: inline approval cards and a command's live output, on this stream.
     const { makeAskUser } = await import('./workspace/ask')
@@ -1698,6 +1728,7 @@ export function setupIPC(): void {
           }
         )
       )
+      answered = Boolean(result.answer.trim())
       // Stopped: the chat makes no picture or clip after it, so nothing else would end this turn.
       if (controller.signal.aborted) {
         continuesAsMedia = false
@@ -1706,20 +1737,20 @@ export function setupIPC(): void {
       } else if (result.videoRequests?.length) {
         continuesAsMedia = continueChatStreamWithVideo(streamId)
       }
-      return modelName ? { ...result, metrics: { ...result.metrics, modelName } } : result
+      // Said by the result too: nothing makes the stream's own 'done' reach the chat before it.
+      const stopped = stoppedByQuitting(controller.signal, answered)
+      const reply = stopped ? { ...result, stopped } : result
+      return modelName ? { ...reply, metrics: { ...reply.metrics, modelName } } : reply
+    } catch (error) {
+      // The chat keeps the words and tools it has shown.
+      if (stoppedByQuitting(controller.signal, answered)) return { stopped: true }
+      throw error
     } finally {
       sender.removeListener('did-navigate', dropAsks)
       sender.removeListener('destroyed', dropAsks)
       sender.removeListener('render-process-gone', dropAsks)
       streamControllers.delete(streamId)
-      if (!continuesAsMedia) {
-        endChatStream(streamId, controller.signal.aborted ? 'discarded' : 'record_pending')
-        try {
-          sender.send('rag:stream', { streamId, type: 'done' })
-        } catch {
-          /* window gone */
-        }
-      }
+      if (!continuesAsMedia) endStreamedReply(sender, streamId, controller.signal, answered)
     }
   }
 

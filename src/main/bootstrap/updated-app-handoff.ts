@@ -36,6 +36,11 @@ export function handOverToUpdatedApp(env: NodeJS.ProcessEnv = process.env): void
   env[UPDATED_FROM_PID_ENV] = String(process.pid)
 }
 
+/** Whether this app is quitting for an update, which opens the new app by itself. */
+export function updatedAppIsStarting(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env[UPDATED_FROM_PID_ENV] === String(process.pid)
+}
+
 /** Called first thing by a starting app: wait out the app that installed this update. */
 export function awaitPreviousAppExit(
   env: NodeJS.ProcessEnv = process.env,

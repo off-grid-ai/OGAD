@@ -351,6 +351,35 @@ describe('active text model transport', () => {
     expect(requests).toHaveLength(1)
   })
 
+  it('asks a server that refuses the summary format for the summary in words', async () => {
+    const summary = '## Goal\nA three-day Lisbon trip in May for two.'
+    turns.push(
+      {
+        error: {
+          status: 400,
+          body: { error: { message: 'response_format json_schema is not supported' } }
+        }
+      },
+      { content: summary },
+      { content: 'Added a day trip to Sintra.' }
+    )
+    const activities: unknown[] = []
+    // This server does not say how much it holds, so its window is taken as 1M tokens.
+    const result = await toolChat(
+      'Add a day trip',
+      [
+        { role: 'user', content: 'Plan a trip to Lisbon' },
+        { role: 'assistant', content: 'museum detail '.repeat(260_000) }
+      ],
+      { onActivity: (activity) => activities.push(activity) }
+    )
+
+    expect(result.answer).toBe('Added a day trip to Sintra.')
+    expect(requests[0]!.body.response_format).toMatchObject({ type: 'json_schema' })
+    expect(requests[1]!.body).not.toHaveProperty('response_format')
+    expect(activities).toContainEqual({ kind: 'compacted', label: 'Compacted', summary })
+  })
+
   it('surfaces the selected remote provider error without trying a local model', async () => {
     turns.push({
       error: {

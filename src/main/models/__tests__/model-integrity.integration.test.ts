@@ -321,6 +321,53 @@ describe('model-manager GGUF integrity', () => {
     )
   })
 
+  it('says that a download cut off by a quit carries on, until it does', async () => {
+    const complete = Buffer.concat([Buffer.from('GGUF', 'ascii'), Buffer.alloc(2_000, 5)])
+    let quitting = true
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input, init?: RequestInit) => {
+        if (!quitting) {
+          const from = Number(new Headers(init?.headers).get('range')?.match(/\d+/)?.[0] ?? 0)
+          return new Response(complete.subarray(from), {
+            status: from ? 206 : 200,
+            headers: { 'content-length': String(complete.length - from) }
+          })
+        }
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(complete.subarray(0, 1_200))
+            init?.signal?.addEventListener('abort', () => controller.error(new Error('aborted')))
+          }
+        })
+        return new Response(body, { headers: { 'content-length': String(complete.length) } })
+      })
+    )
+    vi.resetModules()
+    const first = await import('../../models-manager')
+    const id = interrupted.entry.id
+    const row = (from: typeof first): unknown => from.listDownloads().find((d) => d.modelId === id)
+    const running = first.downloadModel(id)
+    await vi.waitFor(() => expect(fs.existsSync(`${interrupted.filePath}.part`)).toBe(true))
+    await first.shutdownModelDownloads()
+    await running
+
+    quitting = false
+    vi.resetModules()
+    const cancelled = await import('../../models-manager')
+    expect(row(cancelled)).toMatchObject({ status: 'failed', carriesOn: true })
+    cancelled.cancelDownload(id)
+    expect(row(cancelled)).not.toMatchObject({ carriesOn: true })
+
+    vi.resetModules()
+    const next = await import('../../models-manager')
+    expect(next.resumeInterruptedDownloads()).toContain(id)
+    expect(row(next)).toMatchObject({ carriesOn: true })
+    await vi.waitFor(() => expect(row(next)).toMatchObject({ status: 'completed' }))
+    expect(row(next)).not.toMatchObject({ carriesOn: true })
+    expect(fs.readFileSync(interrupted.filePath)).toEqual(complete)
+  })
+
   it('waits out a dropped network and finishes the download once it returns', async () => {
     const validGguf = Buffer.concat([Buffer.from('GGUF', 'ascii'), Buffer.alloc(2_000, 9)])
     fs.writeFileSync(primary.filePath, validGguf)

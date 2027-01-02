@@ -198,6 +198,21 @@ describe('<ChatToolRows/> work timeline', () => {
     expect(screen.queryByText('Found matching items.')).toBeNull()
   })
 
+  it.each([
+    ['web_search', 'Error: search failed — offline', "Couldn't search the web."],
+    ['brave_search', 'Error: brave search failed — offline', "Couldn't search the web."],
+    ['search_memory', 'Error: could not search memory — locked', 'This step failed.'],
+    ['search_meetings', 'Error: could not search meetings — locked', 'This step failed.'],
+    ['search_files', '', 'This step failed.']
+  ])('says a failed %s failed, never that it found something', async (name, result, words) => {
+    render(<ChatToolRows settled tools={[{ name, status: 'failed', result }]} />)
+
+    await openCompletedWork()
+    const row = screen.getByRole('button', { name: /, failed$/ })
+    expect(row.textContent).toContain(words)
+    expect(row.textContent).not.toMatch(/are ready|Found matching/)
+  })
+
   it('shows and opens a live Web Use task before its durable tool call arrives', async () => {
     const requests: OpenTaskPanelRequest[] = []
     const offOpen = onOpenTaskSidePanel((request) => requests.push(request))

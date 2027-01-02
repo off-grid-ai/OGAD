@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import http from 'node:http'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
@@ -138,4 +139,28 @@ describe('gateway network switch', () => {
       expect(await connects('127.0.0.1')).toBe(true)
     }
   )
+
+  it('starts on the next port when another program takes its own just before it listens', async () => {
+    stopModelServer()
+    onNetwork = false
+    const wanted = await freeLoopbackPort()
+    const other = net.createServer()
+    // The other program gets in between the look for a free port and the gateway's own listen.
+    const gateway = http.Server.prototype
+    const listen = gateway.listen
+    gateway.listen = function (this: http.Server, ...how: unknown[]) {
+      gateway.listen = listen
+      other.listen(wanted, '127.0.0.1', () => Reflect.apply(listen, this, how))
+      return this
+    } as typeof listen
+    try {
+      await startModelServer(wanted)
+      expect(getGatewayPort()).toBeGreaterThan(wanted)
+      port = getGatewayPort()
+      expect(await connects('127.0.0.1')).toBe(true)
+    } finally {
+      gateway.listen = listen
+      await new Promise<void>((resolve) => other.close(() => resolve()))
+    }
+  })
 })

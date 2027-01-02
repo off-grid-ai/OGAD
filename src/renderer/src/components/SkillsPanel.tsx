@@ -166,7 +166,7 @@ export function SkillsPanel({
   }
 
   return (
-    <SidePanel ariaLabel="Skills" onClose={onClose} className="w-[30vw] min-w-[420px]">
+    <SidePanel ariaLabel="Skills" onClose={onClose} className="w-[max(30vw,420px)]">
       <div className="flex items-center justify-between border-b border-neutral-800 px-4 py-3">
         <div className="flex items-center gap-2 text-sm text-neutral-200">
           <span className="rounded-sm bg-neutral-800 px-2 py-0.5 text-[11px] uppercase tracking-wide text-green-500">

@@ -35,7 +35,7 @@ import {
   imageMemoryGuardErrorMessage,
   type ImageGenerationJobContract
 } from '../../../../shared/image-generation-contract'
-import { invalidateLlmSettings } from '../../lib/settings-invalidation'
+import { followChatModel, invalidateLlmSettings } from '../../lib/settings-invalidation'
 import { saveFeatureSwitches } from '../../lib/feature-switches-view'
 import { CHAT_QUEUE_SETTINGS_KEY, getChatQueueStore } from '../../lib/chat-queue-store'
 
@@ -2040,6 +2040,44 @@ describe('<MemoryChat/> image and vision release journeys', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull())
   })
 
+  it('closes a cancelled picture, so the next question is not answered with the picture', async () => {
+    const turn = deferred<ImageResult>()
+    const boundary = installApi({
+      active: FULL,
+      models: [FULL],
+      conversations: [conversation('conversation-a', 'Conversation A')],
+      generate: () => turn.promise
+    })
+    const user = userEvent.setup()
+    renderChat({ conversationId: 'conversation-a' })
+    await waitFor(() => expect(boundary.getRagMessages).toHaveBeenCalledWith('conversation-a'))
+    const ask = (text: string): void => {
+      const composer = screen.getByPlaceholderText(/ask anything/i)
+      fireEvent.change(composer, { target: { value: text } })
+      fireEvent.keyDown(composer, { key: 'Enter' })
+    }
+
+    await waitFor(() => expect(screen.getByPlaceholderText(/ask anything/i)).toBeTruthy())
+    ask('Draw a blue boat')
+    await waitFor(() => expect(boundary.generateImage).toHaveBeenCalledTimes(1))
+    await user.click(screen.getByRole('button', { name: /^stop/i }))
+    turn.reject(new Error('Image generation cancelled.'))
+    await waitFor(() =>
+      expect(boundary.addRagMessage).toHaveBeenCalledWith(
+        'conversation-a',
+        'assistant',
+        '',
+        expect.objectContaining({ status: 'cancelled' })
+      )
+    )
+
+    ask('Name one colour. One word.')
+    await waitFor(() => expect(boundary.toolChat).toHaveBeenCalledTimes(1))
+    const history = boundary.toolChat.mock.calls[0]!.find(Array.isArray) as { role: string }[]
+    expect(history.map((entry) => entry.role)).toEqual(['user', 'assistant'])
+    expect(history[1]).toMatchObject({ content: 'Okay, I stopped.' })
+  })
+
   it('sends a ready image through the vision path and preserves the typed question (#68)', async () => {
     const boundary = installApi({
       active: FULL,
@@ -2087,6 +2125,32 @@ describe('<MemoryChat/> image and vision release journeys', () => {
     invalidateLlmSettings()
     await waitFor(() => expect(boundary.chatVisionAvailable).toHaveBeenCalledTimes(2))
     expect(boundary.saveSetting).not.toHaveBeenCalled()
+  })
+
+  it('takes photos as soon as a model that reads them is chosen outside the window', async () => {
+    const boundary = installApi({ active: FULL, models: [FULL], chatVision: false })
+    let chosenElsewhere = (): void => {}
+    Object.assign(window.api, {
+      onChatModelChanged: (listener: () => void) => {
+        chosenElsewhere = listener
+        return () => {}
+      }
+    })
+    followChatModel()
+    const user = userEvent.setup({ applyAccept: false })
+    const { container } = renderChat()
+    await waitFor(() => expect(boundary.chatVisionAvailable).toHaveBeenCalledTimes(1))
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const photo = new File(['x'], 'photo.png', { type: 'image/png' })
+    await user.upload(input, photo)
+    expect(await screen.findByText(/This model can't read images/)).toBeTruthy()
+
+    boundary.chatVisionAvailable.mockResolvedValue(true)
+    act(() => chosenElsewhere())
+    await waitFor(() => expect(screen.queryByText(/This model can't read images/)).toBeNull())
+    await user.upload(input, photo)
+    await waitFor(() => expect(boundary.chatVisionAvailable).toHaveBeenCalledTimes(2))
+    expect(screen.queryByText(/This model can't read images/)).toBeNull()
   })
 
   it('persists a composer preference only after the user changes it', async () => {

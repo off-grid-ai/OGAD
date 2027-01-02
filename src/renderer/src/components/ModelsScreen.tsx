@@ -2756,7 +2756,7 @@ export function ModelsScreen({
               <SidePanel
                 ariaLabel={`${m.name} details`}
                 onClose={closeDetail}
-                className="w-[26vw] min-w-[380px] font-mono"
+                className="w-[max(26vw,380px)] font-mono"
               >
                 <div className="flex items-start justify-between gap-3 border-b border-neutral-800 px-5 py-4">
                   <div className="min-w-0">

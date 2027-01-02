@@ -289,7 +289,7 @@ export function ModelPicker({ onClose }: { onClose: () => void }): React.ReactEl
   }
 
   return (
-    <SidePanel ariaLabel="Active models" onClose={onClose} className="w-[30vw] min-w-[420px]">
+    <SidePanel ariaLabel="Active models" onClose={onClose} className="w-[max(30vw,420px)]">
       <div className="flex items-center justify-between gap-4 border-b border-neutral-900 px-6 py-4">
         <div className="flex items-center gap-2 text-sm text-white">
           <Cpu className="h-4 w-4 text-green-500" aria-hidden /> Active models

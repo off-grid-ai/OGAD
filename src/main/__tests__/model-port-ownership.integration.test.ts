@@ -110,7 +110,9 @@ it('stays unloaded once the app is quitting, whatever asks for the model', async
   await llm.close()
 
   await expect(llm.init()).rejects.toMatchObject({ kind: 'unavailable' })
-  await expect(llm.chat('A job cut off by the quit asks again')).rejects.toThrow()
+  await expect(llm.chat('A job cut off by the quit asks again')).rejects.toMatchObject({
+    kind: 'unavailable'
+  })
   expect({ engine, ready: llm.isReady(), starting: llm.isStarting() }).toEqual({
     engine: true,
     ready: false,

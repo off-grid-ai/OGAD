@@ -1359,11 +1359,21 @@ describe('web tools — real parsers over fetch faked at the network boundary', 
       expect(activities).toContainEqual({ kind: 'compacted', label: 'Compacted', summary })
       const summaryRequest = fake.requests[0] as {
         tools?: unknown[]
+        response_format?: { type: string }
         messages: { role: string; content: string }[]
       }
       expect(summaryRequest.tools ?? []).toHaveLength(0)
-      expect(summaryRequest.messages[0]!.content).toContain('## Facts and preferences')
-      expect(summaryRequest.messages[1]!.content).toContain('User: Make it three days')
+      expect(summaryRequest.messages.at(-1)!.content).toContain('User: Make it three days')
+      expect(summaryRequest.messages.at(-1)!.content).toContain('"facts": ')
+      // A fixed place for each part: a small model that thinks first thinks aloud in free text.
+      expect(summaryRequest.response_format?.type).toBe('json_schema')
+      // Two user messages in a row read as one: a small model then repeats the summary's form.
+      expect((fake.requests[1] as typeof summaryRequest).messages.map(({ role }) => role)).toEqual([
+        'system',
+        'user',
+        'assistant',
+        'user'
+      ])
       const answerRequest = JSON.stringify(fake.requests[1])
       expect(answerRequest).toContain('Summary of the earlier conversation')
       expect(answerRequest).toContain('A three-day Lisbon trip in May for two.')

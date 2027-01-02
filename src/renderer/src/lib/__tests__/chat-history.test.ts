@@ -12,6 +12,20 @@ const turn = (role: string, content: string): { role: string; content: string } 
 })
 
 describe('buildSendHistory (D8)', () => {
+  it('tells the model a request was stopped, and keeps what a stopped reply did say', () => {
+    const stopped = (content: string): Parameters<typeof buildSendHistory>[0][number] => ({
+      role: 'assistant',
+      content,
+      turnStatus: 'cancelled'
+    })
+    const replies = (content: string): string[] =>
+      buildSendHistory([turn('user', 'Draw a boat'), stopped(content)], false, 'Next').map(
+        (entry) => entry.content
+      )
+    expect(replies('')).toEqual(['Draw a boat', 'Okay, I stopped.', 'Next'])
+    expect(replies('Half an')).toEqual(['Draw a boat', 'Half an', 'Next'])
+  })
+
   it('appends the new user turn on a normal send', () => {
     const convA = [turn('user', 'A1'), turn('assistant', 'A2')]
     expect(buildSendHistory(convA, false, 'A3')).toEqual([
@@ -127,7 +141,15 @@ describe('selected answer history', () => {
     expect(history[0]?.content).toContain('## Goal\nA three-day Lisbon trip.')
     expect(JSON.stringify(history)).not.toContain('every museum')
     expect(JSON.stringify(history)).not.toContain('Earlier chat excerpts')
-    expect(history.slice(1)).toEqual([
+    // The summary is answered, so the person's message is not a second user message in a row.
+    expect(history.map(({ role }) => role)).toEqual([
+      'user',
+      'assistant',
+      'user',
+      'assistant',
+      'user'
+    ])
+    expect(history.slice(2)).toEqual([
       turn('user', 'Make it three days'),
       turn('assistant', 'Here is the three-day plan.'),
       turn('user', 'Add a day trip')

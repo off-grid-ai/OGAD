@@ -386,4 +386,38 @@ describe('memory -> RAG -> scoped chat lifecycle', () => {
     expect(sent).toContainEqual({ streamId, type: 'done' })
     expect(activeChatStreamSnapshots()).toEqual([])
   })
+
+  // Last: an app that is quitting does not come back.
+  it('ends a reply the quit cut off before its first word as stopped, not as failed', async () => {
+    const [{ stopEveryReply }, { llm }] = await Promise.all([import('../ipc'), import('../llm')])
+    const conversationId = 'quit-before-the-first-word'
+    await invoke('rag:create-conversation', conversationId, 'Quit')
+    fake.enqueue({ content: '', hold: true })
+    const sent: unknown[] = []
+    const chatWindow = {
+      sender: {
+        send: (_channel: string, payload: unknown) => sent.push(payload),
+        once: () => undefined,
+        removeListener: () => undefined
+      }
+    }
+    const sentBefore = fake.requests.length
+    const turn = Promise.resolve(
+      handler('tools:chat')(chatWindow, 'Write me a story', [], { conversationId, streamId: 'cut' })
+    )
+    await vi.waitFor(() => expect(fake.requests).toHaveLength(sentBefore + 1))
+    stopEveryReply()
+    await llm.close()
+    // Its result says so as well: that one may reach the chat first.
+    expect(await turn).toMatchObject({ stopped: true })
+    expect(sent.at(-1)).toEqual({ streamId: 'cut', type: 'done', stopped: true })
+
+    // One that only starts while the app quits ends the same way.
+    const late = handler('tools:chat')(chatWindow, 'And another', [], {
+      conversationId,
+      streamId: 'late'
+    })
+    expect(await late).toMatchObject({ stopped: true })
+    expect(sent.at(-1)).toEqual({ streamId: 'late', type: 'done', stopped: true })
+  })
 })

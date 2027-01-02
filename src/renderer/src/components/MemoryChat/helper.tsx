@@ -206,13 +206,7 @@ function mapRagMessage(message: RawRagMessage): ChatMessage[] {
     provenance
   })
   if (!turn || shouldHideProjectedTurn(turn)) return []
-  const shown = projectChatMessage(turn, context)
-  // A task started from chat saves its launch note (written for the model) as the reply. A person
-  // reads the outcome ("Task started."); the stored message keeps the reference.
-  const projected =
-    shown.role === 'assistant' && taskReferenceFromResult(shown.content)
-      ? { ...shown, content: visibleToolText(shown.content) }
-      : shown
+  const projected = projectChatMessage(turn, context)
   return [message.versions ? { ...projected, threadVersions: message.versions } : projected]
 }
 
@@ -223,6 +217,22 @@ const groupedTurnCache = new WeakMap<
 
 function sameMessages(left: readonly ChatMessage[], right: readonly ChatMessage[]): boolean {
   return left.length === right.length && left.every((message, index) => message === right[index])
+}
+
+const shownReplyCache = new WeakMap<ChatMessage, ChatMessage>()
+
+/**
+ * A reply as a person reads it. A task started from chat answers with its launch note, which is
+ * written for the model; a person reads the outcome ("Task started."). This holds while the reply is
+ * written as well as once it is saved, and the message itself keeps the reference.
+ */
+export function shownReply(message: ChatMessage): ChatMessage {
+  if (message.role !== 'assistant' || !taskReferenceFromResult(message.content)) return message
+  const cached = shownReplyCache.get(message)
+  if (cached) return cached
+  const shown = { ...message, content: visibleToolText(message.content) }
+  shownReplyCache.set(message, shown)
+  return shown
 }
 
 export function groupChatTurnWork(messages: ChatMessage[]): ChatMessage[] {

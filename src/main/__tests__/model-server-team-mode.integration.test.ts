@@ -13,8 +13,18 @@ import http from 'http'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
+import v8 from 'v8'
+import vm from 'vm'
 import type { AddressInfo } from 'net'
 import { appChatEngineThrough } from './harness/fake-llama-engine'
+
+v8.setFlagsFromString('--expose-gc')
+const collectGarbage = vm.runInNewContext('gc') as () => void
+/** What is still held: garbage waiting for Node to collect it is not a leak. */
+const heapInUse = (): number => {
+  collectGarbage()
+  return process.memoryUsage().heapUsed
+}
 
 const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-gateway-team-'))
 
@@ -478,7 +488,7 @@ describe('team mode', () => {
       peakInFlight = Math.max(peakInFlight, limiter.inFlight)
       for (const stream of held) if (!stream.closed && Math.random() < 0.5) stream.finish()
     }, 5)
-    const heapBefore = process.memoryUsage().heapUsed
+    const heapBefore = heapInUse()
     const warnings: string[] = []
     const onWarning = (warning: Error): void => {
       warnings.push(warning.name)
@@ -515,9 +525,8 @@ describe('team mode', () => {
     expect(warnings).not.toContain('MaxListenersExceededWarning')
     expect(statuses.filter((status) => status === 200).length).toBeGreaterThan(300)
     expect(peakInFlight).toBeLessThanOrEqual(llm.gatewaySlots())
-    // Bookkeeping stays flat: no growing heap from leaked streams (generous for GC timing).
-    global.gc?.()
-    expect(process.memoryUsage().heapUsed - heapBefore).toBeLessThan(64 * 1024 * 1024)
+    // Bookkeeping stays flat: no growing heap from leaked streams.
+    expect(heapInUse() - heapBefore).toBeLessThan(64 * 1024 * 1024)
   }, 60_000)
 
   it('makes an image job wait for the streams in flight before it evicts the chat model', async () => {

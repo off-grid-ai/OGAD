@@ -446,6 +446,8 @@ const offGridApi = {
       call?: { name: string; result: string; status: 'completed' | 'failed' | 'pending' }
       request?: { prompt: string; enhancePrompt?: boolean }
       workspace?: unknown
+      /** With 'done': the app's quit ended the reply before its first word. */
+      stopped?: boolean
     }) => void
   ) => {
     const sub = (
@@ -459,6 +461,8 @@ const offGridApi = {
         call?: { name: string; result: string; status: 'completed' | 'failed' | 'pending' }
         request?: { prompt: string; enhancePrompt?: boolean }
         workspace?: unknown
+        /** With 'done': the app's quit ended the reply before its first word. */
+        stopped?: boolean
       }
     ): void => callback(data)
     ipcRenderer.on('rag:stream', sub)
@@ -906,6 +910,11 @@ const offGridApi = {
     const listener = (): void => callback()
     ipcRenderer.on('models:inventory-changed', listener)
     return () => ipcRenderer.removeListener('models:inventory-changed', listener)
+  },
+  onChatModelChanged: (callback: () => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('models:chat-model-changed', listener)
+    return () => ipcRenderer.removeListener('models:chat-model-changed', listener)
   },
   getEmbeddingModelChoices: () => ipcRenderer.invoke('models:embedding-choices'),
   chooseEmbeddingModel: (id: string) => ipcRenderer.invoke('models:choose-embedding', id),

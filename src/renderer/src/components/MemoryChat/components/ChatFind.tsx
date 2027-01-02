@@ -35,10 +35,13 @@ function topOf(range: Range): number {
 /** Find in the open chat: the keys open it, Enter and Shift+Enter step, Esc closes. */
 export function ChatFind({
   scrollRef,
+  onJump,
   enabled,
   ownsKeys
 }: {
   scrollRef: RefObject<HTMLDivElement | null>
+  /** The view goes to a match, away from a reply it may be following. */
+  onJump: () => void
   enabled: boolean
   /** In the split view, whether this pane is the one the keys are meant for. */
   ownsKeys: () => boolean
@@ -61,9 +64,11 @@ export function ChatFind({
       const list = scrollRef.current
       if (!range || !list) return
       const top = topOf(range) - list.getBoundingClientRect().top
-      if (top < 48 || top > list.clientHeight - 48) list.scrollTop += top - list.clientHeight / 3
+      if (top >= 48 && top <= list.clientHeight - 48) return
+      onJump()
+      list.scrollTop += top - list.clientHeight / 3
     },
-    [scrollRef]
+    [scrollRef, onJump]
   )
 
   useEffect(() => {

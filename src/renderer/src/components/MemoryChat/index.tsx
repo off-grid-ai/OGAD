@@ -10,7 +10,7 @@ import { isNewChatShortcut } from '@renderer/lib/useNewChatShortcut'
 import { restoredStreamMessage, withRestoredStream } from '@renderer/lib/chat-stream-restore'
 import { stopChatRun } from '@renderer/lib/chat-stop'
 import { observeOwnedRun, type RunEvent } from '@renderer/lib/chat-run-owner'
-import { persistObservedTurn } from '@renderer/lib/chat-turn-persistence'
+import { persistObservedTurn, saveStoppedMediaTurn } from '@renderer/lib/chat-turn-persistence'
 import type { ResponseVersion } from '../../../../shared/chat-versions'
 import {
   appendAnswerVersion,
@@ -44,7 +44,7 @@ import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 import { appendTimelineEvent, applyStreamEvent } from '@renderer/lib/stream-reducer'
 import { useActiveModelSummary } from '@renderer/hooks/useActiveModelSummary'
 import { useChatModelArriving } from '@renderer/hooks/useChatModelArriving'
-import { shouldFollowBottom } from '@renderer/lib/scroll-follow'
+import { useFollowLatest } from '@renderer/hooks/useFollowLatest'
 import {
   attachmentKindFor,
   describeAttachment,
@@ -1094,16 +1094,22 @@ export function MemoryChat({
   const waitingForModel = Boolean(modelSummary.known && !modelSummary.name && modelArrival.arriving)
   const waitingForModelRef = useRef(waitingForModel)
   waitingForModelRef.current = waitingForModel
-  const wasWaitingForModel = useRef(false)
+  // What waited before this screen opened goes only once it is known that no model is still on its way, and which
+  // replies are running. Until then it would be sent at once, and answered "No chat model yet".
+  const queueHeld = waitingForModel || modelSummary.known === undefined || !modelArrival.read
+  const queueHeldRef = useRef(queueHeld)
+  queueHeldRef.current = queueHeld
+  const runsRestoredRef = useRef(false)
+  const wasQueueHeld = useRef(false)
   useEffect(() => {
     // The model landed: send what waited for it, in order, in every conversation.
-    if (wasWaitingForModel.current && !waitingForModel) {
+    if (wasQueueHeld.current && !queueHeld) {
       for (const convId of Object.keys(queuedRef.current)) {
         if ((queuedRef.current[convId] ?? []).length > 0) drainQueue(convId)
       }
     }
-    wasWaitingForModel.current = waitingForModel
-  }, [waitingForModel])
+    wasQueueHeld.current = queueHeld
+  }, [queueHeld])
   const [canvasWidth, setCanvasWidth] = useState<number | null>(null) // px; null = default 30vw
   const [dragOver, setDragOver] = useState(false)
   // Safety net so the "Drop files to attach" overlay never gets stuck: a drag that
@@ -1213,20 +1219,14 @@ export function MemoryChat({
   const speechRequestRef = useRef(0)
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
-  const [showScrollToBottom, setShowScrollToBottom] = useState(false)
-  // Whether streamed output should keep scrolling to the bottom. Set from the container's onScroll
-  // so it tracks the USER'S intent: pinned-to-bottom = follow; scrolled up = leave them be.
-  const followBottomRef = useRef(true)
-  const onScrollFollow = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    const followsBottom = shouldFollowBottom(e.currentTarget)
-    followBottomRef.current = followsBottom
-    setShowScrollToBottom(!followsBottom)
-  }, [])
-  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'auto'): void => {
-    followBottomRef.current = true
-    setShowScrollToBottom(false)
-    bottomRef.current?.scrollIntoView({ block: 'end', behavior })
-  }, [])
+  const {
+    away: showScrollToBottom,
+    toLatest: scrollToBottom,
+    keepUp,
+    followAgain,
+    stopFollowing,
+    onScroll: onScrollFollow
+  } = useFollowLatest(scrollRef, bottomRef)
   // Per-conversation generation lock + queue: a send belongs to its OWN conversation,
   // never the active tab. generatingRef is the synchronous source of truth for the
   // queue decision; generatingConvs mirrors it for rendering.
@@ -1572,19 +1572,11 @@ export function MemoryChat({
 
   useEffect(() => {
     console.log('MemoryChat effect: follow streamed messages')
-    // Follow the stream to the bottom ONLY while the user hasn't scrolled up. followBottomRef is
-    // driven by the container's onScroll (below), so it reflects the user's intent — not a
-    // mid-animation position. Instant (not smooth): a smooth animation kept scrollTop near the
-    // bottom between tokens, so the next token re-measured as "near bottom" and re-scrolled — a
-    // feedback loop that made it impossible to scroll up during generation.
-    if (followBottomRef.current) {
-      scrollToBottom()
-    }
-  }, [messages.length, loading, scrollToBottom])
-
-  const followStreamRender = useCallback(() => {
-    if (followBottomRef.current) scrollToBottom()
-  }, [scrollToBottom])
+    // Instant (not smooth): a smooth animation kept scrollTop near the bottom between tokens, so the
+    // next token re-measured as "near bottom" and re-scrolled: a feedback loop that made it
+    // impossible to scroll up during generation.
+    keepUp()
+  }, [messages.length, loading, keepUp])
 
   // Opening / switching a chat lands you at the latest message (after it loads).
   const justSwitched = useRef(false)
@@ -1593,9 +1585,8 @@ export function MemoryChat({
     justSwitched.current = true
     // A fresh conversation opens pinned to the bottom: reset the follow flag so a scroll-up in the
     // PREVIOUS chat doesn't leave the new one refusing to auto-scroll its stream.
-    followBottomRef.current = true
-    setShowScrollToBottom(false)
-  }, [activeConversationId])
+    followAgain()
+  }, [activeConversationId, followAgain])
   useEffect(() => {
     console.log('MemoryChat effect: scroll after conversation switch')
     if (!justSwitched.current || !messages.length) return
@@ -2500,6 +2491,12 @@ export function MemoryChat({
               { id: `a-${Date.now()}`, role: 'assistant', content }
             ])
             await window.api.addRagMessage(convId, 'assistant', content).catch(() => {})
+          } else {
+            await saveStoppedMediaTurn(
+              { setConvMessages, api: window.api },
+              convId,
+              opts?.versionOf
+            )
           }
         } finally {
           setVideoGenConv((owner) => (owner === convId ? null : owner))
@@ -2621,8 +2618,14 @@ export function MemoryChat({
           const memoryGuard = parseImageMemoryGuardError(e)
           const errorContent =
             memoryGuard?.message || (e as Error).message || 'Image generation failed.'
-          // User-cancelled: just drop the loading state, no error bubble.
-          if (!/cancel/i.test(errorContent)) {
+          // User-cancelled: a stopped reply, no error bubble.
+          if (/cancel/i.test(errorContent)) {
+            await saveStoppedMediaTurn(
+              { setConvMessages, api: window.api },
+              convId,
+              opts?.versionOf
+            )
+          } else {
             console.error('Image generation failed', e)
             setConvMessages(convId, (prev) => [
               ...prev,
@@ -2869,6 +2872,8 @@ export function MemoryChat({
           earlyImageRequestByStream.current.delete(toolStreamId)
           voiceStreamer.finish(toolStreamId)
         })
+      // Ended by the app quitting, before its first word: the same as a press of Stop.
+      if (tr?.stopped) cancelledRef.current.add(convId)
       const toolCalls: ProjectedSyncedTool[] = (tr?.toolCalls || []).map(
         (c: { name: string; result: string; status?: 'completed' | 'failed' | 'pending' }) => ({
           name: c.name,
@@ -2900,7 +2905,7 @@ export function MemoryChat({
           answer: tr?.answer,
           context,
           persistContext: toolCtx,
-          toolCalls,
+          toolCalls: tr?.toolCalls ? toolCalls : undefined,
           toolsOffered: tr?.toolsOffered
         })
         return
@@ -3064,6 +3069,7 @@ export function MemoryChat({
         setImgProgress(null)
         setImageGenConv(convId)
         let generatedImageCount = 0
+        let imageStopped = false
         if (comicPageTotal) {
           comicTitle = comicBookTitle(imageRequests[0]?.prompt ?? '') ?? comicTitle
           // A tool row without tool calls is not grouped with the reader and still shows its answer.
@@ -3203,12 +3209,16 @@ export function MemoryChat({
             } catch (error) {
               // One failed image does not erase or block another completed tool request. Stop is
               // the exception: it cancels the active runtime and ends the remaining local work.
-              if (cancelledRef.current.has(convId)) break
+              if (cancelledRef.current.has(convId)) {
+                imageStopped = true
+                break
+              }
               const memoryGuard = parseImageMemoryGuardError(error)
               const message =
                 memoryGuard?.message ||
                 (error instanceof Error ? error.message : 'Image generation failed.')
-              if (!/cancel/i.test(message)) {
+              imageStopped = /cancel/i.test(message)
+              if (!imageStopped) {
                 setComicImageToolStatus(imageRequestIndex, 'failed')
                 const failure: ChatMessage = {
                   id: crypto.randomUUID(),
@@ -3301,14 +3311,19 @@ export function MemoryChat({
           setImageGenConv((owner) => (owner === convId ? null : owner))
         }
         if (generatedImageCount === 0) {
+          // A picture stopped before the model said anything is a stopped reply.
+          const turnStatus = imageStopped && !answer.trim() ? ('cancelled' as const) : undefined
+          const savedContext = turnStatus
+            ? { ...toolCtxWithReasoning, status: turnStatus }
+            : toolCtxWithReasoning
           let restoredMessageId = toolStreamId
           try {
             const retainedId =
               opts?.replacementMessageId ??
               (comicReaderPersistence.saved ? comicReaderMessageId : undefined)
             const stored = retainedId
-              ? await window.api.updateRagMessage(convId, retainedId, answer, toolCtxWithReasoning)
-              : await window.api.addRagMessage(convId, 'assistant', answer, toolCtxWithReasoning)
+              ? await window.api.updateRagMessage(convId, retainedId, answer, savedContext)
+              : await window.api.addRagMessage(convId, 'assistant', answer, savedContext)
             if (!stored) throw new Error('Comic reader message was not found')
             restoredMessageId = stored === true ? retainedId! : stored.uuid
           } catch {
@@ -3331,6 +3346,7 @@ export function MemoryChat({
               toolCalls,
               toolsOffered: tr?.toolsOffered,
               metrics: tr?.metrics,
+              turnStatus,
               streaming: false
             }
           ])
@@ -3476,7 +3492,8 @@ export function MemoryChat({
       blocked: () =>
         cancelledRef.current.has(convId) ||
         generatingRef.current.has(convId) ||
-        waitingForModelRef.current ||
+        !runsRestoredRef.current ||
+        queueHeldRef.current ||
         queueStore.paused(convId),
       publish: setQueuedByConv,
       send: (item) =>
@@ -4186,6 +4203,7 @@ export function MemoryChat({
       const data = { ...incoming, type: incoming.type }
       const cid = streamConvRef.current.get(data.streamId)
       if (!cid) return
+      const stopped = data.type === 'done' && data.stopped
       if (unownedTerminal(data.type, rendererOwnsRun(cid))) {
         void settleUnownedStream(
           () =>
@@ -4193,7 +4211,7 @@ export function MemoryChat({
               cid,
               data.streamId,
               undefined,
-              data.type === 'done' ? 'completed' : 'cancelled'
+              data.type === 'done' && !stopped ? 'completed' : 'cancelled'
             ),
           () => {
             clearStreamViewMessage(data.streamId)
@@ -4384,43 +4402,46 @@ export function MemoryChat({
       }
       applyStreamViewEvent(data.streamId, data, streamApplier)
     })
-    void (window.api.getActiveRagStreams?.() ?? Promise.resolve([]))
-      .then(async (streams) => {
-        await queueStore.ready
+    const restoreRuns = async (): Promise<void> => {
+      await queueStore.ready
+      const streams = (await window.api.getActiveRagStreams?.()) ?? []
+      if (disposed) return
+      // A split-view pane reattaches only its own chats' streams; taking the other panes'
+      // too would apply every token once per pane.
+      const paneChats = paneKey ? new Set(readOpenChatTabs(openTabsKey)) : null
+      for (const stream of streams) {
+        if (
+          paneChats &&
+          stream.conversationId !== activeConversationId &&
+          !paneChats.has(stream.conversationId)
+        )
+          continue
+        // Video jobs restore through their own job-state subscription. Their sync
+        // stream has no text-stream completion event to settle a restored row.
+        if (stream.phase === 'loading_video_model' || stream.phase === 'generating_video') continue
+        attachRendererRun(stream.conversationId)
+        streamConvRef.current.set(stream.streamId, stream.conversationId)
+        reasoningByStream.current[stream.streamId] = stream.reasoning
+        // The sender's view still names the answer a regenerate replaces and its versions.
+        const restored = restoredStreamMessage(stream, streamViewMessage(stream.streamId))
+        timelineByStream.current[stream.streamId] = restored.timeline ?? []
+        toolCallsByStream.current[stream.streamId] = restored.toolCalls ?? []
+        answerByStream.current[stream.streamId] = stream.content
+        markGenerating(stream.conversationId, true)
+        seedStreamViewMessage(restored)
+        setConvMessages(stream.conversationId, (previous) => withRestoredStream(previous, restored))
+      }
+    }
+    void restoreRuns()
+      .catch((error) => console.error('Failed to reattach active chat streams:', error))
+      .then(() => {
+        // Another chat was opened meanwhile: its own restore ends here.
         if (disposed) return
-        // A split-view pane reattaches only its own chats' streams; taking the other panes'
-        // too would apply every token once per pane.
-        const paneChats = paneKey ? new Set(readOpenChatTabs(openTabsKey)) : null
-        for (const stream of streams) {
-          if (
-            paneChats &&
-            stream.conversationId !== activeConversationId &&
-            !paneChats.has(stream.conversationId)
-          )
-            continue
-          // Video jobs restore through their own job-state subscription. Their sync
-          // stream has no text-stream completion event to settle a restored row.
-          if (stream.phase === 'loading_video_model' || stream.phase === 'generating_video')
-            continue
-          attachRendererRun(stream.conversationId)
-          streamConvRef.current.set(stream.streamId, stream.conversationId)
-          reasoningByStream.current[stream.streamId] = stream.reasoning
-          // The sender's view still names the answer a regenerate replaces and its versions.
-          const restored = restoredStreamMessage(stream, streamViewMessage(stream.streamId))
-          timelineByStream.current[stream.streamId] = restored.timeline ?? []
-          toolCallsByStream.current[stream.streamId] = restored.toolCalls ?? []
-          answerByStream.current[stream.streamId] = stream.content
-          markGenerating(stream.conversationId, true)
-          seedStreamViewMessage(restored)
-          setConvMessages(stream.conversationId, (previous) =>
-            withRestoredStream(previous, restored)
-          )
-        }
+        runsRestoredRef.current = true
         for (const cid of Object.keys(queuedRef.current)) {
           if (!generatingRef.current.has(cid)) drainQueue(cid)
         }
       })
-      .catch((error) => console.error('Failed to reattach active chat streams:', error))
     return () => {
       disposed = true
       off()
@@ -5414,6 +5435,7 @@ export function MemoryChat({
                   <ChatFind
                     key={activeConversationId ?? 'new'}
                     scrollRef={scrollRef}
+                    onJump={stopFollowing}
                     enabled={messages.length > 0}
                     ownsKeys={ownsKeys}
                   />
@@ -5596,7 +5618,7 @@ export function MemoryChat({
                                   <MessageRow
                                     key={message.id}
                                     message={displayedMessage}
-                                    onStreamRender={followStreamRender}
+                                    onStreamRender={keepUp}
                                     journeyId={activeConversationId}
                                     nextMessageRole={displayMessages[messageIndex + 1]?.role}
                                     timelineThinking={
@@ -6201,13 +6223,22 @@ export function MemoryChat({
                           />
                           </PromptInputBody>
                         )}
-                        <PromptInputFooter className="cursor-auto select-auto flex-wrap gap-x-2 gap-y-2 px-3 pb-3 pt-1 font-normal text-foreground">
+                        <PromptInputFooter className="@container cursor-auto select-auto flex-wrap gap-x-2 gap-y-2 px-3 pb-3 pt-1 font-normal text-foreground">
                           {/* Chips wrap to a new line on narrow widths instead of overflowing the composer
                       (the Image chip used to clip off the right edge). */}
                           {/* The chips take the room left of mic and send and wrap inside it; sized to
                               their content they took the whole row once the canvas narrowed it, and
                               pushed mic and send onto a line of their own. */}
-                          <PromptInputTools className="min-w-0 flex-1 flex-wrap gap-2">
+                          <PromptInputTools className="min-w-0 flex-1 @max-xs:basis-full">
+                            {/* In a narrow chat a line per chip left no room for the messages: there they
+                                stay on one line that scrolls. In the narrowest that line is the box's full
+                                width, as beside mic and send not one chip would fit. */}
+                            <SideScrollRow
+                              label="composer options"
+                              wrapperClassName="flex-1"
+                              arrowClassName="border border-border bg-background text-muted-foreground shadow-sm hover:text-foreground"
+                              className="flex flex-wrap items-center gap-2 @max-md:flex-nowrap [scrollbar-width:none]! @max-md:overflow-x-auto @max-md:*:shrink-0"
+                            >
                             {/* "+" menu — attach / image / project / tools */}
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
@@ -6682,9 +6713,10 @@ export function MemoryChat({
                                 queued
                               </span>
                             )}
+                            </SideScrollRow>
                           </PromptInputTools>
 
-                          <div className={`flex shrink-0 items-center gap-1 ${voiceMode ? 'mr-10' : ''}`}>
+                          <div className={`ml-auto flex shrink-0 items-center gap-1 ${voiceMode ? 'mr-10' : ''}`}>
                             {!voiceMode && (
                               <Tooltip>
                                 <TooltipTrigger asChild>

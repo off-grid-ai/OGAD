@@ -83,7 +83,7 @@ describe('LLM eviction for image generation', () => {
     // Eviction resolved only once the engine process was gone.
     expect(processAlive(pid)).toBe(false)
     expect(svc.isReady()).toBe(false)
-    await expect(svc.chat('hello')).rejects.toThrow('paused')
+    await expect(svc.chat('hello')).rejects.toMatchObject({ code: 'busy' })
     expect(engine.launches()).toHaveLength(1)
 
     svc.runtime.release()

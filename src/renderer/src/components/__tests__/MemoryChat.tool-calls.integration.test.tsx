@@ -131,6 +131,28 @@ describe('<MemoryChat/> tool calls — persistent + inline', () => {
     expect(boldToolResult.style.fontWeight).toBe('700')
   })
 
+  it('says a page that could not be read was not read', async () => {
+    const boundary = new ChatBoundary()
+    boundary.messages['conversation-b'] = [
+      {
+        id: 1,
+        role: 'assistant',
+        content: 'The page is gone.',
+        context: {
+          unified: [],
+          toolCalls: [{ name: 'read_url', result: 'Error: could not fetch — HTTP 404' }]
+        }
+      }
+    ]
+    installBoundary(boundary)
+    renderChat({ conversationId: 'conversation-b' })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Work failed' }))
+    const row = await screen.findByRole('button', { name: 'Read web page, failed' })
+    expect(row.textContent).toContain("Couldn't read the page.")
+    expect(row.textContent).not.toContain('Read the selected web page.')
+  })
+
   it('keeps a saved tool result closed until the user opens it', async () => {
     const boundary = new ChatBoundary()
     boundary.messages['conversation-b'] = [
@@ -385,6 +407,33 @@ describe('<MemoryChat/> tool calls — persistent + inline', () => {
     boundary.resolve(0, 'Here is the release status.')
   })
 
+  it('answers a started task with "Task started." at once, not with the note for the model', async () => {
+    const boundary = new ChatBoundary()
+    installBoundary(boundary)
+    const user = userEvent.setup()
+    renderChat({ conversationId: 'conversation-a' })
+    await send('Open the calculator', user)
+    await waitFor(() => expect(boundary.calls).toHaveLength(1))
+
+    const note =
+      'Task reference: task-calculator. Computer Use started. Live progress and the final result will appear in this chat. Do not call computer_use again for this goal.'
+    boundary.emitToolStep(0, 'computer_use')
+    boundary.emitToolResult(0, 'computer_use', note, 'pending')
+    boundary.emit(0, note)
+    // The words of a reply being written come in one by one, each in its own element.
+    const forTheModel = /Do not call computer_use|Task reference/
+    await waitFor(() => expect(document.body.textContent).toContain('Task started.'))
+    expect(document.body.textContent).not.toMatch(forTheModel)
+
+    boundary.resolve(0, note, {
+      toolCalls: [{ name: 'computer_use', result: note, status: 'pending' }],
+      unified: []
+    })
+    await openCompletedWork()
+    expect(screen.getAllByText('Task started.').length).toBeGreaterThan(0)
+    expect(document.body.textContent).not.toMatch(forTheModel)
+  })
+
   it('shows a privacy-blocked Web Use result as needing attention', async () => {
     const boundary = new ChatBoundary()
     installBoundary(boundary)
@@ -405,6 +454,11 @@ describe('<MemoryChat/> tool calls — persistent + inline', () => {
 
     await openCompletedWork()
     expect(await screen.findByRole('button', { name: 'Web Use, needs attention' })).toBeTruthy()
-    expect(await screen.findByText(result)).toBeTruthy()
+    expect(
+      await screen.findByText(
+        'It ran but could not be confirmed (Remote screen access is blocked for this model).'
+      )
+    ).toBeTruthy()
+    expect(screen.queryByText(/Tell the user|Task reference/)).toBeNull()
   })
 })

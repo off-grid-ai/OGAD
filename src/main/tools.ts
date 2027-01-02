@@ -30,12 +30,13 @@ import { selectToolExtensions } from './tools/extension-select'
 import { isTaskAction } from './tools/nativeActionToolExtension-logic'
 import { callHookAsync, HOOKS } from './bootstrap/hookRegistry'
 import {
+  CONVERSATION_SUMMARY_FORMAT,
   CONVERSATION_SUMMARY_MAX_TOKENS,
   boundToolResult,
   estimateTextTokens,
   callsWithinToolBudget,
   conversationSummaryRequest,
-  conversationSummaryTurn,
+  conversationSummaryTurns,
   elideStaleToolResults,
   normalizeConversationSummary,
   normalizeMaxToolCalls,
@@ -259,7 +260,7 @@ export async function searchMemoryToolResult(
     return { text: block.text, sources }
   } catch (error) {
     return {
-      text: `Error searching ${options.errorSubject ?? 'memory'}: ${(error as Error).message}`
+      text: `Error: could not search ${options.errorSubject ?? 'memory'} — ${(error as Error).message}`
     }
   }
 }
@@ -470,7 +471,7 @@ const TOOLS: ToolDef[] = [
           .map((r) => `(${r.surface || r.surface_app || 'screen'} · ${r.ts}) ${r.summary}`)
           .join('\n')
       } catch (e) {
-        return `Error reading screen: ${(e as Error).message}`
+        return `Error: could not read the screen — ${(e as Error).message}`
       }
     }
   },
@@ -556,7 +557,7 @@ const TOOLS: ToolDef[] = [
             : {})
         }
       } catch (e) {
-        return { text: `Error searching the knowledge base: ${(e as Error).message}` }
+        return { text: `Error: could not search the knowledge base — ${(e as Error).message}` }
       }
     }
   },
@@ -1293,7 +1294,7 @@ export async function toolChat(
       ? await summarizeConversation(history, ctx, opts.signal)
       : null
   const summarized = summary
-    ? [messages[0], conversationSummaryTurn(summary), messages[messages.length - 1]]
+    ? [messages[0], ...conversationSummaryTurns(summary), messages[messages.length - 1]]
     : null
   if (summarized && toolPromptTokens(summarized, tools) < toolPromptTokens(messages, tools)) {
     messages.splice(0, messages.length, ...summarized)
@@ -1756,9 +1757,11 @@ export async function toolChat(
       )
       const retried = answerFrom(retry.content)
       return resultWithImages({
-        answer: retried.trim()
-          ? retried
-          : emptyAnswerReason(retry.finishReason ?? finishReason, sentMaxTokens(roundMaxTokens)),
+        answer:
+          // Stopped meanwhile: it has no answer, and that is not the model's doing.
+          retried.trim() || opts.signal?.aborted
+            ? retried
+            : emptyAnswerReason(retry.finishReason ?? finishReason, sentMaxTokens(roundMaxTokens)),
         toolCalls,
         unified,
         metrics: retry.metrics ?? metrics
@@ -1822,15 +1825,23 @@ async function summarizeConversation(
   // A budget too small for the request throws inside the try, so excerpts are used instead.
   const maxTokens = Math.max(0, ctx - CONVERSATION_SUMMARY_MAX_TOKENS - 256)
   try {
+    const request = conversationSummaryRequest(history, { maxTokens })
     // The app writes this for itself: it is not the reply someone waits on.
-    const reply = await withAIRequestPurpose('background', () =>
-      llm.streamChat(conversationSummaryRequest(history, { maxTokens }), () => {}, {
-        temperature: 0.2,
-        maxTokens: CONVERSATION_SUMMARY_MAX_TOKENS,
-        thinking: false,
-        signal
-      })
-    )
+    const ask = (responseFormat?: unknown): ReturnType<typeof llm.streamChat> =>
+      withAIRequestPurpose('background', () =>
+        llm.streamChat(request, () => {}, {
+          temperature: 0.2,
+          maxTokens: CONVERSATION_SUMMARY_MAX_TOKENS,
+          thinking: false,
+          responseFormat,
+          signal
+        })
+      )
+    // A connected server may refuse the format; it can still write the summary as told in words.
+    const reply = await ask(CONVERSATION_SUMMARY_FORMAT).catch((error: unknown) => {
+      if (signal?.aborted || !llm.usesRemoteTextModel()) throw error
+      return ask()
+    })
     if (signal?.aborted) return null
     return normalizeConversationSummary(stripChatControlTokens(reply.content))
   } catch (error) {

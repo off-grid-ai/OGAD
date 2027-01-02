@@ -109,10 +109,13 @@ import {
   applicationShutdown,
   commitApplicationRelaunch,
   installApplicationShutdown,
-  registerCoreShutdownOwners
+  registerCoreShutdownOwners,
+  requestApplicationRelaunch
 } from './shutdown'
 import { shutdownRuntimes } from './runtime-manager'
 import { saveRepliesBeforeClosing } from './close-while-answering'
+import { hideWindowsForQuit } from './quit-windows'
+import { updatedAppIsStarting } from './bootstrap/updated-app-handoff'
 import { shutdownModelDownloads } from './models/download-queue'
 import {
   analytics,
@@ -354,11 +357,12 @@ async function createWindow(): Promise<void> {
 
 // Only one instance may run: a second instance would share os.tmpdir() and the
 // meetings DB, so its orphan-recovery could adopt/kill the first instance's LIVE
-// recorder. Bail before whenReady if we can't get the lock; focus the existing
-// window instead.
+// recorder. Asking for the lock hands this launch's arguments to the first copy, which
+// shows its window; then this copy ends on the spot. Never app.quit() here: our own
+// before-quit holds a quit back to tidy up, and all of startup would run meanwhile.
 const isolatedEvidenceInstance = mayUseIsolatedEvidenceInstance(process.env, tmpdir())
 if (!isolatedEvidenceInstance && !app.requestSingleInstanceLock()) {
-  app.quit()
+  app.exit(0)
 } else {
   // The main window, never another one (a hidden computer-use supervisor stays alive after its
   // task). With the main window closed, a link or a second launch opens it again.
@@ -380,6 +384,12 @@ if (!isolatedEvidenceInstance && !app.requestSingleInstanceLock()) {
   // A launch with an --action= argument (a desktop shortcut for quick paste) is handled by its feature
   // and must not pull the main window over the app the person is in.
   app.on('second-instance', (_event, argv) => {
+    // Opened again while it is still quitting: this copy can't come back, so a new one starts after it.
+    // An update being installed already starts one.
+    if (quitting) {
+      if (!isBackgroundLaunch(argv) && !updatedAppIsStarting()) requestApplicationRelaunch(app)
+      return
+    }
     if (!isBackgroundLaunch(argv)) focusExistingWindow()
     handOverShareLink(
       argv.find((arg) => arg.startsWith('offgrid://')),
@@ -501,6 +511,7 @@ app.whenReady().then(async () => {
   // A chat model downloaded on a machine whose Intel NPU can run it is compiled for the NPU in the background.
   if (process.platform === 'win32')
     (await import('./llm/prepare-downloaded')).prepareDownloadedModels()
+  ;(await import('./first-chat-model')).useFirstChatModelWhenItLands()
   const { cleanupMovedModelStorage } = await import('./model-storage-move')
   const { modelsDir } = await import('./runtime-env')
   restoreCanonicalProductName()
@@ -1052,6 +1063,7 @@ app.on('before-quit', (event) => {
   // Asked again while the first request is still tidying up: that one quits.
   if (quitting) return
   quitting = true
+  hideWindowsForQuit(app, BrowserWindow.getAllWindows())
   void (async () => {
     // Stop the agent browser first so a playing video's audio dies immediately,
     // not whenever the process finally exits.

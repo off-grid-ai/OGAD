@@ -1,4 +1,5 @@
 import { settingsChanged } from '../settings-version'
+import { chatModelChanged } from '../chat-model-changes'
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -161,6 +162,7 @@ function writeStored(value: StoredRemoteVisionConfig): void {
   fs.mkdirSync(path.dirname(configPath()), { recursive: true })
   fs.writeFileSync(configPath(), JSON.stringify(value, null, 2))
   settingsChanged()
+  chatModelChanged()
 }
 
 function serverApiKey(serverId: string): string {
@@ -184,9 +186,7 @@ function selectedServer(
 ): StoredRemoteVisionServer | null {
   if (!remoteModelSelected(modality)) return null
   const serverId = remoteModelServerId(modality) ?? stored.activeServerId
-  return (
-    stored.servers.find((server) => server.id === serverId && server.enabled !== false) ?? null
-  )
+  return stored.servers.find((server) => server.id === serverId && server.enabled !== false) ?? null
 }
 
 /** Id of the server a modality runs on, or null when it runs locally. */
@@ -539,9 +539,11 @@ export async function testRemoteVisionServer(
     // its remote chat model) would list it twice, once by a longer road.
     const ownServers = new Set(readStored().servers.map((server) => server.id))
     // An OGAD server can use a custom port or sit behind a reverse proxy.
-    const provider = update.provider === 'custom' &&
+    const provider =
+      update.provider === 'custom' &&
       entries.some((entry) => entry.video_api === 'offgrid-video-v1')
-      ? 'ogad' : update.provider
+        ? 'ogad'
+        : update.provider
     const models = entries.flatMap((entry) => {
       const id =
         typeof entry.id === 'string' ? entry.id : typeof entry.model === 'string' ? entry.model : ''
@@ -573,37 +575,36 @@ export async function testRemoteVisionServer(
           : kind === 'decision_specialist'
             ? 'decision'
             : undefined
-      const modality: RemoteVisionModality =
-        role
-          ? 'text'
-          : kind === 'video' || outputs.includes('video')
+      const modality: RemoteVisionModality = role
+        ? 'text'
+        : kind === 'video' || outputs.includes('video')
           ? 'video'
           : kind === 'image'
-          ? 'image'
-          : kind === 'transcription'
-            ? 'transcription'
-            : kind === 'speech'
-              ? 'voice'
-              : kind === 'chat' || kind === 'vision' || kind === 'text'
-                ? 'text'
-                : outputs.includes('image')
-                  ? 'image'
-                  : outputs.includes('transcription')
-                    ? 'transcription'
-                    : outputs.includes('speech') || outputs.includes('audio')
-                      ? 'voice'
-                      : update.provider !== 'openrouter' &&
-                          inputs.includes('audio') &&
-                          outputs.includes('text')
-                        ? 'transcription'
-                        : update.provider !== 'openrouter' && outputs.includes('audio')
-                          ? 'voice'
-                          : // A plain /v1/models gives ids only: `kokoro`, `tts-1`, `whisper-1`.
-                            (typeof kind !== 'string' &&
-                              inputs.length === 0 &&
-                              capabilities.length === 0 &&
-                              remoteModalityFromName(id)) ||
-                            'text'
+            ? 'image'
+            : kind === 'transcription'
+              ? 'transcription'
+              : kind === 'speech'
+                ? 'voice'
+                : kind === 'chat' || kind === 'vision' || kind === 'text'
+                  ? 'text'
+                  : outputs.includes('image')
+                    ? 'image'
+                    : outputs.includes('transcription')
+                      ? 'transcription'
+                      : outputs.includes('speech') || outputs.includes('audio')
+                        ? 'voice'
+                        : update.provider !== 'openrouter' &&
+                            inputs.includes('audio') &&
+                            outputs.includes('text')
+                          ? 'transcription'
+                          : update.provider !== 'openrouter' && outputs.includes('audio')
+                            ? 'voice'
+                            : // A plain /v1/models gives ids only: `kokoro`, `tts-1`, `whisper-1`.
+                              (typeof kind !== 'string' &&
+                                inputs.length === 0 &&
+                                capabilities.length === 0 &&
+                                remoteModalityFromName(id)) ||
+                              'text'
       return [
         {
           id,
