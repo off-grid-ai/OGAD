@@ -74,6 +74,20 @@ export function foundPassageSource(passage: FoundPassage): SearchResult {
   return passageSource({ ...passage, snippet: passage.text.slice(0, 280) })
 }
 
+/** Names of the files the person attached to this chat, in this message or an earlier one. */
+export async function attachedFileNames(
+  conversationId: string | undefined,
+  current: readonly TurnDocumentRef[]
+): Promise<string[]> {
+  const sources = (await Promise.all(current.map(attachmentSource))).filter(
+    (source): source is DocumentSource => source !== null
+  )
+  const all = await documentTurns.documentsFor(conversationId ? { conversationId } : {}, sources, {
+    includeProject: false
+  })
+  return all.map((source) => source.name)
+}
+
 export async function prepareTurnDocuments(input: {
   conversationId?: string
   /** The project of a chat that is not saved yet; a saved one is looked up from the conversation. */

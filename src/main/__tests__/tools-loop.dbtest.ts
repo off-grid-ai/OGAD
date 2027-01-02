@@ -123,6 +123,50 @@ describe('agentic tool loop — real toolChat + real LLMService over a fake llam
     expect(offered(long)).toEqual(expect.arrayContaining(['search_documents', 'read_pages']))
   })
 
+  it('ends a turn stopped while its attached file is being prepared, without asking the model', async () => {
+    const { DOCUMENT_RERANKER } = await import('../embedding-models')
+    const { searchModelPath } = await import('../search/search-files')
+    fake.reset()
+    // The re-ranker is not here yet and its download hangs, as on a slow line.
+    vi.stubEnv('OFFGRID_EMBEDDINGS_OFFLINE', undefined)
+    let asked = (): void => {}
+    const downloading = new Promise<void>((resolve) => (asked = resolve))
+    const real = globalThis.fetch
+    vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input)
+      if (!url.includes('huggingface.co')) return real(input, init)
+      if (!url.includes(DOCUMENT_RERANKER)) return Promise.reject(new Error('offline'))
+      asked()
+      return new Promise<Response>(() => {})
+    })
+    try {
+      expect(fs.existsSync(searchModelPath(DOCUMENT_RERANKER, 'config.json'))).toBe(false)
+      const stop = new AbortController()
+      const turn = toolChat('calculator: what is the codeword for the lighthouse?', [], {
+        documents: [
+          {
+            name: 'many.txt',
+            kind: 'text',
+            text: Array.from(
+              { length: 600 },
+              (_, i) => `The codeword for lighthouse number ${i} is MARZIPAN-${i}.`
+            ).join('\n\n')
+          }
+        ],
+        signal: stop.signal
+      })
+      await downloading
+      const pressed = Date.now()
+      stop.abort()
+      expect(await turn).toMatchObject({ answer: '', toolCalls: [] })
+      expect(Date.now() - pressed).toBeLessThan(1_000)
+      expect(fake.requests).toEqual([])
+    } finally {
+      vi.unstubAllGlobals()
+      vi.stubEnv('OFFGRID_EMBEDDINGS_OFFLINE', '1')
+    }
+  })
+
   it('streams reasoning + content and returns the answer when no tool is called', async () => {
     enqueueReactiveAfterEmptyPlan({ reasoning: 'Let me think', content: 'Hi there' })
     const deltas: { text: string; kind: string }[] = []

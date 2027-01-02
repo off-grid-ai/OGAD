@@ -1,4 +1,7 @@
 import { budgetTools, MAX_TOOL_TOKENS } from './tool-budget'
+import { READ_ONLY_TOOLS } from '@offgrid/workspace'
+import { untilStopped } from '../until-stopped'
+import { namesAPlaceOnDisk, withAttachedFilesInHand } from './attached-file-words'
 import { mergeStickyTools, previousOfferedTools, rememberOfferedTools } from './sticky-tool-set'
 
 /**
@@ -34,6 +37,11 @@ const WEB_ADDRESS =
 export function containsWebAddress(query: string): boolean {
   return WEB_ADDRESS.test(query)
 }
+
+const looksInFolders = (schema: unknown): boolean =>
+  (READ_ONLY_TOOLS as ReadonlySet<unknown>).has(
+    (schema as { function?: { name?: unknown } }).function?.name
+  )
 
 /** The semantic ranking, or ROUTING_MODEL_LOADING when MiniLM is still loading after the wait. */
 function withinRoutingWait<T>(
@@ -81,6 +89,10 @@ export async function selectChatToolSchemas(
     /** Assistant mode: the model is told it can act, and decides when to. */
     acting?: boolean
     history?: { role: string; content: string }[]
+    /** Names of the files attached to this chat: the model reads them in the chat, not on the disk. */
+    attachedFiles?: readonly string[]
+    /** The turn's stop signal: it ends the wait for the ranking. */
+    signal?: AbortSignal
     /** The embedding model boundary; defaults to the app's local MiniLM. */
     embed?: (text: string) => Promise<number[]>
     semanticWaitMs?: number
@@ -90,7 +102,13 @@ export async function selectChatToolSchemas(
     return { tools: rawTools, protectedToolCount: assistantRequiredTools.length, droppedCount: 0 }
   }
   const imageAvailable = options.imageAvailable ?? false
-  const history = options.history ?? []
+  const inHand = (text: string): string =>
+    withAttachedFilesInHand(text, options.attachedFiles ?? [])
+  const asked = inHand(query)
+  const history = (options.history ?? []).map((turn) => ({
+    ...turn,
+    content: inHand(turn.content)
+  }))
   // Keep the tool payload within the model's context. llama-server inlines every
   // tool schema into the prompt AND compiles it to a grammar, so a big connector
   // set can blow past the context window and 400 the whole turn. Budget to a
@@ -105,7 +123,7 @@ export async function selectChatToolSchemas(
   let rankedByMiniLM = false
   if (rawTools.length > 0) {
     const { selectRelevantTools, terms } = await import('./tool-ranking')
-    const lexicalTools = selectRelevantTools(query, rawTools)
+    const lexicalTools = selectRelevantTools(asked, rawTools)
     const namedTool = rawTools.some((schema) => {
       const name = (schema as { function?: { name?: unknown } }).function?.name
       return typeof name === 'string' && query.toLowerCase().includes(name.toLowerCase())
@@ -126,17 +144,19 @@ export async function selectChatToolSchemas(
         }
         const { contextualToolRoutingText, selectRelevantToolsSemantic } =
           await import('./tool-embedding-ranking')
-        const routingText = contextualToolRoutingText(query, history)
-        const ranked = await withinRoutingWait(
-          selectRelevantToolsSemantic(
-            routingText,
-            rawTools,
-            embedMany ? { embed, embedMany } : { embed },
-            query
-          ),
+        const routingText = contextualToolRoutingText(asked, history)
+        const waitMs =
           options.semanticWaitMs ??
-            ((await routingModelOnDisk()) ? LOCAL_ROUTING_MODEL_WAIT_MS : SEMANTIC_ROUTING_WAIT_MS)
+          ((await routingModelOnDisk()) ? LOCAL_ROUTING_MODEL_WAIT_MS : SEMANTIC_ROUTING_WAIT_MS)
+        const ranking = selectRelevantToolsSemantic(
+          routingText,
+          rawTools,
+          embedMany ? { embed, embedMany } : { embed },
+          asked
         )
+        const ranked =
+          (await untilStopped(withinRoutingWait(ranking, waitMs), options.signal)) ??
+          ROUTING_MODEL_LOADING
         // While MiniLM is still loading (a fresh install downloads it first), offer every tool as
         // 0.0.55-beta.114 did; the budget below still trims the set to fit the context. Words
         // alone would hide tools a request needs ("remind me" never names reminders_create).
@@ -151,7 +171,7 @@ export async function selectChatToolSchemas(
     // request shares "create", "add" or "click" with most tools, and those matches put web_use,
     // computer_use and generate_image back on an HTML request. A request holding every word of a
     // tool's name still asks for it: "Read the supplied web addresses... URL" is read_url.
-    const requestTerms = new Set(terms(query))
+    const requestTerms = new Set(terms(asked))
     const namedByWords = (tool: unknown): boolean => {
       const name = (tool as { function?: { name?: unknown } }).function?.name
       const nameTerms = typeof name === 'string' ? terms(name.replace(/_/g, ' ')) : []
@@ -163,7 +183,7 @@ export async function selectChatToolSchemas(
       // a picture), so its examples decide, MiniLM or not. One word shared with its description sent
       // "Write a long essay about coffee" to web_use, and "draw a cat" shared none and got no tool.
       const { toolIntentExamples, toolIntentsByWords } = await import('./tool-intent')
-      const intended = await toolIntentsByWords(query)
+      const intended = await toolIntentsByWords(asked)
       const toolName = (tool: unknown): string =>
         (tool as { function?: { name?: string } }).function?.name ?? ''
       const allowed = (tool: unknown): boolean =>
@@ -173,6 +193,11 @@ export async function selectChatToolSchemas(
         ...wordTools.filter((tool) => allowed(tool) && !intended.has(toolName(tool)))
       ]
       relevantTools = relevantTools.filter(allowed)
+      // "Read" and "find" alone say nothing about the disk when the file is attached.
+      if (options.attachedFiles?.length && !namesAPlaceOnDisk(asked)) {
+        wordTools = wordTools.filter((tool) => !looksInFolders(tool))
+        relevantTools = relevantTools.filter((tool) => !looksInFolders(tool))
+      }
     }
     relevantTools = [...wordTools, ...relevantTools.filter((tool) => !wordTools.includes(tool))]
   }
@@ -234,7 +259,7 @@ export async function selectChatToolSchemas(
     toolBudget,
     stickyFits ? relevantTools.length : protectedToolCount
   )
-  rememberOfferedTools(options.conversationId, budgeted.tools)
+  if (!options.signal?.aborted) rememberOfferedTools(options.conversationId, budgeted.tools)
   if (budgeted.pruned || budgeted.droppedCount) {
     console.warn(
       `[tools] context budget ${toolBudget} tok: pruned schemas${budgeted.droppedCount ? `, dropped ${budgeted.droppedCount} connector tool(s)` : ''} to fit (final ~${budgeted.estTokens} tok)`
