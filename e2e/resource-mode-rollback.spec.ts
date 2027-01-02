@@ -14,6 +14,7 @@ import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
 import { gotoSettings, openSettingsSection } from './helpers/settings'
 import { closeAndWait, mainWindow } from './helpers/windows'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const WARM_UP = 'Are you there?'
 const QUESTION = 'Are you still answering after the mode change?'
@@ -46,9 +47,7 @@ const launches = (): string[][] =>
 
 const installModelBoundary = (): void => {
   const modelsDir = path.join(profileDir, 'models')
-  const llamaDir = path.join(profileDir, 'bin', 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
   const model = Buffer.alloc(2_048)
   model.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'resource-mode.gguf'), model)
@@ -56,9 +55,7 @@ const installModelBoundary = (): void => {
     path.join(modelsDir, 'active-model.json'),
     JSON.stringify({ id: 'resource-mode-model', primary: 'resource-mode.gguf', mmproj: null })
   )
-  const executable = path.join(llamaDir, 'llama-server')
-  fs.copyFileSync(path.resolve('e2e/fixtures/launch-log-llama-server.mjs'), executable)
-  fs.chmodSync(executable, 0o755)
+  installFakeEngine(path.join(profileDir, 'bin'), 'launch-log-llama-server.mjs')
 }
 
 /** Asks in chat and waits until the engine has answered that request. */

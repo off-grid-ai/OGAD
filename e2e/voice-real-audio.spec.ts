@@ -8,6 +8,7 @@
  */
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { launchOffGrid } from './helpers/launch'
+import { completeOnboarding } from './helpers/onboarding'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -49,15 +50,6 @@ function assertDisposableProfile(candidate: string): void {
   const basename = path.basename(resolved)
   if (!basename.startsWith('offgrid-') || resolved === path.parse(resolved).root) {
     throw new Error(`Refusing to reset non-disposable E2E profile: ${resolved}`)
-  }
-}
-
-async function finishOnboarding(): Promise<void> {
-  for (let step = 0; step < 8; step += 1) {
-    const button = page.getByRole('button', { name: /Continue|Start using Off Grid AI/i })
-    if (!(await button.isVisible().catch(() => false))) return
-    await button.click()
-    await page.waitForTimeout(250)
   }
 }
 
@@ -127,7 +119,7 @@ test.beforeAll(async () => {
   })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
-  await finishOnboarding()
+  await completeOnboarding(page)
   await page.getByRole('button', { name: 'Voice', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Voice', exact: true })).toBeVisible()
   await page.evaluate(async () => {

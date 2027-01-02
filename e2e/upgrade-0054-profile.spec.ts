@@ -20,6 +20,7 @@ import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
 import { gotoSettings, openSettingsSection } from './helpers/settings'
 import { closeAndWait, gotoScreen, mainWindow } from './helpers/windows'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const PRO_PRESENT = fs.existsSync(path.resolve('pro/package.json'))
 const RESIDENCY = { embeddings: 'on-demand', grounding: 'on-demand', stt: 'resident' }
@@ -35,9 +36,7 @@ const sql = (value: string): string => `'${value.replaceAll("'", "''")}'`
 /** A 0.0.54 profile: plaintext settings, a hand-picked mode and an active model. */
 const seedProfile = (settings: Record<string, unknown>): void => {
   const modelsDir = path.join(profileDir, 'models')
-  const llamaDir = path.join(profileDir, 'bin', 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
   const gguf = Buffer.alloc(2_048)
   gguf.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'upgrade-chat.gguf'), gguf)
@@ -54,9 +53,7 @@ const seedProfile = (settings: Record<string, unknown>): void => {
       flashAttn: false
     })
   )
-  const executable = path.join(llamaDir, 'llama-server')
-  fs.copyFileSync(path.resolve('e2e/fixtures/launch-log-llama-server.mjs'), executable)
-  fs.chmodSync(executable, 0o755)
+  installFakeEngine(path.join(profileDir, 'bin'), 'launch-log-llama-server.mjs')
   const rows = Object.entries(settings)
     .map(([key, value]) => `(${sql(key)}, ${sql(JSON.stringify(value))})`)
     .join(',\n')

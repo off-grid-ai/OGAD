@@ -13,6 +13,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid } from './helpers/launch'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const PROMPT = 'Prove this reply streams locally.'
 const FIRST_CHUNK = 'APP-045 local first chunk'
@@ -75,9 +76,7 @@ async function enterChat(): Promise<void> {
 
 function installLocalModelBoundary(): void {
   const modelsDir = path.join(userDataDir, 'models')
-  const llamaDir = path.join(binDir, 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
 
   const model = Buffer.alloc(2_048)
   model.write('GGUF')
@@ -87,12 +86,7 @@ function installLocalModelBoundary(): void {
     JSON.stringify({ id: 'app045-local-model', primary: 'app045-local.gguf', mmproj: null })
   )
 
-  const executable = path.join(llamaDir, 'llama-server')
-  fs.copyFileSync(
-    path.join(process.cwd(), 'e2e', 'fixtures', 'app045-streaming-llama-server.mjs'),
-    executable
-  )
-  fs.chmodSync(executable, 0o755)
+  installFakeEngine(binDir, 'app045-streaming-llama-server.mjs')
 }
 
 test.beforeEach(async () => {

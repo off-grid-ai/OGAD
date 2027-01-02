@@ -16,22 +16,15 @@ import os from 'node:os'
 import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
+import { installSearch, searchMissing } from './helpers/search-model'
 import { textPdf } from './helpers/text-pdf'
 import { closeAndWait, mainWindow } from './helpers/windows'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const FILE = 'harbour-ledger.pdf'
 const PAGES = 260
 const FACT_PAGE = 250
 const FACT = 'ORCHID-7741'
-const EMBEDDING_CACHE = path.join(
-  os.homedir(),
-  'Library',
-  'Application Support',
-  'Off Grid AI Desktop',
-  'models',
-  '.cache',
-  'Xenova'
-)
 
 let app: ElectronApplication | null = null
 let page: Page
@@ -71,16 +64,12 @@ test.describe('A big PDF in chat', () => {
   test.skip(targetIsPackaged(), 'This native-model boundary is for the source-built E2E target.')
 
   test.beforeEach(async () => {
-    test.skip(
-      !fs.existsSync(EMBEDDING_CACHE),
-      `needs the installed local embedding models at ${EMBEDDING_CACHE}`
-    )
+    const missing = searchMissing()
+    test.skip(missing !== null, missing ?? '')
     profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-big-pdf-'))
     modelLog = path.join(profileDir, 'model-requests.jsonl')
     const modelsDir = path.join(profileDir, 'models')
-    const llamaDir = path.join(profileDir, 'bin', 'llama')
-    fs.mkdirSync(path.join(modelsDir, '.cache'), { recursive: true })
-    fs.mkdirSync(llamaDir, { recursive: true })
+    fs.mkdirSync(modelsDir, { recursive: true })
     const gguf = Buffer.alloc(2_048)
     gguf.write('GGUF')
     fs.writeFileSync(path.join(modelsDir, 'document.gguf'), gguf)
@@ -88,10 +77,8 @@ test.describe('A big PDF in chat', () => {
       path.join(modelsDir, 'active-model.json'),
       JSON.stringify({ id: 'document-model', primary: 'document.gguf', mmproj: null })
     )
-    fs.symlinkSync(EMBEDDING_CACHE, path.join(modelsDir, '.cache', 'Xenova'), 'dir')
-    const executable = path.join(llamaDir, 'llama-server')
-    fs.copyFileSync(path.resolve('e2e/fixtures/document-citation-llama-server.mjs'), executable)
-    fs.chmodSync(executable, 0o755)
+    installSearch(path.join(profileDir, 'bin'), modelsDir)
+    installFakeEngine(path.join(profileDir, 'bin'), 'document-citation-llama-server.mjs')
 
     pdfPath = path.join(profileDir, FILE)
     fs.writeFileSync(

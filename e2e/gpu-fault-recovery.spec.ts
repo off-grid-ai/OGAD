@@ -16,6 +16,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { installFakeEngine } from './helpers/fake-engine'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
 
@@ -31,7 +32,6 @@ function installModelBoundary(profileDir: string): string {
   const binDir = path.join(profileDir, 'bin')
   llamaDir = path.join(binDir, 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
   const model = Buffer.alloc(2_048)
   model.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'gpu-fault.gguf'), model)
@@ -39,12 +39,7 @@ function installModelBoundary(profileDir: string): string {
     path.join(modelsDir, 'active-model.json'),
     JSON.stringify({ id: 'gpu-fault-model', primary: 'gpu-fault.gguf', mmproj: null })
   )
-  const executable = path.join(llamaDir, 'llama-server')
-  fs.copyFileSync(
-    path.join(process.cwd(), 'e2e', 'fixtures', 'gpu-fault-llama-server.mjs'),
-    executable
-  )
-  fs.chmodSync(executable, 0o755)
+  installFakeEngine(binDir, 'gpu-fault-llama-server.mjs')
   return binDir
 }
 
