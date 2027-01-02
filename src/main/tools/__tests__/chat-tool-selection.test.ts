@@ -185,6 +185,31 @@ describe('chat tool selection for a file attached to the chat', () => {
   })
 })
 
+describe('chat tool selection for a file to write', () => {
+  const WRITE_FILE = tool('write_file', 'Create or replace a text file on this computer')
+  const neverLoads = (): Promise<number[]> => new Promise(() => {})
+  const writes = async (query: string, attachedFiles: string[] = []): Promise<boolean> =>
+    names(
+      (
+        await selectChatToolSchemas(query, [WRITE_FILE, WEATHER], [], {
+          contextSize: 16_384,
+          attachedFiles,
+          embed: neverLoads,
+          semanticWaitMs: 50
+        })
+      ).tools
+    ).includes('write_file')
+
+  it.each(['Create a text file', 'Create a new file', 'Please create a new text file for me'])(
+    'offers it to "%s"',
+    async (query) => expect(await writes(query)).toBe(true)
+  )
+
+  it('offers it to no story', async () => {
+    expect(await writes('Write a long story about a fox.')).toBe(false)
+  })
+})
+
 describe('Stop while the tools are being chosen', () => {
   it('ends the wait at once and keeps nothing on offer', async () => {
     const stop = new AbortController()

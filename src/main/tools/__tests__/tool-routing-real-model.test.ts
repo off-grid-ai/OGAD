@@ -234,6 +234,8 @@ describe.skipIf(!onDisk)('tool routing with the real model', () => {
       expect(await writesFile(request), request).toBe(false)
     for (const request of [
       'Write a story about a fox and save it as fox.txt on my Desktop',
+      'Create a text file',
+      'Create a new file',
       'Add eggs to shopping.md',
       'Create notes.md in ~/work with the meeting notes'
     ])

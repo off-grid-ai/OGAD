@@ -152,6 +152,8 @@ export const TOOL_INTENT_EXAMPLES: Readonly<Record<string, readonly string[]>> =
     'save that to a file',
     'write this to notes.txt',
     'create a file called plan.md in my documents folder',
+    'create a text file',
+    'create a new file',
     'put the summary in a file in my downloads',
     'add milk to shopping.md',
     'append this line to my log file',
