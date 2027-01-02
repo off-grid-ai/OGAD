@@ -252,6 +252,22 @@ it('keeps the chosen voice when its package was whole already', async () => {
   )
 })
 
+it('moves the one file once when two ask for the voice together', async () => {
+  computer('linux')
+  writeKokoro(MODELS, SMALL)
+  const home = path.join(MODELS, '.cache', KOKORO_PACKAGE, 'onnx')
+  fs.rmSync(path.join(home, SMALL))
+  fs.writeFileSync(path.join(MODELS, ONE_FILE), 'weights')
+  const { ensureVoiceFiles } = await import('../voices/voice-files')
+  const both = await Promise.all([
+    ensureVoiceFiles('kokoro', 'af_heart'),
+    ensureVoiceFiles('kokoro', 'af_heart')
+  ])
+  expect(both[0]).toEqual(both[1])
+  expect(fs.readdirSync(home)).toEqual([SMALL])
+  expect(fetched).toEqual([])
+})
+
 it('counts and deletes every file the voice uses', async () => {
   computer('linux')
   await tts.synthesize('Hello there.', 'af_heart')

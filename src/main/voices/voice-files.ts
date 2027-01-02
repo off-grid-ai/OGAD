@@ -147,7 +147,13 @@ function kokoroOneFile(): string | null {
   return file && (inModelsFolder(file) || !kokoroFiles()) ? file : null
 }
 
-async function adoptOneFile(): Promise<void> {
+let adopting: Promise<void> | undefined
+
+/** Moves Kokoro's single file into the package. Everyone who asks at the same time follows the one move there is. */
+const adoptOneFile = (): Promise<void> =>
+  (adopting ??= moveOneFile().finally(() => (adopting = undefined)))
+
+async function moveOneFile(): Promise<void> {
   await moveIntoPackage()
   // The file was how a chosen voice model was written down. The package may have been whole without it.
   const moved = !kokoroOneFile() && kokoroFiles()
