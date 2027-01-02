@@ -18,13 +18,13 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] }
 }))
 
-import { writeGguf } from '../../__tests__/harness/fake-llama-engine'
-import { withRemoteScreenGate } from '../../actions/remote-screen-gate'
-import { currentRemoteScreenTaskSession } from '../../actions/remote-screen-session'
-import { getComputerUseSettings, setComputerUseSettings } from '../../computer-use-settings'
-import { llm } from '../../llm'
-import { getComputerUseActiveModelProjection } from '../vision-task-model-strategy'
-import type { ComputerUseModelStrategy } from '../../../shared/computer-use-settings'
+import { writeGguf } from './harness/fake-llama-engine'
+import { withRemoteScreenGate } from '../actions/remote-screen-gate'
+import { currentRemoteScreenTaskSession } from '../actions/remote-screen-session'
+import { getComputerUseSettings, setComputerUseSettings } from '../computer-use-settings'
+import { llm } from '../llm'
+import { getComputerUseActiveModelProjection } from '../vision/vision-task-model-strategy'
+import type { ComputerUseModelStrategy } from '../../shared/computer-use-settings'
 
 const POINTING_MODEL = 'mradermacher/UI-TARS-1.5-7B-GGUF'
 const POINTING_FILES = ['UI-TARS-1.5-7B.Q4_K_M.gguf', 'UI-TARS-1.5-7B.mmproj-f16.gguf']
