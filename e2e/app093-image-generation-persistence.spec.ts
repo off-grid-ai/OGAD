@@ -450,9 +450,13 @@ for (const action of ['finish', 'send-now', 'stop']) {
       async (id) => window.api.getRagMessages(id),
       owned.conversationId
     )
+    // A cancelled picture leaves a stopped reply of its own.
     expect(
       stored.filter((message) => message.role === 'assistant').map((message) => message.content)
-    ).toEqual(completed.map((prompt) => `Generated for: ${prompt}`))
+    ).toEqual([
+      ...(sendNow || stop ? [''] : []),
+      ...completed.map((prompt) => `Generated for: ${prompt}`)
+    ])
     await closeApp()
     await launch()
     await enterChat()
