@@ -76,7 +76,10 @@ import { runVisionTaskGraph } from './vision-task-graph'
 import { captureComputerUseDisplay } from './computer-use-display-capture'
 import { snapshotAccessibilityApp } from '../accessibility/ax-host'
 import { accessibilityHelperPath } from '../accessibility/ax-helper'
-import { recordComputerUseMetric } from '../actions/remote-screen-session'
+import {
+  currentRemoteScreenTaskSession,
+  recordComputerUseMetric
+} from '../actions/remote-screen-session'
 
 const execFileAsync = promisify(execFile)
 const MAX_MODEL_SEMANTIC_ELEMENTS = 40
@@ -135,8 +138,16 @@ function makeScreen(input: {
   screenshotResizeFactor?: number
   targetLabel?: string
 }): VisionScreen {
-  const { actuation, guard, taskId, journeyId, goal, settings, screenshotResizeFactor, targetLabel } =
-    input
+  const {
+    actuation,
+    guard,
+    taskId,
+    journeyId,
+    goal,
+    settings,
+    screenshotResizeFactor,
+    targetLabel
+  } = input
   // The display the last screenshot was taken from. Its scaleFactor + origin move
   // the grounder's DIP coordinates into the actuation space (physical px on
   // Windows). capture() always runs before actuate() in the vision loop.
@@ -340,9 +351,7 @@ function makeScreen(input: {
           Math.max(0, MAX_MODEL_SEMANTIC_ELEMENTS - interactiveSemanticElements.length)
         )
       ].map((element) => element.semantic)
-      const verificationSemanticElements = uniqueSemanticElements.map(
-        (element) => element.semantic
-      )
+      const verificationSemanticElements = uniqueSemanticElements.map((element) => element.semantic)
       if (uniqueSemanticElements.length > MAX_MODEL_SEMANTIC_ELEMENTS) {
         console.log(
           `[computer-task] accessibility raw=${semanticSnapshot?.elements.length ?? 0} visible=${visibleSemanticElements.length} unique=${uniqueSemanticElements.length} model=${semanticElements.length} verification=${verificationSemanticElements.length}`
@@ -367,9 +376,7 @@ function makeScreen(input: {
         metadata: {
           path: savedScreenshot,
           geometry: capturedGeometry,
-          ...(semanticSnapshot?.windowTitle
-            ? { windowTitle: semanticSnapshot.windowTitle }
-            : {}),
+          ...(semanticSnapshot?.windowTitle ? { windowTitle: semanticSnapshot.windowTitle } : {}),
           ...(verificationSemanticElements.length ? { verificationSemanticElements } : {}),
           ...(exposeSemanticElements && semanticElements.length ? { semanticElements } : {})
         }
@@ -458,7 +465,11 @@ class VisionHost {
     }
     const guard = continuation?.guard ?? new VisionGuard({ taskId, kind: 'computer_use' })
     const request = continuation?.request ?? new AbortController()
-    const settings = getComputerUseSettings()
+    const saved = getComputerUseSettings()
+    const settings = {
+      ...saved,
+      modelStrategy: currentRemoteScreenTaskSession()?.modelStrategy ?? saved.modelStrategy
+    }
     const defaultBrowser =
       process.platform === 'darwin' && /default browser/i.test(goal)
         ? await activateDefaultBrowser()

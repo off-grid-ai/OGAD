@@ -6,6 +6,7 @@ import path from 'node:path'
 import type { ChildProcess } from 'node:child_process'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const IMAGE_MODEL = 'sdxl-lightning-app093.gguf'
 const PROMPT = 'A single emerald lighthouse on a midnight island — APP093'
@@ -100,9 +101,7 @@ test.beforeEach(async () => {
   const boundaryExecutable = path.join(boundaryBinDir, 'sd', 'sd-server')
   fs.copyFileSync(boundarySource, boundaryExecutable)
   fs.chmodSync(boundaryExecutable, 0o755)
-  const chatExecutable = path.join(boundaryBinDir, 'llama', 'llama-server')
-  fs.copyFileSync(path.resolve('e2e/fixtures/chat-queue-versions-llama-server.mjs'), chatExecutable)
-  fs.chmodSync(chatExecutable, 0o755)
+  installFakeEngine(boundaryBinDir, 'chat-queue-versions-llama-server.mjs')
   const chatModel = Buffer.alloc(2_048)
   chatModel.write('GGUF')
   fs.writeFileSync(path.join(profileDir, 'models', 'app093-chat.gguf'), chatModel)

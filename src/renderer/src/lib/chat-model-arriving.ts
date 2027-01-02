@@ -10,6 +10,13 @@ export interface ArrivingDownload {
   status?: 'queued' | 'downloading' | 'completed' | 'failed' | 'cancelled'
   /** A quit cut it off, and it starts again by itself when the app is open again. */
   carriesOn?: boolean
+  /** The name main resolved for `modelId`. */
+  modelName?: string
+  percent?: number
+  downloadedBytes?: number
+  totalBytes?: number
+  bytesPerSecond?: number
+  waiting?: string
 }
 
 export interface ArrivingCatalogEntry {
@@ -37,6 +44,16 @@ export function arrivingChatModelIds(
       return kind === undefined || kind === 'text' || kind === 'vision'
     })
     .map((download) => download.modelId)
+}
+
+/** The chat model whose download to show: the one receiving, else the next in line. */
+export function arrivingChatModel(
+  downloads: readonly ArrivingDownload[],
+  catalog: readonly ArrivingCatalogEntry[]
+): ArrivingDownload | null {
+  const ids = arrivingChatModelIds(downloads, catalog)
+  const arriving = downloads.filter((download) => ids.includes(download.modelId))
+  return arriving.find((download) => download.status === 'downloading') ?? arriving[0] ?? null
 }
 
 export function chatModelArriving(

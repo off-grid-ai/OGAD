@@ -1190,7 +1190,7 @@ export function ConnectorsScreen(): ReactElement {
 
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                   {/* Synced data — the meat (wide) */}
-                  {isPro && (
+                  {isPro && !detail.liveOnly && (
                     <section className="lg:col-span-2">
                       <h3 className="mb-2 text-[11px] uppercase tracking-wide text-neutral-500">
                         Synced data · {(detail.synced_count ?? 0).toLocaleString()} items
@@ -1562,7 +1562,9 @@ export function ConnectorsScreen(): ReactElement {
                                   <div className="text-xs text-neutral-500">
                                     {notReady
                                       ? 'Integration not verified yet'
-                                      : `${c.synced_count ?? 0} items synced · last ${fmtAgo(c.last_synced)}`}
+                                      : c.liveOnly
+                                        ? 'Read live when you ask'
+                                        : `${c.synced_count ?? 0} items synced · last ${fmtAgo(c.last_synced)}`}
                                   </div>
                                 </div>
                               </button>

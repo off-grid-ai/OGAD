@@ -24,6 +24,9 @@ import {
   ProgressTrack
 } from '@offgrid/operator-ui/operator/coss/progress'
 import { PageShell } from './PageShell'
+import { BackToList } from './BackToList'
+import { listDetailPanes } from '@renderer/lib/list-detail-panes'
+import { cn } from '@renderer/lib/utils'
 import {
   Empty,
   EmptyContent,
@@ -247,10 +250,13 @@ export function ProjectsScreen({
 
   const activeId = selectedProjectId ?? localActiveId
   const selectProject = (projectId: string | null): void => {
+    setDeleteFailure('')
     setLocalActiveId(projectId)
     onSelectProject?.(projectId)
   }
   const active = projects.find((p) => p.id === activeId) ?? null
+  // Naming a new project and the reason a delete was refused both live in the list.
+  const panes = listDetailPanes(Boolean(active) && !creating && !deleteFailure)
 
   const submitNewProject = async (): Promise<void> => {
     const name = newName.trim()
@@ -337,7 +343,12 @@ export function ProjectsScreen({
     >
       <div className="flex min-h-0 flex-1">
         {/* Projects column */}
-        <div className="flex w-60 shrink-0 flex-col border-r border-neutral-900 pr-3">
+        <div
+          className={cn(
+            'w-full flex-col border-neutral-900 md:w-60 md:shrink-0 md:border-r md:pr-3',
+            panes.list
+          )}
+        >
           {deleteFailure ? (
             <p role="alert" className="mb-2 text-xs text-red-400">
               {deleteFailure}
@@ -405,7 +416,12 @@ export function ProjectsScreen({
 
         {/* Active project */}
         {active ? (
-          <div className="flex min-w-0 flex-1 flex-col overflow-y-auto pl-8">
+          <div className={cn('min-w-0 flex-1 flex-col overflow-y-auto md:pl-8', panes.detail)}>
+            <BackToList
+              label="Back to projects"
+              onBack={() => selectProject(null)}
+              className="mx-0 mt-0"
+            />
             {view === 'chat' ? (
               <ProjectChats key={active.id} project={active} onOpenChat={onOpenChat} />
             ) : view === 'artifacts' ? (
@@ -420,7 +436,7 @@ export function ProjectsScreen({
             )}
           </div>
         ) : (
-          <Empty>
+          <Empty className={panes.detail}>
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <IconFolder />

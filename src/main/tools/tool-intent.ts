@@ -6,7 +6,9 @@
 // each tool below lists requests it serves, and ANSWER_IN_CHAT lists requests the model answers in
 // the chat itself (code, HTML pages, prose, questions, greetings). A tool is offered when the
 // request sits closer to its examples than to the chat answers. Extend the examples to teach it;
-// do not add word rules. Until the embedding model is on the computer, the same examples are compared by
+// do not add word rules. MiniLM hears the topic first and the act second, so teach a topic on both
+// sides: with "add these groceries to my cart" here and no grocery list among the chat answers,
+// "make a shopping list" went to the browser, and so did one in three everyday questions. Until the embedding model is on the computer, the same examples are compared by
 // the words they share (toolIntentsByWords), so a plain question is never handed to a tool that acts.
 
 import { terms } from './tool-ranking'
@@ -67,6 +69,59 @@ export const ANSWER_IN_CHAT = [
   'how do i make sourdough bread',
   'compare these two laptops for me',
   'give me ideas for a birthday party',
+  // Lists, plans, short texts and advice on the topics the acting tools' examples name
+  'make a list of what to buy for dinner',
+  'write a grocery list for the weekend',
+  'what ingredients go into a curry',
+  'give me a recipe for soup',
+  'plan what to eat this month',
+  'write a packing list for a holiday',
+  'make a checklist for a house move',
+  'write a to-do list for today',
+  'turn my notes into a list',
+  'make a list of books to read',
+  'make a timetable for the week',
+  'write a schedule for a conference',
+  'plan a weekend in barcelona',
+  'suggest things to do in london',
+  'make a training plan for a marathon',
+  'write a business plan for a bakery',
+  'write a seating chart for a party',
+  'make a table of countries and capitals',
+  'write a menu for a restaurant',
+  'write the text for an invitation',
+  'write a short note to a colleague',
+  'write a thank you message',
+  'write a card for my grandmother',
+  'write a caption for a photo',
+  'write a social media post about our news',
+  'write a tweet about the weather',
+  'draft a reply to a customer',
+  'write a letter to close my account',
+  'write a complaint to the airline',
+  'write a summary of this meeting',
+  'how do i book a holiday',
+  'how do i buy a house',
+  'how do i open an account at a bank',
+  'how do i cancel a contract',
+  'how do i send a parcel abroad',
+  'how does online banking work',
+  'how much does a hotel usually cost',
+  'what is a fair price for a used car',
+  'what does a passport cost',
+  'when is the best time to book flights',
+  'tips for renting a flat',
+  'tips for shopping on a budget',
+  'what should i check before i buy a phone',
+  'which laptop is best for work',
+  'compare trains and planes for travel',
+  'what should i pack for a trip',
+  'what do i need for a barbecue',
+  'questions to ask a new landlord',
+  'how do i speed up my computer',
+  'how do i change my wallpaper',
+  'write instructions for using a printer',
+  'describe a beach in one paragraph',
   // Reading what is attached, and requests that rule the web out
   'extract the text from the attached image',
   'read the handwriting in this photo',
@@ -113,7 +168,17 @@ export const TOOL_INTENT_EXAMPLES: Readonly<Record<string, readonly string[]>> =
     'create 3 images of a beach at sunset',
     'draw illustrations for my story',
     'make a book cover for my novel',
-    'illustrate this story'
+    'illustrate this story',
+    'draw a plate of food',
+    'draw a cake with candles',
+    'design a logo for a bakery',
+    'design a flyer for a summer sale',
+    'make a banner for a shop',
+    'make an icon of a house',
+    'paint a garden in the style of van gogh',
+    'paint a portrait of my dog',
+    'create an image of a person reading',
+    'make pictures for each chapter of my book'
   ],
   read_url: [
     'read https://example.com/post and summarise it',
@@ -152,7 +217,27 @@ export const TOOL_INTENT_EXAMPLES: Readonly<Record<string, readonly string[]>> =
     'browse the top threads on a subreddit',
     'summarise the front page of bbc news',
     'search youtube for a lofi playlist and play it',
-    'find a hotel in paris on booking.com for next weekend'
+    'find a hotel in paris on booking.com for next weekend',
+    'order food from a delivery site',
+    "order a cake from a shop's website",
+    "put this in my basket on the store's website",
+    'add batteries to my cart on walmart',
+    'book a hotel room on hotels.com',
+    "book a flight on the airline's website",
+    'find the cheapest train on the rail website',
+    'look for a flat on a rental site',
+    'search ebay for a second hand bike',
+    "check the price on the shop's site",
+    'write a post on my facebook page',
+    'tweet this from my account',
+    'send a message to the seller on the marketplace site',
+    'change my address in my online account',
+    'download my invoice from my account on the website',
+    'apply for the job on their website',
+    "renew my insurance on the provider's site",
+    "return my order on the shop's website",
+    "book an appointment on the clinic's website",
+    'read the headlines on a news website'
   ],
   computer_use: [
     'open spotify and play my liked songs',
@@ -173,7 +258,20 @@ export const TOOL_INTENT_EXAMPLES: Readonly<Record<string, readonly string[]>> =
     'empty the bin and free up disk space',
     'rename the files in this folder by date',
     'quit all the open apps',
-    'connect to my airpods in bluetooth settings'
+    'connect to my airpods in bluetooth settings',
+    'open word and write a letter',
+    'open the calculator app',
+    'open the terminal and run a command',
+    'click the blue button in the window',
+    'click ok in the dialog',
+    'press play in the video player',
+    'drag the file into the folder',
+    'copy the photos into another folder',
+    'delete the old files in my downloads folder',
+    'close the browser window',
+    'turn off the wifi',
+    'make the screen brighter',
+    'use computer use to press the button in the window called settings'
   ]
 }
 
@@ -216,6 +314,27 @@ async function closest(
 ): Promise<number> {
   const vecs = await Promise.all(examples.map((e) => embedExample(e, embed, cache)))
   return Math.max(-1, ...vecs.map((v) => dot(query, v)))
+}
+
+/** Embed every example not yet cached in one call, so the first message does not wait for them one
+ *  by one. A failure leaves them to embedExample. */
+export async function cacheToolExamples(
+  names: readonly string[],
+  embedMany: (texts: string[]) => Promise<number[][]>,
+  cache: ExampleVectors = exampleVecCache
+): Promise<void> {
+  const examples = [...ANSWER_IN_CHAT, ...names.flatMap((name) => toolIntentExamples(name) ?? [])]
+  const missing = [...new Set(examples)].filter((text) => !cache.has(text))
+  if (!missing.length) return
+  try {
+    const vectors = await embedMany(missing)
+    missing.forEach((text, i) => {
+      const vector = vectors[i]
+      if (vector?.length) cache.set(text, Promise.resolve(vector))
+    })
+  } catch {
+    /* embedExample asks for each on its own */
+  }
 }
 
 /** Example requests for tools a Pro feature adds while it is active. Core never names them. */

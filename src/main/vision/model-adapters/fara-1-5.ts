@@ -8,6 +8,7 @@ import type {
   VisionPolicyToolCall
 } from './types'
 import { formatContinuationCapsule } from './continuation-capsule'
+import { pointingInOwnFormat } from './pointing'
 
 const FARA_SYSTEM_PROMPT = `You are Fara, a computer use agent (CUA) specialized for web browsers. You are developed by Microsoft AI Frontiers. You assist users with completing and automating tasks that require the use of a web browser.
 
@@ -287,6 +288,7 @@ export const fara15Adapter: VisionModelAdapter = {
     }
   },
   buildRequest: buildFaraRequest,
+  pointing: pointingInOwnFormat(buildFaraRequest, parseFaraPolicyResponse),
   parseResponse(content, bounds) {
     return parseFaraPolicyResponse({ content, toolCalls: [] }, bounds)
   },

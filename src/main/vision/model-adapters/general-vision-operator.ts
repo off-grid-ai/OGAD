@@ -11,12 +11,8 @@ import {
   parseGeneralVisionToolResponse
 } from './general-vision-tools'
 import { formatContinuationCapsule } from './continuation-capsule'
-import type {
-  VisionModelAdapter,
-  VisionPolicyHistoryStep,
-  VisionPolicyInput,
-  VisionPolicyMessage
-} from './types'
+import { trajectoryMessages } from './policy-turns'
+import type { VisionModelAdapter, VisionPolicyInput } from './types'
 
 export { generalVisionPolicyFailure } from './general-vision-tools'
 
@@ -49,48 +45,6 @@ function verificationContext(input: VisionPolicyInput): string {
     `Mechanical observation: ${input.previousActionEffect ?? 'unverifiable'}.`,
     'Use this fresh screenshot to decide whether the expected state is visibly satisfied. A different or unrelated screen change is inconclusive and must not prove success.'
   ].join('\n')
-}
-
-const TRAJECTORY_STEP_LIMIT = 12
-const TRAJECTORY_CHAR_LIMIT = 24_000
-
-function boundedTrajectory(history: readonly VisionPolicyHistoryStep[]): VisionPolicyHistoryStep[] {
-  const retained: VisionPolicyHistoryStep[] = []
-  let chars = 0
-  for (const step of history.slice(-TRAJECTORY_STEP_LIMIT).reverse()) {
-    const stepChars =
-      step.response.length +
-      step.actionText.length +
-      (step.reasoning?.length ?? 0) +
-      (step.result?.length ?? 0)
-    if (retained.length > 0 && chars + stepChars > TRAJECTORY_CHAR_LIMIT) break
-    retained.push(step)
-    chars += stepChars
-  }
-  return retained.reverse()
-}
-
-function trajectoryMessages(history: readonly VisionPolicyHistoryStep[]): VisionPolicyMessage[] {
-  return boundedTrajectory(history).flatMap((step, index) => {
-    const observation: VisionPolicyMessage = {
-      role: 'user',
-      content: step.screenshotDataUrl
-        ? [
-            { type: 'text', text: `Ordered trajectory step ${index + 1} observation.` },
-            { type: 'image_url', image_url: { url: step.screenshotDataUrl } }
-          ]
-        : `Ordered trajectory step ${index + 1} observation. The image is outside the bounded visual window.`
-    }
-    const assistant: VisionPolicyMessage = {
-      role: 'assistant',
-      content: `${step.reasoning ? `<think>${step.reasoning}</think>\n` : ''}${step.response}`
-    }
-    const result: VisionPolicyMessage = {
-      role: 'user',
-      content: `Tool result: ${step.result ?? `action crossed the execution boundary: ${step.actionText}`}`
-    }
-    return [observation, assistant, result]
-  })
 }
 
 function taskContext(input: VisionPolicyInput): string {

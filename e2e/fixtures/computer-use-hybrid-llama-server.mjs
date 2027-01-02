@@ -120,8 +120,11 @@ const responseFor = (body) => {
     !payload.messages.some((message) => message.role === 'tool')
   ) {
     return {
-      content:
-        '<tool_call>{"name":"computer_use","arguments":{"goal":"Click the center of the visible Off Grid AI test window."}}</tool_call>'
+      toolCalls: [
+        toolCall('computer_use', {
+          goal: 'Click the center of the visible Off Grid AI test window.'
+        })
+      ]
     }
   }
   return { content: 'Done - the Computer Use task completed.' }

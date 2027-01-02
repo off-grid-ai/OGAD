@@ -63,7 +63,6 @@ import { encodeTaskPhase, taskExecutionPlanProgress } from '../../shared/task-ex
 import { prepareTaskExecutionPlan } from '../tasks/task-execution-plan-service'
 import { registerTaskGuideHandler } from '../tasks/task-guide'
 import {
-  resolveComputerUseModelArtifact,
   resolveModelIdentity,
   type ModelIdentity
 } from '../models-manager'
@@ -506,18 +505,14 @@ class AxRailHost {
     }
     const actuation = loadActuation()
     const settings = getComputerUseSettings()
+    const modelStrategy = currentRemoteScreenTaskSession()?.modelStrategy ?? settings.modelStrategy
     const usesDecisionRuntime =
-      settings.modelStrategy === 'decision_plus_specialist' ||
-      settings.modelStrategy === 'decision_plus_reasoning'
-    const requiresSpecialist = settings.modelStrategy === 'decision_plus_specialist'
+      modelStrategy === 'decision_plus_specialist' || modelStrategy === 'decision_plus_reasoning'
+    const requiresSpecialist = modelStrategy === 'decision_plus_specialist'
     const installedModels = await listInstalled()
     const decisionModelId = selectedDecisionModelId()
     const specialistModelId = selectedGrounderModelId()
     const remoteDecision = getRemoteVisionServerForModel(decisionModelId, 'decision')
-    const remoteSpecialist = getRemoteVisionServerForModel(specialistModelId, 'grounding')
-    const specialistArtifact = remoteSpecialist
-      ? null
-      : await resolveComputerUseModelArtifact(specialistModelId)
     const admission = computerUsePreflight({
       accessibilityAvailable:
         process.platform !== 'darwin' || systemPreferences.isTrustedAccessibilityClient(true),
@@ -529,9 +524,6 @@ class AxRailHost {
       inputActuationAvailable: Boolean(actuation),
       decisionModelAvailable: Boolean(remoteDecision) || installedModels.includes(decisionModelId),
       decisionRuntimeAvailable: true,
-      specialistRequired: requiresSpecialist,
-      specialistAvailable:
-        !requiresSpecialist || Boolean(remoteSpecialist) || Boolean(specialistArtifact),
       remoteCapabilityRequired: false,
       remoteCapabilityAvailable: true
     })
@@ -862,8 +854,7 @@ class AxRailHost {
             console.log(`[ax-rail] model reply: ${raw.length} chars`)
             return raw
           },
-          ...(settings.modelStrategy === 'decision_plus_specialist' ||
-          settings.modelStrategy === 'decision_plus_reasoning'
+          ...(usesDecisionRuntime
             ? {
                 decideElement: async (
                   prompt: string,
@@ -1244,11 +1235,7 @@ class AxRailHost {
             persistAxObservation(taskId, goal, { ...observation, frame: observationFrame })
           }
         })
-      let result =
-        settings.modelStrategy === 'decision_plus_specialist' ||
-        settings.modelStrategy === 'decision_plus_reasoning'
-          ? await withDecisionModel(runLoop)
-          : await runLoop()
+      let result = usesDecisionRuntime ? await withDecisionModel(runLoop) : await runLoop()
       if (result.recovery === 'vision') {
         result = {
           ok: false,

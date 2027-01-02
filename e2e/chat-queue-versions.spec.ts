@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
+import { installFakeEngine } from './helpers/fake-engine'
 
 let app: ElectronApplication | null = null
 let page: Page
@@ -93,9 +94,7 @@ test.describe('Desktop queue and saved response versions', () => {
     binDir = path.join(profileDir, 'bin')
     auditFile = path.join(profileDir, 'model-requests.jsonl')
     const modelsDir = path.join(profileDir, 'models')
-    const llamaDir = path.join(binDir, 'llama')
     fs.mkdirSync(modelsDir, { recursive: true })
-    fs.mkdirSync(llamaDir, { recursive: true })
     const model = Buffer.alloc(2_048)
     model.write('GGUF')
     fs.writeFileSync(path.join(modelsDir, 'chat-controls.gguf'), model)
@@ -107,12 +106,7 @@ test.describe('Desktop queue and saved response versions', () => {
         mmproj: null
       })
     )
-    const executable = path.join(llamaDir, 'llama-server')
-    fs.copyFileSync(
-      path.join(process.cwd(), 'e2e/fixtures/chat-queue-versions-llama-server.mjs'),
-      executable
-    )
-    fs.chmodSync(executable, 0o755)
+    installFakeEngine(binDir, 'chat-queue-versions-llama-server.mjs')
     await launchApp()
   })
 

@@ -5,6 +5,7 @@
  */
 import { test, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { launchOffGrid } from './helpers/launch'
+import { completeOnboarding } from './helpers/onboarding'
 import type { ChildProcess } from 'child_process'
 import fs from 'fs'
 import os from 'os'
@@ -53,16 +54,8 @@ async function closeApp(): Promise<void> {
   await waitForExit(child)
 }
 
-async function finishOnboarding(): Promise<void> {
-  for (let step = 0; step < 8; step += 1) {
-    const button = page.getByRole('button', { name: /Continue|Start using Off Grid AI/i })
-    if (!(await button.isVisible().catch(() => false))) return
-    await button.click()
-  }
-}
-
 async function enterChat(): Promise<void> {
-  await finishOnboarding()
+  await completeOnboarding(page)
   // By role and name, not by title: the sidebar opens EXPANDED, and App.tsx sets
   // title={!sidebarOpen ? item.label : undefined} - the title attribute belongs to the collapsed rail
   // only. An expanded nav carries its label as visible text, so getByTitle waits 30s for an attribute
@@ -131,7 +124,7 @@ function conversationRow(title: string): Locator {
 test.beforeEach(async () => {
   userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-chat-actions-'))
   await launchApp()
-  await finishOnboarding()
+  await completeOnboarding(page)
 })
 
 test.afterEach(async () => {

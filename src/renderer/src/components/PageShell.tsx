@@ -67,7 +67,11 @@ export function PageShell({
           {/* Keyed by the title, so a new title (another day, another project) reveals again. */}
           <PageHeader
             key={title}
-            className={cn('[&>div:first-child]:max-w-full', toolbar ? 'pb-5' : 'pb-6')}
+            // The buttons come last; where they don't fit beside each other they take another line.
+            className={cn(
+              '[&>div:first-child]:max-w-full [&>div:last-child]:max-w-full [&>div:last-child]:flex-wrap',
+              toolbar ? 'pb-5' : 'pb-6'
+            )}
             title={title}
             description={description}
             eyebrow={eyebrow}

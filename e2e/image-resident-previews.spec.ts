@@ -13,6 +13,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
+import { installFakeEngine } from './helpers/fake-engine'
 import { gotoSettings, openSettingsSection } from './helpers/settings'
 
 const IMAGE_MODEL = 'sdxl-lightning-resident.gguf'
@@ -85,15 +86,11 @@ test.beforeEach(async () => {
   serverLog = path.join(profileDir, 'sd-server.jsonl')
   const modelsDir = path.join(profileDir, 'models')
   fs.mkdirSync(path.join(binDir, 'sd'), { recursive: true })
-  fs.mkdirSync(path.join(binDir, 'llama'), { recursive: true })
   fs.mkdirSync(modelsDir, { recursive: true })
-  for (const [source, target] of [
-    ['e2e/fixtures/fake-sd-server.mjs', 'sd/sd-server'],
-    ['e2e/fixtures/chat-queue-versions-llama-server.mjs', 'llama/llama-server']
-  ]) {
-    fs.copyFileSync(path.resolve(source), path.join(binDir, target))
-    fs.chmodSync(path.join(binDir, target), 0o755)
-  }
+  installFakeEngine(binDir, 'chat-queue-versions-llama-server.mjs')
+  const painter = path.join(binDir, 'sd', 'sd-server')
+  fs.copyFileSync(path.resolve('e2e/fixtures/fake-sd-server.mjs'), painter)
+  fs.chmodSync(painter, 0o755)
   const chatModel = Buffer.alloc(2_048)
   chatModel.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'resident-chat.gguf'), chatModel)

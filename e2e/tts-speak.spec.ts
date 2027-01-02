@@ -5,6 +5,7 @@
  */
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
+import { completeOnboarding } from './helpers/onboarding'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -19,14 +20,6 @@ let app: ElectronApplication
 let page: Page
 let userDataDir: string
 let voice: FakeVoiceEngine | undefined
-
-async function finishOnboarding(): Promise<void> {
-  for (let step = 0; step < 8; step += 1) {
-    const button = page.getByRole('button', { name: /Continue|Start using Off Grid AI/i })
-    if (!(await button.isVisible().catch(() => false))) return
-    await button.click()
-  }
-}
 
 async function dismissCapturePrompt(): Promise<void> {
   const dismiss = page.getByRole('button', { name: 'Dismiss', exact: true })
@@ -55,7 +48,7 @@ test.beforeAll(async () => {
   app = await launchOffGrid({ env })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
-  await finishOnboarding()
+  await completeOnboarding(page)
   await expect(page.getByRole('button', { name: 'Chat', exact: true })).toBeVisible()
 
   await page.evaluate(async () => {

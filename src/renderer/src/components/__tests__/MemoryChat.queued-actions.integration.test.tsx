@@ -88,14 +88,14 @@ it('keeps a question waiting for the first model when Chat is closed and opened 
   })
   const user = userEvent.setup()
   const chat = renderChat({ conversationId: 'conversation-a' })
-  await screen.findByRole('button', { name: 'Get a model' })
+  await screen.findByRole('button', { name: 'Getting a model' })
   await send('Asked while it downloads', user)
   await screen.findByRole('group', { name: 'Queued message 1' })
 
   const openAgain = async (open: ReturnType<typeof renderChat>): Promise<typeof open> => {
     open.unmount()
     const next = renderChat({ conversationId: 'conversation-a' })
-    await screen.findByRole('button', { name: 'Get a model' })
+    await screen.findByRole('button', { name: 'Getting a model' })
     await act(async () => void (await later(() => null)))
     expect(boundary.calls).toHaveLength(0)
     expect(screen.getByRole('group', { name: 'Queued message 1' })).toBeTruthy()

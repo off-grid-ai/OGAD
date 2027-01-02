@@ -1,6 +1,5 @@
 import { taskRolesView, type TaskRolesView } from '../../shared/task-roles-view'
 import { llm } from '../llm'
-import { getComputerUseSettings } from '../computer-use-settings'
 import { getWebUseSettings } from '../web-use-settings'
 import {
   DECIDER_2B,
@@ -32,6 +31,7 @@ import type {
   VisionPolicyInput
 } from './model-adapters/types'
 import { createVisionGrounder } from './vision-policy-runner'
+import { taskModelStrategy } from './task-strategy'
 import { getActiveRemoteVisionServer, getRemoteVisionServerForModel } from './remote-vision-server'
 import type { VisionGroundingInput, VisionGroundingResult } from './vision-agent'
 import {
@@ -64,7 +64,7 @@ interface RemoteModelSelection {
 }
 
 export interface VisionTaskModelStrategyDependencies {
-  strategy(): ComputerUseModelStrategy
+  strategy(): ComputerUseModelStrategy | Promise<ComputerUseModelStrategy>
   activeArtifacts(): VisionModelArtifacts | null
   activeRemote(): RemoteModelSelection | null
   selectedChatId(): string | null
@@ -85,7 +85,7 @@ export interface VisionTaskModelStrategyDependencies {
 
 const productionDependencies: VisionTaskModelStrategyDependencies = {
   strategy: () =>
-    currentRemoteScreenTaskSession()?.modelStrategy ?? getComputerUseSettings().modelStrategy,
+    currentRemoteScreenTaskSession()?.modelStrategy ?? taskModelStrategy('computer_use'),
   activeArtifacts: () => llm.activeModelArtifacts(),
   activeRemote: () => {
     const session = currentRemoteScreenTaskSession()
@@ -116,7 +116,7 @@ async function projectedModel(
 export async function getComputerUseActiveModelProjection(
   dependencies: VisionTaskModelStrategyDependencies = productionDependencies
 ): Promise<ComputerUseActiveModelProjection> {
-  const strategy = dependencies.strategy()
+  const strategy = await dependencies.strategy()
   const remote = dependencies.activeRemote()
   const chatModelId = remote
     ? remoteVisionModelId(remote.id, remote.model)
@@ -214,9 +214,9 @@ export function activeModelProjectionIdentity(
 }
 
 /** Web Use has its own strategy settings but shares the installed model runtimes. */
-export function getWebUseActiveModelProjection(): Promise<ComputerUseActiveModelProjection> {
+export async function getWebUseActiveModelProjection(): Promise<ComputerUseActiveModelProjection> {
   const strategy =
-    currentRemoteScreenTaskSession()?.modelStrategy ?? getWebUseSettings().modelStrategy
+    currentRemoteScreenTaskSession()?.modelStrategy ?? (await taskModelStrategy('web_use'))
   if (strategy === 'planner_actor_evaluator') {
     // The four contract models (planner, actor, evaluator, answer), named as configured.
     const { planner, actor, evaluator, answerer } = getWebUseSettings().agentModels
@@ -230,7 +230,7 @@ export function getWebUseActiveModelProjection(): Promise<ComputerUseActiveModel
       remote: remote(endpoint.baseUrl),
       agent: { role, endpoint: endpoint.baseUrl }
     })
-    return Promise.resolve({
+    return {
       strategy,
       strategyLabel: 'Planner + Actor + Evaluator',
       models: [
@@ -239,12 +239,11 @@ export function getWebUseActiveModelProjection(): Promise<ComputerUseActiveModel
         { role: 'decision', ...named(evaluator, 'evaluator') },
         ...(answerer ? [{ role: 'reasoner' as const, ...named(answerer, 'answer') }] : [])
       ]
-    })
+    }
   }
   return getComputerUseActiveModelProjection({
     ...productionDependencies,
-    strategy: () =>
-      currentRemoteScreenTaskSession()?.modelStrategy ?? getWebUseSettings().modelStrategy,
+    strategy: () => strategy,
     selectedDecisionId: () => getWebUseSettings().decisionModelId ?? DECIDER_2B.id
   })
 }
@@ -300,13 +299,9 @@ export function matchSpecialistVisionModelAdapter(modelId: string): VisionModelA
 async function directSession(
   environment: VisionPolicyInput['operatorEnvironment'],
   selection: VisionModelSelection,
+  role: 'reasoningCalls' | 'groundingCalls',
   dependencies: VisionTaskModelStrategyDependencies
 ): Promise<VisionTaskModelSession> {
-  const role =
-    dependencies.strategy() === 'same_as_chat' ||
-    dependencies.strategy() === 'decision_plus_reasoning'
-      ? 'reasoningCalls'
-      : 'groundingCalls'
   const decide = createVisionGrounder(selection.adapter, environment)
   const identity = await dependencies.resolveIdentity(selection.modelId)
   return {
@@ -322,12 +317,13 @@ async function directSession(
 
 async function hybridSession(
   environment: VisionPolicyInput['operatorEnvironment'],
+  strategy: 'text_plus_specialist' | 'decision_plus_specialist',
   dependencies: VisionTaskModelStrategyDependencies
 ): Promise<VisionTaskModelSession> {
   const reasoner = activeChatSelection(dependencies)
   const specialist = activeSpecialistSelection(dependencies)
   const decisionModelId =
-    dependencies.strategy() === 'decision_plus_specialist'
+    strategy === 'decision_plus_specialist'
       ? (dependencies.selectedDecisionId?.() ?? selectedDecisionModelId())
       : null
   const [reasonerIdentity, specialistIdentity, decisionIdentity] = await Promise.all([
@@ -388,7 +384,7 @@ async function hybridSession(
           ? 'bonsai-json'
           : 'default'
       },
-      ...(dependencies.strategy() === 'decision_plus_specialist'
+      ...(strategy === 'decision_plus_specialist'
         ? {
             selectStructuredAction: dependencies.decideOptions,
             withReasoning: dependencies.withReasoning
@@ -409,29 +405,49 @@ export async function withVisionTaskModelStrategy<T>(
   if (options.specialistOnly) {
     const { result } = await dependencies.withSpecialist(async () => {
       return task(
-        await directSession(environment, activeSpecialistSelection(dependencies), dependencies)
+        await directSession(
+          environment,
+          activeSpecialistSelection(dependencies),
+          'groundingCalls',
+          dependencies
+        )
       )
     })
     return result
   }
   if (options.reasonerOnly) {
-    return task(await directSession(environment, activeChatSelection(dependencies), dependencies))
+    return task(
+      await directSession(
+        environment,
+        activeChatSelection(dependencies),
+        'reasoningCalls',
+        dependencies
+      )
+    )
   }
-  const strategy = dependencies.strategy()
+  const strategy = await dependencies.strategy()
   if (strategy === 'text_plus_specialist') {
-    return task(await hybridSession(environment, dependencies))
+    return task(await hybridSession(environment, strategy, dependencies))
   }
   if (strategy === 'decision_plus_specialist') {
-    const session = await hybridSession(environment, dependencies)
+    const session = await hybridSession(environment, strategy, dependencies)
     return dependencies.withDecision(() => task(session))
   }
   if (strategy === 'same_as_chat') {
-    return task(await directSession(environment, activeChatSelection(dependencies), dependencies))
+    return task(
+      await directSession(
+        environment,
+        activeChatSelection(dependencies),
+        'reasoningCalls',
+        dependencies
+      )
+    )
   }
   if (strategy === 'decision_plus_reasoning') {
     const session = await directSession(
       environment,
       activeChatSelection(dependencies),
+      'reasoningCalls',
       dependencies
     )
     return task({
@@ -448,7 +464,12 @@ export async function withVisionTaskModelStrategy<T>(
   }
   const { result } = await dependencies.withSpecialist(async () => {
     return task(
-      await directSession(environment, activeSpecialistSelection(dependencies), dependencies)
+      await directSession(
+        environment,
+        activeSpecialistSelection(dependencies),
+        'groundingCalls',
+        dependencies
+      )
     )
   })
   return result

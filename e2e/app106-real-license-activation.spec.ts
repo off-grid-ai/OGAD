@@ -17,6 +17,7 @@ import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { licenseFixtureDir, targetIsPackaged } from './helpers/launch'
 import { navButton } from './helpers/settings'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const PROJECT = 'APP-106 Existing Project'
 const PROMPT = 'Keep this chat through the Pro activation restart.'
@@ -117,9 +118,7 @@ function secureFixturePath(name: 'key.txt' | 'device-fingerprint'): string {
 
 function installLocalModelBoundary(): void {
   const modelsDir = path.join(profileDir, 'models')
-  const llamaDir = path.join(binDir, 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
 
   const model = Buffer.alloc(2_048)
   model.write('GGUF')
@@ -129,12 +128,7 @@ function installLocalModelBoundary(): void {
     JSON.stringify({ id: 'app106-local-model', primary: 'app106-local.gguf', mmproj: null })
   )
 
-  const executable = path.join(llamaDir, 'llama-server')
-  fs.copyFileSync(
-    path.join(process.cwd(), 'e2e', 'fixtures', 'app106-license-preservation-llama-server.mjs'),
-    executable
-  )
-  fs.chmodSync(executable, 0o755)
+  installFakeEngine(binDir, 'app106-license-preservation-llama-server.mjs')
 }
 
 function seedStableInstallationIdentity(): void {

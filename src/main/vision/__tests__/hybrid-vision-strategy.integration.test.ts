@@ -34,6 +34,7 @@ import type { VisionPolicyRequest, VisionPolicyResponse } from '../model-adapter
 import { VisionGuard } from '../vision-guard'
 import { runVisionTaskGraph } from '../vision-task-graph'
 import { createHybridVisionGrounder } from '../hybrid-vision-grounder'
+import { holo31Adapter } from '../model-adapters/holo-3-1'
 import { uiTarsAdapter } from '../model-adapters/ui-tars'
 import {
   activeModelProjectionIdentity,
@@ -109,7 +110,8 @@ function toolResponse(name: string, value: Record<string, unknown>): VisionPolic
 }
 
 function imageFrom(request: VisionPolicyRequest): string {
-  const user = request.messages.find((message) => message.role === 'user')
+  // The current screen is in the last user message; earlier ones show past steps.
+  const user = request.messages.filter((message) => message.role === 'user').at(-1)
   const parts = Array.isArray(user?.content) ? user.content : []
   const image = parts.find((part) => part.type === 'image_url')
   if (!image || image.type !== 'image_url') throw new Error('The request has no screen image.')
@@ -531,6 +533,62 @@ describe('Text + Specialist visual task journey', () => {
     expect(result.decision).toMatchObject({ kind: 'phase_complete' })
   })
 
+  it('shows the chat model its own last call and its result, and lets the check close the milestone', async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-hybrid-history-'))
+    tempDirs.push(directory)
+    const framePath = path.join(directory, 'frame.png')
+    await sharp({
+      create: { width: 320, height: 200, channels: 4, background: '#ffffff' }
+    })
+      .png()
+      .toFile(framePath)
+    const turn = toolResponse('ground_pointer_target', { action: 'click', target: 'Save' })
+    let sent: VisionPolicyRequest | undefined
+    const ground = createHybridVisionGrounder('desktop', {
+      runReasoner: async (request) => {
+        sent = request
+        return toolResponse('complete_milestone', {
+          summary: 'Saved.',
+          visible_evidence: 'The saved note is visible.'
+        })
+      },
+      withSpecialist: async () => {
+        throw new Error('The check must not invoke the specialist.')
+      },
+      activeSpecialistAdapter: () => uiTarsAdapter
+    })
+
+    const result = await ground({
+      goal: 'Press Save.',
+      currentMilestone: 'Press Save.',
+      image: framePath,
+      history: [],
+      retrievedFacts: [],
+      policyHistory: [
+        { response: 'audit record', turn, actionText: 'Press Save', result: 'The screen changed.' }
+      ],
+      guidance: [],
+      pendingActionVerification: true,
+      semanticElements: [],
+      coordinateFrame: {
+        encoded: { width: 320, height: 200 },
+        source: { width: 320, height: 200 }
+      }
+    })
+
+    const messages = sent!.messages
+    const at = messages.findIndex((message) => message.role === 'assistant')
+    expect(messages[at]).toMatchObject({
+      tool_calls: [{ function: { name: 'ground_pointer_target' } }]
+    })
+    expect(messages[at + 1]).toMatchObject({
+      role: 'tool',
+      content: 'Tool result: The screen changed.'
+    })
+    expect(JSON.stringify(sent!.tools)).toContain('complete_milestone')
+    expect(result.decision).toMatchObject({ kind: 'phase_complete' })
+  })
+
   it('uses Gemini recovery and UI-TARS grounding after JEV abstains', async () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-structured-recovery-'))
     tempDirs.push(directory)
@@ -607,6 +665,56 @@ describe('Text + Specialist visual task journey', () => {
     })
     expect(reasoningRecoveries).toBe(1)
     expect(specialistCalls).toBe(1)
+  })
+
+  it('asks a pointing model one short question: the picture, the thing to find, one point back', async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-plain-pointing-'))
+    tempDirs.push(directory)
+    const framePath = path.join(directory, 'frame.png')
+    await sharp({ create: { width: 320, height: 200, channels: 4, background: '#ffffff' } })
+      .png()
+      .toFile(framePath)
+    specialistReply = '{"x":250,"y":500}'
+    const asked = brain.requests.length
+    const ground = createHybridVisionGrounder('desktop', {
+      runReasoner: async () =>
+        toolResponse('ground_pointer_target', {
+          action: 'right_click',
+          target: 'the Blue button',
+          summary: 'Open the button menu.',
+          visible_evidence: 'A Blue button is visible.',
+          expected_effect: 'A menu opens.'
+        }),
+      withSpecialist: async (task) => ({ result: await task() }),
+      activeSpecialistAdapter: () => holo31Adapter
+    })
+
+    const result = await ground({
+      goal: 'The whole task is the business of the operator.',
+      currentMilestone: 'Open the button menu.',
+      image: framePath,
+      history: ['An earlier step.'],
+      retrievedFacts: [],
+      policyHistory: [],
+      guidance: [],
+      coordinateFrame: {
+        encoded: { width: 320, height: 200 },
+        source: { width: 320, height: 200 }
+      }
+    })
+
+    expect(result.decision).toMatchObject({
+      kind: 'actions',
+      actions: [{ type: 'right_click', point: { x: 80, y: 100 } }]
+    })
+    const sent = brain.requests.slice(asked).map(({ body }) => body)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]!.tools).toBeUndefined()
+    expect(sent[0]!.max_tokens).toBeLessThanOrEqual(512)
+    const words = JSON.stringify(sent[0]!.messages)
+    expect(words).toContain('the Blue button')
+    expect(words).not.toContain('business of the operator')
+    expect(words).not.toContain('An earlier step.')
   })
 
   it.each([

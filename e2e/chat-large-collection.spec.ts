@@ -5,6 +5,7 @@
  */
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { launchOffGrid } from './helpers/launch'
+import { completeOnboarding } from './helpers/onboarding'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
@@ -12,14 +13,6 @@ import path from 'path'
 let app: ElectronApplication
 let page: Page
 let userDataDir: string
-
-async function finishOnboarding(): Promise<void> {
-  for (let step = 0; step < 6; step += 1) {
-    const button = page.getByRole('button', { name: /Continue|Start using Off Grid AI/i })
-    if (!(await button.isVisible().catch(() => false))) return
-    await button.click()
-  }
-}
 
 test.beforeAll(async () => {
   userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-chat-collection-'))
@@ -34,7 +27,7 @@ test.beforeAll(async () => {
   page = await app.firstWindow()
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.waitForLoadState('domcontentloaded')
-  await finishOnboarding()
+  await completeOnboarding(page)
   await expect(page.getByRole('heading', { name: 'Models' })).toBeVisible()
 
   await page.evaluate(async () => {

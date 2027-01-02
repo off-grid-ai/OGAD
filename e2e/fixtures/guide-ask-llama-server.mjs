@@ -4,7 +4,7 @@
 // LLMService and talks to it over llama.cpp's OpenAI-compatible HTTP contract; everything above it
 // (IPC, the chat queue, the renderer) is the app's own.
 //
-// It answers like a model would, except that a question containing "drop this one" gets a server
+// It answers like a model would, except that a question containing "giraffe" gets a server
 // error, so the spec can see the failed state. Like a model whose chat template enforces it, it
 // refuses two user turns in a row. Every request's role order is appended to requests.jsonl beside
 // this file, so the spec can read what the app actually sent.
@@ -51,7 +51,7 @@ const server = http.createServer((request, response) => {
     const last = messages.at(-1)?.content ?? ''
     const text = typeof last === 'string' ? last : JSON.stringify(last)
     const twoUsers = roles.some((role, i) => role === 'user' && roles[i + 1] === 'user')
-    if (twoUsers || text.includes('drop this one')) {
+    if (twoUsers || text.includes('giraffe')) {
       response.writeHead(500, { 'Content-Type': 'application/json' })
       response.end(JSON.stringify({ error: { message: 'Conversation roles must alternate' } }))
       return

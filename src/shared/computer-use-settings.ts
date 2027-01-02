@@ -33,6 +33,16 @@ export function strategyTaskRoles(strategy: ComputerUseModelStrategy): readonly 
   }
 }
 
+/** How the same task runs when no pointing model is installed: Chat finds the target itself. */
+export function strategyWithoutGrounding(
+  strategy: ComputerUseModelStrategy
+): ComputerUseModelStrategy {
+  if (!strategyTaskRoles(strategy).includes('grounding')) return strategy
+  return strategyTaskRoles(strategy).includes('decision')
+    ? 'decision_plus_reasoning'
+    : 'same_as_chat'
+}
+
 export interface ComputerUseSettings {
   modelStrategy: ComputerUseModelStrategy
   groundingModelId: string | null

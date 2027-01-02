@@ -39,8 +39,18 @@ const PICTURE_TOOL = {
   function: { name: 'generate_image', description: 'Create a picture from a description.' }
 }
 
+/** The running app registers these two; their example requests route them. */
+const ACTING_TOOLS = [
+  { type: 'function', function: { name: 'web_use', description: 'Do a task on a website.' } },
+  { type: 'function', function: { name: 'computer_use', description: 'Do a task in an app.' } }
+]
+
 async function routedTo(request: string): Promise<string[]> {
-  const tools = [...(await enabledToolSchemas([])).map((tool) => tool.schema), PICTURE_TOOL]
+  const tools = [
+    ...(await enabledToolSchemas([])).map((tool) => tool.schema),
+    PICTURE_TOOL,
+    ...ACTING_TOOLS
+  ]
   const picked = await selectRelevantToolsSemantic(
     contextualToolRoutingText(request, []),
     tools,
@@ -84,6 +94,44 @@ describe.skipIf(!onDisk)('tool routing with the real model', () => {
     'still offers the picture tool to "%s"',
     async (request) => {
       expect(await routedTo(request)).toContain('generate_image')
+    },
+    60_000
+  )
+
+  // None of these is an example in tool-intent.ts: they show what it makes of a new request.
+  it('answers everyday lists, plans, short texts and questions in the chat', async () => {
+    const requests = [
+      'Make a shopping list for pancakes.',
+      'Write a shopping list for a barbecue for eight people',
+      'Write an itinerary for a weekend in Lisbon',
+      'Turn these notes into a list: milk, eggs, call mum',
+      'Write a thank you note to my teacher',
+      'How do I open a bank account?',
+      'What is a fair price for a hotel in Paris?',
+      'Create a meal plan with a shopping list',
+      'How do people find cheap hotels?',
+      'How do I get a refund from an airline?'
+    ]
+    const acted: string[] = []
+    for (const request of requests) {
+      const offered = await routedTo(request)
+      if (offered.some((name) => ['web_use', 'computer_use', 'generate_image'].includes(name)))
+        acted.push(`${request} -> ${offered.join(', ')}`)
+    }
+    expect(acted).toEqual([])
+  }, 60_000)
+
+  it.each([
+    ['web_use', 'Put milk, eggs and flour in my basket on instacart'],
+    ['web_use', 'Book a hotel in Rome on booking.com'],
+    ['web_use', 'Check my order status on the amazon website'],
+    ['computer_use', 'Open Notes and write my shopping list there'],
+    ['computer_use', 'Empty the trash'],
+    ['generate_image', 'Design a poster for a garden party']
+  ])(
+    'still offers %s to "%s"',
+    async (tool, request) => {
+      expect(await routedTo(request)).toContain(tool)
     },
     60_000
   )

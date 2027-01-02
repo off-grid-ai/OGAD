@@ -11,6 +11,8 @@ import { gotoSettings, openSettingsSection } from './helpers/settings'
  */
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { launchOffGrid } from './helpers/launch'
+import { installFakeEngine } from './helpers/fake-engine'
+import { completeOnboarding } from './helpers/onboarding'
 import os from 'os'
 import path from 'path'
 import fs from 'fs'
@@ -28,7 +30,9 @@ const launchApp = async (): Promise<void> => {
       OFFGRID_USER_DATA: userDataDir,
       OFFGRID_PRO: '1',
       NODE_ENV: 'production',
-      ...(modelBoundaryBinDir ? { OFFGRID_BIN_DIR: modelBoundaryBinDir } : {})
+      ...(modelBoundaryBinDir
+        ? { OFFGRID_BIN_DIR: modelBoundaryBinDir, OFFGRID_E2E_HOLD_PICTURES: '1' }
+        : {})
     }
   })
   page = await app.firstWindow()
@@ -48,33 +52,24 @@ const closeApp = async (): Promise<void> => {
   await waitForExit(child)
 }
 
+/** The app killed by the system. Chromium's own helper processes outlive it on Linux and keep the
+ *  test runner waiting, so the test ends what is left of its group (afterEach). */
+let killedGroup: number | undefined
 const forceCloseApp = async (): Promise<void> => {
   const child = app.process()
   child.kill('SIGKILL')
   await waitForExit(child)
+  killedGroup = child.pid
 }
 
 const enterChat = async (): Promise<void> => {
-  for (let i = 0; i < 8; i++) {
-    const btn = page.getByRole('button', { name: /Continue|Start using Off Grid AI/i })
-    if (!(await btn.isVisible().catch(() => false))) break
-    await btn.click()
-    await page.waitForTimeout(300)
-  }
+  await completeOnboarding(page)
 
   const chatNav = page.getByRole('button', { name: /chat|mind|ask/i }).first()
   await expect(chatNav).toBeVisible()
   await chatNav.click()
   await page.waitForTimeout(500)
 
-  const banner = page
-    .locator('div')
-    .filter({ hasText: /set up your local ai/i })
-    .first()
-  if (await banner.isVisible().catch(() => false)) {
-    await banner.locator('button').last().click()
-    await page.waitForTimeout(300)
-  }
   await page.keyboard.press('Escape')
 }
 
@@ -97,6 +92,14 @@ test.beforeEach(async () => {
 
 test.afterEach(async () => {
   if (app) await closeApp()
+  if (killedGroup !== undefined && process.platform !== 'win32') {
+    try {
+      process.kill(-killedGroup, 'SIGKILL')
+    } catch {
+      /* nothing was left */
+    }
+  }
+  killedGroup = undefined
   try {
     fs.rmSync(userDataDir, { recursive: true, force: true })
   } catch {
@@ -319,16 +322,14 @@ test('conversations, messages, scopes, and project associations survive relaunch
 test('cancelling a tool-owned image keeps its text answer after a full relaunch', async () => {
   // Re-launch against faithful native-process boundaries. The production LLMService
   // spawns the fake llama executable and speaks real HTTP/SSE; imagegen spawns the
-  // fake sd-cli and must kill it through the rendered Stop control. SQLite, IPC,
+  // fake sd-server and must stop it through the rendered Stop control. SQLite, IPC,
   // toolChat, MemoryChat, and the process relaunch are all real Off Grid AI code.
   await closeApp()
 
   const modelsDir = path.join(userDataDir, 'models')
   modelBoundaryBinDir = path.join(userDataDir, 'e2e-model-bin')
-  const llamaDir = path.join(modelBoundaryBinDir, 'llama')
   const sdDir = path.join(modelBoundaryBinDir, 'sd')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
   fs.mkdirSync(sdDir, { recursive: true })
 
   const writeGguf = (filename: string, marker = ''): void => {
@@ -348,8 +349,8 @@ test('cancelling a tool-owned image keeps its text answer after a full relaunch'
     fs.copyFileSync(path.join(process.cwd(), 'e2e', 'fixtures', fixture), destination)
     fs.chmodSync(destination, 0o755)
   }
-  installExecutable('fake-llama-server.mjs', path.join(llamaDir, 'llama-server'))
-  installExecutable('fake-sd-cli.mjs', path.join(sdDir, 'sd-cli'))
+  installFakeEngine(modelBoundaryBinDir, 'fake-llama-server.mjs')
+  installExecutable('app093-image-runtime-boundary.mjs', path.join(sdDir, 'sd-server'))
 
   await launchApp()
   // This cancellation journey exercises the one-shot image runtime.
@@ -363,6 +364,10 @@ test('cancelling a tool-owned image keeps its text answer after a full relaunch'
   await enterChat()
   await dismissCapturePrompt()
 
+  // An Assistant turn: the chat model asks for the picture itself, next to its answer.
+  await page.getByRole('button', { name: 'Composer options' }).click()
+  await page.getByRole('menuitem', { name: /^Assistant/ }).click()
+  await page.keyboard.press('Escape')
   const composer = page.getByRole('textbox', { name: 'Message', exact: true })
   await composer.fill('Summarize my week and draw a chart')
   await page.keyboard.press('Enter')

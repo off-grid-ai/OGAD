@@ -214,7 +214,8 @@ describe('<App/> desktop navigation integration', () => {
 
   it('uses lifecycle updates and only checks idle chat health once per visible minute', async () => {
     vi.useFakeTimers()
-    let publishHealth: ((health: { status: string }) => void) | undefined
+    // As in the preload: every part of the app that listens hears each change.
+    const healthListeners = new Set<(health: { status: string }) => void>()
     let visibility: DocumentVisibilityState = 'visible'
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
     const chatHealth = vi.fn().mockResolvedValue({
@@ -227,8 +228,8 @@ describe('<App/> desktop navigation integration', () => {
       chatHealth,
       systemHealth,
       onChatHealthChanged: (callback: (health: { status: string }) => void) => {
-        publishHealth = callback
-        return vi.fn()
+        healthListeners.add(callback)
+        return () => healthListeners.delete(callback)
       }
     })
 
@@ -236,7 +237,7 @@ describe('<App/> desktop navigation integration', () => {
 
     await act(async () => Promise.resolve())
     expect(screen.getByRole('button', { name: /Model server: model starting/i })).toBeTruthy()
-    act(() => publishHealth?.({ status: 'ready' }))
+    act(() => healthListeners.forEach((listener) => listener({ status: 'ready' })))
     expect(screen.getByRole('button', { name: /Model server: model running/i })).toBeTruthy()
     const initialReads = chatHealth.mock.calls.length
     await act(async () => vi.advanceTimersByTimeAsync(59_999))

@@ -19,6 +19,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
+import { installSearch, searchMissing } from './helpers/search-model'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const PROJECT = 'Lighthouse archive'
 const STATIONS = [
@@ -58,9 +60,7 @@ async function closeApp(): Promise<void> {
 function installModelBoundary(): string {
   const modelsDir = path.join(profileDir, 'models')
   const binDir = path.join(profileDir, 'e2e-bin')
-  const llamaDir = path.join(binDir, 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
   const model = Buffer.alloc(2_048)
   model.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'relevant-passages.gguf'), model)
@@ -68,26 +68,12 @@ function installModelBoundary(): string {
     path.join(modelsDir, 'active-model.json'),
     JSON.stringify({ id: 'relevant-passages', primary: 'relevant-passages.gguf', mmproj: null })
   )
-  const embeddingCache = path.join(
-    os.homedir(),
-    'Library',
-    'Application Support',
-    'Off Grid AI Desktop',
-    'models',
-    '.cache',
-    'Xenova'
-  )
-  // The real local embedder runs (no fake of our own retrieval). With this machine's embedding
-  // cache present it is linked in, so the run starts at once; on a clean runner the app downloads
-  // the embedder itself on first use (free, no key), as it does for a new user.
-  if (fs.existsSync(embeddingCache)) {
-    fs.mkdirSync(path.join(modelsDir, '.cache'), { recursive: true })
-    fs.symlinkSync(embeddingCache, path.join(modelsDir, '.cache', 'Xenova'), 'dir')
-  }
+  // The real local embedder runs (no fake of our own retrieval). Where this computer has its models
+  // they are linked in, so the run starts at once; on a clean runner the app downloads the embedder
+  // itself on first use (free, no key), as it does for a new user.
+  if (!searchMissing()) installSearch(binDir, modelsDir)
   // Records every request (OFFGRID_KNOWLEDGE_MODEL_LOG); searches only for a codeword question.
-  const executable = path.join(llamaDir, 'llama-server')
-  fs.copyFileSync(path.resolve('e2e/fixtures/knowledge-search-llama-server.mjs'), executable)
-  fs.chmodSync(executable, 0o755)
+  installFakeEngine(binDir, 'knowledge-search-llama-server.mjs')
   return binDir
 }
 
@@ -206,17 +192,6 @@ test.describe('Project knowledge: relevant passages', () => {
       timeout: 120_000
     })
 
-    // When needed (the default): a question that does not need the documents reads none of them.
-    await askInNewProjectChat(UNRELATED)
-    expect(await codewordsSentFor(1, UNRELATED)).toEqual([])
-    await expect(page.getByText('Plain answer.').first()).toBeVisible()
-    // A question that needs them searches, and is answered from what the search found.
-    await askInNewProjectChat()
-    expect(await codewordsSentFor(1)).toEqual([])
-    await expect(page.getByText(`The codeword is ${codeword('quokka')}.`).first()).toBeVisible({
-      timeout: 30_000
-    })
-
     // Settings → Text → Answers → Project knowledge.
     const chooseMode = async (label: string): Promise<void> => {
       await page.getByRole('button', { name: 'Chat', exact: true }).click()
@@ -227,12 +202,25 @@ test.describe('Project knowledge: relevant passages', () => {
       await expect(mode.getByRole('radio', { name: label })).toBeChecked()
       await page.keyboard.press('Escape')
     }
+    // Relevant passages is what a project starts with.
     const mode = page.getByRole('radiogroup', { name: 'Project knowledge' })
     await page.getByRole('button', { name: 'Chat', exact: true }).click()
     await page.getByRole('button', { name: 'Active models' }).click()
     await page.getByRole('button', { name: 'Settings', exact: true }).last().click()
-    await expect(mode.getByRole('radio', { name: 'When needed' })).toBeChecked()
+    await expect(mode.getByRole('radio', { name: 'Relevant passages' })).toBeChecked()
     await page.keyboard.press('Escape')
+
+    await chooseMode('When needed')
+    // When needed: a question that does not need the documents reads none of them.
+    await askInNewProjectChat(UNRELATED)
+    expect(await codewordsSentFor(1, UNRELATED)).toEqual([])
+    await expect(page.getByText('Plain answer.').first()).toBeVisible()
+    // A question that needs them searches, and is answered from what the search found.
+    await askInNewProjectChat()
+    expect(await codewordsSentFor(1)).toEqual([])
+    await expect(page.getByText(`The codeword is ${codeword('quokka')}.`).first()).toBeVisible({
+      timeout: 30_000
+    })
 
     // Every answer reads the whole knowledge base: all twelve documents go in.
     await chooseMode('Every answer')

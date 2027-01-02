@@ -4,7 +4,7 @@
  * The rendered app, tool loop, tool-call parsing, the @offgrid/use engine
  * (queue, gate, semantic rail, read-back verification), IPC, and MemoryChat
  * are production code. Two fakes stand at the true boundaries: a scripted
- * llama-server (emits the tool call as text, the way small local models do)
+ * llama-server (emits the tool call)
  * and a scripted actions helper (records creates, answers list read-backs).
  *
  * Proves, on a fresh profile with Tools enabled through the real composer
@@ -19,6 +19,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
+import { installFakeEngine } from './helpers/fake-engine'
 
 let app: ElectronApplication | null = null
 let page: Page
@@ -28,9 +29,7 @@ let helperLog: string
 function stageWorld(): void {
   // The model boundary: a stub gguf + the scripted server as llama-server.
   const modelsDir = path.join(profileDir, 'models')
-  const llamaDir = path.join(profileDir, 'bin', 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
   const gguf = Buffer.alloc(2_048)
   gguf.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'app250-local.gguf'), gguf)
@@ -38,11 +37,7 @@ function stageWorld(): void {
     path.join(modelsDir, 'active-model.json'),
     JSON.stringify({ id: 'app250-local-model', primary: 'app250-local.gguf', mmproj: null })
   )
-  fs.copyFileSync(
-    path.join(process.cwd(), 'e2e', 'fixtures', 'app250-actions-llama-server.mjs'),
-    path.join(llamaDir, 'llama-server')
-  )
-  fs.chmodSync(path.join(llamaDir, 'llama-server'), 0o755)
+  installFakeEngine(path.join(profileDir, 'bin'), 'app250-actions-llama-server.mjs')
 
   // The OS boundary: the scripted helper where dev resolution looks first
   // (cwd/scripts/actions-helper/actions-helper - the spec launches the app
@@ -66,6 +61,10 @@ const helperCalls = (): Array<{ command: string; args: Record<string, unknown> }
     .filter(Boolean)
     .map((line) => JSON.parse(line))
 }
+
+// The app's own platform table: Windows and Linux have no reminders to write to. At file scope, so
+// it skips before the hooks run (afterEach reads profileDir).
+test.skip(process.platform !== 'darwin', 'Reminders are a macOS action')
 
 test.beforeEach(async () => {
   test.skip(
@@ -111,8 +110,8 @@ test('a chat ask becomes a created, read-back-verified reminder', async () => {
 
   // Enable Tools the way a user does: the composer's + menu.
   await page.getByRole('button', { name: 'Composer options' }).click()
-  // The agentic turn is the God item (once Assistant); Tools is a separate switch, on by default.
-  await page.getByRole('menuitem', { name: /^God/ }).click()
+  // The agentic turn is the Assistant item; Tools is a separate switch, on by default.
+  await page.getByRole('menuitem', { name: /^Assistant/ }).click()
   await page.keyboard.press('Escape')
 
   await composer.fill('remind me to send the deck at 6pm today')

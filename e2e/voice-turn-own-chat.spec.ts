@@ -2,7 +2,7 @@
  * A voice note lands in the chat it was recorded in.
  *
  * Real app, real voice-mode recording (Chromium's fake microphone), real chat and persistence; the
- * boundaries are ffmpeg, a whisper-cli that takes a few seconds, and a fake llama-server that
+ * boundaries are ffmpeg, a whisper-server that takes a few seconds, and a fake llama-server that
  * records every request. The person records in chat A, then opens chat B before the note is
  * transcribed.
  *
@@ -15,6 +15,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
+import { installFakeEngine } from './helpers/fake-engine'
 import { closeAndWait, mainWindow } from './helpers/windows'
 
 const SAID = 'Book a table by the river for Friday'
@@ -51,8 +52,6 @@ test.describe('Voice turn and its chat', () => {
     const modelsDir = path.join(profileDir, 'models')
     const binDir = path.join(profileDir, 'bin')
     fs.mkdirSync(modelsDir, { recursive: true })
-    fs.mkdirSync(path.join(binDir, 'llama'), { recursive: true })
-    fs.mkdirSync(path.join(binDir, 'whisper'), { recursive: true })
     const gguf = Buffer.alloc(2_048)
     gguf.write('GGUF')
     fs.writeFileSync(path.join(modelsDir, 'voice-chat.gguf'), gguf)
@@ -65,8 +64,8 @@ test.describe('Voice turn and its chat', () => {
       fs.copyFileSync(path.resolve(from), path.join(binDir, to))
       fs.chmodSync(path.join(binDir, to), 0o755)
     }
-    install('e2e/fixtures/chat-compaction-llama-server.mjs', 'llama/llama-server')
-    install('e2e/fixtures/slow-whisper-cli.sh', 'whisper/whisper-cli')
+    installFakeEngine(binDir, 'chat-compaction-llama-server.mjs')
+    installFakeEngine(binDir, 'slow-whisper-server.mjs', 'whisper')
     install('e2e/fixtures/copy-ffmpeg.sh', 'ffmpeg')
     fs.copyFileSync(
       path.resolve('e2e/fixtures/hey-how-are-you-doing.wav'),

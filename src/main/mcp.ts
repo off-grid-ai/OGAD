@@ -16,6 +16,7 @@ import {
 import { cancelOAuthAuthorization, watchOAuthCancellation } from './mcp-oauth-cancellation'
 import { callHook, HOOKS } from './bootstrap/hookRegistry'
 import { notifyConnectorsChanged } from './connector-events'
+import { isCalledService } from '../shared/connector-live'
 import { imapConnectorToolSource } from './mail/imap-mailbox'
 import type {
   ConnectorToolCallResult,
@@ -92,6 +93,12 @@ export interface NewConnector {
 export function listConnectors(): Connector[] {
   ensure()
   return getDB().prepare('SELECT * FROM connectors ORDER BY created_at DESC').all() as Connector[]
+}
+
+/** Whether a connector is read when you ask and never copied into memory: an account connected that
+ *  way, or a service you only call. The one rule for the page and for every sync. */
+export function readsLiveOnly(c: Pick<Connector, 'id' | 'url'>): boolean {
+  return getSecret(`connector:${c.id}:live-only`) === 'true' || isCalledService(c.url)
 }
 
 export function addConnector(c: NewConnector): number {

@@ -633,6 +633,7 @@ class VisionTaskGraphRuntime {
         this.parseResponse(grounding.response, captured.shot.bounds, coordinateFrame(captured.shot))
       this.pendingPolicyHistory = {
         response: grounding.response,
+        ...(grounding.turn ? { turn: grounding.turn } : {}),
         actionText: this.decision.actionText,
         ...(this.currentReasoning ? { reasoning: this.currentReasoning } : {}),
         ...(grounding.screenshotDataUrl ? { screenshotDataUrl: grounding.screenshotDataUrl } : {})

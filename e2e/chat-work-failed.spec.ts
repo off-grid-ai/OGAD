@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid } from './helpers/launch'
+import { installFakeEngine } from './helpers/fake-engine'
 
 // The real built app over a faithful model boundary (fixtures/work-failed-llama-server.mjs). The model
 // asks the real read_url tool for a page on a port nothing listens on, so that step fails, then it
@@ -18,9 +19,7 @@ test.describe.configure({ timeout: 180_000 })
 test.beforeAll(async () => {
   profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-work-failed-'))
   const models = path.join(profileDir, 'models')
-  const llama = path.join(profileDir, 'bin', 'llama')
   fs.mkdirSync(models, { recursive: true })
-  fs.mkdirSync(llama, { recursive: true })
   const bytes = Buffer.alloc(2_048)
   bytes.write('GGUF')
   fs.writeFileSync(path.join(models, 'fake-chat.gguf'), bytes)
@@ -28,12 +27,7 @@ test.beforeAll(async () => {
     path.join(models, 'active-model.json'),
     JSON.stringify({ id: 'e2e-chat', primary: 'fake-chat.gguf' })
   )
-  const server = path.join(llama, 'llama-server')
-  fs.copyFileSync(
-    path.join(process.cwd(), 'e2e', 'fixtures', 'work-failed-llama-server.mjs'),
-    server
-  )
-  fs.chmodSync(server, 0o755)
+  installFakeEngine(path.join(profileDir, 'bin'), 'work-failed-llama-server.mjs')
 
   app = await launchOffGrid({
     env: {

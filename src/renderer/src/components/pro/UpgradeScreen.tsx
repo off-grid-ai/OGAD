@@ -171,8 +171,10 @@ export function LicenseActivation(): React.ReactElement {
 
   return (
     <div className="flex w-full flex-col items-stretch gap-2">
-      <label className="flex items-center gap-1 text-[11px] uppercase tracking-wide text-neutral-500">
-        <Key weight="bold" className="h-3.5 w-3.5" /> Already bought Pro? Enter your license key
+      {/* A sentence, not a short label: the skin keeps those on one line, and this one was cut. */}
+      <label className="flex items-center gap-1 whitespace-normal! text-[11px] uppercase tracking-wide text-neutral-500">
+        <Key weight="bold" className="h-3.5 w-3.5 shrink-0" /> Already bought Pro? Enter your
+        license key
       </label>
       <div className="flex gap-2">
         <input

@@ -11,6 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid } from './helpers/launch'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const PRO_PRESENT = fs.existsSync(path.resolve('pro/package.json'))
 const MCP_SERVER = path.resolve('e2e/fixtures/app143-approval-connector.mjs')
@@ -58,9 +59,7 @@ test.beforeEach(async () => {
   profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-app143-'))
   executionLog = path.join(profileDir, 'external-executions.jsonl')
   const modelsDir = path.join(profileDir, 'models')
-  const llamaDir = path.join(profileDir, 'bin', 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
   const gguf = Buffer.alloc(2048)
   gguf.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'app143-local.gguf'), gguf)
@@ -68,11 +67,7 @@ test.beforeEach(async () => {
     path.join(modelsDir, 'active-model.json'),
     JSON.stringify({ id: 'app143-local-model', primary: 'app143-local.gguf', mmproj: null })
   )
-  fs.copyFileSync(
-    path.resolve('e2e/fixtures/app143-approval-llama-server.mjs'),
-    path.join(llamaDir, 'llama-server')
-  )
-  fs.chmodSync(path.join(llamaDir, 'llama-server'), 0o755)
+  installFakeEngine(path.join(profileDir, 'bin'), 'app143-approval-llama-server.mjs')
   app = await launchOffGrid({
     env: {
       ...process.env,

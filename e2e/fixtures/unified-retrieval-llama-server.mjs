@@ -62,14 +62,20 @@ function replyFor(payload) {
       .join('\n')
     if (!offered) return 'search_memory was not offered.'
     if (!results) {
-      return `<tool_call>${JSON.stringify({
-        name: 'search_memory',
-        arguments: { query: 'Kunal RBI filing promise' }
-      })}</tool_call>`
+      return [
+        {
+          index: 0,
+          id: 'call-search',
+          type: 'function',
+          function: {
+            name: 'search_memory',
+            arguments: JSON.stringify({ query: 'Kunal RBI filing promise' })
+          }
+        }
+      ]
     }
-    const source = /<source id="S(\d+)"[^>]*\bat="([^"]+)"[^>]*>([^<]*RBI filing[^<]*)<\/source>/.exec(
-      results
-    )
+    const source =
+      /<source id="S(\d+)"[^>]*\bat="([^"]+)"[^>]*>([^<]*RBI filing[^<]*)<\/source>/.exec(results)
     if (!source) return 'I found nothing about that in your memory.'
     return `You promised Kunal the RBI filing by Friday [S${source[1]}]. Noted ${source[2].slice(0, 10)}.`
   }
@@ -105,7 +111,9 @@ const server = http.createServer((request, response) => {
     } catch {
       /* answer the default */
     }
-    const text = replyFor(payload)
+    const reply = replyFor(payload)
+    const calls = Array.isArray(reply) ? reply : null
+    const text = calls ? '' : reply
     const messages = payload.messages ?? []
     fs.appendFileSync(
       LOG,
@@ -113,14 +121,20 @@ const server = http.createServer((request, response) => {
         question: lastUser(messages),
         tools: (payload.tools ?? []).map((tool) => tool?.function?.name),
         toolResults: messages.filter((m) => m.role === 'tool').map((m) => textOf(m.content)),
-        reply: text
+        reply
       })}\n`
     )
     if (payload.stream === false) {
       response.writeHead(200, { 'Content-Type': 'application/json' })
       response.end(
         JSON.stringify({
-          choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: text } }]
+          choices: [
+            {
+              index: 0,
+              finish_reason: calls ? 'tool_calls' : 'stop',
+              message: { role: 'assistant', content: text, ...(calls ? { tool_calls: calls } : {}) }
+            }
+          ]
         })
       )
       return
@@ -130,9 +144,10 @@ const server = http.createServer((request, response) => {
       'Cache-Control': 'no-cache',
       Connection: 'keep-alive'
     })
+    if (calls) response.write(delta({ tool_calls: calls }))
     for (const piece of text.match(/.{1,24}/gsu) ?? []) response.write(delta({ content: piece }))
     response.write(
-      `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`
+      `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: calls ? 'tool_calls' : 'stop' }] })}\n\n`
     )
     response.write('data: [DONE]\n\n')
     response.end()

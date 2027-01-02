@@ -10,6 +10,8 @@ import path from 'node:path'
 
 const MODEL_ID = 'mradermacher/UI-TARS-1.5-7B-GGUF'
 const VISUAL_TOOLS = ['complete_milestone', 'perform_action', 'rethink', 'call_user']
+// 6c006509c: right after an action the model is asked only whether it worked.
+const CHECK_TOOLS = ['complete_milestone', 'confirm_action_result', 'reject_action_result']
 const args = process.argv.slice(2)
 const portFlag = Math.max(args.indexOf('--port'), args.indexOf('-p'))
 const port = portFlag >= 0 ? Number(args[portFlag + 1]) : 8439
@@ -47,7 +49,8 @@ const auditVisualRequest = (payload, prompt) => {
   const names = tools.map((tool) => tool?.function?.name).sort()
   const errors = []
   if (payload.stream !== true) errors.push('visual request was not streamed')
-  if (names.join(',') !== [...VISUAL_TOOLS].sort().join(',')) {
+  const expected = prompt.includes('Previous expected state:') ? CHECK_TOOLS : VISUAL_TOOLS
+  if (names.join(',') !== [...expected].sort().join(',')) {
     errors.push('visual tools did not match the canonical contract')
   }
   for (const tool of tools) {
@@ -300,11 +303,17 @@ const server = http.createServer((request, response) => {
     const tools = (payload.tools ?? []).map((tool) => tool.function?.name)
     if (tools.includes('web_use')) {
       const reported = (payload.messages ?? []).some((message) => message.role === 'tool')
+      // The site the person named, as a model passes it on.
+      const url = JSON.stringify(payload.messages ?? []).match(/http:\/\/127\.0\.0\.1:\d+\//)?.[0]
       sendDecision(
         response,
         reported
           ? { content: 'The web task is running.' }
-          : { content: '', name: 'web_use', args: { goal: 'Complete the protected web form' } },
+          : {
+              content: '',
+              name: 'web_use',
+              args: { goal: 'Complete the protected web form', url }
+            },
         payload.stream === true,
         { valid: true, errors: [] }
       )

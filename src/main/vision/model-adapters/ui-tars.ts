@@ -2,8 +2,10 @@ import { VISION_SYSTEM_PROMPT } from '../vision-prompt'
 import { parseVisionActionFromSourcePixels } from '../vision-action'
 import type { VisionModelAdapter, VisionPolicyDecision } from './types'
 import { formatContinuationCapsule } from './continuation-capsule'
+import { pointingInOwnFormat } from './pointing'
 
-const UI_TARS_ACTION_LINE = /^\s*(?:(?:action(?:\s+effect)?)\s*:\s*)?(?:click|left_single|left_double|double_click|right_single|right_click|drag|type|hotkey|scroll|navigate|wait|subtask_complete|finished|call_user)\s*\(/i
+const UI_TARS_ACTION_LINE =
+  /^\s*(?:(?:action(?:\s+effect)?)\s*:\s*)?(?:click|left_single|left_double|double_click|right_single|right_click|drag|type|hotkey|scroll|navigate|wait|subtask_complete|finished|call_user)\s*\(/i
 
 function uiTarsInstruction(input: Parameters<VisionModelAdapter['buildRequest']>[0]): string {
   const bounds = input.coordinateFrame?.encoded
@@ -72,6 +74,34 @@ function parseUiTarsPolicyResponse(
   return { kind: 'actions', actionText: action.type, actions: [action] }
 }
 
+function buildUiTarsRequest(
+  input: Parameters<VisionModelAdapter['buildRequest']>[0]
+): ReturnType<VisionModelAdapter['buildRequest']> {
+  const bounds = input.coordinateFrame?.encoded
+  const systemPrompt = bounds
+    ? VISION_SYSTEM_PROMPT.replace(
+        'Coordinates are 0-1000 normalized over the screenshot.',
+        `Coordinates are screenshot pixels. This screenshot is ${bounds.width} by ${bounds.height} pixels; x is 0-${bounds.width - 1} and y is 0-${bounds.height - 1}.`
+      )
+    : VISION_SYSTEM_PROMPT
+  return {
+    messages: [
+      { role: 'system', content: systemPrompt },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: uiTarsInstruction(input) },
+          { type: 'image_url', image_url: { url: input.currentScreenshotDataUrl } }
+        ]
+      }
+    ],
+    maxAttempts: 2,
+    rawReply: true,
+    temperature: 0,
+    disableThinking: true
+  }
+}
+
 export const uiTarsAdapter: VisionModelAdapter = {
   id: 'ui-tars',
   /**
@@ -89,30 +119,12 @@ export const uiTarsAdapter: VisionModelAdapter = {
       throw new Error('The active computer-use model has no installed vision projector.')
     }
   },
-  buildRequest(input) {
-    const bounds = input.coordinateFrame?.encoded
-    const systemPrompt = bounds
-      ? VISION_SYSTEM_PROMPT.replace(
-          'Coordinates are 0-1000 normalized over the screenshot.',
-          `Coordinates are screenshot pixels. This screenshot is ${bounds.width} by ${bounds.height} pixels; x is 0-${bounds.width - 1} and y is 0-${bounds.height - 1}.`
-        )
-      : VISION_SYSTEM_PROMPT
-    return {
-      messages: [
-        { role: 'system', content: systemPrompt },
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: uiTarsInstruction(input) },
-            { type: 'image_url', image_url: { url: input.currentScreenshotDataUrl } }
-          ]
-        }
-      ],
-      maxAttempts: 2,
-      rawReply: true,
-      temperature: 0,
-      disableThinking: true
-    }
-  },
+  buildRequest: buildUiTarsRequest,
+  // One action line.
+  pointing: pointingInOwnFormat(
+    buildUiTarsRequest,
+    ({ content }, bounds) => parseUiTarsPolicyResponse(content, bounds),
+    { maxTokens: 128 }
+  ),
   parseResponse: parseUiTarsPolicyResponse
 }

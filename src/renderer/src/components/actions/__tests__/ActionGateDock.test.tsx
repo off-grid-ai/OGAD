@@ -194,7 +194,7 @@ describe('<ActionGateDock/>', () => {
       args: {
         sourceFolder: '/Documents/Investor Relations',
         outputPath: '/Documents/Proposal.pptx',
-        style: 'ABSLI proposal'
+        style: 'NORVA proposal'
       },
       risk: 'mutate'
     })
@@ -205,7 +205,7 @@ describe('<ActionGateDock/>', () => {
     expect(screen.getByText('Save to')).toBeTruthy()
     expect(screen.getByText('/Documents/Proposal.pptx')).toBeTruthy()
     expect(screen.getByText('Style')).toBeTruthy()
-    expect(screen.getByText('ABSLI proposal')).toBeTruthy()
+    expect(screen.getByText('NORVA proposal')).toBeTruthy()
   })
 
   it('an edited outcome never lands as a row - the re-gated card is its own event', async () => {

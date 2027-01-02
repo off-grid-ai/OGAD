@@ -18,7 +18,9 @@ import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
 import { assertEnginePortsFree } from './helpers/ports'
 import { pairedBrowser, type FakeExtension } from './helpers/fake-extension'
-import { closeAndWait, mainWindow } from './helpers/windows'
+import { closeAndWait, closeModelSettings, mainWindow } from './helpers/windows'
+import { installSearch } from './helpers/search-model'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const PRO_PRESENT = fs.existsSync(path.resolve('pro/package.json'))
 const HEADLINE = 'Harbour News'
@@ -34,9 +36,7 @@ const launch = async (hold: boolean): Promise<void> => {
   profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-browser-web-task-'))
   modelLog = path.join(profileDir, 'model-requests.jsonl')
   const modelsDir = path.join(profileDir, 'models')
-  const llamaDir = path.join(profileDir, 'bin', 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
   const gguf = Buffer.alloc(2_048)
   gguf.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'web-task.gguf'), gguf)
@@ -44,9 +44,9 @@ const launch = async (hold: boolean): Promise<void> => {
     path.join(modelsDir, 'active-model.json'),
     JSON.stringify({ id: 'paired-web-task-model', primary: 'web-task.gguf', mmproj: null })
   )
-  const executable = path.join(llamaDir, 'llama-server')
-  fs.copyFileSync(path.resolve('e2e/fixtures/paired-web-task-llama-server.mjs'), executable)
-  fs.chmodSync(executable, 0o755)
+  installFakeEngine(path.join(profileDir, 'bin'), 'paired-web-task-llama-server.mjs')
+  // Chat picks the tools for a request with the search model; without it, it offers no web task here.
+  installSearch(path.join(profileDir, 'bin'), modelsDir)
   app = await launchOffGrid({
     env: {
       ...process.env,
@@ -83,11 +83,6 @@ const chooseDefaultBrowser = async (): Promise<void> => {
   await expect(page.getByText('Connected: E2E Browser.', { exact: false })).toBeVisible({
     timeout: 15_000
   })
-}
-
-const closeSettings = async (): Promise<void> => {
-  await page.keyboard.press('Escape')
-  await page.keyboard.press('Escape')
 }
 
 const ask = async (): Promise<void> => {
@@ -131,7 +126,7 @@ test.describe('Web Use in the paired browser', () => {
     test.setTimeout(150_000)
     await launch(false)
     await chooseDefaultBrowser()
-    await closeSettings()
+    await closeModelSettings(page)
     await ask()
 
     await expect.poll(taskTab, { timeout: 60_000 }).toBeDefined()
@@ -168,7 +163,7 @@ test.describe('Web Use in the paired browser', () => {
     test.setTimeout(150_000)
     await launch(true)
     await chooseDefaultBrowser()
-    await closeSettings()
+    await closeModelSettings(page)
     await ask()
 
     // The task is reading the page in the browser's tab when Stop is pressed.

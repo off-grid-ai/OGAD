@@ -13,6 +13,7 @@ import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
 import { closeAndWait, mainWindow } from './helpers/windows'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const ANSWER = 'The local engine answered.'
 
@@ -34,9 +35,7 @@ const launches = (): string[][] =>
 
 const installModelBoundary = (): void => {
   const modelsDir = path.join(profileDir, 'models')
-  const llamaDir = path.join(profileDir, 'bin', 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
   const model = Buffer.alloc(2_048)
   model.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'gpu-placement.gguf'), model)
@@ -44,9 +43,7 @@ const installModelBoundary = (): void => {
     path.join(modelsDir, 'active-model.json'),
     JSON.stringify({ id: 'gpu-placement-model', primary: 'gpu-placement.gguf', mmproj: null })
   )
-  const executable = path.join(llamaDir, 'llama-server')
-  fs.copyFileSync(path.resolve('e2e/fixtures/placement-llama-server.mjs'), executable)
-  fs.chmodSync(executable, 0o755)
+  installFakeEngine(path.join(profileDir, 'bin'), 'placement-llama-server.mjs')
 }
 
 test.describe('GPU placement', () => {

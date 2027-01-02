@@ -86,6 +86,10 @@ jobs:
       - name: Rebuild SQLite for the Node test runner
         if: ${{ matrix.task == 'unit' }}
         run: npm rebuild better-sqlite3-multiple-ciphers
+      # The film and meeting tests run a real FFmpeg and fail without one. The checkout holds the Mac's.
+      - name: Install FFmpeg for the tests
+        if: ${{ matrix.task == 'unit' }}
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       # The fast report, not the complete coverage measurement: the coverage job merges every shard
       # with the DB, heavy and native reports. Test failures still block here.
       - name: Test + coverage (shard ${{ matrix.shard }}/4)

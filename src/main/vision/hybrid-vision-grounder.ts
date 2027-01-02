@@ -23,16 +23,16 @@ import {
 import { ACTION_VERIFICATION_SYSTEM_PROMPT } from './model-adapters/canonical-vision-contract'
 import {
   decodeActionVerification,
-  VERIFY_ACTION_TOOLS
+  GENERAL_VERIFICATION_TOOLS
 } from './model-adapters/general-vision-tools'
 import { serializeVisionPolicyMessages } from './model-adapters/model-input'
+import { trajectoryMessages } from './model-adapters/policy-turns'
 import { recordComputerUseModelCall } from '../actions/remote-screen-session'
 import {
   prepareVisionGrounding,
-  runPreparedVisionGrounder,
+  runPreparedVisionPointing,
   runVisionPolicyRequest,
-  serializeVisionPolicyResponse,
-  type PreparedVisionGrounding
+  serializeVisionPolicyResponse
 } from './vision-policy-runner'
 
 const text = { type: 'string' } as const
@@ -865,6 +865,7 @@ function reasonerRequest(
             ? ACTION_VERIFICATION_SYSTEM_PROMPT
             : HYBRID_REASONER_SYSTEM_PROMPT
       },
+      ...trajectoryMessages(input.history),
       {
         role: 'user',
         content: [
@@ -878,7 +879,7 @@ function reasonerRequest(
       ? { responseFormat: BONSAI_JSON_RESPONSE_FORMAT }
       : {
           tools: input.pendingActionVerification
-            ? [...VERIFY_ACTION_TOOLS]
+            ? [...GENERAL_VERIFICATION_TOOLS]
             : allowSemanticClick && input.semanticElements?.length
               ? [ACCESSIBILITY_CLICK_TOOL, ...HYBRID_REASONER_TOOLS]
               : [...HYBRID_REASONER_TOOLS],
@@ -909,44 +910,6 @@ function reasonerRequest(
       )
       return 'error' in outcome ? outcome.error : undefined
     }
-  }
-}
-
-function specialistInput(
-  prepared: PreparedVisionGrounding,
-  delegation: ReasonerDelegation
-): VisionPolicyInput {
-  return {
-    ...prepared.policyInput,
-    goal: [
-      'Locate one visible target. Return one coordinate-bearing pointer action at its center.',
-      'Do not decide the action verb. Do not type, press keys, scroll, wait, or report completion.',
-      `Target: ${delegation.target}`,
-      `Visible target: ${delegation.visibleEvidence}`,
-      `Expected effect: ${delegation.expectedEffect}`
-    ].join('\n'),
-    currentMilestone: '',
-    history: [],
-    recentSteps: [],
-    olderVisualFacts: []
-  }
-}
-
-function groundedPoint(action: VisionAction): Point | null {
-  switch (action.type) {
-    case 'click':
-    case 'double_click':
-    case 'right_click':
-    case 'middle_click':
-    case 'triple_click':
-    case 'mouse_move':
-      return action.point
-    case 'drag':
-      return action.to
-    case 'drag_to':
-      return action.to
-    default:
-      return null
   }
 }
 
@@ -1021,6 +984,7 @@ export function createHybridVisionGrounder(
       const milestone = compactText(input.currentMilestone ?? input.goal, 160)
       return {
         response: JSON.stringify({ structuredSelector: structured }),
+        turn: { content: `Activate ${target}.`, toolCalls: [] },
         decision: {
           kind: 'actions',
           actionText: `Activate ${target}.`,
@@ -1052,6 +1016,7 @@ export function createHybridVisionGrounder(
       if ('error' in outcome) {
         return {
           response: serializedReasoner,
+          turn: response,
           decision: { kind: 'invalid', actionText: '', error: outcome.error },
           modelInput: redactedReasonerInput(request, input.guidance),
           screenshotDataUrl: prepared.screenshotDataUrl
@@ -1060,6 +1025,7 @@ export function createHybridVisionGrounder(
       if (outcome.decision) {
         return {
           response: serializedReasoner,
+          turn: response,
           decision: outcome.decision,
           modelInput: [structuredFailure, redactedReasonerInput(request, input.guidance)]
             .filter(Boolean)
@@ -1091,6 +1057,7 @@ export function createHybridVisionGrounder(
             structuredSelector: structured,
             reasoner: serializedReasoner
           }),
+          turn: response,
           decision: {
             kind: 'actions',
             actionText: outcome.delegation.summary,
@@ -1112,39 +1079,28 @@ export function createHybridVisionGrounder(
       }
       const { result: grounded } = await dependencies.withSpecialist(async () => {
         const adapter = dependencies.activeSpecialistAdapter()
-        const request = specialistInput(prepared, outcome.delegation)
+        const { target } = outcome.delegation
         const startedAt = Date.now()
-        let result: VisionGroundingResult
+        const call = {
+          role: 'grounding' as const,
+          stage: 'visual_target_grounding',
+          rail: 'vision' as const,
+          model: dependencies.specialistModelId?.(),
+          request: { target },
+          startedAt
+        }
+        let result: Awaited<ReturnType<typeof runPreparedVisionPointing>>
         try {
-          result = await runPreparedVisionGrounder(adapter, input, prepared, request)
-          await recordComputerUseModelCall({
-            role: 'grounding',
-            stage: 'visual_target_grounding',
-            rail: 'vision',
-            model: dependencies.specialistModelId?.(),
-            request,
-            response: result,
-            startedAt
-          })
+          result = await runPreparedVisionPointing(adapter, input, prepared, target)
+          await recordComputerUseModelCall({ ...call, response: result })
         } catch (error) {
-          await recordComputerUseModelCall({
-            role: 'grounding',
-            stage: 'visual_target_grounding',
-            rail: 'vision',
-            model: dependencies.specialistModelId?.(),
-            request,
-            error,
-            startedAt
-          })
+          await recordComputerUseModelCall({ ...call, error })
           throw error
         }
-        const point =
-          result.decision?.kind === 'actions' && result.decision.actions.length === 1
-            ? groundedPoint(result.decision.actions[0]!)
-            : null
+        const { point, ...asked } = result
         if (!point) {
           return {
-            ...result,
+            ...asked,
             decision: {
               kind: 'invalid' as const,
               actionText: '',
@@ -1153,7 +1109,7 @@ export function createHybridVisionGrounder(
           }
         }
         return {
-          ...result,
+          ...asked,
           decision: {
             kind: 'actions' as const,
             actionText: outcome.delegation.summary,
@@ -1171,6 +1127,7 @@ export function createHybridVisionGrounder(
           reasoner: serializedReasoner,
           specialist: grounded.response
         }),
+        turn: response,
         modelInput: [
           structuredFailure,
           structured ? `Structured action selector:\n${structured.modelInput}` : '',

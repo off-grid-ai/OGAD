@@ -20,6 +20,7 @@ import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
 import { gotoSettings, openSettingsSection } from './helpers/settings'
 import { closeAndWait, mainWindow } from './helpers/windows'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const MODEL_FILE = 'storage-move.gguf'
 const UNKNOWN_FILE = 'my-notes.txt'
@@ -124,11 +125,7 @@ test.describe('Model storage folder', () => {
       JSON.stringify({ id: 'storage-move-model', primary: MODEL_FILE, mmproj: null })
     )
     fs.writeFileSync(path.join(oldFolder, UNKNOWN_FILE), 'not a model')
-    const llamaDir = path.join(profileDir, 'bin', 'llama')
-    fs.mkdirSync(llamaDir, { recursive: true })
-    const executable = path.join(llamaDir, 'llama-server')
-    fs.copyFileSync(path.resolve('e2e/fixtures/launch-log-llama-server.mjs'), executable)
-    fs.chmodSync(executable, 0o755)
+    installFakeEngine(path.join(profileDir, 'bin'), 'launch-log-llama-server.mjs')
     // The model loads on its first use, never at launch; each test chats after its restart to
     // see which folder it starts from. A chat before the move would leave its background indexing
     // holding the download gate, which a move waits for.

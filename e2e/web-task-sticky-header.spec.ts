@@ -21,6 +21,7 @@ import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
 import { pairedBrowser, type FakeExtension } from './helpers/fake-extension'
 import { closeAndWait, mainWindow } from './helpers/windows'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const PRO_PRESENT = fs.existsSync(path.resolve('pro/package.json'))
 const HEADLINE = 'Harbour News'
@@ -48,9 +49,7 @@ const launch = async (): Promise<void> => {
   profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-sticky-header-'))
   modelLog = path.join(profileDir, 'model-requests.jsonl')
   const modelsDir = path.join(profileDir, 'models')
-  const llamaDir = path.join(profileDir, 'bin', 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
   const gguf = Buffer.alloc(2_048)
   gguf.write('GGUF')
   fs.writeFileSync(path.join(modelsDir, 'web-task.gguf'), gguf)
@@ -58,9 +57,7 @@ const launch = async (): Promise<void> => {
     path.join(modelsDir, 'active-model.json'),
     JSON.stringify({ id: 'paired-web-task-model', primary: 'web-task.gguf', mmproj: null })
   )
-  const executable = path.join(llamaDir, 'llama-server')
-  fs.copyFileSync(path.resolve('e2e/fixtures/paired-web-task-llama-server.mjs'), executable)
-  fs.chmodSync(executable, 0o755)
+  installFakeEngine(path.join(profileDir, 'bin'), 'paired-web-task-llama-server.mjs')
   const gatewayPort = await freePort()
   app = await launchOffGrid({
     env: {

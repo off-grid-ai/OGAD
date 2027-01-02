@@ -14,6 +14,7 @@ import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
 import { closeAndWait, gotoScreen, mainWindow } from './helpers/windows'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const PRO_PRESENT = fs.existsSync(path.resolve('pro/package.json'))
 const MCP_SERVER = path.resolve('e2e/fixtures/app143-approval-connector.mjs')
@@ -73,9 +74,7 @@ test.describe('God routine approval', () => {
     profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'offgrid-god-routine-'))
     executionLog = path.join(profileDir, 'external-executions.jsonl')
     const modelsDir = path.join(profileDir, 'models')
-    const llamaDir = path.join(profileDir, 'bin', 'llama')
     fs.mkdirSync(modelsDir, { recursive: true })
-    fs.mkdirSync(llamaDir, { recursive: true })
     const gguf = Buffer.alloc(2048)
     gguf.write('GGUF')
     fs.writeFileSync(path.join(modelsDir, 'routine-local.gguf'), gguf)
@@ -83,11 +82,7 @@ test.describe('God routine approval', () => {
       path.join(modelsDir, 'active-model.json'),
       JSON.stringify({ id: 'routine-local-model', primary: 'routine-local.gguf', mmproj: null })
     )
-    fs.copyFileSync(
-      path.resolve('e2e/fixtures/app143-approval-llama-server.mjs'),
-      path.join(llamaDir, 'llama-server')
-    )
-    fs.chmodSync(path.join(llamaDir, 'llama-server'), 0o755)
+    installFakeEngine(path.join(profileDir, 'bin'), 'app143-approval-llama-server.mjs')
     app = await launchOffGrid({
       env: {
         ...process.env,
@@ -132,9 +127,9 @@ test.describe('God routine approval', () => {
       )
     ).toMatchObject({ ok: true })
 
-    await gotoScreen(page, 'God')
-    await page.getByRole('button', { name: 'God settings', exact: true }).click()
-    const settings = page.getByRole('dialog', { name: 'God settings' })
+    await gotoScreen(page, 'Assistant')
+    await page.getByRole('button', { name: 'Assistant settings', exact: true }).click()
+    const settings = page.getByRole('dialog', { name: 'Assistant settings' })
     await settings
       .getByRole('button', { name: /^Scheduled tasks/ })
       .first()
@@ -154,7 +149,7 @@ test.describe('God routine approval', () => {
       .toBe(1)
 
     // The write is waiting where a person reviews it, and has not reached the connector.
-    await page.getByRole('button', { name: 'Close God settings', exact: true }).click()
+    await page.getByRole('button', { name: 'Close Assistant settings', exact: true }).click()
     await gotoScreen(page, 'To-dos')
     await page.getByRole('radio', { name: /^Approvals/ }).click()
     await expect(page.getByRole('paragraph').filter({ hasText: HELD_WRITE_IN_WORDS })).toBeVisible()

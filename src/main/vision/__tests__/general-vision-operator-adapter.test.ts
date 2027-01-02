@@ -261,6 +261,65 @@ describe('general vision native tool policy', () => {
     expect(transcript).toContain('Open a different relevant reel.')
   })
 
+  it('gives a past tool call back as a tool call with its result, never as text to copy', () => {
+    const turn = perform()
+    const call = turn.toolCalls[0]!
+    const { messages } = generalVisionOperatorAdapter.buildRequest({
+      goal: 'Press Save.',
+      currentScreenshotDataUrl: 'data:image/png;base64,current',
+      coordinateFrame: { encoded: bounds, source: bounds },
+      history: [
+        {
+          response: serializeVisionPolicyResponse(turn),
+          turn,
+          actionText: 'Press Save',
+          result: 'Verified from the fresh screen: saved'
+        }
+      ],
+      recentSteps: [],
+      olderVisualFacts: []
+    })
+    const at = messages.findIndex((message) => message.role === 'assistant')
+    expect(messages[at]).toEqual({
+      role: 'assistant',
+      content: turn.content,
+      tool_calls: [
+        { id: call.id, type: 'function', function: { name: call.name, arguments: call.arguments } }
+      ]
+    })
+    expect(messages[at + 1]).toEqual({
+      role: 'tool',
+      tool_call_id: call.id,
+      content: 'Tool result: Verified from the fresh screen: saved'
+    })
+    for (const message of messages) {
+      expect(JSON.stringify(message.content)).not.toContain('tool_calls')
+    }
+  })
+
+  it('answers a refused tool call with a tool result, and drops arguments no template can read', () => {
+    const retry = visionPolicyMessagesForAttempt(
+      [{ role: 'user', content: 'decide' }],
+      2,
+      { content: '', toolCalls: [{ id: '', name: 'call_user', arguments: '{"reason":' }] },
+      'call_user arguments were not a JSON object'
+    )
+    expect(retry.slice(1)).toEqual([
+      {
+        role: 'assistant',
+        content: '',
+        tool_calls: [
+          { id: 'retry-1', type: 'function', function: { name: 'call_user', arguments: '{}' } }
+        ]
+      },
+      {
+        role: 'tool',
+        tool_call_id: 'retry-1',
+        content: expect.stringContaining('call_user arguments were not a JSON object')
+      }
+    ])
+  })
+
   it('returns Bonsai intent and expected state through the direct action contract', () => {
     const decision = parseGeneralVisionToolResponse(
       response('perform_action', {
@@ -534,7 +593,9 @@ describe('general vision native tool policy', () => {
     expect(normalizedPolicyAnswer('<think>private</think>\nAction: wait()')).toBe('Action: wait()')
     expect(normalizedPolicyAnswer('```json\n{"safe":true}\n```')).toBe('{"safe":true}')
     const messages = [{ role: 'system' as const, content: 'policy' }]
-    expect(visionPolicyMessagesForAttempt(messages, 2, 'bad', 'missing tool')).toEqual([
+    expect(
+      visionPolicyMessagesForAttempt(messages, 2, { content: 'bad', toolCalls: [] }, 'missing tool')
+    ).toEqual([
       ...messages,
       { role: 'assistant', content: 'bad' },
       // A USER turn: templates that require system-first (Holo 3.1) raise on a later system

@@ -1,5 +1,5 @@
-import type { ContentPart } from '../../llm/chat-payload'
-import type { Bounds, VisionAction } from '../vision-action'
+import type { ChatMessage } from '../../llm/chat-payload'
+import type { Bounds, Point, VisionAction } from '../vision-action'
 import type { VisionActionEffect, VisionSemanticElement } from '../vision-common-types'
 
 export interface VisionModelArtifacts {
@@ -10,7 +10,10 @@ export interface VisionModelArtifacts {
 }
 
 export interface VisionPolicyHistoryStep {
+  /** The record of this step. A model that writes its actions as text reads its own past from here. */
   response: string
+  /** The deciding model's own answer, so its tool calls go back to it as tool calls. */
+  turn?: VisionPolicyResponse
   actionText: string
   /** Separated reasoning from the assistant turn. Qwen agent runs require this
    * content to remain in the ordered trajectory instead of being discarded. */
@@ -66,10 +69,7 @@ export interface VisionPolicyCoordinateFrame {
   source: Bounds
 }
 
-export interface VisionPolicyMessage {
-  role: 'system' | 'user' | 'assistant'
-  content: string | ContentPart[]
-}
+export type VisionPolicyMessage = ChatMessage
 
 export interface VisionPolicyToolCall {
   id: string
@@ -146,6 +146,20 @@ export type VisionPolicyDecision = (
   continuation?: VisionContinuationCapsule
 }
 
+/** One thing to find in one picture. */
+export interface VisionPointInput {
+  screenshotDataUrl: string
+  /** Size of that picture. The point comes back in its pixels. */
+  bounds: Bounds
+  target: string
+  operatorEnvironment?: VisionPolicyInput['operatorEnvironment']
+}
+
+export interface VisionPointing {
+  buildRequest(input: VisionPointInput): VisionPolicyRequest
+  parse(response: VisionPolicyResponse, bounds: Bounds): Point | null
+}
+
 export interface VisionModelAdapter {
   readonly id: string
   readonly screenshotResizeFactor?: number
@@ -161,6 +175,8 @@ export interface VisionModelAdapter {
     bounds: Bounds,
     coordinateFrame?: VisionPolicyCoordinateFrame
   ): VisionPolicyDecision
+  /** How a family with its own trained format is asked for one point. Left out: the plain question (pointing.ts). */
+  readonly pointing?: VisionPointing
   /** General and remote models route from native tool calls. Specialist text
    * protocols omit this hook and continue through parseResponse. */
   parsePolicyResponse?(

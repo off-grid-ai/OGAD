@@ -19,10 +19,14 @@ export interface DecodedImage {
   mime: string // e.g. 'image/png' | 'image/jpeg' | 'image/webp'
 }
 
-export interface ChatMessage {
-  role: 'system' | 'user' | 'assistant'
-  content: string | ContentPart[]
-}
+export type ChatMessage =
+  | { role: 'system' | 'user'; content: string | ContentPart[] }
+  | {
+      role: 'assistant'
+      content: string | ContentPart[]
+      tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[]
+    }
+  | { role: 'tool'; tool_call_id: string; content: string }
 
 /** MIME type for an image path by extension, via the shared ext->MIME map (image/png
  *  fallback). Previously forced everything non-.png to image/jpeg, which mislabelled

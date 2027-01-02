@@ -5,6 +5,7 @@ import path from 'node:path'
 import sharp from 'sharp'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
+import { installFakeEngine } from './helpers/fake-engine'
 import { gotoSettings, openSettingsSection } from './helpers/settings'
 
 let app: ElectronApplication | null = null
@@ -26,9 +27,7 @@ function executable(source: string, target: string): void {
 async function stageWorld(): Promise<void> {
   const models = path.join(profileDir, 'models')
   const bin = path.join(profileDir, 'bin')
-  const llama = path.join(bin, 'llama')
   fs.mkdirSync(models, { recursive: true })
-  fs.mkdirSync(llama, { recursive: true })
   for (const file of [
     'Qwen3.5-0.8B-Q4_K_M.gguf',
     'mmproj-Qwen3.5-0.8B-BF16.gguf',
@@ -51,10 +50,7 @@ async function stageWorld(): Promise<void> {
     path.join(models, 'active-modalities.json'),
     JSON.stringify({ computer_use: SPECIALIST_ID })
   )
-  executable(
-    path.join(process.cwd(), 'e2e/fixtures/computer-use-hybrid-llama-server.mjs'),
-    path.join(llama, 'llama-server')
-  )
+  installFakeEngine(bin, 'computer-use-hybrid-llama-server.mjs')
   executable(
     path.join(process.cwd(), 'e2e/fixtures/computer-use-capture.mjs'),
     path.join(bin, 'computer-use-capture')
@@ -188,7 +184,9 @@ test('all strategies project their effective roles and Reasoning + Specialist su
   // fc0f7ca46: the reasoner is shown with Text models, outside the task lineup.
   expect(hybrid).toContain('Reasoning + Specialist')
   await page.getByRole('button', { name: 'Active models' }).click()
-  await expect(page.getByLabel('Text & Vision active model')).toContainText(/Qwen.*3.5.*0.8B/)
+  await expect(
+    page.getByRole('combobox', { name: 'Text & Vision model', exact: true })
+  ).toHaveValue(/Qwen.*3.5.*0.8B/)
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   expect(hybrid.toLowerCase()).toContain('grounding specialist')
 
@@ -203,7 +201,7 @@ test('a Chat request runs the hybrid reasoner and specialist through one Compute
   const composer = page.getByRole('textbox', { name: 'Message', exact: true })
   await page.getByRole('button', { name: 'Composer options' }).click()
   // The agentic turn is the God item (once Assistant); Tools is a separate switch, on by default.
-  await page.getByRole('menuitem', { name: /^God/ }).click()
+  await page.getByRole('menuitem', { name: /^Assistant/ }).click()
   await page.keyboard.press('Escape')
   await composer.fill('Click the center of this test window.')
   await composer.press('Enter')
@@ -249,7 +247,7 @@ for (const [strategy, counter] of [
     const composer = page.getByRole('textbox', { name: 'Message', exact: true })
     await page.getByRole('button', { name: 'Composer options' }).click()
     // The agentic turn is the God item (once Assistant); Tools is a separate switch, on by default.
-    await page.getByRole('menuitem', { name: /^God/ }).click()
+    await page.getByRole('menuitem', { name: /^Assistant/ }).click()
     await page.keyboard.press('Escape')
     await composer.fill('Click the center of this test window.')
     await composer.press('Enter')

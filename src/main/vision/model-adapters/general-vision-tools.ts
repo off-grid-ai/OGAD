@@ -15,8 +15,7 @@ type ToolName =
 type Direction = (typeof DIRECTION_VERDICTS)[number]
 type ObjectValue = Record<string, unknown>
 type DecisionResult =
-  | { decision: VisionPolicyDecision; error?: undefined }
-  | { decision?: undefined; error: string }
+  { decision: VisionPolicyDecision; error?: undefined } | { decision?: undefined; error: string }
 
 function fieldsError(value: ObjectValue, expectedFields: readonly string[]): string | null {
   const receivedFields = Object.keys(value)
@@ -55,7 +54,7 @@ function direction(value: unknown): Direction | null {
   return DIRECTION_VERDICTS.includes(value as Direction) ? (value as Direction) : null
 }
 
-function normalizedPoint(value: unknown, bounds: Bounds): Point | null {
+export function normalizedPoint(value: unknown, bounds: Bounds): Point | null {
   const pointValue = objectValue(value)
   if (!pointValue || fieldsError(pointValue, ['x', 'y'])) return null
   const x = Number(pointValue.x)

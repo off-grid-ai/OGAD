@@ -1,6 +1,7 @@
 import type { WebContentsView } from 'electron'
 import { llm } from '../llm'
 import { getWebUseSettings } from '../web-use-settings'
+import { currentRemoteScreenTaskSession } from '../actions/remote-screen-session'
 import { appendTaskStepDetail, getTaskExecutionDevice } from '../tasks/task-history'
 import type { ComputerUseStepDetail } from '../tasks/task-step-details'
 import type { TaskExecutionPlan } from '../../shared/task-execution-plan'
@@ -59,7 +60,8 @@ export function resolveActiveBrowserVisionSelection(): BrowserVisionSelection {
     throw new Error('Web Use requires an active model with installed vision support.')
   }
   try {
-    const strategy = getWebUseSettings().modelStrategy
+    const strategy =
+      currentRemoteScreenTaskSession()?.modelStrategy ?? getWebUseSettings().modelStrategy
     return {
       // The user's strategy decides the adapter: "Same as Chat" means a general tool-calling VLM
       // is driving, whatever it is named.

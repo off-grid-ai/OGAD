@@ -12,7 +12,8 @@ import type {
   VisionPolicyCoordinateFrame,
   VisionContinuationCapsule,
   VisionPolicyDecision,
-  VisionPolicyHistoryStep
+  VisionPolicyHistoryStep,
+  VisionPolicyResponse
 } from './model-adapters/types'
 import type { ComputerUsePhase } from '../tasks/task-step-details'
 import type { TaskExecutionPlan } from '../../shared/task-execution-plan'
@@ -97,6 +98,8 @@ export interface VisionGroundingInput {
 
 export interface VisionGroundingResult {
   response: string
+  /** What the deciding model itself answered. Left out by models that write their actions as text. */
+  turn?: VisionPolicyResponse
   /** A native tool-call adapter can validate the graph transition before this
    * result crosses the model boundary. */
   decision?: VisionPolicyDecision

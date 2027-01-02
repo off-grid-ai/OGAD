@@ -6,6 +6,7 @@ import {
   getRemoteVisionServerForModel
 } from '../vision/remote-vision-server'
 import { selectedGrounderModelId } from '../vision/grounder-loader'
+import { taskModelStrategy, taskStartBlocker } from '../vision/task-strategy'
 import { selectedDecisionModelId } from '../accessibility/decision-model-loader'
 import { remoteScreenDecision, type ScreenTaskKind } from '../../shared/remote-screen-privacy'
 import {
@@ -16,17 +17,18 @@ import {
 import type { ComputerUseModelStrategy } from '../../shared/computer-use-settings'
 
 interface RemoteScreenGateDependencies {
-  modelStrategy(taskKind: ScreenTaskKind): ComputerUseModelStrategy
+  modelStrategy(
+    taskKind: ScreenTaskKind
+  ): ComputerUseModelStrategy | Promise<ComputerUseModelStrategy>
+  blocker?(taskKind: ScreenTaskKind, strategy: ComputerUseModelStrategy): string | undefined
   activeServer(): ReturnType<typeof getActiveRemoteVisionServer>
   specialistServer?(): ReturnType<typeof getActiveRemoteVisionServer>
   decisionServer?(taskKind: ScreenTaskKind): ReturnType<typeof getActiveRemoteVisionServer>
 }
 
 const productionDependencies: RemoteScreenGateDependencies = {
-  modelStrategy: (taskKind) =>
-    taskKind === 'web_use'
-      ? getWebUseSettings().modelStrategy
-      : getComputerUseSettings().modelStrategy,
+  modelStrategy: taskModelStrategy,
+  blocker: taskStartBlocker,
   activeServer: getActiveRemoteVisionServer,
   specialistServer: () => getRemoteVisionServerForModel(selectedGrounderModelId(), 'grounding'),
   decisionServer: (taskKind) => {
@@ -72,8 +74,10 @@ export async function runInRemoteScreenGate<T>(
   result: { outcome(value: T): ExecuteResult; refused(detail: string | undefined): T },
   dependencies: RemoteScreenGateDependencies = productionDependencies
 ): Promise<T> {
-  const modelStrategy = dependencies.modelStrategy(taskKind)
   const activeServer = dependencies.activeServer()
+  const modelStrategy = await dependencies.modelStrategy(taskKind)
+  const blocked = dependencies.blocker?.(taskKind, modelStrategy)
+  if (blocked) return result.refused(blocked)
   const specialistServer = dependencies.specialistServer?.() ?? null
   const decisionServer = dependencies.decisionServer?.(taskKind) ?? null
   const activeServers = [

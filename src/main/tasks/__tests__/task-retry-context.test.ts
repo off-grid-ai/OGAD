@@ -48,6 +48,8 @@ import { setRemoteVisionServerSettings } from '../../vision/remote-vision-server
 import { addBrowserLink, getBridgeService } from '../../extension-bridge/bridge-electron'
 import { exportPublicKey, generateKeyPair } from '../../extension-bridge/bridge-protocol'
 import type { BrowserLink } from '../../extension-bridge/bridge-socket'
+import { writeGguf } from '../../__tests__/harness/fake-llama-engine'
+import { llm } from '../../llm'
 
 /** What the paired browser was asked over its socket. */
 const asked: string[] = []
@@ -66,6 +68,9 @@ beforeAll(async () => {
   })
   setComputerUseSettings({ ...getComputerUseSettings(), modelStrategy: 'same_as_chat' })
   setWebUseSettings({ modelStrategy: 'separate_specialist', browserTarget: 'default_browser' })
+  // The specialist is on this computer: without it, a web task runs on the chat model.
+  for (const file of ['UI-TARS-1.5-7B.Q4_K_M.gguf', 'UI-TARS-1.5-7B.mmproj-f16.gguf'])
+    writeGguf(llm.getModelsDir(), file)
   // A browser paired and connected the way the extension does it.
   const browser = await generateKeyPair()
   const reply = await (

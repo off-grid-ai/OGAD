@@ -1,6 +1,5 @@
 // Core MCP wiring: basic connector management + the chat tool extension. The Pro
 // layer adds CRM ingestion (mcp:ingest / mcp:items) and approval-gating on top.
-import { getSecret } from './secrets'
 import { ipcMain } from 'electron'
 import {
   listConnectors,
@@ -13,6 +12,7 @@ import {
   setConnectorSecrets,
   setConnectorApiKey,
   connectorApiKeyHeader,
+  readsLiveOnly,
   callConnectorTool,
   type ConnectorApiKey,
   type NewConnector,
@@ -29,7 +29,7 @@ export function setupMcpIpc(): void {
   ipcMain.handle('mcp:list', () =>
     listConnectors().map((c) => ({
       ...c,
-      liveOnly: getSecret(`connector:${c.id}:live-only`) === 'true',
+      liveOnly: readsLiveOnly(c),
       apiKeyHeader: connectorApiKeyHeader(c.id)
     }))
   )

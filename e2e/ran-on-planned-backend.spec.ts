@@ -13,6 +13,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { installFakeEngine } from './helpers/fake-engine'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
 
@@ -39,13 +40,8 @@ function installEngines(profileDir: string): string {
     path.join(modelsDir, 'active-model.json'),
     JSON.stringify({ id: 'planned-cuda-model', primary: 'planned-cuda.gguf', mmproj: null })
   )
-  const fixture = path.join(process.cwd(), 'e2e', 'fixtures', 'planned-cuda-llama-server.mjs')
-  for (const folder of ['llama-cuda', 'llama']) {
-    fs.mkdirSync(path.join(binDir, folder), { recursive: true })
-    const executable = path.join(binDir, folder, 'llama-server')
-    fs.copyFileSync(fixture, executable)
-    fs.chmodSync(executable, 0o755)
-  }
+  for (const folder of ['llama-cuda', 'llama'])
+    installFakeEngine(binDir, 'planned-cuda-llama-server.mjs', folder)
   return binDir
 }
 

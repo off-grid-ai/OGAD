@@ -9,6 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { completeOnboarding } from './helpers/onboarding'
 import { launchOffGrid, targetIsPackaged } from './helpers/launch'
+import { installFakeEngine } from './helpers/fake-engine'
 
 const FIRST_PROMPT = 'Stream a long answer that I will stop.'
 const PARTIAL = 'APP-046 partial answer stays visible.'
@@ -38,9 +39,7 @@ async function closeApp(): Promise<void> {
 
 function installModelBoundary(): void {
   const modelsDir = path.join(profileDir, 'models')
-  const llamaDir = path.join(binDir, 'llama')
   fs.mkdirSync(modelsDir, { recursive: true })
-  fs.mkdirSync(llamaDir, { recursive: true })
 
   const model = Buffer.alloc(2_048)
   model.write('GGUF')
@@ -50,12 +49,7 @@ function installModelBoundary(): void {
     JSON.stringify({ id: 'app046-local-model', primary: 'app046-local.gguf', mmproj: null })
   )
 
-  const executable = path.join(llamaDir, 'llama-server')
-  fs.copyFileSync(
-    path.join(process.cwd(), 'e2e', 'fixtures', 'app046-stop-recovery-llama-server.mjs'),
-    executable
-  )
-  fs.chmodSync(executable, 0o755)
+  installFakeEngine(binDir, 'app046-stop-recovery-llama-server.mjs')
 }
 
 async function launchApp(): Promise<void> {
