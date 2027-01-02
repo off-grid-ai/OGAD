@@ -459,7 +459,7 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
     color: '#F38020',
     letter: 'C',
     transport: 'http',
-    url: 'https://observability.mcp.cloudflare.com/sse',
+    url: 'https://observability.mcp.cloudflare.com/mcp',
     auth: 'oauth',
     docsUrl: 'https://developers.cloudflare.com/agents/model-context-protocol/',
     ready: false
@@ -475,6 +475,19 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
     url: 'https://mcp.stripe.com',
     auth: 'oauth',
     docsUrl: 'https://docs.stripe.com/mcp',
+    ready: false
+  },
+  {
+    id: 'depot',
+    name: 'Depot',
+    blurb: 'CI runs, container builds, logs',
+    category: 'Engineering',
+    color: '#080808',
+    letter: 'D',
+    transport: 'http',
+    url: 'https://mcp.depot.dev/mcp',
+    auth: 'oauth',
+    docsUrl: 'https://depot.dev/docs/mcp',
     ready: false
   },
   {
@@ -559,7 +572,7 @@ export const CONNECTOR_CATALOG: CatalogEntry[] = [
     color: '#1D4AFF',
     letter: 'P',
     transport: 'http',
-    url: 'https://mcp.posthog.com/sse',
+    url: 'https://mcp.posthog.com/mcp',
     auth: 'oauth',
     docsUrl: 'https://posthog.com/docs',
     ready: false
